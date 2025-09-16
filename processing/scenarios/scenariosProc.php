@@ -1,0 +1,108 @@
+<?
+// scenariosProc.php
+// echo 'scenariosProc.php'.'<br>';
+// https://helpseller.ru/__HR/processing/scenarios/scenariosProc.php
+header('Content-Type: text/html; charset=utf-8'); 
+
+    // Подключение конфигурации и классов
+    $config = require(__DIR__ . '/../../config.php');
+    require_once(__DIR__ . '/../../classes/requireClasses.php');
+      
+	// открываем сессию
+	$objSession->startSession();
+	// проверям пользователя в сессии 
+	$objSession->checkUserInSession($_SESSION['login']);
+	 
+	$id_user = $_SESSION['id_user'];
+
+    // Передаём соединение с БД в объект objBots
+	$objToasts->getObjDatabase($objData);
+	$objBots->getObjDatabase($objData);
+	// var_dump( $objBots);
+	 
+    // Передаём objToasts в объект objBots	
+	$objBots->getobjToasts($objToasts); 
+	
+    // Передаём objTGbot 	
+	$objBots->getobjTGbot($objTGbot); 
+	$objScenarios->getObjDatabase($objData);
+
+	// СОЗДАТЬ СЦЕНАРИЙ	
+	if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
+	{
+		
+		//echo $scenario_name.'<br>';
+		
+		$objScenarios->createScenario(
+			$id_user,					// пользователя сайта (админ бота)
+			'Не связан',					// Active чтобы показать после фильтра
+			$scenario_name				// имя сценария 
+		);
+	}
+	
+	// СВЯЗАТЬ СЦЕНАРИЙ С БОТОМ 
+	if( $choice_bot != '' and $id_scenario != '' )
+	{
+
+		// echo 'choice_bot '.$choice_bot.'<br>';	
+		// echo 'id_scenario '.$id_scenario.'<br>';
+		
+		// связать сценарий с ботом 
+		$objScenarios->linkScenariotoBot(
+			$choice_bot,		// id_bot
+			$id_scenario	// id_scenario
+		);		
+	}	
+
+	
+	// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
+	if( $scenario_name != '' and $id_scenario != '' )
+	{
+
+		//echo 'scenario_name '.$scenario_name.'<br>';	
+		//echo 'id_scenario '.$id_scenario.'<br>';
+		//echo 'comment '.$comment.'<br>';
+		
+		// связать сценарий с ботом 
+		$objScenarios->redactNameCommentScenario(
+			$scenario_name,			// scenario_name
+			$id_scenario,			// id_scenario
+			$comment				// comment
+		);		
+	}	
+
+	
+	//  КЛОНИРОВАТЬ СЦЕНАРИЙ 
+	if( $marker == 'clone_scenario' and $id_scenario != '' )
+	{
+		// echo 'id_scenario '.$id_scenario.'<br>'; 
+		
+		// КЛОНИРОВАТЬ СЦЕНАРИЙ 
+		$objScenarios->cloneScenario(
+			$id_user,	//  id_user	 
+			$id_scenario			// id_scenario 
+		);	
+
+	}
+
+	
+	//  УДАЛИТЬ СЦЕНАРИЙ  
+	if( $marker == 'delete_scenario' and $id_scenario != '' )
+	{
+		//echo 'id_scenario '.$id_scenario.'<br>'; 
+		
+		// удалить сценарий 
+		$objScenarios->deleteScenario(
+			$id_scenario	//  id сценария	 
+		);	
+
+		// еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
+	}
+
+
+
+
+	// редирект на страницу контроллера
+	$objScenarios->redirect($objScenarios->URLscenarios);	
+?>
+

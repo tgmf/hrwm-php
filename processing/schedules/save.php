@@ -1,0 +1,170 @@
+<?php
+// /__HR/processing/schedules/save.php
+
+header('Content-Type: application/json');
+
+// Подключение конфигурации и классов
+$config = require(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/../../classes/requireClasses.php');
+     
+// открываем сессию
+$objSession->startSession();
+$objSession->checkUserInSession($_SESSION['login']);
+$id_user = $_SESSION['id_user'];
+$objSchedules->getObjDatabase($objData); 
+
+// --- Получение данных ---
+$scheduleId = isset($_GET['id']) && is_numeric($_GET['id']) ? (int)$_GET['id'] : 0;
+$payload = json_decode(file_get_contents('php://input'), true);
+
+if ($scheduleId === 0 || $payload === null) {
+    echo json_encode(['status' => 'error', 'message' => 'Недостаточно данных.']);
+    exit;
+}
+
+$settings = $payload['settings'];
+$editedSlots = $payload['slots'];
+
+try {
+    // --- 1. Сохраняем основные настройки расписания ---
+    $settings_json = json_encode($settings);
+    $objSchedules->updateSchedules($scheduleId, $id_user, $settings, $settings_json);
+
+    if (empty($editedSlots)) {
+        // >>> СЦЕНАРИЙ 1: САМАЯ УМНАЯ ГЕНЕРАЦИЯ (С ЗАПОЛНЕНИЕМ "ДЫР") <<<
+        
+        // >>>>>>>> ЕДИНСТВЕННОЕ ИЗМЕНЕНИЕ ЗДЕСЬ <<<<<<<<<<
+        // Проверяем, выбрал ли пользователь хотя бы один рабочий день
+        $workdays = isset($settings['workdays']) && is_array($settings['workdays']) ? $settings['workdays'] : [];
+        if (empty($workdays)) {
+            // Если дни не выбраны, сообщаем об ошибке и выходим
+            echo json_encode(['status' => 'error', 'message' => 'Ошибка: Не выбраны рабочие дни недели в настройках. Генерация невозможна.']);
+            exit;
+        }
+        // >>>>>>>> КОНЕЦ ИЗМЕНЕНИЯ <<<<<<<<<<
+        
+        $query_existing_dates = "SELECT DISTINCT DATE(slot_time_start) as slot_date FROM schedule_slots WHERE id_schedule = :id_schedule";
+        $results = $objData->Query($query_existing_dates, ['id_schedule' => $scheduleId], 1, 1);
+        $existingDates = array_map(function($row) { return $row['slot_date']; }, $results);
+
+        $requiredDates = [];
+        $startDate = new DateTime($settings['period_start']);
+        $endDate = new DateTime($settings['period_end']);
+        $interval = new DateInterval('P1D');
+        // Используем старый, совместимый синтаксис для PHP < 7.0
+        $periodEndDate = clone $endDate;
+        $periodEndDate->modify('+1 day');
+        $period = new DatePeriod($startDate, $interval, $periodEndDate);
+        foreach ($period as $date) {
+            $requiredDates[] = $date->format('Y-m-d');
+        }
+        
+        $datesToGenerate = array_diff($requiredDates, $existingDates);
+        
+        if (empty($datesToGenerate)) {
+            echo json_encode(['status' => 'success', 'message' => 'Все слоты в указанном диапазоне уже существуют.']);
+            exit;
+        }
+
+        $slotsToSave = [];
+        $default_max_bookings = isset($settings['default_max_bookings']) ? (int)$settings['default_max_bookings'] : 1;
+        if ($default_max_bookings < 1) $default_max_bookings = 1;
+        
+        foreach ($datesToGenerate as $dateString) {
+            $date = new DateTime($dateString);
+            $dayOfWeek = (int)$date->format('w');
+            
+            // Здесь мы уже используем переменную $workdays, созданную выше
+            if (in_array($dayOfWeek, $workdays)) {
+                $currentTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_start']);
+                $workEndTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_end']);
+                while ($currentTime < $workEndTime) {
+                    $slotStartTime = clone $currentTime;
+                    $currentTime->modify('+' . $settings['slot_duration'] . ' minutes');
+                    if ($currentTime > $workEndTime) break;
+                    $slotEndTime = clone $currentTime;
+                    
+                    $slotsToSave[] = [
+                        'slot_time_start' => $slotStartTime->format('Y-m-d H:i:s'),
+                        'slot_time_end' => $slotEndTime->format('Y-m-d H:i:s'),
+                        'is_visible' => 1,
+                        'max_bookings' => $default_max_bookings
+                    ];
+                    $currentTime->modify('+' . $settings['break_duration'] . ' minutes');
+                }
+            }
+        }
+        
+        if (!empty($slotsToSave)) {
+            $query_insert = "INSERT INTO schedule_slots (id_schedule, slot_time_start, slot_time_end, is_visible, status, max_bookings, current_bookings) VALUES (:id_schedule, :start, :end, :is_visible, 'available', :max_bookings, 0)";
+            foreach ($slotsToSave as $slot) {
+                $params_insert = [ 'id_schedule' => $scheduleId, 'start' => $slot['slot_time_start'], 'end' => $slot['slot_time_end'], 'is_visible' => $slot['is_visible'], 'max_bookings' => $slot['max_bookings'] ];
+                $objData->Query($query_insert, $params_insert, 0, 0);
+            }
+            $message = 'Расписание успешно дополнено. Добавлено ' . count($slotsToSave) . ' новых слотов.';
+        } else {
+            $message = 'Новые слоты для генерации не найдены (возможно, пропущенные дни являются выходными).';
+        }
+        echo json_encode(['status' => 'success', 'message' => $message]);
+
+    } else {
+        // >>> СЦЕНАРИЙ 2: РУЧНОЕ ОБНОВЛЕНИЕ СЛОТОВ <<<
+        
+        $query_get_ids = "SELECT id FROM schedule_slots WHERE id_schedule = :id_schedule";
+        $existingSlotsDb = $objData->Query($query_get_ids, ['id_schedule' => $scheduleId], 1, 1);
+        $existingIds = array_map(function($slot) { return $slot['id']; }, $existingSlotsDb);
+        
+        $idsFromFrontend = [];
+
+        foreach ($editedSlots as $slot) {
+            $slotId = !empty($slot['id']) ? (int)$slot['id'] : null;
+            if ($slotId) { $idsFromFrontend[] = $slotId; }
+
+            $params = [
+                'id_schedule' => $scheduleId,
+                'start' => $slot['date'] . ' ' . $slot['time_start'] . ':00',
+                'end' => $slot['date'] . ' ' . $slot['time_end'] . ':00',
+                'is_visible' => $slot['is_visible'] ? 1 : 0,
+				'max_bookings' => isset($slot['max_bookings']) && (int)$slot['max_bookings'] > 0 ? (int)$slot['max_bookings'] : 1
+            ];
+
+            if ($slotId && in_array($slotId, $existingIds)) {
+                $query_update = "
+                    UPDATE schedule_slots SET 
+                        slot_time_start = :start, 
+                        slot_time_end = :end, 
+                        is_visible = :is_visible, 
+                        max_bookings = :max_bookings
+                    WHERE id = :id AND id_schedule = :id_schedule
+                ";
+                $params['id'] = $slotId;
+                $objData->Query($query_update, $params, 0, 0);
+            } else {
+                $query_insert = "
+                    INSERT INTO schedule_slots 
+                        (id_schedule, slot_time_start, slot_time_end, is_visible, status, max_bookings, current_bookings) 
+                    VALUES 
+                        (:id_schedule, :start, :end, :is_visible, 'available', :max_bookings, 0)
+                ";
+                $objData->Query($query_insert, $params, 0, 0);
+            }
+        }
+
+        $idsToDelete = array_diff($existingIds, $idsFromFrontend);
+        if (!empty($idsToDelete)) {
+            $placeholders = implode(',', array_fill(0, count($idsToDelete), '?'));
+            $query_delete = "
+                DELETE FROM schedule_slots 
+                WHERE id IN ($placeholders) AND id_schedule = ? AND status != 'booked'
+            ";
+            $deleteParams = array_merge(array_values($idsToDelete), [$scheduleId]);
+            $objData->Query($query_delete, $deleteParams, 0, 0);
+        }
+        
+        echo json_encode(['status' => 'success', 'message' => 'Изменения в слотах успешно сохранены.']);
+    }
+
+} catch (Exception $e) {
+    http_response_code(500); 
+    echo json_encode(['status' => 'error', 'message' => 'Ошибка сервера: ' . $e->getMessage()]);
+}

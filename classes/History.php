@@ -1,0 +1,291 @@
+<?php
+/*
+History.php - ВЕРСИЯ ДЛЯ СТАРОГО PHP
+*/
+ 
+class History extends Base
+{
+    
+    public function __construct(array $config)
+    {
+        parent::__construct($config); 
+        
+        $this->tablestests = $this->getFromConfig('tables.tests'); 
+        $this->tablesTest = $this->getFromConfig('tables.test'); 
+        $this->fsmstates = $this->getFromConfig('tables.fsm_states'); 
+        $this->historyAnswers = $this->getFromConfig('tables.test_history_answers');  
+        $this->historyHistoryTry = $this->getFromConfig('tables.test_history_try'); 
+        $this->fsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
+        
+        $this->URLtest = $this->getFromConfig('redirects.test_controller_redirect_url');  
+    } 
+
+    /**
+     * [СОВМЕСТИМАЯ ВЕРСИЯ] Сохраняет шаг FSM-сценария в историю.
+     */
+    public function saveFsmStep($data)
+    {
+        if (!is_array($data) || empty($data)) {
+            return false;
+        }
+		
+/* 		
+     // =================================================================
+        // БЛОК ЗАЩИТЫ ОТ ДВОЙНЫХ НАЖАТИЙ (С ИСПРАВЛЕННЫМ СИНТАКСИСОМ)
+        // =================================================================
+        
+        $debounce_seconds = 3; 
+
+        if (isset($data['chat_id'], $data['id_info_block'])) {
+
+            $sql_check = "SELECT `date_time_created` FROM `{$this->fsmStatesHistory}` 
+                          WHERE `chat_id` = :chat_id AND `id_info_block` = :id_info_block
+                          ORDER BY `id` DESC 
+                          LIMIT 1";
+            
+            // =================== ИСПРАВЛЕНИЕ ЗДЕСЬ ===================
+            // Заменен короткий синтаксис [...] на array() для совместимости с PHP 5.4
+            $check_params = array(
+                'chat_id'       => $data['chat_id'],
+                'id_info_block' => $data['id_info_block']
+            );
+            // =========================================================
+            
+            $last_answer_result = $this->objDatabase->Query($sql_check, $check_params, 1, 1);
+
+            if (!empty($last_answer_result[0])) {
+                $last_answer = $last_answer_result[0];
+                $last_save_timestamp = strtotime($last_answer['date_time_created']);
+                $time_diff = time() - $last_save_timestamp;
+
+                if ($time_diff < $debounce_seconds) {
+                    return false;
+                }
+            }
+        }
+        
+        // =================================================================
+        // КОНЕЦ БЛОКА ЗАЩИТЫ
+        // =================================================================		
+		
+		 */
+		
+
+        if ((empty($data['text_answer']) || is_numeric($data['text_answer'])) && !empty($data['answer']) && !empty($data['text_info_block'])) {
+            $question_text = $data['text_info_block'];
+            $callback_data = $data['answer'];
+            
+            $pattern = '/' . preg_quote(trim($callback_data), '/') . '\.\s*([^\r\n]*?)(?=\s*\d+\.|$)/s';
+            preg_match($pattern, $question_text, $matches);
+            
+            if (isset($matches[1])) {
+                // ИСПРАВЛЕНИЕ: Сначала trim в переменную, потом empty
+                $trimmed_match = trim($matches[1]);
+                if (!empty($trimmed_match)) {
+                    $data['text_answer'] = $trimmed_match;
+                } else {
+                    $data['text_answer'] = $callback_data;
+                }
+            } else {
+                $data['text_answer'] = $callback_data;
+            }
+        }
+        
+        $allowed_fields = array(
+            'id_user', 'id_bot', 'id_scenario', 'module_key',
+            'module_id', 'chat_id', 'state_key', 'id_info_block',
+            'text_info_block', 'text_answer', 'answer', 'score', 'num_try',
+            'date_time_created'
+        );
+
+        $columns_for_sql = array();
+        $placeholders_for_sql = array();
+        $params_for_execute = array();
+
+        foreach ($allowed_fields as $field) {
+            if (array_key_exists($field, $data)) {
+                $columns_for_sql[] = "`" . $field . "`";
+                $placeholder = ":" . $field;
+                $placeholders_for_sql[] = $placeholder;
+                $params_for_execute[$field] = $data[$field];
+            }
+        }
+        
+        if (empty($params_for_execute)) {
+            return false;
+        }
+
+        $columns_string = implode(", ", $columns_for_sql);
+        $placeholders_string = implode(", ", $placeholders_for_sql);
+        
+        $query = "INSERT INTO `{$this->fsmStatesHistory}` ($columns_string) VALUES ($placeholders_string)";
+        
+        $result = $this->objDatabase->Query($query, $params_for_execute, 0, 0);
+
+        return $result ? true : false;
+    }
+
+    /**
+     * Считает сумму баллов для конкретной попытки пользователя.
+     */
+    public function getTotalScoreForTry($chat_id, $id_scenario, $try_number)
+    {
+        if ($try_number === null) return 0;
+
+        $query = "
+            SELECT SUM(score) as total_score 
+            FROM {$this->fsmStatesHistory} 
+            WHERE 
+                chat_id = :chat_id AND 
+                id_scenario = :id_scenario AND 
+                num_try = :num_try
+        ";
+        $params = array(
+            'chat_id' => $chat_id,
+            'id_scenario' => $id_scenario,
+            'num_try' => $try_number
+        );
+        
+        $result = $this->objDatabase->Query($query, $params, 1, 1);
+        
+        // ИСПРАВЛЕНИЕ: isset() для старых версий
+        return isset($result[0]['total_score']) ? (int)$result[0]['total_score'] : 0;
+    }
+
+    /**
+     * Получает всю историю ответов для конкретной попытки.
+     */
+    public function getHistoryForTry($chat_id, $id_scenario, $try_number)
+    {
+        if (empty($chat_id) || empty($id_scenario) || empty($try_number)) {
+            return array();
+        }
+        
+        $query = "SELECT `text_info_block`, `text_answer` FROM `{$this->fsmStatesHistory}` WHERE `chat_id` = :chat_id AND `id_scenario` = :id_scenario AND `num_try` = :num_try ORDER BY `id` ASC";
+        $params = array('chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'num_try' => $try_number);
+        $result = $this->objDatabase->Query($query, $params, 1, 1);
+        return !empty($result) ? $result : array();
+    }
+	
+	 public function getHistoryData(
+			$chat_id_history_tg_user,
+			$id_bot_history_tg_user
+	 )	
+	 {
+		if( $chat_id_history_tg_user != '' && $id_bot_history_tg_user != '')
+		{ 
+			$query = "
+				SELECT * FROM {$this->historyAnswers}  
+				WHERE 
+					chat_id = :chat_id AND id_bot = :id_bot 
+				AND 
+					num_try = (
+						SELECT MAX(num_try)
+						FROM {$this->historyAnswers}
+						WHERE chat_id = :chat_id AND id_bot = :id_bot
+					)
+				ORDER BY {$this->historyAnswers}.id ASC
+			";	
+			
+			$params = 	array( 
+							'chat_id' => $chat_id_history_tg_user,
+							'id_bot' => $id_bot_history_tg_user
+						);
+					 
+			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
+
+			return($res);	
+		}		 
+	 }
+		
+    /**
+     * Считает сумму баллов для ПОСЛЕДНЕЙ попытки.
+     */
+    public function getTotalScoreForScenario($chat_id, $id_scenario) {
+        if (empty($chat_id) || empty($id_scenario)) {
+            return 0;
+        }
+
+        $last_try_number = $this->getLastTryNumber($chat_id, $id_scenario);
+
+        if ($last_try_number === 0) {
+            return 0;
+        }
+
+        $query = "SELECT SUM(score) as total_score FROM `{$this->fsmStatesHistory}` WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try";
+        $params = array(
+            'chat_id' => $chat_id, 
+            'id_scenario' => $id_scenario,
+            'num_try' => $last_try_number
+        );
+        $result = $this->objDatabase->Query($query, $params, 1, 1);
+        
+        if (!empty($result) && isset($result[0]['total_score'])) {
+            return (int)$result[0]['total_score'];
+        }
+        return 0;
+    }
+
+    /**
+     * Получает номер последней попытки.
+     */
+    public function getLastTryNumber($chat_id, $id_scenario) {
+        if (empty($chat_id) || empty($id_scenario)) {
+            return 0;
+        }
+
+        $query = "SELECT MAX(num_try) as max_try FROM `{$this->fsmStatesHistory}` WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
+        $params = array('chat_id' => $chat_id, 'id_scenario' => $id_scenario);
+        $result = $this->objDatabase->Query($query, $params, 1, 1);
+
+        if (!empty($result) && isset($result[0]['max_try'])) {
+            return (int)$result[0]['max_try'];
+        }
+        
+        return 0;
+    }	
+	
+    /**
+     * [НОВЫЙ МЕТОД] Находит самый последний балл пользователя по всем его анкетам.
+     * @param int $chat_id
+     * @return int Итоговый балл.
+     */
+    public function getLastTotalScore($chat_id)
+    {
+        if (empty($chat_id)) {
+            return 0;
+        }
+
+        // Находим id_scenario и num_try для самой последней записи этого пользователя
+        $query = "
+            SELECT id_scenario, num_try 
+            FROM `{$this->fsmStatesHistory}` 
+            WHERE chat_id = :chat_id 
+            ORDER BY id DESC 
+            LIMIT 1
+        ";
+        $params = array('chat_id' => $chat_id);
+        $last_attempt_info = $this->objDatabase->Query($query, $params, false, true);
+
+        if (empty($last_attempt_info)) {
+            return 0; // У пользователя нет истории
+        }
+        
+        // Теперь, зная сценарий и попытку, вызываем уже существующий метод
+        return $this->getTotalScoreForTry(
+            $chat_id, 
+            $last_attempt_info['id_scenario'], 
+            $last_attempt_info['num_try']
+        );
+    }	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+}

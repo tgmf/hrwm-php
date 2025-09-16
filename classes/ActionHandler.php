@@ -1,0 +1,587 @@
+<?php
+/**
+ * ActionHandler.php - Финальная версия без сессий.
+ *
+ * Обрабатывает действия, опираясь на номер попытки (num_try).
+ * Все методы готовы к последовательному вызову из вебхука.
+ * Этот файл содержит всю бизнес-логику, отделенную от маршрутизации.
+ */
+
+
+
+class ActionHandler
+{
+    // --- Свойства класса ---
+    private $pdo;
+    private $objHistory;
+    private $objTGbot;
+    private $token;
+    private $objScheduleModule; // Свойство было добавлено правильно
+
+    // Константа для стикера...
+    const DELETION_EFFECT_STICKER_ID = "CAACAgIAAxkBAAEXeKxoWwABPwOH_Wyu9suaFmEN8KpbKlAAAvkCAAK1cdoG5JltyvDLcgg2BA";
+
+    /**
+     * Конструктор класса.
+     * Принимает все необходимые зависимости.
+     */
+    public function __construct($pdo, $objHistory, $objTGbot, $token, $objScheduleModule) // <<<< ИСПРАВЛЕНИЕ: Добавлен $objScheduleModule в аргументы
+    {
+        $this->pdo = $pdo;
+        $this->objHistory = $objHistory;
+        $this->objTGbot = $objTGbot;
+        $this->token = $token;
+        $this->objScheduleModule = $objScheduleModule; // <<<< Теперь это присваивание работает корректно
+    }
+
+    // ===================================================================
+    // --- ДЕЙСТВИЯ, СПЕЦИФИЧНЫЕ ДЛЯ РОУТЕРОВ (Обогащают "рюкзак") ---
+    // ===================================================================
+
+/**
+     * [ФИНАЛЬНАЯ ВЕРСИЯ] Проверяет статус записи для конкретного расписания.
+     * ID расписания должен быть передан в параметрах действия.
+     */
+    public function injectBookingStatus($context)
+    {
+        log_to_file("[ActionHandler] Executing injectBookingStatus...");
+        $chat_id = $context['chat_id'];
+        $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
+
+        if (empty($chat_id) || empty($schedule_id)) {
+            return ['booking_status' => 'none'];
+        }
+
+        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id);
+        
+        $contextToInject = [];
+        if (!empty($current_booking)) {
+            $contextToInject['booking_status'] = 'active';
+            $startTime = strtotime($current_booking['slot_time_start']);
+            $endTime = strtotime($current_booking['slot_time_end']);
+            $contextToInject['booking_time_formatted'] = date('d.m.Y в H:i', $startTime);
+            $contextToInject['booking_date'] = date('Y-m-d', $startTime);
+            $contextToInject['booking_time_start'] = date('H:i', $startTime);
+            $contextToInject['booking_time_end'] = date('H:i', $endTime);
+        } else {
+            $contextToInject['booking_status'] = 'none';
+        }
+        return $contextToInject;
+    }
+
+
+/**
+     * [ФИНАЛЬНАЯ ВЕРСИЯ] Получает счетчики из user_schedule_stats для конкретного расписания.
+     * ID расписания должен быть передан в параметрах.
+     */
+    public function injectUserCounters($context)
+    {
+        log_to_file("[ActionHandler] Executing injectUserCounters...");
+        $chat_id = $context['chat_id'];
+        $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
+
+        if (empty($chat_id) || empty($schedule_id)) {
+            return ['cancellation_count' => 0, 'reschedule_count' => 0];
+        }
+
+        $stmt = $this->pdo->prepare("SELECT cancellation_count, reschedule_count FROM user_schedule_stats WHERE chat_id = ? AND id_schedule = ? LIMIT 1");
+        $stmt->execute([$chat_id, $schedule_id]);
+        $counts = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($counts) {
+            return ['cancellation_count' => (int)$counts['cancellation_count'], 'reschedule_count' => (int)$counts['reschedule_count']];
+        }
+        return ['cancellation_count' => 0, 'reschedule_count' => 0];
+    }
+
+
+
+
+
+
+
+
+    // ===================================================================
+    // --- ДЕЙСТВИЯ, КОТОРЫЕ МОГУТ ИСПОЛЬЗОВАТЬСЯ ВЕЗДЕ ---
+    // ===================================================================
+    
+ 
+   /**
+     * [ФИНАЛЬНАЯ НАДЕЖНАЯ ВЕРСИЯ] Отменяет бронь и увеличивает счетчик.
+     */
+    public function cancelBookingAction($context)
+    {
+        log_to_file("[ActionHandler] Executing cancelBookingAction v4...");
+        $chat_id = $context['chat_id'];
+        $id_bot = $context['id_bot'];
+        $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
+
+        // <<< ГЛАВНОЕ ИСПРАВЛЕНИЕ: ПОЛУЧАЕМ id_user ИЗ БАЗЫ, А НЕ ИЗ КОНТЕКСТА >>>
+        $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_user->execute([$chat_id, $id_bot]);
+        $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
+        $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
+
+        if (empty($chat_id) || empty($id_bot) || empty($schedule_id) || empty($id_user)) {
+             log_to_file("[cancelBookingAction v4] EXITING: Missing one of required IDs (chat_id, id_bot, schedule_id, id_user).");
+            return false;
+        }
+
+        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id);
+
+        if (!empty($current_booking) && isset($current_booking['booking_id'])) {
+            if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+                $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, cancellation_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE cancellation_count = cancellation_count + 1;";
+                $this->pdo->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
+                
+                return $this->injectUserCounters($context);
+            }
+        }
+        return false;
+    }
+
+
+
+/**
+     * [ФИНАЛЬНАЯ НАДЕЖНАЯ ВЕРСИЯ] Отменяет бронь для переноса и увеличивает счетчик.
+     */
+    public function rescheduleBookingAction($context)
+    {
+        log_to_file("[ActionHandler] Executing rescheduleBookingAction v4...");
+        $chat_id = $context['chat_id'];
+        $id_bot = $context['id_bot'];
+        $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
+
+        // <<< ГЛАВНОЕ ИСПРАВЛЕНИЕ: ПОЛУЧАЕМ id_user ИЗ БАЗЫ >>>
+        $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_user->execute([$chat_id, $id_bot]);
+        $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
+        $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
+
+        if (empty($chat_id) || empty($id_bot) || empty($schedule_id) || empty($id_user)) {
+            log_to_file("[rescheduleBookingAction v4] EXITING: Missing one of required IDs.");
+            return false;
+        }
+        
+        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id);
+        
+        if (!empty($current_booking) && isset($current_booking['booking_id'])) {
+            if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+                $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, reschedule_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE reschedule_count = reschedule_count + 1;";
+                $this->pdo->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
+
+                return $this->injectUserCounters($context);
+            }
+        }
+        return false;
+    }
+
+
+
+    // ===================================================================
+    // --- УПРАВЛЯЮЩИЕ ДЕЙСТВИЯ (Управляют состоянием попытки) ---
+    // ===================================================================
+
+    public function incrementAttemptCounter($params)
+    {
+        $chat_id = $params['chat_id'];
+        $id_bot = $params['id_bot'];
+
+        if (empty($chat_id) || empty($id_bot)) {
+            return false;
+        }
+
+        $stmt = $this->pdo->prepare(
+            "UPDATE fsm_subscribers SET current_try = IFNULL(current_try, 0) + 1 WHERE chat_id = ? AND id_bot = ?"
+        );
+        $stmt->execute(array($chat_id, $id_bot));
+
+        return true;
+    }
+    
+    public function endAttempt($params)
+    {
+        return true;
+    }
+
+    // ===================================================================
+    // --- ОСНОВНЫЕ ДЕЙСТВИЯ (Выполняют работу) ---
+    // ===================================================================
+    
+    public function saveUserAnswer($params)
+    {
+        if (empty($params['historyData'])) {
+            return false;
+        }
+        return $this->objHistory->saveFsmStep($params['historyData']);
+    }
+
+    public function banTGUser($context) {
+        $chat_id = $context['chat_id'];
+        $id_bot = $context['id_bot'];
+        log_to_file("[Action: forbidScenario] Fired for chat_id: {$chat_id}, id_bot: {$id_bot}");
+
+        $sql = "UPDATE subscribers SET is_banned = 1 WHERE chat_id = :chat_id AND id_bot = :id_bot";
+        $stmt = $this->pdo->prepare($sql);
+        return $stmt->execute(['chat_id' => $chat_id, 'id_bot' => $id_bot]);
+    }
+
+    public function calculateAndShowResults($params)
+    {
+        $chat_id = $params['chat_id'];
+        $id_scenario = $params['id_scenario'];
+        $stepData = $params['stepData'];
+
+        $stmt_bot = $this->pdo->prepare("SELECT id_bot FROM scenarios WHERE id_scenario = ? LIMIT 1");
+        $stmt_bot->execute(array($id_scenario));
+        $bot_info = $stmt_bot->fetch(PDO::FETCH_ASSOC);
+        if (!$bot_info) { return array('text' => 'Ошибка: бот не найден', 'score' => 0); }
+        $id_bot = $bot_info['id_bot'];
+
+        $stmt_try = $this->pdo->prepare("SELECT current_try FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_try->execute(array($chat_id, $id_bot));
+        $user_fsm_data = $stmt_try->fetch(PDO::FETCH_ASSOC);
+        if (!$user_fsm_data) { return array('text' => 'Ошибка: пользователь не найден', 'score' => 0); }
+        $current_try_number = (int)$user_fsm_data['current_try'];
+
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $current_try_number);
+
+        $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : array();
+        $verdicts = array();
+        foreach ($actions as $action) {
+            if (isset($action['hook']) && $action['hook'] === 'finalize' && isset($action['params']['verdicts'])) {
+                $verdicts = $action['params']['verdicts']; break;
+            }
+        }
+        
+        $final_text = "Ваш результат: " . $totalScore . " баллов.";
+
+        if (!empty($verdicts) && is_array($verdicts)) {
+            usort($verdicts, function($a, $b) { return (int)$b['from'] - (int)$a['from']; });
+            foreach ($verdicts as $verdict) {
+                if (isset($verdict['from']) && $totalScore >= (int)$verdict['from']) {
+                    $final_text = $verdict['text']; break; 
+                }
+            }
+        }
+        
+        return array(
+            'results' => trim($final_text),
+            'score' => $totalScore
+        );
+    }
+ 
+public function generateAndShowQuestionnaire($params)
+{
+    // --- 1. ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
+    log_to_file("[generateAndShowQuestionnaire] 1. ENTERED");
+    
+    if (empty($params['chat_id']) || empty($params['id_scenario']) || empty($params['id_bot'])) {
+        log_to_file("[generateAndShowQuestionnaire] 2. EXIT - Missing required IDs.");
+        return array('questionnaire' => 'Ошибка: не удалось получить ID для генерации анкеты.');
+    }
+    
+    $chat_id = $params['chat_id'];
+    $id_scenario = $params['id_scenario'];
+    $id_bot = $params['id_bot'];
+
+    // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ (БЕЗ ИЗМЕНЕНИЙ) ---
+    $stmt_last_try = $this->pdo->prepare(
+        "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
+    );
+    $stmt_last_try->execute(array($chat_id, $id_scenario));
+    $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
+
+    if (empty($last_try_data) || $last_try_data['last_try'] === null) {
+        log_to_file("[generateAndShowQuestionnaire] 3. EXIT - No tries found for this user in this scenario.");
+        return array('questionnaire' => 'Анкета еще не заполнена.');
+    }
+    $last_try_number = (int)$last_try_data['last_try'];
+    log_to_file("[generateAndShowQuestionnaire] 4. Last try found: #{$last_try_number}");
+
+    // --- 3. ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ (БЕЗ ИЗМЕНЕНИЙ) ---
+    $sql = "
+        SELECT t1.*
+        FROM fsm_states_history t1
+        INNER JOIN (
+            SELECT state_key, MAX(id) as max_id
+            FROM fsm_states_history
+            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
+            GROUP BY state_key
+        ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.max_id
+        ORDER BY t1.id ASC
+    ";
+    
+    $stmt_history = $this->pdo->prepare($sql);
+    $stmt_history->execute(array(
+        ':chat_id' => $chat_id,
+        ':id_scenario' => $id_scenario,
+        ':num_try' => $last_try_number
+    ));
+    $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
+
+    // --- 4. ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА (БЕЗ ИЗМЕНЕНИЙ) ---
+    $stmt_sub = $this->pdo->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+    $stmt_sub->execute(array($chat_id, $id_bot));
+    $subscriber_data = $stmt_sub->fetch(PDO::FETCH_ASSOC);
+
+    $sql_booking = "
+        SELECT ss.slot_time_start 
+        FROM schedule_bookings as sb
+        JOIN schedule_slots as ss ON sb.id_slot = ss.id
+        WHERE sb.chat_id = ? AND sb.status = 'active'
+        ORDER BY sb.id DESC 
+        LIMIT 1
+    ";
+    $stmt_booking = $this->pdo->prepare($sql_booking);
+    $stmt_booking->execute(array($chat_id));
+    $booking_data = $stmt_booking->fetch(PDO::FETCH_ASSOC);
+
+    // --- 5. СБОРКА ТЕКСТА АНКЕТЫ (ЗДЕСЬ НАХОДЯТСЯ ВСЕ ИЗМЕНЕНИЯ) ---
+    $questionnaire_parts = array();
+    $questions_and_answers = array();
+    $special_fields = array();
+    $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $last_try_number);
+
+    log_to_file("[generateAndShowQuestionnaire] 5. Found " . count($history_records) . " history records to process.");
+
+    if (!empty($history_records)) {
+        foreach ($history_records as $record) {
+            // ИЗМЕНЕНИЕ 1: Отсекаем "шапку" до вопроса
+            $full_block_text = $record['text_info_block'];
+            $question_start_pos = strpos($full_block_text, '<b>');
+            
+            if ($question_start_pos !== false) {
+                $question_part_with_html = substr($full_block_text, $question_start_pos);
+            } else {
+                $question_part_with_html = $full_block_text;
+            }
+            
+            $raw_question_text = strip_tags($question_part_with_html);
+            
+            $user_choice_number = trim($record['answer']);
+            $user_answer_text = trim($record['text_answer']);
+            
+            // ИЗМЕНЕНИЕ 2: Получаем балл
+            $score_for_answer = (int)$record['score'];
+
+            if (!is_numeric($user_choice_number)) {
+                $clean_question = trim($raw_question_text);
+                $final_answer = $user_answer_text;
+            } else {
+                $first_option_pos = -1;
+                if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) { $first_option_pos = $matches[0][1]; }
+                $clean_question = ($first_option_pos !== -1) ? trim(substr($raw_question_text, 0, $first_option_pos)) : trim($raw_question_text);
+                $final_answer = $user_choice_number;
+                $lines = explode("\n", $question_part_with_html);
+                foreach ($lines as $line) {
+                    $trimmed_line = trim(strip_tags($line));
+                    if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
+                        $final_answer = trim($match[1]);
+                        break;
+                    }
+                }
+            }
+            
+            if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
+                $special_fields['ФИО'] = $final_answer;
+            } elseif (preg_match('/телефон|номер/iu', $clean_question)) {
+                $special_fields['Телефон'] = $final_answer;
+            } elseif (preg_match('/email|почта|e-mail/iu', $clean_question)) {
+                $special_fields['Email'] = $final_answer;
+            } else {
+                 if (!empty($clean_question)) {
+                    // ИЗМЕНЕНИЕ 3: Формируем строку с баллом и значком
+                    $score_display = " <b>(Баллы: " . $score_for_answer . ")</b>";
+                    if ($score_for_answer < 0) {
+                        $score_display = " ❌" . $score_display;
+                    }
+                    $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n" 
+                                             . "Ответ: " . htmlspecialchars($final_answer) 
+                                             . $score_display;
+                 }
+            }
+        }
+    }
+    
+    // --- 6. ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА (БЕЗ ИЗМЕНЕНИЙ) ---
+    $questionnaire_parts[] = "<b>📝 Анкета кандидата</b>";
+    $questionnaire_parts[] = "<b>Итого баллов:</b> " . $totalScore;
+
+    if (isset($special_fields['ФИО'])) $questionnaire_parts[] = "<b>ФИО:</b> " . htmlspecialchars($special_fields['ФИО']);
+    if (isset($special_fields['Телефон'])) $questionnaire_parts[] = "<b>Телефон:</b> " . htmlspecialchars($special_fields['Телефон']);
+    if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
+    if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
+    if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
+        $formatted_booking_time = date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
+        $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
+    }
+    if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
+    
+    $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
+    $questionnaire_parts[] = "<b>Дата заполнения:</b> " . date('d.m.Y H:i');
+    
+    if (!empty($questions_and_answers)) {
+        $questionnaire_parts[] = "";
+        $questionnaire_parts[] = "<b>Ответы на вопросы:</b>";
+        $questionnaire_parts[] = "";
+        $questionnaire_parts[] = implode("\n\n", $questions_and_answers);
+    }
+
+    $final_text = implode("\n", $questionnaire_parts);
+
+    // --- 7. ВОЗВРАТ РЕЗУЛЬТАТА (БЕЗ ИЗМЕНЕНИЙ) ---
+    $result_to_return = array('questionnaire' => $final_text);
+    log_to_file("[generateAndShowQuestionnaire] 7. FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
+    
+    return $result_to_return;
+}
+ 
+
+
+ 
+public function notifyAdmins($params)
+{
+    log_to_file("--- [notifyAdmins] EXECUTED ---");
+    log_to_file("Full params received: " . json_encode($params, JSON_UNESCAPED_UNICODE));
+
+    if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
+        log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
+        return false;
+    }
+
+    $template = !empty($params['params']['message_template']) ? $params['params']['message_template'] : '';
+    $context = $params['context'];
+    
+    // --- ПОДГОТОВКА ПЕРЕМЕННЫХ ДЛЯ ЗАМЕНЫ ---
+    $placeholders = [];
+    $values = [];
+
+    // --- ШАГ 1: СПЕЦИАЛЬНАЯ ОБРАБОТКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ ---
+    // Извлекаем вложенный массив с данными пользователя, если он есть
+    //$user_info = isset($context['user_info']) && is_array($context['user_info']) ? $context['user_info'] : [];
+	$user_info = isset($params['user_info']) && is_array($params['user_info']) ? $params['user_info'] : [];
+    
+    // Вручную добавляем переменные пользователя, чтобы они всегда были
+    $placeholders[] = '{user_firstname}';
+    $values[] = isset($user_info['first_name']) ? $user_info['first_name'] : 'Гость';
+
+    $placeholders[] = '{user_lastname}'; // На случай, если вы захотите использовать
+    $values[] = isset($user_info['last_name']) ? $user_info['last_name'] : '';
+
+    $placeholders[] = '{username}';
+    $values[] = isset($user_info['username']) ? '@' . $user_info['username'] : '';
+    
+    $placeholders[] = '{user_id}';
+    $values[] = isset($user_info['id']) ? $user_info['id'] : 'N/A';
+
+    // --- ШАГ 2: ДИНАМИЧЕСКАЯ ОБРАБОТКА ВСЕХ ОСТАЛЬНЫХ ПЕРЕМЕННЫХ ---
+    // Автоматически собираем все, что лежит в "рюкзаке" (results, total_score, chat_id, questionnaire и т.д.)
+    foreach ($context as $key => $value) {
+        // Пропускаем массивы (например, сам user_info) и уже обработанные ключи
+        if (!is_array($value) && !in_array('{' . $key . '}', $placeholders)) {
+            $placeholders[] = '{' . $key . '}';
+            $values[] = $value;
+        }
+    }
+    
+    // --- ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ ---
+    $message_to_send = str_replace($placeholders, $values, $template);
+
+    // --- ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА ---
+    $chat_ids_from_constructor = $params['params']['chat_ids'];
+
+    foreach ($chat_ids_from_constructor as $recipient_entry) {
+        // Применяем замену переменных к КАЖДОМУ ID получателя
+        $processed_recipient_id = str_replace($placeholders, $values, $recipient_entry);
+        $processed_recipient_id = trim($processed_recipient_id);
+        
+        if (is_numeric($processed_recipient_id)) {
+            log_to_file("[notifyAdmins] Sending message to processed ID: {$processed_recipient_id}");
+            $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $message_to_send, null, ['parse_mode' => 'HTML']);
+        } else {
+            log_to_file("[notifyAdmins] SKIPPING invalid recipient entry: '{$processed_recipient_id}'");
+        }
+    }
+    
+    return true;
+}
+
+    // ===================================================================
+    // --- ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя) ---
+    // ===================================================================
+    public function validate_none($params) { return true; }
+    public function validate_email($params) {
+        $user_text = trim($params['user_text']);
+        if (filter_var($user_text, FILTER_VALIDATE_EMAIL)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите корректный email-адрес.");
+        return false;
+    }
+    public function validate_phone($params) {
+        $user_text = trim($params['user_text']);
+        $cleaned_phone = preg_replace('/[^\d+]/', '', $user_text);
+        if (preg_match('/^(\+?\d{10,12})$/', $cleaned_phone)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите корректный номер телефона.");
+        return false;
+    }
+    public function validate_fio($params) {
+        $user_text = trim($params['user_text']);
+        if (preg_match('/^([a-zA-Zа-яА-ЯёЁ\-]+)\s+([a-zA-Zа-яА-ЯёЁ\-]+)(\s+[a-zA-Zа-яА-ЯёЁ\-]+)?$/u', $user_text)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите фамилию и имя (и, по желанию, отчество).");
+        return false;
+    }
+    public function validate_url($params) {
+        $user_text = trim($params['user_text']);
+        if (filter_var($user_text, FILTER_VALIDATE_URL)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, отправьте корректную ссылку, начинающуюся с http:// или https://");
+        return false;
+    }
+    public function validate_hh_resume($params) {
+        $user_text = trim($params['user_text']);
+        if (!filter_var($user_text, FILTER_VALIDATE_URL)) {
+            $this->sendValidationError($params['chat_id'], "Это не похоже на ссылку."); return false;
+        }
+        $url_parts = parse_url($user_text);
+        if (isset($url_parts['host']) && (strpos($url_parts['host'], 'hh.ru') !== false)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, отправьте ссылку именно на сайт hh.ru");
+        return false;
+    }
+    public function validate_text_only($params) {
+        $user_text = trim($params['user_text']);
+        if (preg_match('/^[a-zA-Zа-яА-ЯёЁ\s\-]+$/u', $user_text)) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите только текст (без цифр и спецсимволов).");
+        return false;
+    }
+    public function validate_integer_only($params) {
+        $user_text = trim($params['user_text']);
+        if (filter_var($user_text, FILTER_VALIDATE_INT) !== false) { return true; }
+        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите только целое число.");
+        return false;
+    }
+
+    // ===================================================================
+    // --- ПРИВАТНЫЕ ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
+    // ===================================================================
+    
+    private function sendValidationError($chat_id, $error_text)
+    {
+        $formatted_error_text = "❗ <code>" . htmlspecialchars($error_text) . "</code>";
+        $options = array('parse_mode' => 'HTML');
+        $sentTextMessage = $this->objTGbot->sendMessage($this->token, $chat_id, $formatted_error_text, null, $options);
+        
+        if (isset($sentTextMessage['ok']) && $sentTextMessage['ok'] === true && isset($sentTextMessage['result']['message_id'])) {
+            $text_message_id = $sentTextMessage['result']['message_id'];
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            }
+/*             sleep(4);
+            $sentStickerMessage = $this->objTGbot->sendSticker($this->token, $chat_id, self::DELETION_EFFECT_STICKER_ID);
+            $this->objTGbot->deleteMessage($this->token, $chat_id, $text_message_id);
+            if (isset($sentStickerMessage['ok']) && $sentStickerMessage['ok'] === true && isset($sentStickerMessage['result']['message_id'])) {
+                $sticker_message_id = $sentStickerMessage['result']['message_id'];
+                usleep(1500000);
+                $this->objTGbot->deleteMessage($this->token, $chat_id, $sticker_message_id);
+            } */
+        }
+    }
+}

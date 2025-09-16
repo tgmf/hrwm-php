@@ -1,0 +1,47 @@
+<?
+/*
+	абстрактный класс
+*/
+
+abstract class Base
+{
+    protected $config;
+
+    // Базовый конструктор принимает конфиг
+    public function __construct(array $config)
+    {
+        $this->config = $config;
+    }
+
+    // Метод для редиректа
+	public function redirect($url) 
+	{
+		echo "<script> window.setTimeout(function() { window.location = '{$url}'; }, 1); </script>";
+		exit();
+	}	
+	
+		// получаем  из конфига 
+	public function getFromConfig(
+			$key	// 'tokens.BOT_TOKEN', 'apiUrl.apiUrlTG', 'tables.users' ... 
+	)
+	{
+		$keys = explode('.', $key); // разбиваем ключ типа 'tables.users' на ['tables', 'users']
+		$value = $this->config;
+
+		foreach ($keys as $k) {
+			if (isset($value[$k])) {
+				$value = $value[$k];
+			} else {
+				throw new Exception("Ключ '{$key}' не найден в конфиге.");
+			}
+		}
+		return $value;
+	}
+	
+		// получаем доступ к объекту с соединением с БД objDatabase
+	public function getObjDatabase(Data $objDatabase)
+	{
+		$this -> objDatabase = $objDatabase;
+	}	
+	
+}

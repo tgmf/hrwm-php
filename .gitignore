@@ -1,0 +1,204 @@
+# =====================================
+# PHP TELEGRAM BOT MANAGEMENT SYSTEM
+# .gitignore File
+# =====================================
+
+# ====================
+# SECURITY & CREDENTIALS
+# ====================
+
+# Configuration files with sensitive data
+config.php
+config_local.php
+config_dev.php
+config_prod.php
+.env
+.env.local
+.env.production
+
+# Database backups and exports
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+database/
+backups/
+dumps/
+
+# ====================
+# LOG FILES & MONITORING
+# ====================
+
+# Application logs
+*.log
+logs/
+log/
+error_log*
+php_error.log
+php_cron_error.log
+platform_journal.log
+webhook_log.txt
+cron_log.txt
+
+# Debug and monitoring files
+error_monitor_state.txt
+debug.txt
+debug_log.txt
+*_debug.txt
+*_log.txt
+
+# Processing logs
+processing/**/*.log
+processing/**/debug_log.txt
+classes/scenario_refresh_log.txt
+
+# ====================
+# UPLOADS & USER CONTENT
+# ====================
+
+# File uploads
+uploads/
+upload/
+files/
+attachments/
+bot_photos/
+media/
+
+# Temporary uploads
+tmp/
+temp/
+temporary/
+
+# ====================
+# DEVELOPMENT & TOOLS
+# ====================
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Node.js (if using build tools)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# Composer (PHP dependency manager)
+vendor/
+composer.phar
+composer.lock
+
+# ====================
+# SYSTEM & CACHE FILES
+# ====================
+
+# Operating system files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# PHP cache and session files
+*.cache
+cache/
+sessions/
+tmp/
+
+# ====================
+# BACKUP & ARCHIVE FILES
+# ====================
+
+# Database backups with timestamps
+*_backup_*.php
+*_backup_*.sql
+tables_backup_*.php
+schema_backup_*.sql
+
+# Archive files
+*.zip
+*.tar
+*.tar.gz
+*.rar
+*.7z
+
+# ====================
+# SENSITIVE DATA PATTERNS
+# ====================
+
+# Files that might contain API keys or tokens
+*token*
+*secret*
+*key*
+*credentials*
+*password*
+
+# Bot-specific sensitive files
+bot_tokens.txt
+api_keys.txt
+webhooks.txt
+
+# ====================
+# TESTING & DEVELOPMENT
+# ====================
+
+# Test files and directories
+tests/tmp/
+tests/cache/
+tests/logs/
+phpunit.xml
+.phpunit.result.cache
+
+# Development tools
+.php_cs.cache
+.php-cs-fixer.cache
+
+# ====================
+# PROJECT SPECIFIC
+# ====================
+
+# Telegram bot specific
+webhook_debug.txt
+bot_responses.log
+tg_updates.log
+
+# User data exports
+user_exports/
+analytics_exports/
+reports/
+
+# Temporary processing files
+processing/tmp/
+processing/cache/
+processing/uploads/
+
+# Generated schema files (if auto-generated)
+# Uncomment if these should not be tracked:
+# tables.php
+# tables2.php
+
+# ====================
+# EXCEPTIONS (FORCE INCLUDE)
+# ====================
+
+# Force include important structure files
+!.gitkeep
+!README.md
+!composer.json
+
+# Force include example config (without sensitive data)
+# !config.example.php
+
+# ====================
+# END OF .gitignore
+# ====================

@@ -1,0 +1,24 @@
+.sticky-table-container {
+  /* Задаем максимальную высоту и включаем прокрутку ТОЛЬКО для этого блока */
+  max-height: 87vh; /* 75% высоты экрана. Можете поставить  или любое другое значение 700px */
+  overflow-y: auto;
+  position: relative; /* Обязательно для корректной работы sticky */
+}
+
+.sticky-table-container thead th {
+  /* Заставляем заголовок "прилипать" к верху контейнера */
+  position: sticky;
+  top: 0;
+  z-index: 2; /* Чтобы заголовок был поверх содержимого */
+
+  /* Используем ваш цвет фона из .table-success или любой другой */
+  background-color: #d1e7dd; /* Это цвет .table-success из Bootstrap */
+  /* Если хотите другой, например, зеленый из шапки, используйте его */
+  /* background-color: #28a745; color: white; */
+}
+
+/* НОВОЕ ПРАВИЛО ДЛЯ РАЗМЕРА ШРИФТА */
+.sticky-table-container td,
+.sticky-table-container th {
+  font-size: 0.85rem; 
+}
