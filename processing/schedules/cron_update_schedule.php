@@ -1,6 +1,6 @@
 <?php
 // Файл: /.../processing/schedules/cron_update_schedule.php
-// Этот файл запускается по расписанию (крон) https://helpseller.ru/__HR/processing/schedules/cron_update_schedule.php
+// Этот файл запускается по расписанию (крон)
 
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое

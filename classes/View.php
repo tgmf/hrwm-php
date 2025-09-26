@@ -1203,7 +1203,7 @@ function viewSubscribersTable(
 						'Блокировка пользователя',          // Заголовок
 						"Блокировать пользователя <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="id_bot_lock_tg_user" value="'.$id_bot.'"> 
 							<input type="hidden" name="page" value="lock_tg_user"> 
 							<input type="hidden" name="chat_id_lock_tg_user" value="'.$chat_id.'"> 
@@ -1221,7 +1221,7 @@ function viewSubscribersTable(
 						'История взаимодествия с пользователем',          // Заголовок
 						"Перейти к истории взаимодействия с пользователем <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
 						
-						'<form method="GET" action="https://helpseller.ru/__HR/siteRouter.php">
+						'<form method="GET" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="id_bot_history_tg_user" value="'.$id_bot.'"> 
 							<input type="hidden" name="page" value="history_tg_user"> 
 							<input type="hidden" name="chat_id_history_tg_user" value="'.$chat_id.'"> 
@@ -1917,7 +1917,7 @@ comment
 						'Отредактировать',          // Заголовок
 						$scenario_name.$comment,  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=redact_info_scenario" id = "formredact_info_scenario'.$id_scenario.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=redact_info_scenario" id = "formredact_info_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'"> 
 							<button type="submit" class="btn btn-success" name = "redact_info_scenario" form = "formredact_info_scenario'.$id_scenario.'">Выполнить</button>
 						</form>',
@@ -1960,7 +1960,7 @@ comment
 						'Связать с ботом',          // Заголовок
 						$choiceBotSelect,  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=connect_bot" id = "formconnect_bot'.$id_scenario.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=connect_bot" id = "formconnect_bot'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
 							<input type="hidden" name="id_bot" value="'.$id_bot.'">
 							<button type="submit" class="btn btn-success" name = "connect_bot" form = "formconnect_bot'.$id_scenario.'">Выполнить</button>
@@ -1977,7 +1977,7 @@ comment
 						'Редактировать сценарий',          // Заголовок
 						"Перейти к редактированию сценария <b>[$id_scenario] $name </b>?",  // Содержимое
 						
-						'<a href="https://helpseller.ru/__HR/controllers/scenarios/scenarioController.php?id_scenario=' . $id_scenario . '" class="btn btn-primary">Редактировать</a>',	
+						'<a href="https://tgbot.tech/controllers/scenarios/scenarioController.php?id_scenario=' . $id_scenario . '" class="btn btn-primary">Редактировать</a>',	
 						'Редактировать сценарий',           // Подсказка при наведении 
 						$disabled
 			);				
@@ -1991,7 +1991,7 @@ comment
 						'Клонировать сценарий',          // Заголовок
 						"Вы действительно хотите Клонировать сценарий <b>[$id_scenario] $name </b>?",  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=clone_scenario" id = "clone_scenario'.$id_scenario.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=clone_scenario" id = "clone_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
 							<button type="submit" class="btn btn-success" name = "clone_scenario" form = "clone_scenario'.$id_scenario.'">Клонировать</button>
 						</form>',
@@ -2008,7 +2008,7 @@ comment
 						'Удалить сценарий',          // Заголовок
 						"Вы действительно хотите удалить сценарий <b>[$id_scenario] $name </b>?",  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=delete_scenario" id = "delete_scenario'.$id_scenario.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=delete_scenario" id = "delete_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
 							<button type="submit" class="btn btn-danger" name = "delete_scenario" form = "delete_scenario'.$id_scenario.'">Удалить</button>
 						</form>',
@@ -2064,7 +2064,7 @@ function viewList()
 {
     print '
         <div class="list-group">
-            <form method="post" action="https://helpseller.ru/__HR/controllers/modules/tests/testsController.php">
+            <form method="post" action="https://tgbot.tech/controllers/modules/tests/testsController.php">
                 <button type="submit" class="list-group-item list-group-item-action">Тесты</button>
             </form>
             <form method="post" action="">
@@ -2262,7 +2262,7 @@ function viewTestsListTable(
 						'Отредактировать',          // Заголовок
 						$test_name.$comment,  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=redact_info_test" id = "formredact_info_test'.$id_test.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=redact_info_test" id = "formredact_info_test'.$id_test.'">
 							<input type="hidden" name="id_test" value="'.$id_test.'"> 
 							<button type="submit" class="btn btn-success" name = "redact_info_test" form = "formredact_info_test'.$id_test.'">Выполнить</button>
 						</form>',
@@ -2337,7 +2337,7 @@ function viewTestsListTable(
 						'Связать со сценарием',          // Заголовок
 						$Checkboxes,  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=connect_test_scenario" id = "connect_test_scenario'.$id_test.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=connect_test_scenario" id = "connect_test_scenario'.$id_test.'">
 							<input type="hidden" name="id_test" value="'.$id_test.'">
 							<button type="submit" class="btn btn-success" name = "connect_test_scenario">Выполнить</button>
 						</form>',
@@ -2354,7 +2354,7 @@ function viewTestsListTable(
 						"Перейти к редактированию теста <b>[$id_test] $name </b>?",  // Содержимое
 
 						
-						'<form method="GET" action="https://helpseller.ru/__HR/siteRouter.php">
+						'<form method="GET" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="page" value="redact_test"> 
 							<input type="hidden" name="id_test" value="' . $id_test . '"> 
 							<button type="submit" class="btn btn-success" name="redact_test">Редактировать</button>
@@ -2409,7 +2409,7 @@ $this->view_modal_icon_button(
     $MassContentTest,         // Содержимое (ваш UL/LI список)
     
     // --- ИЗМЕНЕНИЕ ЗДЕСЬ: ДОБАВЛЯЕМ id="form-order-ID" ---
-    '<form id="form-order-'.$id_test.'" method="POST" action="https://helpseller.ru/__HR/processing/tests/testProc.php">
+    '<form id="form-order-'.$id_test.'" method="POST" action="https://tgbot.tech/processing/tests/testProc.php">
         <!-- Мы будем отправлять данные в наш универсальный обработчик -->
         <input type="hidden" name="action" value="update_order_with_redirect"> <!-- Новый action! -->
         <input type="hidden" name="id_test" value="' . $id_test . '"> 
@@ -2447,7 +2447,7 @@ $selected_value = isset($decoded->value) ? $decoded->value : 0;   // Значе�
 $form_id = 'set_score_form_' . $id_test; // Уникальный ID формы по ID теста
 
 $cont = '
-<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php" id="' . $form_id . '">
+<form method="POST" action="https://tgbot.tech/siteRouter.php" id="' . $form_id . '">
   <input type="hidden" name="page" value="score_test"> 
   <input type="hidden" name="id_test" value="' . $id_test . '"> 
   <input type="hidden" name="score_test" value="1">	
@@ -2574,7 +2574,7 @@ $cont = '
 						'Удалить тест',          // Заголовок
 						"Вы действительно хотите удалить тест <b>[$id_test] $name </b>?",  // Содержимое
 						
-						'<form method="POST" action="https://helpseller.ru/__HR/siteRouter.php?page=delete_test" id = "delete_test'.$id_test.'">
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=delete_test" id = "delete_test'.$id_test.'">
 							<input type="hidden" name="id_test" value="'.$id_test.'">
 							<button type="submit" class="btn btn-danger" name = "delete_test" form = "delete_test'.$id_test.'">Удалить</button>
 						</form>',
@@ -2830,7 +2830,7 @@ public function viewInfoBlock(
                                     <input type="text" class="form-control testInputs" name="textBtn.'.$key.'" value="'.htmlspecialchars($buttonText).'" title="'.htmlspecialchars(isset($keyboard_json['inline_keyboard'][0][$varIndex]['callback_data']) ? $keyboard_json['inline_keyboard'][0][$varIndex]['callback_data'] : '').'" data-bs-toggle="tooltip" data-bs-placement="top">
                                 </div>
                                 <div class="col-md-1">
-                                    <form method="POST" action="https://helpseller.ru/__HR/processing/tests/testProc.php" style="display:inline;">
+                                    <form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
                                         <input type="hidden" name="keyVar" value="'.$key.'">
                                         <button class="btn btn-sm btn-outline-danger" type="submit" name="btnDelVar">×</button>
                                     </form> 
@@ -2841,7 +2841,7 @@ public function viewInfoBlock(
                 }
                 echo '
                         </div>
-                        <form method="POST" action="https://helpseller.ru/__HR/processing/tests/testProc.php" style="display:inline;">
+                        <form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
                             <button class="btn btn-sm btn-outline-success add-answer" type="submit" name="btnAddVar">Добавить ответ</button>
                         </form> 
                     </div>
@@ -2965,7 +2965,7 @@ public function viewInfoBlock(
 						// напечатаем элемент DeActive 
 					print'
 						<li class="page-item">
-						  <form method="POST" action="https://helpseller.ru/__HR/processing/tests/testProc.php">
+						  <form method="POST" action="https://tgbot.tech/processing/tests/testProc.php">
 							<input type="hidden" name="state_key" value="'.$state_key.'">
 							<button type="submit" class="page-link" >
 							  '.$state_key.'

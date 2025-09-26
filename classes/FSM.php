@@ -94,7 +94,10 @@ class FSM extends Base
 			$id_bot,				// id_bot 
 			$current_state,         // next_state следующее состояние (ключ следующего шага) 
             $module_key,       		// module_key  
-            $next_module_id  		// next_module_id  
+            $next_module_id,   		// next_module_id  
+			$next_m, 
+			$id_scenario
+			
 	) 
 	{
 		// проверим есть ли вообще chat_id и id_bot
@@ -115,6 +118,7 @@ class FSM extends Base
 						SET 		 
 							current_state = :current_state,
 							module_key = :module_key,
+							id_scenario = :id_scenario,
 							module_id = :module_id,
 							date_last_visit = NOW() 
 						WHERE
@@ -127,6 +131,7 @@ class FSM extends Base
 			$params = 	[   
 							'current_state' => $current_state,
 							'module_key' => $module_key,
+							'id_scenario' => $id_scenario,
 							'module_id' => $next_module_id,
 							'chat_id' => $chat_id,
 							'id_bot' => $id_bot

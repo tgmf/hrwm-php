@@ -37,7 +37,7 @@ $query = "
     // на странице со списком расписаний, и просто добавь в конце id.
     
     // Формируем URL для редиректа с "антикеш" параметром
-    $redirect_url = '/__HR/controllers/modules/schedules/schedulesListController.php?nocache=' . time();
+    $redirect_url = '../../controllers/modules/schedules/schedulesListController.php?nocache=' . time();
     
     // Выполняем редирект
     header('Location: ' . $redirect_url);
