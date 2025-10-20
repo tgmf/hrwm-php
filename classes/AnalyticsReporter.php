@@ -18,23 +18,48 @@ class AnalyticsReporter
         $this->objTGbot = $objTGbot;
     }
 
-    public function generateAnalyticsReport($bot_token, $group_chat_id, $id_bot, $id_user)
+
+	/*
+		обновляет дашбоарды в группе
+	*/
+    public function generateAnalyticsReport(
+		$bot_token, 		// токен бота
+		$group_chat_id, 	// chat_id группы 
+		$id_bot, 			// id бота
+		$id_user			// id владельца бота 
+	)
     {
-        $report_text = $this->generateAnalyticsText($id_bot, $id_user);
+		// генерировать дашборды 
+        $report_text = $this->generateAnalyticsText(
+			$id_bot, 
+			$id_user
+		);
+		//echo 'report_text: '.$report_text.'<br><br>';
+		
         $message_type = 'analytics_report_' . $id_bot;
-        $this->postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $report_text);
+		$this->postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $report_text);
     }
 
-    private function generateAnalyticsText($id_bot, $id_user)
+
+	/*
+		генерирует дашбоарды 
+	*/
+    private function generateAnalyticsText(
+		$id_bot, 
+		$id_user
+	)
     {
+		
         // --- Общая информация о боте ---
-        $bot_info_array = $this->objBots->getAllAboutBot($id_bot);
-        $bot_name = !empty($bot_info_array) && isset($bot_info_array[0]['bot_name_user']) ? $bot_info_array[0]['bot_name_user'] : 'Бот #' . $id_bot;
+         $bot_info_array = $this->objBots->getAllAboutBot($id_bot);
+         $bot_name = !empty($bot_info_array) && isset($bot_info_array[0]['bot_name_user']) ? $bot_info_array[0]['bot_name_user'] : 'Бот #' . $id_bot;
+		//$bot_name = 'Аналитика для бота #' . $id_bot; // Временное имя для теста
+		
 
         $header = "📊 <b>Аналитика по боту: {$bot_name}</b>\n";
         $header .= "<i>Отчет обновлен: " . date('d.m.Y H:i') . "</i>";
 
-        // --- Используем ВАШИ рабочие методы для получения данных ---
+        // --- Используем рабочие методы для получения данных ---
         $total_subscribers = $this->objAnalytics->getSubscribersCount($id_user, $id_bot);
         $banned_users = $this->objAnalytics->getBannedUsersCount($id_user, $id_bot);
         
@@ -56,6 +81,8 @@ class AnalyticsReporter
         $total_booking_candidates = $active_booking_users + $cancellation_users;
         
         $stuck_steps_raw = $this->getStuckStepsSummary($id_bot);
+		
+		
         $stuck_users = 0;
         if (!empty($stuck_steps_raw)) {
             foreach ($stuck_steps_raw as $row) {
@@ -86,7 +113,9 @@ class AnalyticsReporter
         // --- Получение данных для остальных блоков ---
         $average_total_score = $this->getAverageTotalScorePerValidAttempt($id_bot);
         $average_time_seconds = $this->getAverageCompletionTime($id_bot);
+		
         $question_time_data = $this->getQuestionTimeAnalytics($id_bot);
+		
         $avg_time_per_question = $question_time_data['overall_average'];
         $slowest_questions = $question_time_data['top_slowest'];
         $cancellation_reasons = $this->getInterviewCancellationReasons($id_bot);
@@ -192,7 +221,7 @@ class AnalyticsReporter
         }
         if (!empty($merged_answers)) {
             $body .= "\n\n<b>🚫 Провальные ответы кандидатов:</b>\n";
-            foreach (array_slice($merged_answers, 0, 5) as $item) {
+            foreach (array_slice($merged_answers, 0, 3) as $item) {
                 $question_text = preg_replace('/\s+/', ' ', strip_tags($item['question']));
                 if (mb_strlen($question_text, 'UTF-8') > 40) { $question_text = mb_substr($question_text, 0, 40, 'UTF-8') . '...'; }
                 $answer_text = preg_replace('/\s+/', ' ', strip_tags($item['answer']));
@@ -240,7 +269,7 @@ class AnalyticsReporter
             $body .= "\n\n<b>📌 Шаги, на которых застряли кандидаты:</b>\n";
             $count = 0;
             foreach ($stuck_steps_raw as $item) {
-                if ($count >= 10) break;
+                if ($count >= 5) break;
                 
                 $step_text = $item['step_text'];
                 $stuck_count = $item['stuck_count'];
@@ -259,7 +288,7 @@ class AnalyticsReporter
                 $count++;
             }
             
-            // Добавляем список chat_id для "Шаг старт и расписание"
+/*             // Добавляем список chat_id для "Шаг старт и расписание"
             $step_not_found_chat_ids = $this->getStepNotFoundChatIds($id_bot);
             if (!empty($step_not_found_chat_ids)) {
                 $body .= "\n<b>🔍 Chat ID пользователей на шаге \"Шаг старт и расписание\":</b>\n";
@@ -268,23 +297,52 @@ class AnalyticsReporter
                     $chat_id_list[] = $chat_data['chat_id'];
                 }
                 $body .= "<code>" . implode(", ", $chat_id_list) ."</code>\n";
-            }
+            } */
         }
         
+		
         return $header . $body;
     }
 
     private function postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $text)
     {
-        $sql_find = "SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? LIMIT 1";
-        $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), false, true);
-        $message_id_to_edit = (is_array($result) && isset($result['message_id'])) ? $result['message_id'] : null;
+        $sql_find = "SELECT 
+						message_id 
+					FROM 
+						bot_pinned_messages 
+					WHERE 
+						group_chat_id = ? 
+					AND 
+						message_type = ? 
+					LIMIT 
+						1";
+						
+        $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), 1, 1);
+		//print_r($result);
+		
+        $message_id_to_edit = (is_array($result) && isset($result[0]['message_id'])) ? $result[0]['message_id'] : null;
+		//echo 'message_id_to_edit: '.$message_id_to_edit.'<br>';
+		
+		
         if ($message_id_to_edit) {
-            $this->objTGbot->editMessageText($bot_token, $group_chat_id, $message_id_to_edit, $text, null, array('parse_mode' => 'HTML', 'disable_web_page_preview' => true));
+				$this->objTGbot->editMessageText(
+					$bot_token, 
+					$group_chat_id, 
+					$message_id_to_edit, 
+					$text, 
+					null, 
+					array('parse_mode' => 'HTML', 'disable_web_page_preview' => true)
+			);
+			
             return;
         }
-        $response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, array('parse_mode' => 'HTML', 'disable_web_page_preview' => true));
-        if (isset($response['ok']) && $response['ok'] === true) {
+        
+		$response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, array('parse_mode' => 'HTML', 'disable_web_page_preview' => true));
+		file_put_contents(__DIR__ . '/../processing/analytics/telegram_api_log.txt', date('Y-m-d H:i:s') . " | Group: {$group_chat_id} | Response: " . json_encode($response, JSON_UNESCAPED_UNICODE) . "\n\n", FILE_APPEND);
+
+
+        
+		if (isset($response['ok']) && $response['ok'] === true) {
             $new_message_id = $response['result']['message_id'];
             $this->objData->Query("DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?", array($group_chat_id, $message_type), false, false);
             $this->objData->Query("INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)", array($group_chat_id, $message_type, $new_message_id), false, false);

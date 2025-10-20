@@ -270,6 +270,8 @@ class ActionHandler
             'score' => $totalScore
         );
     }
+
+
  
 public function generateAndShowQuestionnaire($params)
 {
@@ -300,7 +302,7 @@ public function generateAndShowQuestionnaire($params)
     log_to_file("[generateAndShowQuestionnaire] 4. Last try found: #{$last_try_number}");
 
     // --- 3. ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ (БЕЗ ИЗМЕНЕНИЙ) ---
-    $sql = "
+/*     $sql = "
         SELECT t1.*
         FROM fsm_states_history t1
         INNER JOIN (
@@ -310,7 +312,21 @@ public function generateAndShowQuestionnaire($params)
             GROUP BY state_key
         ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.max_id
         ORDER BY t1.id ASC
-    ";
+    "; */
+
+	// получаем первые ответы нажатия без повторов даже если такие были
+	$sql = "
+		SELECT t1.*
+		FROM fsm_states_history t1
+		INNER JOIN ( 
+			SELECT state_key, MIN(id) as min_id 
+			FROM fsm_states_history
+			WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
+			GROUP BY state_key 
+		) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
+		ORDER BY t1.id ASC
+	";	
+	
     
     $stmt_history = $this->pdo->prepare($sql);
     $stmt_history->execute(array(

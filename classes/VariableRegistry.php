@@ -36,6 +36,10 @@ class VariableRegistry extends Base
             '{last_name}'  => ['label' => 'Фамилия пользователя', 'type' => 'string', 'source' => 'Система'],
             '{username}'   => ['label' => 'Никнейм (@username)', 'type' => 'string', 'source' => 'Система'],
             '{chat_id}'    => ['label' => 'ID пользователя в Telegram', 'type' => 'number', 'source' => 'Система'],
+
+            '{chat_ids}'      => ['label' => 'ID чата для уведомлений (ЛС)', 'type' => 'string', 'source' => 'Сценарий'],
+            '{group_chat_id}' => ['label' => 'ID группы для уведомлений', 'type' => 'string', 'source' => 'Сценарий']
+			
         ];
 
         // ==========================================================
@@ -64,7 +68,7 @@ class VariableRegistry extends Base
         // ==========================================================
         // Категория 3: Переменные от модулей
         // ==========================================================
-$module_variables = [
+        $module_variables = [
             // От модуля 'schedule' (через действия injectBookingStatus или getBookingInfo)
             '{booking_status}' => ['label' => 'Статус записи', 'type' => 'string', 'source' => 'Модуль Расписание'],
             

@@ -5,6 +5,7 @@
 //
 //
 
+// echo 'CountAllSubscribersByFiltStatus '.$CountAllSubscribersByFiltStatus;
 // Контейнер всей формы
 echo '<div class="container mt-4">'; 
 
@@ -17,7 +18,7 @@ echo '<pre>'; */
 			 
 			$AllIdUserIdFilterSubscribers, 		// массив с подписчиками
 			$AllGetBots, 				// массив с ботами
-			'Подписчики',				// заголовок
+			'Подписчики: '.$CountAllSubscribersByFiltStatus,				// заголовок
 			'table-success sticky-top',	// класс шапки таблицы table-success sticky-top
 			''							// basket or work
 		); 		

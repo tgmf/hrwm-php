@@ -29,12 +29,12 @@ class History extends Base
             return false;
         }
 		
-/* 		
+		
      // =================================================================
         // БЛОК ЗАЩИТЫ ОТ ДВОЙНЫХ НАЖАТИЙ (С ИСПРАВЛЕННЫМ СИНТАКСИСОМ)
         // =================================================================
         
-        $debounce_seconds = 3; 
+/*         $debounce_seconds = 600; 
 
         if (isset($data['chat_id'], $data['id_info_block'])) {
 
@@ -54,21 +54,20 @@ class History extends Base
             $last_answer_result = $this->objDatabase->Query($sql_check, $check_params, 1, 1);
 
             if (!empty($last_answer_result[0])) {
-                $last_answer = $last_answer_result[0];
-                $last_save_timestamp = strtotime($last_answer['date_time_created']);
+                $last_save_timestamp = strtotime($last_answer_result[0]['date_time_created']);
                 $time_diff = time() - $last_save_timestamp;
 
                 if ($time_diff < $debounce_seconds) {
                     return false;
                 }
             }
-        }
+        } */
         
         // =================================================================
         // КОНЕЦ БЛОКА ЗАЩИТЫ
         // =================================================================		
 		
-		 */
+		
 		
 
         if ((empty($data['text_answer']) || is_numeric($data['text_answer'])) && !empty($data['answer']) && !empty($data['text_info_block'])) {
@@ -125,6 +124,8 @@ class History extends Base
         return $result ? true : false;
     }
 
+
+
     /**
      * Считает сумму баллов для конкретной попытки пользователя.
      */
@@ -132,14 +133,29 @@ class History extends Base
     {
         if ($try_number === null) return 0;
 
-        $query = "
+/*         $query = "
             SELECT SUM(score) as total_score 
             FROM {$this->fsmStatesHistory} 
             WHERE 
                 chat_id = :chat_id AND 
                 id_scenario = :id_scenario AND 
                 num_try = :num_try
+        "; */
+
+        $query = "		
+        SELECT SUM(score) as total_score 
+        FROM {$this->fsmStatesHistory}
+        WHERE id IN (
+            SELECT MIN(id) 
+            FROM {$this->fsmStatesHistory}
+            WHERE 
+                chat_id = :chat_id AND 
+                id_scenario = :id_scenario AND 
+                num_try = :num_try
+            GROUP BY state_key
+        )		
         ";
+		 
         $params = array(
             'chat_id' => $chat_id,
             'id_scenario' => $id_scenario,

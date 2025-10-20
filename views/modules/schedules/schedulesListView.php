@@ -12,14 +12,14 @@
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h4><i class="fa-solid fa-list-check me-2"></i>Мои расписания</h4>
-            <a href="/__HR/processing/schedules/create.php" class="btn btn-primary">
+            <a href="../../../processing/schedules/create.php" class="btn btn-primary">
                 <i class="fa-solid fa-plus me-2"></i>Создать новое расписание
             </a>
         </div>
         <div class="card-body">
             <?php if (empty($schedulesList)): ?>
                 <div class="alert alert-info text-center">
-                    У вас еще нет ни одного расписания. <a href="/__HR/processing/schedules/create.php">Создайте первое!</a>
+                    У вас еще нет ни одного расписания. <a href="../../../processing/schedules/create.php">Создайте первое!</a>
                 </div>
             <?php else: ?>
                 <div class="table-responsive">
@@ -128,7 +128,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('.link-scenario-select').forEach(select => {
         select.addEventListener('change', function() {
             this.disabled = true;
-            fetch('/__HR/processing/schedules/linkScenario.php', { 
+            fetch('/../../../processing/schedules/linkScenario.php', { 
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -167,7 +167,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const payload = Object.fromEntries(new FormData(modalForm).entries());
 
-            fetch('/__HR/processing/schedules/saveScheduleSettings.php', {
+            fetch('/../../../processing/schedules/saveScheduleSettings.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
@@ -214,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (confirm(`Вы уверены, что хотите удалить расписание "${scheduleName}"? \n\nЭто действие необратимо и удалит все связанные слоты и бронирования.`)) {
                 scheduleRow.style.opacity = '0.5';
-                fetch('/__HR/processing/schedules/deleteSchedule.php', {
+                fetch('/../../../processing/schedules/deleteSchedule.php', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ schedule_id: scheduleId })

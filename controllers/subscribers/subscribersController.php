@@ -67,10 +67,13 @@ $AllIdUserIdFilterSubscribers = $objSubscribers->getAllIdUserIdFilterSubscribers
 			'Active'	// Active чтобы показать после фильтра 
 );
 
+// посчитать количество подписчиков по фильру (активно выбранные в фильтре по боту)
+$CountAllSubscribersByFiltStatus = $objSubscribers->getCountAllSubscribersByFiltStatus('Active', $id_user);
+
 	// получим всех ботов по id_user
 $AllGetBots = $objBots->getBots(
 		$id_user,			// id_user на сайте из Users (клиенты сайта)
-		0,		// статус 1 - бот в корзине, статус 0 бот в списке ботов 
+		0,					// статус 1 - бот в корзине, статус 0 бот в списке ботов 
 		$ViewAll			// 1 показать, 0 не показывать
 );
 

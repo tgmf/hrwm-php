@@ -421,7 +421,7 @@ public function createSubscriber(
 			
 			//print_r($res);
 			
-			// если массив пустой то пользователя нет, значит создаем 
+			// если массив пустой  
 			if( empty($res) )
 			{
 				return '';
@@ -611,6 +611,47 @@ public function createSubscriber(
 
         $this->objDatabase->Query($query, $params, 0, 0);
     }
+
+
+    /**
+     * Получает количество подписчиков у бота 
+     *
+     */
+    public function getCountAllSubscribersByFiltStatus(
+		$Status,
+		$id_user
+	)
+    {
+        if ( empty($Status) || empty($id_user) ) 
+		{
+            return '';
+        }
+
+        $query = "
+            SELECT 
+                COUNT(*) as Count
+            FROM 
+                {$this->tablesubscribers}  
+            WHERE 
+                filt_status = :filt_status 
+			AND
+                id_user = :id_user 
+				
+					
+        ";
+        
+        $params = [
+			'filt_status' => $Status,
+			'id_user' => $id_user
+		];
+        $res = $this->objDatabase->Query($query, $params, 1, 1);
+		$Count =  $res[0]['Count']; 
+        
+        return empty($Count) ? '' : $Count;
+    }
+
+
+
 
 
 

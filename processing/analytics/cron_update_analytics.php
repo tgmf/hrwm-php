@@ -1,6 +1,28 @@
 <?php
-// Файл: /processing/schedules/cron_update_analytics.php
-// https://helpseller.ru/__HR/processing/analytics/cron_update_analytics.php
+// Показываем абсолютно все ошибки
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
+
+// Увеличиваем лимит памяти на всякий случай
+ini_set('memory_limit', '512M');
+
+// Регистрируем функцию, которая сработает ПЕРЕД самым завершением скрипта,
+// даже если это завершение из-за критической ошибки.
+register_shutdown_function(function () {
+    $error = error_get_last();
+    // Если была фатальная ошибка, запишем её в отдельный лог-файл
+    if ($error !== null && in_array($error['type'], [E_ERROR, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR])) {
+        $log_message = date('Y-m-d H:i:s') . " | FATAL ERROR: \n";
+        $log_message .= "Message: " . $error['message'] . "\n";
+        $log_message .= "File: " . $error['file'] . "\n";
+        $log_message .= "Line: " . $error['line'] . "\n\n";
+        
+        // ВАЖНО: лог будет в этой же папке, где лежит cron_update_analytics.php
+        file_put_contents(__DIR__ . '/fatal_error_log.txt', $log_message, FILE_APPEND);
+    }
+});
+
+// https://tgbot.tech/processing/analytics/cron_update_analytics.php
 // Этот файл запускается по расписанию (крон) для обновления ОТЧЕТОВ ПО АНАЛИТИКЕ
 
 $config = require(__DIR__ . '/../../config.php');
@@ -28,7 +50,8 @@ try {
                   FROM schedules s
                   JOIN scenarios sc ON s.id_scenario = sc.id_scenario
                   WHERE s.reporting_group_id IS NOT NULL 
-                  AND sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'";
+                  AND sc.id_bot IS NOT NULL 
+				  AND sc.id_bot != 'disconnect'";
                   
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 
@@ -54,6 +77,7 @@ try {
 
         // 4. Получаем токен для бота
         $token = $objBots->getTokenByIdBot($id_bot, 0);
+		//echo 'token: '.$token.'<br>';
 
         if (empty($token)) {
             analytics_cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи для группы {$group_id}.");
@@ -63,6 +87,12 @@ try {
         analytics_cron_log("Обработка задачи: Группа={$group_id}, Бот={$id_bot}, Владелец={$id_user}.");
 
         // 5. Вызываем главный метод из AnalyticsReporter
+
+		//echo 'token: '.$token.'<br>';		
+		// echo 'group_id: '.$group_id.'<br>';
+		// echo 'id_bot: '.$id_bot.'<br>';
+		// echo 'id_user: '.$id_user.'<br><br>';		
+		
         $reporter->generateAnalyticsReport($token, $group_id, $id_bot, $id_user);
         
         sleep(1); // Пауза, чтобы не попасть под лимиты Telegram

@@ -41,6 +41,52 @@ if ($ViewAll == 1) {
 // передаём объект objData в другие классы
 $objProfile->getObjDatabase($objData);
 
+/* 
+       $debounce_seconds = 3; 
+       $chat_id = 5847020732; 
+       $id_info_block = 80235; 
+
+        if ( isset($chat_id, $id_info_block) ) {
+			
+			
+		echo 'chat_id '.$chat_id.'<br>';
+		echo 'id_info_block '.$id_info_block.'<br>';
+			
+			
+
+            $sql_check = "SELECT `date_time_created` FROM `fsm_states_history` 
+                          WHERE `chat_id` = :chat_id AND `id_info_block` = :id_info_block
+                          ORDER BY `id` DESC 
+                          LIMIT 1";
+            
+            // =================== ИСПРАВЛЕНИЕ ЗДЕСЬ ===================
+            // Заменен короткий синтаксис [...] на array() для совместимости с PHP 5.4
+            $check_params = array(
+                'chat_id'       => $chat_id,
+                'id_info_block' => $id_info_block
+            );
+            // =========================================================
+            
+            $last_answer_result = $objData->Query($sql_check, $check_params, 1, 1);
+			//print_r($last_answer_result);
+			
+
+            if (!empty($last_answer_result[0])) {
+                $last_save_timestamp = strtotime($last_answer_result[0]['date_time_created']);
+				
+				echo $last_save_timestamp.'<br>';
+				
+                $time_diff = time() - $last_save_timestamp;
+				echo $time_diff.'<br>';
+
+                if ($time_diff < $debounce_seconds) {
+                    return false;
+                }
+            }
+        } */
+
+
+
 if ($ViewAll == 1) {
     echo '<pre>';
    // var_dump($objBlock);

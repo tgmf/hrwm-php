@@ -54,6 +54,25 @@ header('Content-Type: text/html; charset=utf-8');
 		);		
 	}	
 
+
+
+	
+	// НАСТРОЙКИ СЦЕНАРИЯ
+	if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
+	{
+		//echo 'group_chat_id '.$group_chat_id.'<br>';	
+		//echo 'chat_ids '.$chat_ids.'<br>';
+		//echo 'id_scenario '.$id_scenario.'<br>';
+		
+		// НАСТРОЙКИ СЦЕНАРИЯ
+		$objScenarios->setSettingsScenario(
+			$group_chat_id,		// group_chat_id
+			$chat_ids,			// chat_ids
+			$id_scenario		// id_scenario
+		);		
+	}	
+
+
 	
 	// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
 	if( $scenario_name != '' and $id_scenario != '' )

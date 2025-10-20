@@ -365,7 +365,7 @@ function renderSlots(slotsByDate) {
     // >>> ИЗМЕНЕННАЯ ФУНКЦИЯ loadSlots - ТЕПЕРЬ ОНА ОДНА И ВЫЗЫВАЕТ applyInitialFilter
     function loadSlots() {
         slotsContainer.innerHTML = '<div class="text-center p-5"><div class="spinner-border" role="status"><span class="visually-hidden">Загрузка...</span></div></div>';
-        fetch(`/__HR/processing/schedules/loadSlots.php?id=${scheduleId}`)
+        fetch(`/processing/schedules/loadSlots.php?id=${scheduleId}`)
             .then(response => {
                 if (!response.ok) throw new Error(`Сетевая ошибка: ${response.status} ${response.statusText}`);
                 return response.json();
@@ -421,7 +421,7 @@ function renderSlots(slotsByDate) {
         generateButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Генерация...';
         saveButton.disabled = true;
 
-        fetch(`/__HR/processing/schedules/save.php?id=${scheduleId}`, {
+        fetch(`/processing/schedules/save.php?id=${scheduleId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -483,7 +483,7 @@ function renderSlots(slotsByDate) {
         saveButton.disabled = true;
         saveButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Сохранение...';
         
-        fetch(`/__HR/processing/schedules/save.php?id=${scheduleId}`, {
+        fetch(`/processing/schedules/save.php?id=${scheduleId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -626,7 +626,7 @@ slotsContainer.addEventListener('click', function(event) {
                     </div>
                 </div>
             `;
-            fetch(`/__HR/processing/schedules/getBookingsForSlot.php?slot_id=${slotId}`)
+            fetch(`/processing/schedules/getBookingsForSlot.php?slot_id=${slotId}`)
                 .then(response => {
                     if (!response.ok) {
                         return response.text().then(text => { throw new Error(text || 'Ошибка сервера') });

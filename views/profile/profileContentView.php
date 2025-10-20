@@ -35,7 +35,7 @@ echo '<div class="container mt-4">';
 				$col, 
 				$position, 
 				$offset, 
-				'Профиль клиента', 
+				'Клиент', 
 				'h3'
 		);
 
@@ -46,7 +46,7 @@ echo '<div class="container mt-4">';
 				$col, 
 				$position, 
 				$offset, 
-				'Профиль компании', 
+				'Компания', 
 				'h3'
 		);
 
@@ -106,7 +106,7 @@ echo '<div class="container mt-4">';
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 
-	// Строка с полями Имя и Фамилия
+	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
 
@@ -159,7 +159,7 @@ echo '<div class="container mt-4">';
 	echo '</div>'; // Конец строки 
 	
 	
-	// Строка с полями Имя и Фамилия
+	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
 
@@ -192,7 +192,7 @@ echo '<div class="container mt-4">';
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 
-	// Строка с полями Имя и Фамилия
+	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
 
@@ -202,7 +202,7 @@ echo '<div class="container mt-4">';
 				12,              // col (на половину строки)
 				'',             // offset
 				'',     // required
-				'Телефон',          // label
+				'Мобильный',          // label
 				'',             // small
 				'Введите ваше номер телефона',  // placeholder
 				'',             // position
@@ -219,22 +219,69 @@ echo '<div class="container mt-4">';
 
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">';
-		
-
 
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 
-	// Строка с полями Имя и Фамилия
+
+	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
 
-
-
+/* 			// Поле "user_tg_chat_id" 
+			$objView->viewInput(
+				'user_tg_chat_id',   // id_input
+				12,              // col (на половину строки)
+				'',             // offset
+				'',     // required
+				'ЛС chat_ids',          // label
+				'',             // small
+				'Введите ваши ЛС chat_id для уведомлений через ,',  // placeholder
+				'',             // position
+				'',             // class
+				'',             // disabled
+				$MassUserProfile[0]['user_tg_chat_id'],             // value (можно сюда подставить данные из БД)
+				'text',         // type
+				'',             // text
+				'view',         // view_or_return
+				'profileForm',  // form
+				'user_tg_chat_id',   // name
+				100             // maxlength
+			); */
+			
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">';
 		
+		echo '</div>'; // Конец строки 
+	echo '</div>'; // Конец строки 
 
+
+	// Строка с полями 
+	echo '<div class="row">';
+		echo '<div class="col-md-6">';
+/* 
+			// Поле "group_tg_chat_id" 
+			$objView->viewInput(
+				'group_tg_chat_id',   // id_input
+				12,              // col (на половину строки)
+				'',             // offset
+				'',     // required
+				'Групповой chat_id',          // label
+				'',             // small
+				'Введите ваш групповой chat_id для уведомлений',  // placeholder
+				'',             // position
+				'',             // class
+				'',             // disabled
+				$MassUserProfile[0]['group_tg_chat_id'],             // value (можно сюда подставить данные из БД)
+				'text',         // type
+				'',             // text
+				'view',         // view_or_return
+				'profileForm',  // form
+				'group_tg_chat_id',   // name
+				100             // maxlength
+			); */
+		echo '</div>'; // Конец строки 
+		echo '<div class="col-md-6">';
 
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 

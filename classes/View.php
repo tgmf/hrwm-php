@@ -1115,15 +1115,15 @@ function viewSubscribersTable(
     echo '
     <div class="table-responsive border rounded shadow mb-4"> 
         <!-- Заголовок блока -->
-        <div class="text-center p-3 border-bottom fw-bold"><h3>'.$header.'</h3></div>
+        <div class="text-center p-3 border-bottom fw-bold"><h3>'.$header.'</h3></div> 
 		
         <!-- Начало таблицы -->
         <table class="table table-hover table-bordered mb-0">
             <!-- Заголовок таблицы -->
             <thead class="'.$styleTread.'">
                 <tr>
-					<th>Бот</th> 
-					<th>id кандидата</th> 
+					<th></th> 
+					<th>chat_id</th> 
 					<th>Имя</th>
 					<th>Фамилия</th>
 					<th>Никнейм</th>
@@ -1185,8 +1185,23 @@ function viewSubscribersTable(
 		
         // Выводим одну строку таблицы с данными бота
         echo '	
-            <tr> 
-				<td>'.$bot_name_user.'</td> 	
+            <tr> 	
+				<td>';
+					// генерируем селект	
+					$this->viewCheckbox(
+								$col,             // ширина колонки (например, 4)
+								$offset,          // смещение колонки (например, 2)
+								'chat_id[]',            // имя чекбокса
+								'create_segment',            // ID формы
+								'',            // текст рядом с чекбоксом
+								'create_segment',              // ID чекбокса
+								$chat_id,           // значение
+								$class,           // дополнительные классы
+								$checked,         // 'checked' если выбран
+								'view'     		// 'view' или 'return'
+						);	
+			
+		echo '	</td> 	
 				<td>'.$chat_id.'</td> 
 				<td>'.$first_name.'</td>
 				<td>'.$last_name.'</td>
@@ -1817,6 +1832,12 @@ comment
 		// date_time_created   
         $date_time_created = htmlspecialchars($row['date_time_created']); 
 		$date_time_created =  formatHumanDate($date_time_created);
+		
+		// chat_ids   
+        $value_chat_ids = htmlspecialchars($row['chat_ids']);
+		
+		// group_chat_id   
+        $value_group_chat_id = htmlspecialchars($row['group_chat_id']);
 
 		//
 		foreach( $AllGetBots as $row)
@@ -1909,7 +1930,7 @@ comment
 			);	
 
  
-			// модальное окно с кнопкой и иконкой 
+			// модальное окно Отредактировать  
 			$this->view_modal_text_button(
 						'['.$id_scenario.'] '.$name,           // Иконка
 						'',                // Цвет
@@ -1957,7 +1978,7 @@ comment
 						'fa fa-link',           // Иконка
 						'success',                // Цвет
 						'connect_bot.'.$id_scenario,           // ID модалки
-						'Связать с ботом',          // Заголовок
+						'Связать ['.$id_scenario.'] '.$name.' с ботом',          // Заголовок
 						$choiceBotSelect,  // Содержимое
 						
 						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=connect_bot" id = "formconnect_bot'.$id_scenario.'">
@@ -1968,6 +1989,68 @@ comment
 						'Связать с ботом',           // Подсказка при наведении 
 						$disabled
 			);	
+
+
+			// инпут ЛС chat_ids модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
+			$chat_ids = $this-> viewInput(
+				'chat_ids',      	// ID элемента
+				12,           			// Сколько колонок Bootstrap будет занимать контейнер
+				0,        				// Сколько колонок пропустить слева (отступ)
+				'',      		// Атрибут required (обязательно к заполнению или нет)
+				'chat_ids',     	// Название над полем (Label)
+				'Напишите chat_ids ЛС в Telegram, кому постит бот',         // Маленький текст под полем (описание)
+				'',   					// Подсказка внутри поля
+				$position,      		// Позиционирование (например, text-center)
+				$class,        			// Дополнительные классы для input
+				$disabled,      		// Атрибут disabled (отключено или нет)
+				$value_chat_ids,         			// Значение input
+				'text',          		// Тип поля (text, password, email и т.д.)
+				'text-muted',           // Класс для описания (например, text-muted)
+				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
+				'settings_scenario'.$id_scenario,           // Название формы (атрибут form)
+				'chat_ids',    	// Название поля (атрибут name)
+				100      				// Максимальная длина ввода
+			);				
+
+			// инпут группа group_chat_id модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
+			$group_chat_id = $this-> viewInput(
+				'group_chat_id',      	// ID элемента
+				12,           			// Сколько колонок Bootstrap будет занимать контейнер
+				0,        				// Сколько колонок пропустить слева (отступ)
+				'',      		// Атрибут required (обязательно к заполнению или нет)
+				'group_chat_id',     	// Название над полем (Label)
+				'Напишите chat_id группы в Telegram, куда постит бот',         // Маленький текст под полем (описание)
+				'',   					// Подсказка внутри поля
+				$position,      		// Позиционирование (например, text-center)
+				$class,        			// Дополнительные классы для input
+				$disabled,      		// Атрибут disabled (отключено или нет)
+				$value_group_chat_id,         			// Значение input
+				'text',          		// Тип поля (text, password, email и т.д.)
+				'text-muted',           // Класс для описания (например, text-muted)
+				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
+				'settings_scenario'.$id_scenario,           // Название формы (атрибут form)
+				'group_chat_id',    	// Название поля (атрибут name)
+				100      				// Максимальная длина ввода
+			);				
+		
+			// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
+			$this->view_modal_icon_button(
+						'fa fa-cog',           // Иконка
+						'success',                // Цвет
+						'settings_scenario.'.$id_scenario,           // ID модалки
+						'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
+						$chat_ids.$group_chat_id,  // Содержимое
+						
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
+							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
+							<input type="hidden" name="id_bot" value="'.$id_bot.'">
+							<button type="submit" class="btn btn-success" name = "settings_scenario" form = "settings_scenario'.$id_scenario.'">Выполнить</button>
+						</form>',
+						'Настройки сценария',           // Подсказка при наведении 
+						$disabled
+			);				
+			
+			
 			
 			// модальное окно Редактировать сценарий
 			$this->view_modal_icon_button(

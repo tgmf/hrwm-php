@@ -33,7 +33,7 @@ header('Content-Type: text/html; charset=utf-8');
 		// echo $id_bot_filt_subscribes.'<br>';
 		
 		$objSubscribers->setAtatusIdUserIdFilterSubscribers(
-			$id_user,			// пользователя сайта (админ бота)
+			$id_user,					// пользователя сайта (админ бота)
 			'Active',					// Active чтобы показать после фильтра
 			$id_bot_filt_subscribes		// id_bot
 		);
@@ -41,7 +41,7 @@ header('Content-Type: text/html; charset=utf-8');
 
 
 	// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ  	
-	if( $chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != ''  )
+	if( $chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '' )
 	{
 		
 		// echo $chat_id_lock_tg_user.'<br>';
