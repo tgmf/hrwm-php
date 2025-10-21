@@ -86,7 +86,7 @@ if (isset($update['message'])) {
         logEvent("Получена команда '002' для генерации отчета.");
         try {
             $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot);
-            $reporter->generateAndSendReportForGroup($token, $chat_id);
+            // $reporter->generateAndSendReportForGroup($token, $chat_id);
         } catch (Exception $e) {
             logEvent("Критическая ошибка при генерации отчета", ['error' => $e->getMessage()], 'ERROR');
         }
@@ -199,15 +199,15 @@ if ($prefix === 'Sch') {
         // ==========================================================
         case 'reschedule':
             
+            $schedule_id = $parentStepData['next_module_id'];
             // 1. Находим текущую активную бронь пользователя
-            $current_booking = $objScheduleModule->getUserBooking($chat_id);
+            $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
             
             if (empty($current_booking)) {
                 // На случай, если пользователь нажал кнопку, а брони уже нет
                 $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для переноса. Пожалуйста, выберите новый слот.", null);
                 // И сразу показываем календарь для новой записи
                 $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-                $schedule_id = $parentStepData['next_module_id'];
                 $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
                 $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
                 break;
@@ -236,7 +236,8 @@ if ($prefix === 'Sch') {
         // ==========================================================
  case 'cancel':
             
-            $current_booking = $objScheduleModule->getUserBooking($chat_id);
+            $schedule_id = $parentStepData['next_module_id'];
+            $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
 
             if (empty($current_booking)) {
                 $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для отмены.", null);
@@ -469,23 +470,32 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
     // --- Блок "При уходе" ---
     if ($user_input_text !== '/start') {
-        $userStateBeforeResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook, $id_scenario);
+        $userStateBeforeResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
         $userStateBefore = isset($userStateBeforeResult[0]) ? $userStateBeforeResult[0] : null;
         if ($userStateBefore) {
             $prevStepResult = $objFSMstates->getCurrentStep($id_scenario, $userStateBefore['current_state'], 'scenario', null);
             if(isset($prevStepResult[0])) {
                 $prevStepData = $prevStepResult[0];
-                $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();
-                foreach ($actionsOnExit as $action) {
-                    $hook = isset($action['hook']) ? $action['hook'] : 'process';
-                    if ($hook === 'process' || $hook === 'validate') {
-                        if ($action['function'] === 'saveUserAnswer') {
-							logEvent(
-								"Действие 'При уходе': Сохраняем ответ с предыдущего шага.",
-								['previous_step' => $userStateBefore['current_state']]
-							);
-                            $historyData = buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
-                            $actionHandler->saveUserAnswer(['historyData' => $historyData]);
+                $prevStepType = isset($prevStepData['type_text']) ? $prevStepData['type_text'] : null;
+                logEvent("Обрабатываем действия 'При уходе' с предыдущего шага.", ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType]);
+                if ($prevStepType === 'trigger') {
+                    logEvent(
+                        "Пропускаем сохранение ответа: предыдущий шаг был триггером (уведомлением)",
+                        ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType]
+                    );
+                } else {
+                    $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();
+                    foreach ($actionsOnExit as $action) {
+                        $hook = isset($action['hook']) ? $action['hook'] : 'process';
+                        if ($hook === 'process' || $hook === 'validate') {
+                            if ($action['function'] === 'saveUserAnswer') {
+                                logEvent(
+                                    "Действие 'При уходе': Сохраняем ответ с предыдущего шага.",
+                                    ['previous_step' => $userStateBefore['current_state']]
+                                );
+                                $historyData = buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
+                                $actionHandler->saveUserAnswer(['historyData' => $historyData]);
+                            }
                         }
                     }
                 }

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/log_rotation.php';
 /**
  * =========================================================================
  *  ГЛАВНАЯ ФУНКЦИЯ ЛОГИРОВАНИЯ (ФИНАЛЬНАЯ ВЕРСИЯ С МЕСТОПОЛОЖЕНИЕМ)
@@ -8,6 +9,9 @@ function logEvent($message, $context = [], $level = 'INFO')
 {
     global $id_user, $chat_id;
     $logFilePath = __DIR__ . '/platform_journal.log';
+
+    // Rotate log if needed (1MB max, keep 10 files)
+    rotateLogIfNeeded($logFilePath, 1, 10);
 
     // --- НОВОЕ: АВТОМАТИЧЕСКИ ОПРЕДЕЛЯЕМ, ОТКУДА ВЫЗВАНА ФУНКЦИЯ ---
     $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);

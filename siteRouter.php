@@ -278,6 +278,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
     }	 
 	
 
+
+	// settings_scenario Настройки сценария
+    if (isset($_POST['settings_scenario'])) 
+	{
+		
+		// маркируем 
+		$marker_settings_scenario = 'settings_scenario';
+		//echo 'settings_scenario<br>';	 
+		// получаем  id_scenario
+        $id_scenario = $_POST['id_scenario'];
+		// получаем  group_chat_id
+        $group_chat_id = $_POST['group_chat_id'];
+		// получаем ichat_ids
+        $chat_ids = $_POST['chat_ids'];
+		//echo 'group_chat_id '.$group_chat_id.'<br>';	
+		//echo 'chat_ids '.$chat_ids.'<br>';
+		//echo 'id_scenario '.$id_scenario.'<br>';
+		
+		 
+        // Подключаем обработчик отключения бота
+        require_once 'processing/scenarios/scenariosProc.php';
+        exit; // Выходим после обработки POST
+    }	 
+	
+
+
+
+
+
 	// redact_info_scenario редактировать имя и комментарий сценария  
     if (isset($_POST['redact_info_scenario'])) 
 	{

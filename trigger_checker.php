@@ -1,6 +1,7 @@
 <?php
 //phpinfo();
 
+echo 'Подключено';
 
 /**
  * ===================================================================
@@ -23,7 +24,7 @@ require_once __DIR__ . '/logger.php';
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';
 
-// logEvent("--- [CRON START] Запуск скрипта проверки триггеров ---");
+logEvent("--- [CRON START] Запуск скрипта проверки триггеров ---");
 
 $config = require(__DIR__ . '/config.php');
 require_once 'classes/requireClasses.php';
@@ -39,23 +40,46 @@ $objScheduleModule->getObjDatabase($objData);
 // БЛОК 2: ОТНОСИТЕЛЬНЫЕ ТРИГГЕРЫ ("ЗАЛИПАНИЕ") - ФИНАЛЬНАЯ ВЕРСИЯ
 // ===================================================================
 $chat_id = 'CRON_RELATIVE';
-// logEvent("Начало проверки 'залипших' пользователей.");
+logEvent("Начало проверки 'залипших' пользователей.");
 
 $now_time = date('Y-m-d H:i:s');
-$sql = "SELECT fsm.chat_id, fsm.id_bot, bots.id_user, fsm.id_scenario, fsm.current_state AS stuck_state_key, fsm.date_last_visit, fsm.last_notification_message_id, fsm.last_bot_message_id, bots.token, fsm.current_try, fsm.sent_relative_triggers FROM fsm_subscribers AS fsm JOIN bots ON fsm.id_bot = bots.id_bot WHERE (fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')";
+$sql = "	SELECT 
+				fsm.chat_id, 
+				fsm.id_bot, 
+				bots.id_user, 
+				fsm.id_scenario, 
+				fsm.current_state AS stuck_state_key, 
+				fsm.date_last_visit, 
+				fsm.last_notification_message_id, 
+				fsm.last_bot_message_id, 
+				bots.token, 
+				fsm.current_try, 
+				fsm.sent_relative_triggers 
+			FROM 
+				fsm_subscribers AS fsm 
+			JOIN 
+				bots ON fsm.id_bot = bots.id_bot 
+			WHERE 
+				(fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')
+		";
+		
 $stuck_users = $objData->Query($sql, [], true, true);
 
+/* echo '<pre>';
+print_r($stuck_users);
+echo '<pre>';
+ */
 if (empty($stuck_users)) {
-    // logEvent("Кандидатов на 'залипание' не найдено.");
+    //logEvent("Кандидатов на 'залипание' не найдено.");
 } else {
-    // logEvent("Найдено кандидатов на 'залипание': " . count($stuck_users));
+    //logEvent("Найдено кандидатов на 'залипание': " . count($stuck_users));
 
     foreach ($stuck_users as $user) {
         $chat_id = $user['chat_id'];
         $id_user = $user['id_user'];
 
         if (empty($user['id_scenario'])) { 
-            // logEvent("Пропускаем пользователя: не указан id_scenario.", ['chat_id' => $chat_id], 'DEBUG');
+             //logEvent("Пропускаем пользователя: не указан id_scenario.", ['chat_id' => $chat_id], 'DEBUG');
             continue; 
         }
         
@@ -83,7 +107,7 @@ if (empty($stuck_users)) {
             continue;
         } */
 
-        // logEvent("Проверяем 'залипшего' пользователя", ['chat_id' => $user['chat_id'], 'stuck_on_step' => $user['stuck_state_key']], 'DEBUG');
+        //logEvent("Проверяем 'залипшего' пользователя", ['chat_id' => $user['chat_id'], 'stuck_on_step' => $user['stuck_state_key']], 'DEBUG');
         
         $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key'], null, null);
         if (empty($stuck_step_data_array)) { continue; }
@@ -113,6 +137,7 @@ if (empty($stuck_users)) {
                 }
             }
         }
+		
         $possible_trigger_keys = array_unique($possible_trigger_keys);
         
         if(empty($possible_trigger_keys)) {
@@ -126,10 +151,15 @@ if (empty($stuck_users)) {
                 continue; 
             }
 
-            // logEvent("Найден триггер '{$trigger_state_key}' после шага '{$user['stuck_state_key']}'. Проверяем условия.", [], 'DEBUG');
+             //logEvent("Найден триггер '{$trigger_state_key}' после шага '{$user['stuck_state_key']}'. Проверяем условия.", [], 'DEBUG');
             
             $time_since_stuck = time() - strtotime($user['date_last_visit']);
             $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
+
+/* 
+echo '<pre>';
+print_r($conditions);
+echo '<pre>'; */
 			
 // --- ЗАМЕНИТЕ ИХ НА ЭТИ (СОВМЕСТИМАЯ ВЕРСИЯ) ---
 $sent_notifications = !empty($user['sent_relative_triggers']) ? json_decode($user['sent_relative_triggers'], true) : [];
@@ -415,11 +445,12 @@ if (empty($tasks)) {
                         $context = array_merge($user_data, ['booking_datetime' => date('Y-m-d H:i:s', $base_time)]);
                         $message_text = replaceVariables($step['message_text'], $task['chat_id'], $context);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
-                        
+
+                        logEvent("Отправляем напоминание. ", ['chat_id' => $task['chat_id'], 'target_step' => $condition['target'], 'step' => $step]);
                         $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
                         
                         if ($sent_message && isset($sent_message['result']['message_id'])) {           
-                            // logEvent("Абсолютное уведомление успешно отправлено", ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
+                            logEvent("Напоминание успешно отправлено", ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
                             $new_notification_id = $sent_message['result']['message_id'];
                             
 							$target_step_key = $condition['target'];
@@ -447,7 +478,7 @@ if (empty($tasks)) {
 							$objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
 							
                         } else {
-                            // logEvent("Не удалось отправить абсолютное уведомление!", ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], 'ERROR');
+                            logEvent("Не удалось отправить напоминание!", ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], 'ERROR');
                         }
                     
                     } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
