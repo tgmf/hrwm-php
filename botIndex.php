@@ -477,7 +477,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             if(isset($prevStepResult[0])) {
                 $prevStepData = $prevStepResult[0];
                 $prevStepType = isset($prevStepData['type_text']) ? $prevStepData['type_text'] : null;
-                logEvent("Обрабатываем действия 'При уходе' с предыдущего шага.", ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType]);
+                logEvent("Обрабатываем действия 'При уходе' с предыдущего шага.", ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType, 'prevStepResult' => $prevStepResult], 'DEBUG');
                 if ($prevStepType === 'trigger') {
                     logEvent(
                         "Пропускаем сохранение ответа: предыдущий шаг был триггером (уведомлением)",
@@ -582,6 +582,7 @@ foreach ($actionsOnEnter as $action) {
     if ($step_type === 'router') {
         $real_next_state = handleRouterLogic($nextStepData, $runtime_context);
         if ($real_next_state) { 
+            logEvent("Роутер определил следующий шаг: '{$real_next_state}'", ['router_step_key' => $state_key]);
             processStep($real_next_state, 'scenario', null, $runtime_context);
 		} else {
 			logEvent("Роутер не определил следующий шаг. Выполнение остановлено.", ['router_step_key' => $state_key], 'WARNING');
@@ -595,6 +596,7 @@ foreach ($actionsOnEnter as $action) {
         $default_target = isset($nextStepData['next_state']) ? $nextStepData['next_state'] : null;
         
         if ($default_target) {
+            logEvent("Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
             processStep($default_target, 'scenario', null, $runtime_context);
 		} else {
 			logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $state_key], 'WARNING');

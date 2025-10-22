@@ -12,7 +12,7 @@
  * @param int $max_files Maximum number of rotated files to keep (default: 10)
  * @return bool True if rotation occurred, false otherwise
  */
-function rotateLogIfNeeded($log_file_path, $max_size_mb = 5, $max_files = 10) {
+function rotateLogIfNeeded($log_file_path, $max_size_mb = 1, $max_files = 10) {
     // Check if file exists and get its size
     if (!file_exists($log_file_path)) {
         return false;
