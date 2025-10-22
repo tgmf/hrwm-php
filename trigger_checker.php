@@ -353,11 +353,13 @@ if (!empty($message_to_delete)) {
                     // 2. Поле last_bot_message_id НЕ ТРОГАЕМ.
                     // 3. В sent_relative_triggers пишем обновленный JSON.
                     $sql_update = "UPDATE fsm_subscribers SET 
+                                      current_state = :trigger_state,
                                       last_notification_message_id = :new_id,
                                       sent_relative_triggers = :processed
                                    WHERE chat_id = :chat_id AND id_bot = :id_bot";
                     
                     $objData->Query($sql_update, [
+                        'trigger_state' => $best_notification_target,
                         'new_id'    => $new_notification_id, 
                         'processed' => json_encode($sent_notifications),
                         'chat_id'   => $user['chat_id'], 
