@@ -12,6 +12,15 @@ echo 'Подключено';
  */
 
 // ===================================================================
+// БЛОК 0: РОТАЦИЯ ЛОГОВ (ДОБАВИТЬ ЭТО)
+// ===================================================================
+
+require_once __DIR__ . '/log_rotation.php';
+
+$php_error_log = __DIR__ . '/php_cron_error.log';
+rotateLogIfNeeded($php_error_log, 1, 10);
+
+// ===================================================================
 // БЛОК 1: ПОДГОТОВКА К РАБОТЕ
 // ===================================================================
 
@@ -156,6 +165,12 @@ if (empty($stuck_users)) {
             $time_since_stuck = time() - strtotime($user['date_last_visit']);
             $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
 
+            // Добавляем отладку для поиска проблемы с time_unit
+            if (!is_array($conditions)) {
+                logEvent("ОШИБКА: conditions не является массивом", ['conditions' => $conditions, 'conditions_json' => $trigger_data_array[0]['conditions_json']], "ERROR");
+                continue;
+            }
+
 /* 
 echo '<pre>';
 print_r($conditions);
@@ -168,13 +183,21 @@ if (!is_array($sent_notifications)) {
 }
 			
 			$best_notification_target = null;
-
+            
+			// Фильтруем условия - оставляем только валидные массивы
+			$conditions = array_filter($conditions, function($condition) {
+			    return is_array($condition);
+			});
+			
+			// Перенумеровываем массив после фильтрации
+			$conditions = array_values($conditions);
+			
 			// Сначала отсортируем условия по времени, от меньшего к большему
 			// чтобы гарантировать правильный порядок
 			usort($conditions, function($a, $b) {
 				// Переводим все в секунды для сравнения
 				$a_seconds = 0;
-				if (isset($a['time_value'])) {
+				if (isset($a['time_value']) && isset($a['time_unit'])) {
 					switch ($a['time_unit']) {
 						case 'minutes': $a_seconds = $a['time_value'] * 60; break;
 						case 'hours':   $a_seconds = $a['time_value'] * 3600; break;
@@ -184,7 +207,7 @@ if (!is_array($sent_notifications)) {
 				}
 
 				$b_seconds = 0;
-				if (isset($b['time_value'])) {
+				if (isset($b['time_value']) && isset($b['time_unit'])) {
 					switch ($b['time_unit']) {
 						case 'minutes': $b_seconds = $b['time_value'] * 60; break;
 						case 'hours':   $b_seconds = $b['time_value'] * 3600; break;
