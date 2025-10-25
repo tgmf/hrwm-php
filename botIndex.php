@@ -1,5 +1,4 @@
 <?php
-date_default_timezone_set('UTC');
 require_once __DIR__ . '/logger.php'; // Подключаем наш универсальный логгер
 
 // =========================================================
@@ -319,6 +318,14 @@ if ($prefix === 'Sch') {
 				
 				$nav_parts = explode(':', $nav_str);
 				$next_state_key = end($nav_parts); 
+                
+				// Prepare context data for the next step
+				$context_for_next_step = [
+					'booking_slot_id' => $slot_id,
+					'booking_datetime' => $booking_datetime_for_trigger,
+					'booking_start_time' => $slot_info['slot_time_start'],
+					'booking_end_time' => $slot_info['slot_time_end']
+				];
                 
 				if ($next_state_key) {
 					processStep($next_state_key, 'scenario', null, $context_for_next_step);
