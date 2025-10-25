@@ -153,7 +153,7 @@ public function viewToast($Toast, $type_toast = 'success')
 				VALUES 	
 						(
 							:id_user, 
-							Now(), 
+							:date_time_toast, 
 							:toast, 
 							:type_toast, 
 							:status
@@ -163,7 +163,8 @@ public function viewToast($Toast, $type_toast = 'success')
 
 			// Параметры для подстановки в SQL-запрос (вместо :token и т.д.)
 			$params = [ 
-						'id_user' => $id_user, 
+						'id_user' => $id_user,
+						'date_time_toast' => date('Y-m-d H:i:s'),
 						'toast' => $toast,
 						'type_toast' => $type_toast,
 						'status' => 0

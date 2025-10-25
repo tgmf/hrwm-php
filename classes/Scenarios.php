@@ -240,7 +240,7 @@ public function getAllScenariosForUser($id_user)
 									:status, 
 									:name,  
 									:id_bot, 
-									Now()
+									:date_time_created
 								) 			 
 						";
 												
@@ -249,8 +249,8 @@ public function getAllScenariosForUser($id_user)
 								'id_user' => $id_user,
 								'status' => $status,
 								'name' => $name,
-								'id_bot' => 'disconnect'
-								
+								'id_bot' => 'disconnect',
+								'date_time_created' => date('Y-m-d H:i:s')
 							];
 												 
 				// Выполняем
@@ -331,7 +331,7 @@ public function getAllScenariosForUser($id_user)
 									:name,  
 									:id_bot,  
 									:json_scenario,
-									Now()
+									:date_time_created
 								) 			 
 						";
 												
@@ -341,8 +341,8 @@ public function getAllScenariosForUser($id_user)
 								'status' => $status,
 								'name' => $name,
 								'id_bot' => 'disconnect',
-								'json_scenario' => $json_scenario
-								
+								'json_scenario' => $json_scenario,
+								'date_time_created' => date('Y-m-d H:i:s')
 							];
 												 
 				// Выполняем

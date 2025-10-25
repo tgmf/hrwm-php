@@ -75,13 +75,13 @@ public function createSubscriber(
             INSERT INTO {$this->tablesubscribers}
                 (id_user, id_bot, id_scenario, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
             VALUES
-                (:id_user, :id_bot, :id_scenario, :chat_id, :first_name, :last_name, :user_name, NOW(), NOW(), 0)
+                (:id_user, :id_bot, :id_scenario, :chat_id, :first_name, :last_name, :user_name, :date_time_created, :date_last_visit, 0)
             ON DUPLICATE KEY UPDATE
                 first_name = VALUES(first_name),
                 last_name = VALUES(last_name),
                 user_name = VALUES(user_name),
                 id_scenario = VALUES(id_scenario), -- Обновляем id_scenario, если пользователь запустил бота по новой ссылке
-                date_last_visit = NOW()
+                date_last_visit = VALUES(date_last_visit)
         ";
         
         $stmt = $pdo->prepare($sql);
@@ -94,7 +94,9 @@ public function createSubscriber(
             'chat_id' => $chat_id,
             'first_name' => $first_name,
             'last_name' => $last_name,
-            'user_name' => $user_name
+            'user_name' => $user_name,
+            'date_time_created' => date('Y-m-d H:i:s'),
+            'date_last_visit' => date('Y-m-d H:i:s')
         ];
         
         $stmt->execute($params);

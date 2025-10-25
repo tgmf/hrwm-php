@@ -302,14 +302,15 @@ class Bots extends Base
 												( 
 												:id_user, 
 												:token,  
-												Now()
+												:date_time_created
 												) 			 
 										";
 										
 		// массив с переменными
 		$params = 	[ 
 						'id_user' => $id_user,
-						'token' => $token
+						'token' => $token,
+						'date_time_created' => date('Y-m-d H:i:s')
 					];
 										 
 		// Выполняем

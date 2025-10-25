@@ -1,5 +1,6 @@
 <?php
 //phpinfo();
+date_default_timezone_set('UTC');
 
 echo 'Подключено';
 
@@ -326,8 +327,9 @@ if (!empty($message_to_delete)) {
 								}
 
 								// logEvent("Крон [БЛОК 2]: Устанавливаем иммунитет к триггерам после автоотмены.", ['chat_id' => $user['chat_id']]);
-								$sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = DATE_ADD(NOW(), INTERVAL 1 YEAR) WHERE chat_id = :chat_id AND id_bot = :id_bot";
-								$objData->Query($sql_set_immunity, ['chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
+								$immunity_date = date('Y-m-d H:i:s', strtotime('+1 year'));
+								$sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date WHERE chat_id = :chat_id AND id_bot = :id_bot";
+								$objData->Query($sql_set_immunity, ['immunity_date' => $immunity_date, 'chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
 							}
                         }
                     }
@@ -434,16 +436,37 @@ if (empty($tasks)) {
                 if (isset($condition['rule_type']) && $condition['rule_type'] === 'absolute') {
                     if (in_array($condition['uuid'], $processed_conditions)) { continue; }
 
+                    // Get bot timezone from bots table
+                    $botInfo = $objBots->getAllAboutBot($task['id_bot']);
+                    if (empty($botInfo)) { continue; }
+                    $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
+                        ? $botInfo[0]['timezone'] 
+                        : 'UTC';
+
+                    try {
+                        // Parse booking time from DB as UTC, convert to bot timezone
+                        $booking_dt = new DateTime($booking['slot_time_start'], new DateTimeZone('UTC'));
+                        $booking_dt->setTimezone(new DateTimeZone($bot_timezone));
+                        $base_time_in_bot_tz = $booking_dt->getTimestamp();
+                    } catch (Exception $e) {
+                        logEvent("Неверный часовой пояс", ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
+                        continue;
+                    }
+
                     $offset_value = (int)$condition['offset_value'];
                     $offset_unit = isset($condition['offset_unit']) ? $condition['offset_unit'] : 'minutes';
                     $offset_direction = $condition['offset_direction'];
+
                     $offset_seconds = 0;
                     switch ($offset_unit) {
                         case 'minutes': $offset_seconds = $offset_value * 60; break;
                         case 'hours':   $offset_seconds = $offset_value * 3600; break;
                         case 'days':    $offset_seconds = $offset_value * 86400; break;
                     }
-                    $trigger_time = ($offset_direction === 'before') ? $base_time - $offset_seconds : $base_time + $offset_seconds;
+        
+                    $trigger_time = ($offset_direction === 'before') 
+                        ? $base_time_in_bot_tz - $offset_seconds 
+                        : $base_time_in_bot_tz + $offset_seconds;
                     
                     $tolerance_seconds = 600;
 
@@ -467,7 +490,10 @@ if (empty($tasks)) {
                         if (empty($notification_step_data_array)) { continue; }
                         
                         $step = $notification_step_data_array[0];
-                        $context = array_merge($user_data, ['booking_datetime' => date('Y-m-d H:i:s', $base_time)]);
+                        
+                        // Форматируем дату брони для контекста
+                        $booking_formatted = $booking_dt->format('Y-m-d H:i:s');
+                        $context = array_merge($user_data, ['booking_datetime' => $booking_formatted]);
                         $message_text = replaceVariables($step['message_text'], $task['chat_id'], $context);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
@@ -489,11 +515,12 @@ if (empty($tasks)) {
 												   last_notification_message_id = :new_id, 
 												   last_bot_message_id = NULL,
 												   current_state = :new_state,
-												   date_last_visit = NOW()
+												   date_last_visit = :date_last_visit
 											   WHERE chat_id = :chat_id AND id_bot = :id_bot";
 							$objData->Query($sql_update_fsm, [
 								'new_id' => $new_notification_id, 
 								'new_state' => $target_step_key,
+                                'date_last_visit' => date('Y-m-d H:i:s'),
 								'chat_id' => $task['chat_id'], 
 								'id_bot' => $task['id_bot']
 							]);

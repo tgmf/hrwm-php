@@ -38,7 +38,7 @@ class Errors extends Base
 							VALUES 
 									(
 									:ip,  
-									Now(),
+									:date_time_try_login,
 									:login, 
 									:password
 									)						 
@@ -46,6 +46,7 @@ class Errors extends Base
 					
 		$params = 	[ 
 							'ip' => $ip,
+							'date_time_try_login' => date('Y-m-d H:i:s'),
 							'password' => $pass,
 							'login' => $log
 						];
@@ -185,13 +186,14 @@ class Errors extends Base
 					VALUES 
 							(
 							:ip, 
-							Now(),
+							:date_time_try_login,
 							:type_error
 							)
 					";
 					
 			$params = 	[ 
 							'ip' => $ip,
+							'date_time_try_login' => date('Y-m-d H:i:s'),
 							'type_error' => $TypeError
 						];
 				

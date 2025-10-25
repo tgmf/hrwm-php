@@ -112,6 +112,8 @@ return [
  */
 private function getAvailableDays($schedule_id)
 {
+    $current_datetime = date('Y-m-d H:i:s');
+    
     // Шаг 1: Получаем все доступные даты и настройки из одной таблицы.
     // Убираем из SQL-запроса прямое ограничение по booking_window_days.
     $query = "
@@ -125,11 +127,11 @@ private function getAvailableDays($schedule_id)
             AND sl.status = 'available' 
             AND sl.is_visible = 1
             AND sl.current_bookings < sl.max_bookings
-            AND sl.slot_time_start >= DATE_ADD(NOW(), INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
+            AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
         ORDER BY slot_date ASC;
     ";
     
-    $result = $this->objDatabase->Query($query, ['id' => $schedule_id], true, true);
+    $result = $this->objDatabase->Query($query, ['id' => $schedule_id, 'current_datetime' => $current_datetime], true, true);
     
     if (empty($result)) {
         return [];
@@ -160,6 +162,8 @@ private function getAvailableDays($schedule_id)
      */
     private function getAvailableSlotsForDay($schedule_id, $date_str)
     {
+        $current_datetime = date('Y-m-d H:i:s');
+        
         $query = "
             SELECT sl.id, sl.slot_time_start, sl.slot_time_end, sl.max_bookings, sl.current_bookings 
             FROM schedule_slots sl
@@ -171,14 +175,15 @@ private function getAvailableDays($schedule_id)
                 AND sl.is_visible = 1 
                 AND sl.current_bookings < sl.max_bookings
                 -- Новое условие: Слот должен начаться не раньше, чем сейчас + X минут.
-                AND sl.slot_time_start >= DATE_ADD(NOW(), INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
+                AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
             ORDER BY 
                 sl.slot_time_start ASC;
         ";
         
         $params = [
             'id' => $schedule_id, 
-            'date' => $date_str
+            'date' => $date_str,
+            'current_datetime' => $current_datetime
         ];
         
         return $this->objDatabase->Query($query, $params, true, true);

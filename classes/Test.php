@@ -389,7 +389,7 @@ public function createTestInfoBlock($type_text, $id_test, $id_user, $id_bot, $id
 										:module_id,  
 										:chat_id,  
 										:score,  
-										NOW(),  
+										:date_time_created,  
 										:result_text,  
 										:num_try,  
 										:type_system_score,  
@@ -405,7 +405,8 @@ public function createTestInfoBlock($type_text, $id_test, $id_user, $id_bot, $id
 										'module_key' => $module_key, 
 										'module_id' => $module_id, 
 										'chat_id' => $chat_id, 
-										'score' => $score, 
+										'score' => $score,
+										'date_time_created' => date('Y-m-d H:i:s'),
 										'result_text' => $result_text, 
 										'num_try' => $num_try, 
 										'type_system_score' => $type_system_score, 
@@ -1891,13 +1892,13 @@ public function getMaxNumTry($module_id, $chat_id)
         $text_answer = (is_object($answerMass) && isset($answerMass->text)) ? $answerMass->text : '';
 
         $query = "INSERT INTO {$this->test_history_answers} (id_bot, id_user, id_scenario, module_key, module_id, type_text, id_info_block, chat_id, state_key, text_info_block, text_answer, answer, score, date_time_created, num_try)
-                  VALUES (:id_bot, :id_user, :id_scenario, :module_key, :module_id, :type_text, :id_info_block, :chat_id, :state_key, :text_info_block, :text_answer, :answer, :score, NOW(), :num_try)";
+                  VALUES (:id_bot, :id_user, :id_scenario, :module_key, :module_id, :type_text, :id_info_block, :chat_id, :state_key, :text_info_block, :text_answer, :answer, :score, :date_time_created, :num_try)";
         
         $params = [
             'id_bot' => $id_bot, 'id_user' => $id_user, 'id_scenario' => $id_scenario, 'module_key' => $module_key, 
             'module_id' => $module_id, 'type_text' => $type_text, 'id_info_block' => $id_info_block, 'chat_id' => $chat_id, 
             'state_key' => $state_key, 'text_info_block' => $text_info_block, 'text_answer' => $text_answer, 
-            'answer' => $answer, 'score' => $score, 'num_try' => $num_try
+            'answer' => $answer, 'score' => $score, 'date_time_created' => date('Y-m-d H:i:s'), 'num_try' => $num_try
         ];
             
         $this->objDatabase->Query($query, $params, 0, 0);
@@ -2001,7 +2002,7 @@ public function isTryFinished($module_id, $chat_id, $num_try)
 											:module_id,   
 											:chat_id,
 											:num_try,
-											NOW() 
+											:date_time_created
 										)					 
 								";
 					// массив с переменными
@@ -2009,7 +2010,8 @@ public function isTryFinished($module_id, $chat_id, $num_try)
 											'module_id' => $module_id, 
 											'state_key' => $state_key,      
 											'chat_id' => $chat_id, 
-											'num_try' => $num_try
+											'num_try' => $num_try,
+											'date_time_created' => date('Y-m-d H:i:s')
 										];
 								 
 					// получаем данные о Tests
@@ -2030,8 +2032,8 @@ public function isTryFinished($module_id, $chat_id, $num_try)
             return;
         }
         $query = "INSERT INTO {$this->test_history_answers} (id_bot, id_user, id_scenario, module_key, module_id, chat_id, type_text, id_info_block, state_key, text_info_block, text_answer, score, answer, num_try, date_time_created)
-                  VALUES (:id_bot, :id_user, :id_scenario, :module_key, :module_id, :chat_id, :type_text, :id_info_block, :state_key, :text_info_block, :text_answer, :score, :answer, :num_try, NOW())";
-        $params = ['id_bot' => $id_bot, 'id_user' => $id_user, 'id_scenario' => $id_scenario, 'module_key' => $module_key, 'module_id' => $module_id, 'chat_id' => $chat_id, 'type_text' => $type_text, 'id_info_block' => $id_info_block, 'state_key' => $current_state_key, 'text_info_block' => $text_info_block, 'text_answer' => $user_answer, 'score' => null, 'answer' => null, 'num_try' => $num_try];
+                  VALUES (:id_bot, :id_user, :id_scenario, :module_key, :module_id, :chat_id, :type_text, :id_info_block, :state_key, :text_info_block, :text_answer, :score, :answer, :num_try, :date_time_created)";
+        $params = ['id_bot' => $id_bot, 'id_user' => $id_user, 'id_scenario' => $id_scenario, 'module_key' => $module_key, 'module_id' => $module_id, 'chat_id' => $chat_id, 'type_text' => $type_text, 'id_info_block' => $id_info_block, 'state_key' => $current_state_key, 'text_info_block' => $text_info_block, 'text_answer' => $user_answer, 'score' => null, 'answer' => null, 'num_try' => $num_try, 'date_time_created' => date('Y-m-d H:i:s')];
         $this->objDatabase->Query($query, $params, 0, 0);
     }
 		

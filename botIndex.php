@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('UTC');
 require_once __DIR__ . '/logger.php'; // Подключаем наш универсальный логгер
 
 // =========================================================
@@ -275,10 +276,20 @@ if ($prefix === 'Sch') {
                 $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
                 if (empty($slot_info)) { /* ... ваш код обработки ошибки ... */ exit; }
 
-				$startTime = strtotime($slot_info['slot_time_start']);
-				
-                
-                $booking_datetime_for_trigger = date('Y-m-d H:i:s', $startTime);
+                // Old timezone-ignorant code:
+				// $startTime = strtotime($slot_info['slot_time_start']);
+                // $booking_datetime_for_trigger = date('Y-m-d H:i:s', $startTime);
+                // --- ИСПРАВЛЕНИЕ: УЧЕТ ЧАСОВОЙ ПОЯСЫ БОТА ДЛЯ ТРИГГЕРОВ ---
+				$botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
+                $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
+                    ? $botInfo[0]['timezone'] 
+                    : 'UTC';
+
+                // Parse slot time as UTC (what's actually in DB)
+                $slot_dt = new DateTime($slot_info['slot_time_start'], new DateTimeZone('UTC'));
+                // Convert to bot timezone for trigger calculations
+                $slot_dt->setTimezone(new DateTimeZone($bot_timezone));
+                $booking_datetime_for_trigger = $slot_dt->format('Y-m-d H:i:s');
                 
                 $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
                 $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);

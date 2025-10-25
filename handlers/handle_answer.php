@@ -70,14 +70,15 @@ function handle_answer($update, $fsm)
         if ($stmt->fetchColumn() == 0) {
             $stmt = $pdo->prepare("
                 INSERT INTO db_qualification_candidate_answers (UserId, IdQuestion, Answer, IdAnswer, Question, CreatedDateTime)
-                VALUES (:user_id, :question_id, :answer, :IdAnswer, :Question, Now())
+                VALUES (:user_id, :question_id, :answer, :IdAnswer, :Question, :CreatedDateTime)
             ");
             $stmt->execute([
                 'user_id' => $user_id,
                 'question_id' => $question_serial,
                 'answer' => $answer_text,
                 'IdAnswer' => $variant_number,
-                'Question' => $question['Question']
+                'Question' => $question['Question'],
+                'CreatedDateTime' => date('Y-m-d H:i:s')
             ]);
         }
 

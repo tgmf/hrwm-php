@@ -45,8 +45,8 @@ class FSM extends Base
                 INSERT INTO {$this->tableFSMsubscribers}
                     (chat_id, id_bot, current_state, module_key, date_last_visit) 
                 VALUES 
-                    (:chat_id, :id_bot, 'start', 'scenario', NOW())";
-            $createParams = array('chat_id' => $chat_id, 'id_bot' => $id_bot);
+                    (:chat_id, :id_bot, 'start', 'scenario', :date_last_visit)";
+            $createParams = array('chat_id' => $chat_id, 'id_bot' => $id_bot, 'date_last_visit' => date('Y-m-d H:i:s'));
             $this->objDatabase->Query($createQuery, $createParams, 0, 0);
 
             // После создания, снова делаем SELECT, чтобы вернуть свежие данные
@@ -120,7 +120,7 @@ class FSM extends Base
 							module_key = :module_key,
 							id_scenario = :id_scenario,
 							module_id = :module_id,
-							date_last_visit = NOW() 
+							date_last_visit = :date_last_visit 
 						WHERE
 							chat_id  = :chat_id
 						AND	
@@ -133,6 +133,7 @@ class FSM extends Base
 							'module_key' => $module_key,
 							'id_scenario' => $id_scenario,
 							'module_id' => $next_module_id,
+                            'date_last_visit' => date('Y-m-d H:i:s'),
 							'chat_id' => $chat_id,
 							'id_bot' => $id_bot
 						];

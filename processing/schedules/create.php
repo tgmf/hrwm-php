@@ -15,11 +15,12 @@ try {
     // 1. Создаем новую пустую запись в таблице schedules
 $query = "
         INSERT INTO schedules (id_user, name, id_scenario, settings_json, created_at)
-        VALUES (:id_user, :name, NULL, '{}', NOW())
+        VALUES (:id_user, :name, NULL, '{}', :created_at)
     ";
     $params = [
         'id_user' => $id_user,
-        'name' => 'Новое расписание от ' . date('d.m.Y H:i')
+        'name' => 'Новое расписание от ' . date('d.m.Y H:i'),
+        'created_at' => date('Y-m-d H:i:s')
     ];
     
     $stmt = $pdo->prepare($query);

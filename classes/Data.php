@@ -144,6 +144,7 @@ class Data
 									$balls 
 	)
 	{
+		$created_datetime = date('Y-m-d H:i:s');
 		
         $stmt = $this->pdo->prepare("
             INSERT INTO 
@@ -164,7 +165,7 @@ class Data
 						?, 
 						?, 
 						?, 
-						NOW(), 
+						?, 
 						?
 					)
         ");
@@ -175,6 +176,7 @@ class Data
             $variant_number,
             $question_text,
             $answer_text,
+            $created_datetime,
             $balls
         ]);
     }

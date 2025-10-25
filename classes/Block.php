@@ -139,12 +139,13 @@ class Block extends Base
 					{$this->tableblocked} 
 						 ( ip, status, date_time_blocked, minutes, status_view) 
 				VALUES 
-						( :ip, :status, Now(), :minutes, :status_view)
+						( :ip, :status, :date_time_blocked, :minutes, :status_view)
 				";
 				// массив с переменными disabled
 			$params = 	[ 
 							'ip' => $ip, 
-							'status' => $Status, 
+							'status' => $Status,
+							'date_time_blocked' => date('Y-m-d H:i:s'),
 							'minutes' => $Minutes, 
 							'status_view' => $disabled
 						];
@@ -172,7 +173,7 @@ class Block extends Base
 				SET
 					status = :status, 
 					minutes = :minutes, 
-					date_time_blocked =  Now(),
+					date_time_blocked = :date_time_blocked,
 					status_view = :status_view
 				WHERE 
 					ip = :ip
@@ -182,9 +183,10 @@ class Block extends Base
 			$params = 	[ 
 							'ip' => $ip, 
 							'status' => $Status, 
-							'minutes' => $Minutes, 
-							'status_view' => $disabled 
-							
+							'minutes' => $Minutes,
+							'date_time_blocked' => date('Y-m-d H:i:s'),
+							'status_view' => $disabled
+
 						];
 				 
 				// вставляем новую запись в таблицу {$blokcedIpTable} новую запись
@@ -209,15 +211,16 @@ class Block extends Base
 			$minutes	// через сколько минут разблокировать
 	)
 	{
+		$current_time = date('Y-m-d H:i:s');
 
 		// запрос в БД
 		$query = "
 			DELETE FROM {$this->tableblocked}
-			WHERE TIMESTAMPDIFF(MINUTE, date_time_blocked, NOW()) >= {$minutes}
+			WHERE TIMESTAMPDIFF(MINUTE, date_time_blocked, :current_time) >= :minutes
 		";		
 
 		// массив с переменными
-		$params = [];
+		$params = ['current_time' => $current_time, 'minutes' => $minutes];
 
 		// выполняем удаление записей из таблицы
 		$this->objDatabase->Query($query, $params, 0, 0);
@@ -225,11 +228,11 @@ class Block extends Base
 		// запрос в БД
 		$query = "
 			DELETE FROM {$this->tabletry}
-			WHERE TIMESTAMPDIFF(MINUTE, date_time_try_login, NOW()) >= {$minutes}
+			WHERE TIMESTAMPDIFF(MINUTE, date_time_try_login, :current_time) >= :minutes
 		";		
 
 		// массив с переменными
-		$params = [];
+		$params = ['current_time' => $current_time, 'minutes' => $minutes];
 
 		// выполняем удаление записей из таблицы
 		$this->objDatabase->Query($query, $params, 0, 0);

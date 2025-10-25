@@ -724,7 +724,7 @@ public function getAllTestsForUser($id_user) {
 								:id_user, 
 								:name, 
 								:status,  
-								Now()
+								:date_time_created
 							) 			 
 					";
 											
@@ -732,7 +732,8 @@ public function getAllTestsForUser($id_user) {
 			$params = 	[ 
 							'id_user' => $id_user,
 							'name' => $name,
-							'status' => $status
+							'status' => $status,
+							'date_time_created' => date('Y-m-d H:i:s')
 						];
 											 
 			// Выполняем
