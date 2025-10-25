@@ -3,8 +3,6 @@
 
 class ScheduleModule extends Base // Наследуемся от Base, как и другие твои классы
 {
-	
-    // >>>>>>>>>> ДОБАВЬТЕ ЭТОТ БЛОК <<<<<<<<<<<<
     private $russian_months_genitive = array(
         1 => 'января', 2 => 'февраля', 3 => 'марта', 4 => 'апреля',
         5 => 'мая', 6 => 'июня', 7 => 'июля', 8 => 'августа',
@@ -13,8 +11,8 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     private $russian_weekdays_short = array(
         1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'
     );
-    // >>>>>>>>>> КОНЕЦ БЛОКА <<<<<<<<<<<<	
 	
+    private $bot_timezone = 'UTC';
 	
     /**
      * Конструктор класса
@@ -67,42 +65,6 @@ return [
     'keyboard_json' => ['inline_keyboard' => $keyboard]
 ];
     }
-    
-/**
-     * [ФИНАЛЬНАЯ ВЕРСИЯ]
-     * Получает из БД массив всех доступных для записи дней С УЧЕТОМ НАСТРОЕК.
-     */
-/*     private function getAvailableDays($schedule_id)
-    {
-        // Этот запрос объединяет таблицы, чтобы получить настройки расписания
-        $query = "
-            SELECT DISTINCT DATE(sl.slot_time_start) as slot_date 
-            FROM schedule_slots sl
-            JOIN schedules s ON sl.id_schedule = s.id
-            WHERE 
-                sl.id_schedule = :id 
-                AND sl.status = 'available' 
-                AND sl.is_visible = 1
-                AND sl.current_bookings < sl.max_bookings
-                -- Новое условие: Слот должен начаться не раньше, чем сейчас + X минут.
-                AND sl.slot_time_start >= DATE_ADD(NOW(), INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
-                -- Новое условие: Дата слота не должна быть дальше, чем сегодня + Y дней.
-                AND DATE(sl.slot_time_start) <= DATE_ADD(CURDATE(), INTERVAL IFNULL(s.booking_window_days, 7) DAY)
-            ORDER BY slot_date ASC;
-        ";
-        
-        $result = $this->objDatabase->Query($query, ['id' => $schedule_id], true, true);
-        
-        if (empty($result)) {
-            return [];
-        }
-        $dates = array();
-        foreach ($result as $row) {
-            $dates[] = $row['slot_date'];
-        }
-        return $dates;
-    } */
-
 
 /**
  * [ИСПРАВЛЕННАЯ ВЕРСИЯ]
@@ -189,8 +151,18 @@ private function getAvailableDays($schedule_id)
         return $this->objDatabase->Query($query, $params, true, true);
     }
 
-    
-// Файл: classes/ScheduleModule.php
+/**
+ * Set the bot's timezone for proper time display
+ * Should be called before using getScheduleInterface()
+ * 
+ * @param string $timezone Bot's timezone (e.g., 'Europe/Moscow', 'Asia/Kathmandu')
+ */
+public function setBotTimezone($timezone)
+{
+    if (!empty($timezone)) {
+        $this->bot_timezone = $timezone;
+    }
+}
 
 /**
  * [ФИНАЛЬНЫЙ ТЕСТ] Проверяем, не падает ли навигация.
@@ -206,8 +178,26 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
         if (count($slots) >= 8) {
             $row = [];
             foreach ($slots as $slot) {
-                $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                $time_end = date('H:i', strtotime($slot['slot_time_end']));
+                // $time_start = date('H:i', strtotime($slot['slot_time_start']));
+                // $time_end = date('H:i', strtotime($slot['slot_time_end']));
+
+                try {
+                    // Parse UTC time from database
+                    $start_dt = new DateTime($slot['slot_time_start'], new DateTimeZone('UTC'));
+                    $end_dt = new DateTime($slot['slot_time_end'], new DateTimeZone('UTC'));
+                    
+                    // Convert to bot's timezone for display
+                    $start_dt->setTimezone(new DateTimeZone($this->bot_timezone));
+                    $end_dt->setTimezone(new DateTimeZone($this->bot_timezone));
+                    
+                    // Format for display
+                    $time_start = $start_dt->format('H:i');
+                    $time_end = $end_dt->format('H:i');
+                } catch (Exception $e) {
+                    // Fallback to UTC if timezone conversion fails
+                    $time_start = date('H:i', strtotime($slot['slot_time_start']));
+                    $time_end = date('H:i', strtotime($slot['slot_time_end']));
+                }
                 
                 $button_text = "{$time_start}-{$time_end}";
 
@@ -238,8 +228,25 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
         } else {
             // ОРИГИНАЛЬНАЯ ЛОГИКА для < 16 слотов (по одной кнопке в ряд)
             foreach ($slots as $slot) {
-                $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                $time_end = date('H:i', strtotime($slot['slot_time_end']));
+                // $time_start = date('H:i', strtotime($slot['slot_time_start']));
+                // $time_end = date('H:i', strtotime($slot['slot_time_end']));
+                try {
+                    // Parse UTC time from database
+                    $start_dt = new DateTime($slot['slot_time_start'], new DateTimeZone('UTC'));
+                    $end_dt = new DateTime($slot['slot_time_end'], new DateTimeZone('UTC'));
+                    
+                    // Convert to bot's timezone for display
+                    $start_dt->setTimezone(new DateTimeZone($this->bot_timezone));
+                    $end_dt->setTimezone(new DateTimeZone($this->bot_timezone));
+                    
+                    // Format for display
+                    $time_start = $start_dt->format('H:i');
+                    $time_end = $end_dt->format('H:i');
+                } catch (Exception $e) {
+                    // Fallback to UTC if timezone conversion fails
+                    $time_start = date('H:i', strtotime($slot['slot_time_start']));
+                    $time_end = date('H:i', strtotime($slot['slot_time_end']));
+                }
                 
                 $button_text = "{$time_start}-{$time_end}";
 
@@ -283,7 +290,6 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
     return $keyboard;
 }
 
- // >>>>>>>>>> ВСТАВЬТЕ ЭТУ ФУНКЦИЮ В КОНЕЦ КЛАССА <<<<<<<<<<<<
     private function formatDateRus($date_str)
     {
         $timestamp = strtotime($date_str);
@@ -298,10 +304,6 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
 
         return "{$day} {$month_name}, {$weekday_name}";
     }
-    // >>>>>>>>>> КОНЕЦ НОВОЙ ФУНКЦИИ <<<<<<<<<<<<
-
-
-
 
     /**
      * Формирует текст сообщения.

@@ -177,8 +177,15 @@ if ($user_input_text === '/start') {
 
 if ($prefix === 'Sch') {
     
-        logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
+    logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
     
+    // Set bot timezone for proper time display
+    $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
+    $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
+        ? $botInfo[0]['timezone'] 
+        : 'UTC';
+    $objScheduleModule->setBotTimezone($bot_timezone);
+
     parse_str($params_str, $params);
 
     switch ($action_or_slot_id) {
@@ -631,6 +638,13 @@ foreach ($actionsOnEnter as $action) {
         if (empty($schedule_id)) {
             return;
         }
+        
+        // Set bot timezone for proper time display
+        $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
+        $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
+            ? $botInfo[0]['timezone'] 
+            : 'UTC';
+        $objScheduleModule->setBotTimezone($bot_timezone);
 
         $response = $objScheduleModule->getScheduleInterface($schedule_id, $parent_state_id, $nav_key, null);
         

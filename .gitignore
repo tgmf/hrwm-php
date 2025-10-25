@@ -39,6 +39,7 @@ php_cron_error.log
 platform_journal.log
 webhook_log.txt
 cron_log.txt
+*.log.*
 
 # Debug and monitoring files
 error_monitor_state.txt
