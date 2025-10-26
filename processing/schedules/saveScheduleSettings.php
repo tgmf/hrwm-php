@@ -1,5 +1,5 @@
 <?php
-// Файл: /__HR/processing/schedules/saveScheduleSettings.php - ФИНАЛЬНАЯ ВЕРСИЯ
+// Файл: processing/schedules/saveScheduleSettings.php - ФИНАЛЬНАЯ ВЕРСИЯ
 header('Content-Type: application/json');
 
 // Проверяем, что запрос сделан методом POST
