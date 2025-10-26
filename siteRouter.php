@@ -113,6 +113,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
         $play_bot_name_tg_hidden = $_POST['play_bot_name_tg_hidden'];		
 		// получаем инпут в котором есть token для отключения 
         $token = $_POST['token'];	
+		// получаем timezones_bot
+        $timezones_bot = $_POST['timezones_bot'];	
+		// echo 'timezones_bot '.$timezones_bot.'<br>';	 
 		
 		
         // Подключаем обработчик подключения бота

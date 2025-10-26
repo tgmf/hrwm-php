@@ -794,6 +794,9 @@ function viewBotsTable(
 		// comment  
 		$comment = htmlspecialchars($row['comment']);
 		
+		$zone = htmlspecialchars($row['timezone']);
+		// echo 'zone '.$zone.'<br>';	 
+		
 		// basket or workBots проверяем тип таблицы 
 	if($typeTable === 'workBots')
 	{		
@@ -932,6 +935,52 @@ function viewBotsTable(
 						'token',          // Название поля (атрибут name)
 						100      // Максимальная длина ввода
 					);
+
+
+					// Получаем список всех идентификаторов часовых поясов
+					$timezones = DateTimeZone::listIdentifiers(DateTimeZone::ALL);
+
+					// Готовим массив для функции viewSelectFromArray
+					$cities_for_select = array();
+
+					foreach ($timezones as $timezone) {
+						// Фильтруем "служебные" и устаревшие идентификаторы
+						if (preg_match('/^(America|Asia|Atlantic|Europe|Indian|Pacific)\//', $timezone)) {
+							
+							// Создаем объекты DateTimeZone и DateTime для получения смещения
+							$tz = new DateTimeZone($timezone);
+							$dt = new DateTime("now", $tz);
+							
+							// Получаем смещение в формате +HH:MM или -HH:MM
+							$offset = $dt->format('P'); //
+
+							// Формируем новую строку для значения (label) в селекте
+							$label = $timezone . ' (GMT' . $offset . ')';
+							
+							// Ключ - сам идентификатор, значение - идентификатор + смещение
+							$cities_for_select[$timezone] = $label;
+						}
+					}
+
+					// Сортируем массив по ключам (идентификаторы часовых поясов)
+					ksort($cities_for_select);
+
+					// Теперь в $cities_for_select находится полный и отсортированный список
+					// с указанием смещения GMT для каждого часового пояса.
+					// print_r($cities_for_select);
+
+	
+					// селект часовых зон 	
+					$timezones_bot = $this-> viewSelectFromArray(
+						'play_bot'.$id_bot,
+						'timezones_bot',
+						$cities_for_select, //$options = ['Asia/Almaty' => 'Asia/Almaty Алма-Ата, Казахстан +06:00'],   // ['value' => 'label']
+						$zone,
+						'Часовой пояс (обязательно для триггеров)',
+						'UTC'
+					);
+
+
 					
 					//if( $status === 'Подключен' ){$play_bot_disabled = 'disabled';} 
 					$this->view_modal_icon_button(
@@ -939,7 +988,7 @@ function viewBotsTable(
 						'success',                // Цвет
 						'play_bot_.'.$id_bot,           // ID модалки
 						'Подключить бота',          // Заголовок
-						$token_ınp_play_bot,  // Содержимое
+						$token_ınp_play_bot.$timezones_bot,  // Содержимое
 						
 						'<form method="POST" action="../../siteRouter.php?page=play_bot" id = "play_bot'.$id_bot.'">
 							<input type="hidden" name="play_bot_hidden" value="'.$id_bot.'">

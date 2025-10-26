@@ -464,7 +464,8 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 	
     global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
            $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
-           $objScheduleModule, $objSubscribers, $objHistory, $objData;
+           $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots;
+    
 		   
 	logEvent("Переход на шаг сценария", ['state_key' => $state_key]);	   
  // =========================================================================
@@ -552,7 +553,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         if (!isset($runtime_context['first_name'])) $runtime_context['first_name'] = $d['first_name'];
     }
 
-    $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook, $id_scenario);
+    $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
     $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 1;
     if (!isset($runtime_context['attempt_count'])) $runtime_context['attempt_count'] = $attempt_count;
     if (!isset($runtime_context['total_score'])) $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $attempt_count);
@@ -638,7 +639,7 @@ foreach ($actionsOnEnter as $action) {
         if (empty($schedule_id)) {
             return;
         }
-        
+
         // Set bot timezone for proper time display
         $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
         $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
