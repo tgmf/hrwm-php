@@ -1,27 +1,27 @@
 <?php
-// /__HR/processing/schedules/loadSlots.php
+// /processing/schedules/loadSlots.php
 
-header('Content-Type: application/json; charset=utf-8'); 
+header('Content-Type: application/json'); 
 
 // Подключение конфигурации и классов
 $config = require(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/../../classes/requireClasses.php');
-     
+
 // открываем сессию
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
-	 
 $id_user = $_SESSION['id_user'];
+$objSchedules->getObjDatabase($objData);
 
 // Проверяем, что ID расписания передан
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    echo json_encode(['status' => 'error', 'message' => 'Неверный ID расписания.']);
+    echo json_encode(['status' => 'error', 'message' => 'Некорректный ID расписания.']);
     exit;
 }
 $scheduleId = (int)$_GET['id'];
 
 try {
-    // --- ИЗМЕНЕНИЕ 1: ЗАГРУЖАЕМ ИНФОРМАЦИЮ О РАСПИСАНИИ ---
+    // --- ЗАГРУЖАЕМ ИНФОРМАЦИЮ О РАСПИСАНИИ ---
     $schedule_info_query = "
         SELECT name, settings_json 
         FROM schedules 
@@ -31,12 +31,14 @@ try {
     $schedule_info_result = $objData->Query($schedule_info_query, $schedule_info_params, 1, 1);
 
     if (empty($schedule_info_result)) {
-        throw new Exception("Расписание не найдено или у вас нет к нему доступа.");
+        throw new Exception('Расписание не найдено или у вас нет к нему доступа.');
     }
     $scheduleInfo = $schedule_info_result[0];
 
+    // Get bot timezone for conversion
+    $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($scheduleId, $objData);
 
-    // --- ЗАГРУЖАЕМ СЛОТЫ (этот блок без изменений) ---
+    // --- ЗАГРУЖАЕМ СЛОТЫ ---
     $slots_query = "
         SELECT 
             ss.id, 
@@ -66,17 +68,28 @@ try {
     $slotsByDate = [];
     if (!empty($slots_from_db)) {
         foreach ($slots_from_db as $slot) {
-            $dateObj = new DateTime($slot['slot_time_start']);
-            $dateKey = $dateObj->format('Y-m-d');
+            // ✅ Convert from server timezone (UTC) to bot timezone for display
+            // DB stores UTC, we need to show in bot timezone
+            $dateTimeStart = TimezoneHelper::convertToBotTimezone($slot['slot_time_start'], $bot_timezone);
+            $dateTimeEnd = TimezoneHelper::convertToBotTimezone($slot['slot_time_end'], $bot_timezone);
             
+            if ($dateTimeStart === null || $dateTimeEnd === null) {
+                // Fallback if conversion fails
+                $dateTimeStart = new DateTime($slot['slot_time_start']);
+                $dateTimeEnd = new DateTime($slot['slot_time_end']);
+            }
+            
+            // Group by date in bot timezone
+            $dateKey = $dateTimeStart->format('Y-m-d');
+
             if (!isset($slotsByDate[$dateKey])) {
                 $slotsByDate[$dateKey] = [];
             }
             
             $slotsByDate[$dateKey][] = [
                 'id' => $slot['id'],
-                'time_start' => $dateObj->format('H:i'),
-                'time_end' => (new DateTime($slot['slot_time_end']))->format('H:i'),
+                'time_start' => $dateTimeStart->format('H:i'),  // Time in bot timezone
+                'time_end' => $dateTimeEnd->format('H:i'),      // Time in bot timezone
                 'status' => $slot['status'],
                 'is_visible' => (int)$slot['is_visible'],
                 'max_bookings' => (int)$slot['max_bookings'],
@@ -85,7 +98,7 @@ try {
         }
     }
     
-    // --- ИЗМЕНЕНИЕ 2: ОТПРАВЛЯЕМ ВСЕ ДАННЫЕ ВМЕСТЕ ---
+    // --- ОТПРАВЛЯЕМ ВСЕ ДАННЫЕ ВМЕСТЕ ---
     echo json_encode([
         'status' => 'success', 
         'slots' => $slotsByDate,
