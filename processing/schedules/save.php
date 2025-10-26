@@ -1,5 +1,5 @@
 <?php
-// /__HR/processing/schedules/save.php
+// /processing/schedules/save.php
 
 header('Content-Type: application/json');
 
@@ -25,6 +25,9 @@ if ($scheduleId === 0 || $payload === null) {
 $settings = $payload['settings'];
 $editedSlots = $payload['slots'];
 
+// Get bot timezone from schedule
+$bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($scheduleId, $objData);
+
 try {
     // --- 1. Сохраняем основные настройки расписания ---
     $settings_json = json_encode($settings);
@@ -33,7 +36,6 @@ try {
     if (empty($editedSlots)) {
         // >>> СЦЕНАРИЙ 1: САМАЯ УМНАЯ ГЕНЕРАЦИЯ (С ЗАПОЛНЕНИЕМ "ДЫР") <<<
         
-        // >>>>>>>> ЕДИНСТВЕННОЕ ИЗМЕНЕНИЕ ЗДЕСЬ <<<<<<<<<<
         // Проверяем, выбрал ли пользователь хотя бы один рабочий день
         $workdays = isset($settings['workdays']) && is_array($settings['workdays']) ? $settings['workdays'] : [];
         if (empty($workdays)) {
@@ -41,7 +43,6 @@ try {
             echo json_encode(['status' => 'error', 'message' => 'Ошибка: Не выбраны рабочие дни недели в настройках. Генерация невозможна.']);
             exit;
         }
-        // >>>>>>>> КОНЕЦ ИЗМЕНЕНИЯ <<<<<<<<<<
         
         $query_existing_dates = "SELECT DISTINCT DATE(slot_time_start) as slot_date FROM schedule_slots WHERE id_schedule = :id_schedule";
         $results = $objData->Query($query_existing_dates, ['id_schedule' => $scheduleId], 1, 1);
@@ -74,15 +75,28 @@ try {
             $date = new DateTime($dateString);
             $dayOfWeek = (int)$date->format('w');
             
-            // Здесь мы уже используем переменную $workdays, созданную выше
             if (in_array($dayOfWeek, $workdays)) {
-                $currentTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_start']);
-                $workEndTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_end']);
+                // $currentTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_start']);
+                // $workEndTime = new DateTime($date->format('Y-m-d') . ' ' . $settings['worktime_end']);
+                
+                // Because worktime_start/worktime_end from settings_json are in bot timezone
+                $currentTime = new DateTime(
+                    $date->format('Y-m-d') . ' ' . $settings['worktime_start'],
+                    new DateTimeZone($bot_timezone)
+                );
+                $workEndTime = new DateTime(
+                    $date->format('Y-m-d') . ' ' . $settings['worktime_end'],
+                    new DateTimeZone($bot_timezone)
+                );
+
                 while ($currentTime < $workEndTime) {
                     $slotStartTime = clone $currentTime;
                     $currentTime->modify('+' . $settings['slot_duration'] . ' minutes');
                     if ($currentTime > $workEndTime) break;
                     $slotEndTime = clone $currentTime;
+                    
+                    $slotStartTime->setTimezone(new DateTimeZone(TimezoneHelper::getServerTimezone()));
+                    $slotEndTime->setTimezone(new DateTimeZone(TimezoneHelper::getServerTimezone()));
                     
                     $slotsToSave[] = [
                         'slot_time_start' => $slotStartTime->format('Y-m-d H:i:s'),
@@ -98,7 +112,13 @@ try {
         if (!empty($slotsToSave)) {
             $query_insert = "INSERT INTO schedule_slots (id_schedule, slot_time_start, slot_time_end, is_visible, status, max_bookings, current_bookings) VALUES (:id_schedule, :start, :end, :is_visible, 'available', :max_bookings, 0)";
             foreach ($slotsToSave as $slot) {
-                $params_insert = [ 'id_schedule' => $scheduleId, 'start' => $slot['slot_time_start'], 'end' => $slot['slot_time_end'], 'is_visible' => $slot['is_visible'], 'max_bookings' => $slot['max_bookings'] ];
+                $params_insert = [ 
+                    'id_schedule' => $scheduleId, 
+                    'start' => $slot['slot_time_start'], 
+                    'end' => $slot['slot_time_end'], 
+                    'is_visible' => $slot['is_visible'], 
+                    'max_bookings' => $slot['max_bookings'] 
+                ];
                 $objData->Query($query_insert, $params_insert, 0, 0);
             }
             $message = 'Расписание успешно дополнено. Добавлено ' . count($slotsToSave) . ' новых слотов.';
@@ -120,12 +140,23 @@ try {
             $slotId = !empty($slot['id']) ? (int)$slot['id'] : null;
             if ($slotId) { $idsFromFrontend[] = $slotId; }
 
+            // Convert from bot timezone to server timezone before saving
+            // Frontend sends times in bot timezone, we need to save in server timezone
+            $start_server = TimezoneHelper::convertToServerTimezone(
+                $slot['date'] . ' ' . $slot['time_start'] . ':00',
+                $bot_timezone
+            );
+            $end_server = TimezoneHelper::convertToServerTimezone(
+                $slot['date'] . ' ' . $slot['time_end'] . ':00',
+                $bot_timezone
+            );
+
             $params = [
                 'id_schedule' => $scheduleId,
-                'start' => $slot['date'] . ' ' . $slot['time_start'] . ':00',
-                'end' => $slot['date'] . ' ' . $slot['time_end'] . ':00',
+                'start' => $start_server,
+                'end' => $end_server,
                 'is_visible' => $slot['is_visible'] ? 1 : 0,
-				'max_bookings' => isset($slot['max_bookings']) && (int)$slot['max_bookings'] > 0 ? (int)$slot['max_bookings'] : 1
+                'max_bookings' => isset($slot['max_bookings']) && (int)$slot['max_bookings'] > 0 ? (int)$slot['max_bookings'] : 1
             ];
 
             if ($slotId && in_array($slotId, $existingIds)) {
