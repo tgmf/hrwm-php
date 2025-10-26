@@ -62,7 +62,7 @@ class TimezoneHelper
      * @param string $bot_timezone Target timezone
      * @return DateTime|null DateTime object in bot timezone, or null on error
      */
-    public static function convertToTimezone($server_datetime, $bot_timezone = null)
+    public static function convertToBotTimezone($server_datetime, $bot_timezone = null)
     {
         if (empty($server_datetime)) {
             return null;
@@ -190,5 +190,81 @@ class TimezoneHelper
         } catch (Exception $e) {
             return '+0';
         }
+    }
+
+    /**
+     * Get bot timezone from bot_id
+     * 
+     * @param int $bot_id Bot ID
+     * @param object $objBots Bots object (or PDO connection)
+     * @return string Bot timezone or server timezone as fallback
+     */
+    public static function getBotTimezoneFromBotId($bot_id, $objBots)
+    {
+        try {
+            $botInfo = $objBots->getAllAboutBot($bot_id);
+            if (!empty($botInfo[0]['timezone'])) {
+                return $botInfo[0]['timezone'];
+            }
+        } catch (Exception $e) {
+            // Fallback to server timezone
+        }
+        return self::getServerTimezone();
+    }
+
+    /**
+     * Get bot timezone from schedule_id
+     * 
+     * @param int $schedule_id Schedule ID
+     * @param object $objData Data object with PDO connection
+     * @return string Bot timezone or server timezone as fallback
+     */
+    public static function getBotTimezoneFromScheduleId($schedule_id, $objData)
+    {
+        try {
+            // schedule -> scenario -> bot -> timezone
+            $sql = "SELECT b.timezone 
+                    FROM schedules s
+                    JOIN scenarios sc ON s.id_scenario = sc.id_scenario
+                    JOIN bots b ON sc.id_bot = b.id_bot
+                    WHERE s.id = :schedule_id
+                    LIMIT 1";
+            
+            $result = $objData->Query($sql, ['schedule_id' => $schedule_id], false, true);
+            
+            if (!empty($result['timezone'])) {
+                return $result['timezone'];
+            }
+        } catch (Exception $e) {
+            // Fallback to server timezone
+        }
+        return self::getServerTimezone();
+    }
+
+    /**
+     * Get bot timezone from scenario_id
+     * 
+     * @param int $scenario_id Scenario ID
+     * @param object $objData Data object with PDO connection
+     * @return string Bot timezone or server timezone as fallback
+     */
+    public static function getBotTimezoneFromScenarioId($scenario_id, $objData)
+    {
+        try {
+            $sql = "SELECT b.timezone 
+                    FROM scenarios sc
+                    JOIN bots b ON sc.id_bot = b.id_bot
+                    WHERE sc.id_scenario = :scenario_id
+                    LIMIT 1";
+            
+            $result = $objData->Query($sql, ['scenario_id' => $scenario_id], false, true);
+            
+            if (!empty($result['timezone'])) {
+                return $result['timezone'];
+            }
+        } catch (Exception $e) {
+            // Fallback to server timezone
+        }
+        return self::getServerTimezone();
     }
 }
