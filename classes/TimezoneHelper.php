@@ -1,0 +1,194 @@
+<?php
+/**
+ * 
+ * Centralized timezone handling utility for the Telegram Bot Platform.
+ * Ensures consistent datetime storage (server timezone) and display (bot timezone).
+ * 
+ * Architecture:
+ * - Database: Always stores datetime in server timezone (currently UTC)
+ * - Display: Converts server timezone to bot's timezone for user-facing content
+ * - Input: Converts bot timezone to server timezone before saving to database
+ */
+
+class TimezoneHelper
+{
+    /**
+     * Get the server's configured timezone
+     * This is set via date_default_timezone_set() in entry points
+     * 
+     * @return string Server timezone (e.g., 'UTC')
+     */
+    public static function getServerTimezone()
+    {
+        return date_default_timezone_get();
+    }
+    
+    /**
+     * Convert server timezone datetime from database to bot's timezone for display
+     * 
+     * @param string $server_datetime DateTime string in server timezone from database (e.g., '2025-10-26 14:30:00')
+     * @param string $bot_timezone Target timezone (e.g., 'Europe/Moscow', 'Asia/Kathmandu')
+     * @param string $format Output format (default: 'd.m.Y в H:i')
+     * @return string Formatted datetime in bot's timezone
+     */
+    public static function formatForDisplay($server_datetime, $bot_timezone = null, $format = 'd.m.Y в H:i')
+    {
+        if (empty($server_datetime)) {
+            return '';
+        }
+        
+        // Default to server timezone if bot timezone not provided
+        if (empty($bot_timezone)) {
+            $bot_timezone = self::getServerTimezone();
+        }
+        
+        try {
+            // Parse datetime as server timezone (what's in DB)
+            $dt = new DateTime($server_datetime, new DateTimeZone(self::getServerTimezone()));
+            // Convert to bot's timezone for display
+            $dt->setTimezone(new DateTimeZone($bot_timezone));
+            return $dt->format($format);
+        } catch (Exception $e) {
+            // Fallback: treat as server timezone and format without conversion
+            return date($format, strtotime($server_datetime));
+        }
+    }
+    
+    /**
+     * Convert server timezone datetime to bot timezone and return DateTime object
+     * Useful when you need to do further manipulations
+     * 
+     * @param string $server_datetime DateTime string in server timezone
+     * @param string $bot_timezone Target timezone
+     * @return DateTime|null DateTime object in bot timezone, or null on error
+     */
+    public static function convertToTimezone($server_datetime, $bot_timezone = null)
+    {
+        if (empty($server_datetime)) {
+            return null;
+        }
+        
+        // Default to server timezone if bot timezone not provided
+        if (empty($bot_timezone)) {
+            $bot_timezone = self::getServerTimezone();
+        }
+        
+        try {
+            $dt = new DateTime($server_datetime, new DateTimeZone(self::getServerTimezone()));
+            $dt->setTimezone(new DateTimeZone($bot_timezone));
+            return $dt;
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+    
+    /**
+     * Convert bot timezone datetime to server timezone for database storage
+     * Use this when receiving datetime input from users/admin panel
+     * 
+     * @param string $local_datetime DateTime string in bot's timezone
+     * @param string $bot_timezone Source timezone (where the datetime is coming from)
+     * @return string|null DateTime string in server timezone for database storage, or null on error
+     */
+    public static function convertToServerTimezone($local_datetime, $bot_timezone = null)
+    {
+        if (empty($local_datetime)) {
+            return null;
+        }
+        
+        // Default to server timezone if bot timezone not provided
+        if (empty($bot_timezone)) {
+            $bot_timezone = self::getServerTimezone();
+        }
+        
+        try {
+            // Parse datetime in bot's timezone
+            $dt = new DateTime($local_datetime, new DateTimeZone($bot_timezone));
+            // Convert to server timezone for storage
+            $dt->setTimezone(new DateTimeZone(self::getServerTimezone()));
+            return $dt->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+    
+    /**
+     * Format time only (H:i) for display in bot timezone
+     * 
+     * @param string $server_datetime DateTime string in server timezone
+     * @param string $bot_timezone Target timezone
+     * @return string Formatted time (e.g., '14:30')
+     */
+    public static function formatTimeOnly($server_datetime, $bot_timezone = null)
+    {
+        return self::formatForDisplay($server_datetime, $bot_timezone, 'H:i');
+    }
+    
+    /**
+     * Format date only for display in bot timezone
+     * 
+     * @param string $server_datetime DateTime string in server timezone
+     * @param string $bot_timezone Target timezone
+     * @return string Formatted date (e.g., '26.10.2025')
+     */
+    public static function formatDateOnly($server_datetime, $bot_timezone = null)
+    {
+        return self::formatForDisplay($server_datetime, $bot_timezone, 'd.m.Y');
+    }
+    
+    /**
+     * Get current datetime in server timezone for database storage
+     * Replacement for date('Y-m-d H:i:s')
+     * 
+     * @return string Current datetime in server timezone
+     */
+    public static function nowServer()
+    {
+        return date('Y-m-d H:i:s');
+    }
+    
+    /**
+     * Validate if timezone string is valid
+     * 
+     * @param string $timezone Timezone to validate
+     * @return bool True if valid, false otherwise
+     */
+    public static function isValidTimezone($timezone)
+    {
+        try {
+            new DateTimeZone($timezone);
+            return true;
+        } catch (Exception $e) {
+            return false;
+        }
+    }
+    
+    /**
+     * Get timezone offset in hours for display (e.g., "+3" for Moscow, "+5:45" for Nepal)
+     * 
+     * @param string $timezone Timezone to get offset for
+     * @return string Formatted offset (e.g., '+3', '-5', '+5:45')
+     */
+    public static function getTimezoneOffset($timezone)
+    {
+        try {
+            $tz = new DateTimeZone($timezone);
+            $now = new DateTime('now', $tz);
+            $offset_seconds = $tz->getOffset($now);
+            
+            $hours = floor($offset_seconds / 3600);
+            $minutes = abs(floor(($offset_seconds % 3600) / 60));
+            
+            $sign = $offset_seconds >= 0 ? '+' : '-';
+            $hours_abs = abs($hours);
+            
+            if ($minutes > 0) {
+                return sprintf('%s%d:%02d', $sign, $hours_abs, $minutes);
+            } else {
+                return sprintf('%s%d', $sign, $hours_abs);
+            }
+        } catch (Exception $e) {
+            return '+0';
+        }
+    }
+}
