@@ -57,7 +57,13 @@ class AnalyticsReporter
 		
 
         $header = "📊 <b>Аналитика по боту: {$bot_name}</b>\n";
-        $header .= "<i>Отчет обновлен: " . date('d.m.Y H:i') . "</i>";
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
+        $current_time_in_bot_tz = TimezoneHelper::formatForDisplay(
+            date('Y-m-d H:i:s'), 
+            $bot_timezone, 
+            'd.m.Y H:i'
+        );
+        $header .= "<i>Отчет обновлен: " . $current_time_in_bot_tz . "</i>";
 
         // --- Используем рабочие методы для получения данных ---
         $total_subscribers = $this->objAnalytics->getSubscribersCount($id_user, $id_bot);
