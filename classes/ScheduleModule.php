@@ -1,5 +1,4 @@
 <?php
-// Файл: classes/ScheduleModule.php
 
 class ScheduleModule extends Base // Наследуемся от Base, как и другие твои классы
 {
@@ -181,23 +180,8 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
                 // $time_start = date('H:i', strtotime($slot['slot_time_start']));
                 // $time_end = date('H:i', strtotime($slot['slot_time_end']));
 
-                try {
-                    // Parse UTC time from database
-                    $start_dt = new DateTime($slot['slot_time_start'], new DateTimeZone('UTC'));
-                    $end_dt = new DateTime($slot['slot_time_end'], new DateTimeZone('UTC'));
-                    
-                    // Convert to bot's timezone for display
-                    $start_dt->setTimezone(new DateTimeZone($this->bot_timezone));
-                    $end_dt->setTimezone(new DateTimeZone($this->bot_timezone));
-                    
-                    // Format for display
-                    $time_start = $start_dt->format('H:i');
-                    $time_end = $end_dt->format('H:i');
-                } catch (Exception $e) {
-                    // Fallback to UTC if timezone conversion fails
-                    $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                    $time_end = date('H:i', strtotime($slot['slot_time_end']));
-                }
+                $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
+                $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
                 
                 $button_text = "{$time_start}-{$time_end}";
 
@@ -230,23 +214,9 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
             foreach ($slots as $slot) {
                 // $time_start = date('H:i', strtotime($slot['slot_time_start']));
                 // $time_end = date('H:i', strtotime($slot['slot_time_end']));
-                try {
-                    // Parse UTC time from database
-                    $start_dt = new DateTime($slot['slot_time_start'], new DateTimeZone('UTC'));
-                    $end_dt = new DateTime($slot['slot_time_end'], new DateTimeZone('UTC'));
-                    
-                    // Convert to bot's timezone for display
-                    $start_dt->setTimezone(new DateTimeZone($this->bot_timezone));
-                    $end_dt->setTimezone(new DateTimeZone($this->bot_timezone));
-                    
-                    // Format for display
-                    $time_start = $start_dt->format('H:i');
-                    $time_end = $end_dt->format('H:i');
-                } catch (Exception $e) {
-                    // Fallback to UTC if timezone conversion fails
-                    $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                    $time_end = date('H:i', strtotime($slot['slot_time_end']));
-                }
+                
+                $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
+                $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
                 
                 $button_text = "{$time_start}-{$time_end}";
 
