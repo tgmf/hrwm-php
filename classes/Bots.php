@@ -852,6 +852,43 @@ class Bots extends Base
 		}
 	}
 
+	// УСТАНОВИТЬ ЧАСОВОЙ ПОЯС БОТА 
+	public function setTimeZoneIntoBotsTable(
+					$id_user,		// id пользователя на сайте
+					$id_bot,		// id_bot 
+					$timezones_bot 	// timezones_bot 					 
+	)
+	{ 
+		// проверим переменные
+		if( $id_user != '' && $id_bot != '' && $timezones_bot != ''  )
+		{ 
+		
+			// запрос в бд
+			$query = "
+								UPDATE 
+									{$this->tablebots}
+								SET 
+									timezone = :timezone
+								WHERE 
+									id_bot = :id_bot 
+								AND
+									id_user = :id_user  
+									
+								";
+								
+			// массив с переменными
+			$params = 	[  
+							'id_bot' => $id_bot, 
+							'timezone' => $timezones_bot, 
+							'id_user' => $id_user
+						];
+								 
+			// Выполняем
+			$this -> objDatabase -> Query($query, $params , 0, 0);	
+		}		
+		
+	}
+
 	// получить токен по id_bot
 	public function getTokenByIdBot(
 			$id_bot,	//id бота в бд 
