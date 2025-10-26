@@ -651,11 +651,6 @@ slotsContainer.addEventListener('click', function(event) {
     }
 });
 	
-	
-	
-	
-	
-
     slotsContainer.addEventListener('change', function(event) {
         const toggle = event.target;
         if (toggle.classList.contains('visibility-toggle')) {
@@ -666,28 +661,11 @@ slotsContainer.addEventListener('click', function(event) {
         }
     });
 
-
-
-
-
-
-
-
-
-
-
-
     // ==========================================================
     // --- ИНИЦИАЛИЗАЦИЯ ---
     // ==========================================================
     populateForm(initialSettingsData, initialScheduleName);
     loadSlots();
-	
-	
-	
 });
-
-
-
 
 </script>
