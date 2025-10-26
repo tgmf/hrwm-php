@@ -5,10 +5,21 @@
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
+// Подключаем функцию ротации логов
+require_once __DIR__ . '/../../log_rotation.php';
 
-// Функция для логирования, если она вам нужна здесь
+// Определяем путь к файлу лога
+$log_file_path = __DIR__ . '/cron_log.txt';
+
+// Функция для логирования с автоматической ротацией
 function cron_log($message) {
-    file_put_contents(__DIR__ . '/cron_log.txt', date('Y-m-d H:i:s') . " | " . $message . "\n", FILE_APPEND);
+    global $log_file_path;
+    
+    // Проверяем и выполняем ротацию логов при необходимости (1MB, 10 файлов)
+    rotateLogIfNeeded($log_file_path, 1, 10);
+    
+    // Записываем лог
+    file_put_contents($log_file_path, date('Y-m-d H:i:s') . " | " . $message . "\n", FILE_APPEND);
 }
 
 cron_log("--- [CRON START] Запуск автоматического обновления отчетов ---");
