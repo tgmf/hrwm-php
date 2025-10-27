@@ -1,550 +1,311 @@
-# V1 Telegram Bot Management Platform
-## Comprehensive Documentation
+# Telegram Bot Management Platform
+## Developer Documentation
 
 ---
 
-## 🎯 1. Project Overview
+## 📋 Overview
 
-### Description
-The V1 Telegram Bot Management Platform is a production PHP-based system that enables users to create, manage, and deploy sophisticated Telegram bots without coding knowledge. The platform provides a visual scenario builder, finite state machine (FSM) for conversation flow management, and integrated modules for scheduling, testing, and analytics.
-
-### Key Features
-- **Visual Scenario Builder**: Drag-and-drop interface for creating bot conversation flows
-- **Multi-bot Management**: Support for multiple bots per user account
-- **FSM-based Conversation Engine**: State management for complex conversation flows
-- **Modular Architecture**: Extensible system with pluggable modules
-- **Scheduling Module**: Appointment booking and calendar management
-- **Testing Module**: Quiz/survey creation and response tracking
-- **Analytics System**: Comprehensive usage tracking and reporting
-- **Automated Triggers**: Time-based and relative message triggers
-- **Variable System**: Dynamic content insertion and user data management
+A PHP-based platform for creating and managing Telegram bots with visual scenario builders, FSM-driven conversation flows, and modular functionality for scheduling, testing, and analytics.
 
 ### Technology Stack
-- **Backend**: PHP 5.4+ (compatible up to PHP 8.x)
+- **Backend**: PHP 5.4+ (compatible with PHP 8.x)
 - **Database**: MySQL 5.6+
-- **Web Server**: Apache/Nginx
-- **API Integration**: Telegram Bot API
-- **Frontend**: Bootstrap 5, jQuery
-- **Message Queue**: Cron-based job processing
-
-### Production Status
-The system is currently in active production serving multiple clients with dozens of active bots handling thousands of daily interactions.
+- **Web Server**: Apache/Nginx with SSL
+- **API**: Telegram Bot API (webhooks)
+- **Processing**: Cron-based background jobs
 
 ---
 
-## 🏗️ 2. Architecture Overview
+## 🏗️ Architecture
 
-### System Architecture
+### System Flow
 ```
-┌─────────────────────────────────────────────────┐
-│              Telegram Users                      │
-└─────────────────┬───────────────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────────────┐
-│         Telegram Bot API (Webhooks)              │
-└─────────────────┬───────────────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────────────┐
-│     botIndex.php (Webhook Entry Point)           │
-├─────────────────────────────────────────────────┤
-│  • Receive updates from Telegram                 │
-│  • Parse user input                              │
-│  • Route to FSM Engine                           │
-└─────────────────┬───────────────────────────────┘
-                  │
-                  ▼
-┌─────────────────────────────────────────────────┐
-│         FSM Engine (FSM.php)                     │
-├─────────────────────────────────────────────────┤
-│  • State management                              │
-│  • Transition logic                              │
-│  • Module routing                                │
-└────────┬────────────────────┬───────────────────┘
-         │                    │
-         ▼                    ▼
-┌────────────────┐    ┌──────────────────────────┐
-│    Modules     │    │    Database Layer        │
-├────────────────┤    ├──────────────────────────┤
-│ • Scheduling   │    │ • Base.php               │
-│ • Testing      │    │ • Data.php               │
-│ • Analytics    │    │ • MySQL connections      │
-└────────────────┘    └──────────────────────────┘
+Telegram Users → Telegram API → botIndex.php → FSM Engine → Modules
+                                                      ↓
+                                              Database Layer
 ```
 
-### Component Relationships
-- **FSM.php** ← manages → **FSM_states.php** (state definitions)
-- **botIndex.php** ← uses → **TGbot.php** (Telegram API wrapper)
-- **Modules** ← extend → **Base.php** (common functionality)
-- **ActionHandler.php** ← processes → **Variable substitutions**
-- **Cron jobs** ← trigger → **Background processing**
+### Core Components
+- **botIndex.php**: Webhook entry point, receives and routes Telegram updates
+- **FSM.php**: State machine managing conversation flow and user sessions
+- **FSM_states.php**: State definitions and transition logic
+- **ActionHandler.php**: Processes actions attached to FSM states (validation, saving answers, etc.)
+- **Base.php/Data.php**: Database abstraction layer
+- **TGbot.php**: Telegram API wrapper
+- **Modules**: Pluggable functionality (scheduling, testing, analytics)
 
 ### Data Flow
-1. **Webhook Reception**: Telegram sends update to botIndex.php
-2. **User Identification**: System identifies user and current state
-3. **State Processing**: FSM engine determines next action
-4. **Module Routing**: If needed, specific module handles the request
-5. **Response Generation**: System prepares and sends response
-6. **State Update**: User's current state is updated in database
+1. Webhook receives Telegram update
+2. System identifies user and current state
+3. FSM processes input and determines next action
+4. Module handles request if needed
+5. Response sent to user
+6. State updated in database
 
 ---
 
-## 🚀 3. Installation & Setup
+## 🚀 Installation
 
 ### Prerequisites
-- PHP 5.4+ (recommended PHP 7.4+)
-- MySQL 5.6+
-- Apache 2.4+ or Nginx
-- SSL certificate (required for Telegram webhooks)
-- Cron job support
+- PHP 5.4+ with PDO extension
+- MySQL 5.6+ with utf8mb4 support
+- SSL certificate (required for webhooks)
+- Cron job access
 
-### Configuration Setup
+### Setup Steps
 
-#### 1. Database Setup
+**1. Database**
 ```sql
--- Create database
 CREATE DATABASE telegram_bots CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
--- Import schema (use tables.php structure)
--- Run migration scripts from /processing/db/
+-- Import schema from tables.php
 ```
 
-#### 2. Configuration File (config.php)
+**2. Configuration** (`config.php`)
 ```php
 <?php
 return [
-    // Database configuration
     'db' => [
-        'type' => 'mysql',
         'host' => 'localhost',
         'database' => 'telegram_bots',
         'username' => 'your_username',
         'password' => 'your_password',
         'charset' => 'utf8mb4'
     ],
-    
-    // Telegram API settings
     'APIUrl' => [
         'APIUrlTG' => 'https://api.telegram.org/bot',
         'botIndex' => 'https://yourdomain.com/__HR/botIndex.php'
     ],
-    
-    // Table names
     'tables' => [
         'bots' => 'bots',
         'fsm_states' => 'fsm_states',
         'fsm_subscribers' => 'fsm_subscribers',
         'scenarios' => 'scenarios',
         'tests' => 'tests',
+        'test' => 'test',
+        'test_history_answers' => 'test_history_answers',
+        'test_history_try' => 'test_history_try',
         'schedules' => 'schedules',
-        'analytics' => 'analytics_events'
-    ],
-    
-    // Redirect URLs
-    'redirects' => [
-        'bots_controller_redirect_url' => '/controllers/bots/botsController.php'
+        'schedule_bookings' => 'schedule_bookings',
+        'schedule_slots' => 'schedule_slots',
+        'fsm_states_history' => 'fsm_states_history'
     ]
 ];
 ```
 
-#### 3. Webhook Configuration
+**3. Webhooks**
 ```bash
-# Set webhook for each bot
+# Register webhook for each bot
 https://api.telegram.org/bot{TOKEN}/setWebhook?url=https://yourdomain.com/__HR/botIndex.php?id={BOT_ID}
 ```
 
-### Local Development Environment
-1. Clone repository
-2. Configure local database
-3. Copy `config.example.php` to `config.php`
-4. Set up virtual host
-5. Use ngrok for webhook testing
-
-### Production Deployment
-1. Upload files to server
-2. Configure database credentials
-3. Set proper file permissions:
-   ```bash
-   chmod 755 processing/
-   chmod 644 *.php
-   ```
-4. Configure cron jobs (see Section 6)
-5. Register bot webhooks
-
----
-
-## 💡 4. Core System Documentation
-
-### 4.1 FSM (Finite State Machine) System
-
-#### Overview
-The FSM system manages conversation flow by tracking user states and handling transitions between conversation steps.
-
-#### Key Components
-
-**FSM.php**
-- Manages user state tracking
-- Handles state initialization
-- Updates user progress
-
-**FSM_states.php**
-- Retrieves state definitions from database
-- Manages state transition logic
-- Handles conditional routing
-
-#### State Management Flow
-```php
-// 1. Get current user state
-$currentState = $objFSM->getCurrentState($chat_id, $id_bot);
-
-// 2. Process user input
-$nextState = $objFSMstates->determineNextState($currentState, $userInput);
-
-// 3. Update state
-$objFSM->updateState($chat_id, $id_bot, $nextState);
-```
-
-#### User Session Handling
-- Sessions stored in `fsm_subscribers` table
-- Each user-bot pair has unique session
-- State persistence across conversations
-
-### 4.2 Module System
-
-#### Architecture
-Modules extend base functionality through a plugin pattern, integrating seamlessly with the FSM system.
-
-#### Module Integration
-```php
-// Module activation in FSM state
-if ($module_key == 'schedule') {
-    $objScheduleModule->processRequest($chat_id, $module_id, $context);
-}
-```
-
-#### Available Modules
-
-**Scheduling Module**
-- Appointment booking
-- Slot availability management
-- Calendar navigation
-- Reminder system
-
-**Testing/Quiz Module**
-- Test creation and management
-- Answer collection and scoring
-- Result calculation
-- History tracking
-
-**Analytics Module**
-- Event tracking
-- User behavior analysis
-- Report generation
-
-#### Creating Custom Modules
-1. Extend `Base` class
-2. Implement required methods
-3. Register in module system
-4. Add module key to FSM states
-
-### 4.3 Database Layer
-
-#### Database Abstraction
-**Base.php**: Common database functionality
-```php
-class Base {
-    protected $objDatabase;
-    protected $config;
-    
-    public function __construct($config) {
-        $this->config = $config;
-    }
-}
-```
-
-**Data.php**: Database connection and query execution
-```php
-class Data {
-    public function Query($sql, $params, $return_type, $fetch_all) {
-        // PDO-based query execution
-    }
-}
-```
-
-#### Key Tables
-
-**Core Tables**
-- `bots`: Bot configurations and tokens
-- `fsm_states`: Scenario step definitions
-- `fsm_subscribers`: User state management
-- `scenarios`: Bot conversation flows
-
-**Module Tables**
-- `schedules`: Booking system configuration
-- `schedule_slots`: Available time slots
-- `tests`: Quiz definitions
-- `test_answers`: User responses
-
----
-
-## 📦 5. Module Documentation
-
-### 5.1 Scheduling Module
-
-#### Architecture
-The scheduling module provides a complete appointment booking system with calendar interface and slot management.
-
-#### Key Classes
-- **ScheduleModule.php**: Main module controller
-- **Schedules.php**: Schedule management
-- **ScheduleReporter.php**: Automated reporting
-
-#### Features
-- Dynamic slot generation
-- Booking conflict prevention
-- Calendar navigation via callbacks
-- Automated confirmation messages
-- Cancellation and rescheduling
-
-#### Integration Points
-```php
-// FSM state configuration
-'module_key' => 'schedule',
-'module_id' => 123  // Schedule configuration ID
-```
-
-### 5.2 Testing/Quiz Module
-
-#### Components
-- **Tests.php**: Test management
-- **Test.php**: Individual test operations
-- **History.php**: Response tracking
-
-#### Test Flow
-1. Test initialization
-2. Question presentation
-3. Answer collection
-4. Score calculation
-5. Result display
-
-#### Configuration
-```php
-// Test configuration in database
-[
-    'questions' => [...],
-    'scoring' => [...],
-    'max_attempts' => 3
-]
-```
-
-### 5.3 Analytics Module
-
-#### Data Collection
-- User interactions
-- Module usage
-- Response times
-- Error tracking
-
-#### Reporting
-- **Analytics.php**: Data aggregation
-- **AnalyticsReporter.php**: Report generation
-
-#### Metrics Tracked
-- Daily active users
-- Message volume
-- Module engagement
-- Error rates
-
----
-
-## ⚙️ 6. Background Processing
-
-### Cron Jobs Overview
-
-#### Trigger Processing (Every minute)
+**4. Permissions**
 ```bash
+chmod 755 processing/
+chmod 644 *.php
+chmod 666 *.log
+```
+
+**5. Cron Jobs**
+```bash
+# Trigger processing (every minute)
 * * * * * php /path/to/trigger_checker.php
-```
-Handles:
-- Relative triggers (user inactivity)
-- Absolute triggers (scheduled messages)
 
-#### Analytics Updates (Daily)
-```bash
+# Analytics (daily at 2 AM)
 0 2 * * * php /path/to/processing/analytics/cron_update_analytics.php
-```
 
-#### Schedule Reports (Weekly)
-```bash
+# Schedule reports (weekly on Monday at 9 AM)
 0 9 * * 1 php /path/to/processing/schedules/cron_update_schedule.php
 ```
 
-### Trigger System
-
-#### Relative Triggers
-- Based on user inactivity
-- Configured per scenario step
-- Progressive messaging
-
-#### Absolute Triggers
-- Time-based scheduling
-- Calendar integration
-- Reminder system
-
-### Processing Directory Structure
-```
-processing/
-├── analytics/
-│   ├── analyticsProc.php
-│   └── cron_update_analytics.php
-├── schedules/
-│   ├── cron_update_schedule.php
-│   └── debug_log.txt
-├── triggers/
-│   └── trigger_checker.php
-└── bots/
-    └── botsProc.php
-```
+**Note:** All cron scripts should set `date_default_timezone_set('UTC')` for consistency
 
 ---
 
-## 🔌 7. API & Integration
+## 💡 Core Systems
 
-### 7.1 Telegram Bot API Integration
+### FSM (Finite State Machine)
 
-#### Webhook Handler (botIndex.php)
+The FSM tracks user conversation state and manages transitions between steps.
+
 ```php
-// Main webhook processing
-$update = json_decode(file_get_contents("php://input"), true);
+// Get user's current state
+$currentState = $objFSM->getCurrentState($chat_id, $id_bot);
 
-// Message handling
-if (isset($update['message'])) {
-    // Process text message
-}
+// Process and get next step data from scenario
+$nextStepData = $objFSMstates->getCurrentStep($id_scenario, $state_key, $module_key, $module_id);
 
-// Callback query handling
-if (isset($update['callback_query'])) {
-    // Process button press
+// Update user state
+$objFSM->setCurrentState($chat_id, $id_bot, $state_key, $module_key, $module_id, null, $id_scenario);
+```
+
+**Key Tables:**
+- `fsm_subscribers`: User sessions and current states
+- `fsm_states`: State definitions and transitions
+- `scenarios`: Bot conversation flows
+
+### Module System
+
+Modules extend bot functionality through a plugin pattern.
+
+```php
+// Initialize ActionHandler with dependencies
+$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule);
+
+// Module activation via actions in FSM state
+foreach ($actionsOnEnter as $action) {
+    $functionName = $action['function'];
+    if (method_exists($actionHandler, $functionName)) {
+        $actionHandler->{$functionName}($params);
+    }
 }
 ```
 
-#### TGbot.php Class
-Key methods:
-- `sendMessage()`: Send text messages
-- `editMessageText()`: Update existing messages
-- `answerCallbackQuery()`: Respond to button clicks
-- `setWebhook()`: Configure webhook URL
-- `getWebhookInfo()`: Check webhook status
+**Available Modules:**
+- **Scheduling**: Appointment booking and calendar management
+- **Testing**: Quiz/survey creation and response tracking  
+- **Analytics**: Event tracking and reporting
+- **History**: User interaction and answer tracking (used across modules)
 
-### 7.2 Internal API Endpoints
+**Creating Custom Modules:**
+1. Extend `Base` class
+2. Implement processing logic
+3. Register module key in system
+4. Add database tables if needed
+5. Create action methods for integration with ActionHandler
 
-#### Bot Management
-- `/processing/bots/botsProc.php`: Create/update/delete bots
-- `/controllers/bots/botsController.php`: Bot administration
+### Database Layer
 
-#### Scenario Management
-- `/controllers/scenarios/scenariosController.php`: Visual editor
-- `/processing/scenarios/saveScenario.php`: Save scenario data
+All database operations use PDO through the abstraction layer.
 
-#### User Management
-- `/processing/user/userProc.php`: User settings
-- `/processing/profile/profileProc.php`: Profile updates
+```php
+// Base class provides common functionality
+class CustomModule extends Base {
+    public function getData($id) {
+        $sql = 'SELECT * FROM table WHERE id = :id';
+        // Query($sql, $params, $return_type, $fetch_all)
+        // return_type: 1=fetch, 0=execute
+        // fetch_all: 1=fetchAll, 0=fetch
+        return $this->objDatabase->Query($sql, [':id' => $id], 1, 1);
+    }
+}
+```
+
+**Core Tables:**
+- `bots`: Bot configurations and tokens
+- `fsm_states`: Scenario step definitions
+- `fsm_subscribers`: User state management
+- `scenarios`: Conversation flows
 
 ---
 
-## 🛠️ 8. Development Guidelines
+## 🔌 API Integration
 
-### 8.1 Code Structure
+### Telegram Bot API
 
-#### Class Naming Conventions
-- PascalCase for class names: `ScheduleModule`
-- camelCase for methods: `getCurrentState()`
-- snake_case for database fields: `current_state`
+The platform communicates with Telegram via webhooks and the Bot API.
 
-#### File Organization
+```php
+// Receiving updates (botIndex.php)
+$update = json_decode(file_get_contents('php://input'), true);
+
+if (isset($update['message'])) {
+    // Handle text message
+    $text = $update['message']['text'];
+    $chat_id = $update['message']['chat']['id'];
+}
+
+if (isset($update['callback_query'])) {
+    // Handle button press
+    $callback_data = $update['callback_query']['data'];
+}
+```
+
+**TGbot.php Methods:**
+- `sendMessage($chat_id, $text, $keyboard)`: Send message
+- `editMessageText($chat_id, $message_id, $text)`: Edit message
+- `answerCallbackQuery($callback_id)`: Respond to button click
+
+---
+
+## 🛠️ Development
+
+### Directory Structure
 ```
 ├── classes/          # Core system classes
-├── controllers/      # Page controllers
-├── views/           # UI templates
-├── processing/      # Background jobs
-├── js/             # Frontend scripts
+├── controllers/      # Page controllers and UI
+├── views/           # Templates and frontend
+├── processing/      # Background jobs and cron scripts
+├── js/             # Frontend JavaScript
 └── css/            # Styles
 ```
 
-### 8.2 Adding New Features
+### Adding New FSM States
+1. Define state in scenario JSON
+2. Configure message text and keyboard
+3. Set transition logic
+4. Test flow in bot
 
-#### Creating New FSM States
-1. Add state definition to scenario JSON
-2. Configure transitions
-3. Set up keyboard/actions
-4. Test state flow
-
-#### Adding New Modules
-1. Create module class extending `Base`
-2. Implement processing logic
-3. Add module key to system
-4. Create database tables if needed
-
-### 8.3 Debugging & Troubleshooting
-
-#### Log Files
-- `/processing/schedules/debug_log.txt`: Schedule operations
-- `/processing/analytics/analytics_cron_log.txt`: Analytics processing
-- `/trigger_checker_log.txt`: Trigger execution
-- `/webhook_log.txt`: Incoming webhooks
-
-#### Debug Mode
-Enable in specific controllers:
+### Debugging
 ```php
-$ViewAll = 1; // Enable debug output
+// Enable debug mode in botIndex.php
+$ViewAll = 1;
+
+// Use logger for debugging
+require_once 'logger.php';
+logEvent('Debug message', ['data' => $value], 'INFO');
 ```
+
+**Log Files:**
+- `processing/schedules/debug_log.txt`
+- `processing/analytics/analytics_cron_log.txt`  
+- `trigger_checker_log.txt`
+- `php_error.log` (PHP errors in botIndex.php)
+- Custom logs via `logger.php`
 
 ---
 
-## 📊 9. Database Reference
+## 📊 Database Schema
 
-### 9.1 Core Tables
+### Essential Tables
 
-#### fsm_subscribers
-User state management
+**fsm_subscribers** - User state tracking
 ```sql
-- id: Primary key
 - chat_id: Telegram user ID
 - id_bot: Bot identifier
-- current_state: Current FSM state
-- module_key: Active module
-- date_last_visit: Last activity
+- current_state: Current FSM state key
+- module_key: Active module ('scenario', 'test', 'schedule')
+- module_id: ID of active module instance
+- id_scenario: Current scenario ID
+- date_last_visit: Last activity timestamp
+- last_bot_message_id: Last message ID from bot
+- last_notification_message_id: Last notification message ID
 ```
 
-#### fsm_states
-Scenario step definitions
+**fsm_states** - Conversation steps
 ```sql
 - id_state: Primary key
-- id_scenario: Scenario ID
 - state_key: Unique state identifier
-- message_text: Message content
+- id_scenario: Parent scenario
+- message_text: Message to send
+- photo: Optional photo URL
 - keyboard_json: Button configuration
+- actions_json: Actions to execute on step
 - next_state: Default next state
 - module_key: Module to activate
+- next_module_id: Module instance ID
+- method: Send method (sendMessage, editMessageText)
 ```
 
-### 9.2 Module Tables
-
-#### schedules
-Booking system configuration
+**schedules** - Booking configuration
 ```sql
-- id: Primary key
 - name: Schedule name
 - id_scenario: Associated scenario
 - booking_window_days: Advance booking limit
 - reporting_group_id: Telegram group for reports
 ```
 
-#### tests
-Quiz/test definitions
+**tests** - Quiz definitions
 ```sql
-- id_test: Primary key
 - name: Test name
 - questions_json: Question configuration
 - scoring_config: Score calculation rules
@@ -552,178 +313,76 @@ Quiz/test definitions
 
 ---
 
-## 🔒 10. Security & Configuration
+## 🔒 Security
 
-### Environment Variables
-Store sensitive data in `config.php`:
-- Database credentials
-- API endpoints
-- Bot tokens
-
-### Token Management
-- Never commit tokens to repository
-- Use environment-specific configs
-- Rotate tokens regularly
+### Best Practices
+- Store credentials in `config.php` (never commit to repo)
+- Use parameterized queries for all database operations
+- Validate all user input before processing
+- Implement rate limiting on webhook endpoint
+- Rotate bot tokens regularly
 
 ### File Permissions
 ```bash
-# Directories
-chmod 755 /processing
-chmod 755 /uploads
-
-# PHP files
-chmod 644 *.php
-
-# Logs (writeable)
-chmod 666 debug_log.txt
+chmod 755 processing/ uploads/  # Directories
+chmod 644 *.php                  # PHP files
+chmod 666 *.log                  # Log files
 ```
-
-### Security Best Practices
-- Validate all user input
-- Use parameterized queries
-- Implement rate limiting
-- Regular security audits
 
 ---
 
-## 📈 11. Performance & Monitoring
+## 📈 Performance
 
 ### Current Metrics
-- Average webhook processing: ~500ms
+- Webhook processing: ~500ms average
 - Concurrent users: 50-100 per bot
-- Database queries per request: 5-10
+- Database queries: 5-10 per request
 - Memory usage: <50MB per request
 
-### Bottlenecks
+### Known Bottlenecks
 - Synchronous webhook processing
-- Database connection pooling
 - Large scenario JSON parsing
-- Cron job scheduling limitations
-
-### Monitoring Setup
-- Application logs via `logger.php`
-- Database slow query log
-- Server resource monitoring
-- Telegram API rate limit tracking
+- Cron-based trigger delays
 
 ---
 
-## 🔄 12. V2 Transition Information
+## ❓ Troubleshooting
 
-### Migration Strategy
-V2 (Python/FastAPI) will operate independently during development, with complete migration after feature parity is achieved.
+### Webhook Issues
+1. Verify SSL certificate is valid
+2. Check webhook URL registration
+3. Confirm bot token is correct
+4. Review webhook logs
 
-### Feature Mapping
-| V1 Component | V2 Equivalent |
-|-------------|---------------|
-| PHP/MySQL | Python/PostgreSQL |
-| Cron triggers | APScheduler |
-| FSM.php | State machine library |
-| Manual caching | Redis |
+### State Transition Issues
+1. Verify state keys match in database
+2. Check scenario JSON structure
+3. Enable debug mode and review logs
+4. Test with simple flow first
 
-### Data Migration
-- Export/import scripts for user data
-- Scenario format conversion
-- Module data transformation
-- History preservation
-
----
-
-## ❓ 13. Troubleshooting & FAQ
-
-### Common Issues
-
-#### Webhook Not Responding
-1. Check SSL certificate
-2. Verify webhook URL
-3. Check bot token
-4. Review error logs
-
-#### State Transitions Not Working
-1. Verify scenario JSON
-2. Check state keys
-3. Review FSM logs
-4. Test with debug mode
-
-#### Cron Jobs Not Running
-1. Verify cron syntax
-2. Check PHP path
-3. Review permissions
-4. Check error logs
-
-#### Database Connection Issues
-1. Verify credentials
-2. Check MySQL service
-3. Review connection limits
-4. Check firewall rules
+### Cron Job Issues
+1. Verify cron syntax and PHP path
+2. Check file permissions
+3. Review cron job logs
+4. Ensure database connection works
 
 ---
 
-## 📎 Appendices
+## 📚 Resources
 
-### A. Complete Class Reference
+### Key Files
+- `botIndex.php`: Webhook entry point
+- `logger.php`: Centralized logging system
+- `classes/FSM.php`: State machine core
+- `classes/ActionHandler.php`: Action processor
+- `classes/TGbot.php`: Telegram API wrapper
+- `config.php`: Configuration settings
 
-#### Core Classes
-- **Base.php**: Base class for all components
-- **Data.php**: Database operations
-- **FSM.php**: State machine engine
-- **FSM_states.php**: State definitions
-- **TGbot.php**: Telegram API wrapper
-
-#### Module Classes
-- **ScheduleModule.php**: Booking system
-- **Tests.php**: Quiz management
-- **Analytics.php**: Data tracking
-
-#### Utility Classes
-- **ActionHandler.php**: Action processing
-- **VariableRegistry.php**: Variable management
-- **Session.php**: Session handling
-
-### B. Configuration Reference
-
-#### Required Settings
-- Database connection
-- Telegram API URL
-- Webhook endpoint
-
-#### Optional Settings
-- Debug mode
-- Logging levels
-- Cache settings
-
-### C. Cron Job Reference
-
-#### Essential Jobs
-```bash
-# Trigger processing (every minute)
-* * * * * php trigger_checker.php
-
-# Analytics (daily at 2 AM)
-0 2 * * * php cron_update_analytics.php
-
-# Reports (weekly on Monday)
-0 9 * * 1 php cron_update_schedule.php
-```
+### Documentation
+- Telegram Bot API: https://core.telegram.org/bots/api
+- Project configuration in `config.php`
+- Database schema in `tables.php`
 
 ---
 
-## 📝 Additional Documentation
-
-### Supporting Files
-- **INSTALL.md**: Step-by-step installation
-- **DEVELOPMENT.md**: Development environment setup
-- **API.md**: Complete API reference
-- **MIGRATION.md**: V1 to V2 migration guide
-- **TROUBLESHOOTING.md**: Extended troubleshooting
-
-### Version History
-- v1.0: Initial release with basic FSM
-- v1.5: Added scheduling module
-- v2.0: Integrated analytics
-- v2.5: Variable system implementation
-- Current: v3.0 with full module support
-
----
-
-*This documentation provides comprehensive understanding of the V1 Telegram Bot Management Platform, enabling smooth transition to V2 while maintaining feature parity and system reliability.*
+*For questions or issues, review logs first, then check state definitions in database.*
