@@ -12,7 +12,7 @@ echo 'Подключено';
  */
 
 // ===================================================================
-// БЛОК 0: РОТАЦИЯ ЛОГОВ (ДОБАВИТЬ ЭТО)
+// БЛОК 0: РОТАЦИЯ ЛОГОВ
 // ===================================================================
 
 require_once __DIR__ . '/log_rotation.php';
@@ -176,11 +176,10 @@ echo '<pre>';
 print_r($conditions);
 echo '<pre>'; */
 			
-// --- ЗАМЕНИТЕ ИХ НА ЭТИ (СОВМЕСТИМАЯ ВЕРСИЯ) ---
-$sent_notifications = !empty($user['sent_relative_triggers']) ? json_decode($user['sent_relative_triggers'], true) : [];
-if (!is_array($sent_notifications)) {
-    $sent_notifications = [];
-}
+            $sent_notifications = !empty($user['sent_relative_triggers']) ? json_decode($user['sent_relative_triggers'], true) : [];
+            if (!is_array($sent_notifications)) {
+                $sent_notifications = [];
+            }
 			
 			$best_notification_target = null;
             
@@ -337,7 +336,7 @@ if (!empty($message_to_delete)) {
 // =======================================================================
 // >>>>> НАЧАЛО ФИНАЛЬНОГО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
 // =======================================================================
- $message_text = replaceVariables($step['message_text'], $user['chat_id'], $context);
+                $message_text = replaceVariables($step['message_text'], $user['chat_id'], $context);
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
                 
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
@@ -349,7 +348,6 @@ if (!empty($message_to_delete)) {
                     // Добавляем ID сработавшего триггера в массив
                     $sent_notifications[] = $best_notification_target;
                     
-                    // ИСПРАВЛЕННЫЙ UPDATE:
                     // 1. В last_notification_message_id пишем ID нового дожима.
                     // 2. Поле last_bot_message_id НЕ ТРОГАЕМ.
                     // 3. В sent_relative_triggers пишем обновленный JSON.
@@ -373,9 +371,6 @@ if (!empty($message_to_delete)) {
                 
                 // Мы нашли и обработали подходящий триггер, выходим из цикла по триггерам для этого юзера.
                 break; 
-// =======================================================================
-// >>>>> КОНЕЦ ФИНАЛЬНОГО БЛОКА <<<<<
-// =======================================================================
             }
         }
     }

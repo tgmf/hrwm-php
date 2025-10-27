@@ -57,12 +57,27 @@ class ActionHandler
         $contextToInject = [];
         if (!empty($current_booking)) {
             $contextToInject['booking_status'] = 'active';
-            $startTime = strtotime($current_booking['slot_time_start']);
-            $endTime = strtotime($current_booking['slot_time_end']);
-            $contextToInject['booking_time_formatted'] = date('d.m.Y в H:i', $startTime);
-            $contextToInject['booking_date'] = date('Y-m-d', $startTime);
-            $contextToInject['booking_time_start'] = date('H:i', $startTime);
-            $contextToInject['booking_time_end'] = date('H:i', $endTime);
+        
+            // Get bot timezone for this schedule
+            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->pdo);
+           // Convert UTC times from DB to bot timezone for display
+            $startTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_start'], $bot_timezone);
+            $endTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_end'], $bot_timezone);
+
+            if ($startTime_dt && $endTime_dt) {
+                $contextToInject['booking_time_formatted'] = $startTime_dt->format('d.m.Y в H:i');
+                $contextToInject['booking_date'] = $startTime_dt->format('Y-m-d');
+                $contextToInject['booking_time_start'] = $startTime_dt->format('H:i');
+                $contextToInject['booking_time_end'] = $endTime_dt->format('H:i');
+            } else {
+                // Fallback if timezone conversion fails
+                $startTime = strtotime($current_booking['slot_time_start']);
+                $endTime = strtotime($current_booking['slot_time_end']);
+                $contextToInject['booking_time_formatted'] = date('d.m.Y в H:i', $startTime);
+                $contextToInject['booking_date'] = date('Y-m-d', $startTime);
+                $contextToInject['booking_time_start'] = date('H:i', $startTime);
+                $contextToInject['booking_time_end'] = date('H:i', $endTime);
+            }
         } else {
             $contextToInject['booking_status'] = 'none';
         }
@@ -286,6 +301,7 @@ public function generateAndShowQuestionnaire($params)
     $chat_id = $params['chat_id'];
     $id_scenario = $params['id_scenario'];
     $id_bot = $params['id_bot'];
+    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->pdo);
 
     // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ (БЕЗ ИЗМЕНЕНИЙ) ---
     $stmt_last_try = $this->pdo->prepare(
@@ -429,13 +445,15 @@ public function generateAndShowQuestionnaire($params)
     if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
     if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
     if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
-        $formatted_booking_time = date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
+        $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
+        $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
         $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
     }
     if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
     
     $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
-    $questionnaire_parts[] = "<b>Дата заполнения:</b> " . date('d.m.Y H:i');
+    $now = new DateTime('now', new DateTimeZone($bot_timezone));
+    $questionnaire_parts[] = "<b>Дата заполнения:</b> " . $now->format('d.m.Y H:i');
     
     if (!empty($questions_and_answers)) {
         $questionnaire_parts[] = "";
