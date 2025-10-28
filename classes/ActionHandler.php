@@ -16,7 +16,8 @@ class ActionHandler
     private $objHistory;
     private $objTGbot;
     private $token;
-    private $objScheduleModule; // Свойство было добавлено правильно
+    private $objScheduleModule;
+    private $objBots;
 
     // Константа для стикера...
     const DELETION_EFFECT_STICKER_ID = "CAACAgIAAxkBAAEXeKxoWwABPwOH_Wyu9suaFmEN8KpbKlAAAvkCAAK1cdoG5JltyvDLcgg2BA";
@@ -25,13 +26,14 @@ class ActionHandler
      * Конструктор класса.
      * Принимает все необходимые зависимости.
      */
-    public function __construct($pdo, $objHistory, $objTGbot, $token, $objScheduleModule) // <<<< ИСПРАВЛЕНИЕ: Добавлен $objScheduleModule в аргументы
+    public function __construct($pdo, $objHistory, $objTGbot, $token, $objScheduleModule, $objBots)
     {
         $this->pdo = $pdo;
         $this->objHistory = $objHistory;
         $this->objTGbot = $objTGbot;
         $this->token = $token;
-        $this->objScheduleModule = $objScheduleModule; // <<<< Теперь это присваивание работает корректно
+        $this->objScheduleModule = $objScheduleModule;
+        $this->objBots = $objBots;
     }
 
     // ===================================================================
@@ -301,7 +303,7 @@ public function generateAndShowQuestionnaire($params)
     $chat_id = $params['chat_id'];
     $id_scenario = $params['id_scenario'];
     $id_bot = $params['id_bot'];
-    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->pdo);
+    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
 
     // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ (БЕЗ ИЗМЕНЕНИЙ) ---
     $stmt_last_try = $this->pdo->prepare(

@@ -59,7 +59,7 @@ logEvent(
     'INFO' // Уровень INFO, потому что это не ошибка, а констатация факта.
 );
 
-$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule);
+$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule, $objBots);
 
 // =========================================================
 // БЛОК 2: ПАРСИНГ ЗАПРОСА

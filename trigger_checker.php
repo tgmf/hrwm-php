@@ -301,7 +301,7 @@ if (!empty($message_to_delete)) {
                 if (!empty($actions_to_execute)) {
                     // logEvent("Крон: на целевом шаге '{$best_notification_target}' найдены действия. Выполняем.", ['actions_count' => count($actions_to_execute)]);
                     
-                    $actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $user['token'], $objScheduleModule);
+                    $actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $user['token'], $objScheduleModule, $objBots);
 
                     foreach ($actions_to_execute as $action) {
                         $functionName = isset($action['function']) ? $action['function'] : null;
