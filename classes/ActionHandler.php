@@ -19,6 +19,8 @@ class ActionHandler
     private $objScheduleModule;
     private $objBots;
 
+    
+
     // Константа для стикера...
     const DELETION_EFFECT_STICKER_ID = "CAACAgIAAxkBAAEXeKxoWwABPwOH_Wyu9suaFmEN8KpbKlAAAvkCAAK1cdoG5JltyvDLcgg2BA";
 
@@ -61,7 +63,7 @@ class ActionHandler
             $contextToInject['booking_status'] = 'active';
         
             // Get bot timezone for this schedule
-            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->pdo);
+            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objBots);
            // Convert UTC times from DB to bot timezone for display
             $startTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_start'], $bot_timezone);
             $endTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_end'], $bot_timezone);

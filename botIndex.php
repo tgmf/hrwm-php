@@ -180,10 +180,7 @@ if ($prefix === 'Sch') {
     logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
     
     // Set bot timezone for proper time display
-    $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
-    $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
-        ? $botInfo[0]['timezone'] 
-        : 'UTC';
+    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
     $objScheduleModule->setBotTimezone($bot_timezone);
 
     parse_str($params_str, $params);
@@ -280,22 +277,21 @@ if ($prefix === 'Sch') {
 
                 $slot_data_query = "SELECT slot_time_start, slot_time_end FROM schedule_slots WHERE id = :slot_id";
                 $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
-                if (empty($slot_info)) { /* ... ваш код обработки ошибки ... */ exit; }
+                if (empty($slot_info)) { 
+                    logEvent("КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные слота после успешного бронирования.", ['slot_id' => $slot_id], 'ERROR');
+                    exit;
+                }
 
                 // Old timezone-ignorant code:
 				// $startTime = strtotime($slot_info['slot_time_start']);
                 // $booking_datetime_for_trigger = date('Y-m-d H:i:s', $startTime);
                 // --- ИСПРАВЛЕНИЕ: УЧЕТ ЧАСОВОЙ ПОЯСЫ БОТА ДЛЯ ТРИГГЕРОВ ---
-				$botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
-                $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
-                    ? $botInfo[0]['timezone'] 
-                    : 'UTC';
+				// Get bot timezone with proper fallback
+                $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
-                // Parse slot time as UTC (what's actually in DB)
-                $slot_dt = new DateTime($slot_info['slot_time_start'], new DateTimeZone('UTC'));
-                // Convert to bot timezone for trigger calculations
-                $slot_dt->setTimezone(new DateTimeZone($bot_timezone));
-                $booking_datetime_for_trigger = $slot_dt->format('Y-m-d H:i:s');
+                // Convert using TimezoneHelper
+                $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
+                $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
                 
                 $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
                 $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
@@ -559,7 +555,19 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     if (!isset($runtime_context['total_score'])) $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $attempt_count);
     
     $runtime_context['chat_id'] = $chat_id;
-    
+
+    // Добавляем переменные из самого сценария ({group_chat_id}, {chat_ids})
+    $sql_scenario_vars = "SELECT group_chat_id, chat_ids FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+    $scenario_data = $objData->Query($sql_scenario_vars, ['id_scenario' => $id_scenario], false, true);
+
+    if ($scenario_data) {
+        // Логируем, что мы нашли данные сценария
+        logEvent("Контекст: Загружены переменные из сценария.", ['data' => $scenario_data], 'DEBUG');
+        // Сливаем эти данные с основным контекстом.
+        // Это добавит ключи 'group_chat_id' и 'chat_ids' в $runtime_context, если они не пустые в базе.
+        $runtime_context = array_merge($runtime_context, array_filter($scenario_data));
+    }
+
 // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ ---
 $actionsOnEnter = !empty($nextStepData['actions_json']) ? json_decode($nextStepData['actions_json'], true) : [];
 if (!empty($actionsOnEnter)) {
@@ -641,10 +649,7 @@ foreach ($actionsOnEnter as $action) {
         }
 
         // Set bot timezone for proper time display
-        $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
-        $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
-            ? $botInfo[0]['timezone'] 
-            : 'UTC';
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
         $objScheduleModule->setBotTimezone($bot_timezone);
 
         $response = $objScheduleModule->getScheduleInterface($schedule_id, $parent_state_id, $nav_key, null);
@@ -660,7 +665,7 @@ foreach ($actionsOnEnter as $action) {
 				// Мы логируем только неудачу, т.к. удачных отправок будет слишком много.
 				logEvent(
 					"Не удалось отправить сообщение в Telegram!",
-					['reason' => isset($sent_message['description']) ? $sent_message['description'] : 'Unknown error', 'request_data' => ['text' => $message_text]],
+					['reason' => isset($sent_message['description']) ? $sent_message['description'] : 'Unknown error', 'request_data' => ['text' => $response['text']]],
 					'ERROR'
 				);
 			}			 

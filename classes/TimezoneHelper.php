@@ -196,15 +196,30 @@ class TimezoneHelper
      * Get bot timezone from bot_id
      * 
      * @param int $bot_id Bot ID
-     * @param object $objBots Bots object (or PDO connection)
+     * @param object $objDataOrPDO Data object, PDO object, or Bots object
      * @return string Bot timezone or server timezone as fallback
      */
-    public static function getBotTimezoneFromBotId($bot_id, $objBots)
+    public static function getBotTimezoneFromBotId($bot_id, $objDataOrPDO)
     {
         try {
-            $botInfo = $objBots->getAllAboutBot($bot_id);
-            if (!empty($botInfo[0]['timezone'])) {
-                return $botInfo[0]['timezone'];
+            // Try using Bots object method if available
+            if (method_exists($objDataOrPDO, 'getAllAboutBot')) {
+                $botInfo = $objDataOrPDO->getAllAboutBot($bot_id);
+                if (!empty($botInfo[0]['timezone'])) {
+                    return $botInfo[0]['timezone'];
+                }
+            }
+            // Otherwise try direct PDO query
+            else {
+                $pdo = self::getPDOFromObject($objDataOrPDO);
+                if ($pdo) {
+                    $stmt = $pdo->prepare('SELECT timezone FROM bots WHERE id_bot = :bot_id LIMIT 1');
+                    $stmt->execute(['bot_id' => $bot_id]);
+                    $result = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if (!empty($result['timezone'])) {
+                        return $result['timezone'];
+                    }
+                }
             }
         } catch (Exception $e) {
             // Fallback to server timezone
@@ -216,24 +231,25 @@ class TimezoneHelper
      * Get bot timezone from schedule_id
      * 
      * @param int $schedule_id Schedule ID
-     * @param object $objData Data object with PDO connection
+     * @param object $objDataOrPDO Data object, PDO object, or Bots object
      * @return string Bot timezone or server timezone as fallback
      */
-    public static function getBotTimezoneFromScheduleId($schedule_id, $objData)
+    public static function getBotTimezoneFromScheduleId($schedule_id, $objDataOrPDO)
     {
         try {
-            // schedule -> scenario -> bot -> timezone
-            $sql = "SELECT b.timezone 
-                    FROM schedules s
-                    JOIN scenarios sc ON s.id_scenario = sc.id_scenario
-                    JOIN bots b ON sc.id_bot = b.id_bot
-                    WHERE s.id = :schedule_id
-                    LIMIT 1";
-            
-            $result = $objData->Query($sql, ['schedule_id' => $schedule_id], false, true);
-            
-            if (!empty($result['timezone'])) {
-                return $result['timezone'];
+            $pdo = self::getPDOFromObject($objDataOrPDO);
+            if ($pdo) {
+                $stmt = $pdo->prepare('SELECT b.timezone 
+                                    FROM schedules s
+                                    JOIN scenarios sc ON s.id_scenario = sc.id_scenario
+                                    JOIN bots b ON sc.id_bot = b.id_bot
+                                    WHERE s.id = :schedule_id
+                                    LIMIT 1');
+                $stmt->execute(['schedule_id' => $schedule_id]);
+                $result = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!empty($result['timezone'])) {
+                    return $result['timezone'];
+                }
             }
         } catch (Exception $e) {
             // Fallback to server timezone
@@ -245,26 +261,54 @@ class TimezoneHelper
      * Get bot timezone from scenario_id
      * 
      * @param int $scenario_id Scenario ID
-     * @param object $objData Data object with PDO connection
+     * @param object $objDataOrPDO Data object, PDO object, or Bots object
      * @return string Bot timezone or server timezone as fallback
      */
-    public static function getBotTimezoneFromScenarioId($scenario_id, $objData)
+    public static function getBotTimezoneFromScenarioId($scenario_id, $objDataOrPDO)
     {
         try {
-            $sql = "SELECT b.timezone 
-                    FROM scenarios sc
-                    JOIN bots b ON sc.id_bot = b.id_bot
-                    WHERE sc.id_scenario = :scenario_id
-                    LIMIT 1";
-            
-            $result = $objData->Query($sql, ['scenario_id' => $scenario_id], false, true);
-            
-            if (!empty($result['timezone'])) {
-                return $result['timezone'];
+            $pdo = self::getPDOFromObject($objDataOrPDO);
+            if ($pdo) {
+                $stmt = $pdo->prepare('SELECT b.timezone 
+                                    FROM scenarios sc
+                                    JOIN bots b ON sc.id_bot = b.id_bot
+                                    WHERE sc.id_scenario = :scenario_id
+                                    LIMIT 1');
+                $stmt->execute(['scenario_id' => $scenario_id]);
+                $result = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!empty($result['timezone'])) {
+                    return $result['timezone'];
+                }
             }
         } catch (Exception $e) {
             // Fallback to server timezone
         }
         return self::getServerTimezone();
+    }
+
+    /**
+     * Helper method to extract PDO from various object types
+     * 
+     * @param object $obj Can be: PDO, Data object, Bots object, or any object with getPDO() method
+     * @return PDO|null
+     */
+    private static function getPDOFromObject($obj)
+    {
+        // Already a PDO object
+        if ($obj instanceof PDO) {
+            return $obj;
+        }
+        
+        // Has getPDO() method (like Data class)
+        if (method_exists($obj, 'getPDO')) {
+            return $obj->getPDO();
+        }
+        
+        // Has objDatabase property with getPDO() method (like Base classes - Bots, etc.)
+        if (isset($obj->objDatabase) && method_exists($obj->objDatabase, 'getPDO')) {
+            return $obj->objDatabase->getPDO();
+        }
+        
+        return null;
     }
 }

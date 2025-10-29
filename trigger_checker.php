@@ -348,20 +348,18 @@ if (!empty($message_to_delete)) {
                     // Добавляем ID сработавшего триггера в массив
                     $sent_notifications[] = $best_notification_target;
                     
-                    // 1. В last_notification_message_id пишем ID нового дожима.
-                    // 2. Поле last_bot_message_id НЕ ТРОГАЕМ.
-                    // 3. В sent_relative_triggers пишем обновленный JSON.
-                    $sql_update = "UPDATE fsm_subscribers SET 
-                                      current_state = :trigger_state,
-                                      last_notification_message_id = :new_id,
-                                      sent_relative_triggers = :processed
-                                   WHERE chat_id = :chat_id AND id_bot = :id_bot";
-                    
+                    // current_state = :trigger_state, выключает напоминания потому что шаг без них блябуду мантана TODO: Возможно, стоит сделать отдельным флагом?
+                    $sql_update = "UPDATE fsm_subscribers SET
+                                    current_state = :trigger_state,
+                                    last_notification_message_id = :new_id,
+                                    sent_relative_triggers = :processed
+                                WHERE chat_id = :chat_id AND id_bot = :id_bot";
+
                     $objData->Query($sql_update, [
                         'trigger_state' => $best_notification_target,
-                        'new_id'    => $new_notification_id, 
+                        'new_id'    => $new_notification_id,
                         'processed' => json_encode($sent_notifications),
-                        'chat_id'   => $user['chat_id'], 
+                        'chat_id'   => $user['chat_id'],
                         'id_bot'    => $user['id_bot']
                     ]);
                 
@@ -388,163 +386,156 @@ $tasks = $objData->Query($sql_tasks, [], true, true);
 
 if (empty($tasks)) {
     // logEvent("Активных задач в очереди не найдено.");
-} else {
-    // logEvent("Найдено активных задач в очереди: " . count($tasks));
-    $now = time();
+    } else {
+        // logEvent("Найдено активных задач в очереди: " . count($tasks));
+        $now = time();
 
-    foreach ($tasks as $task) {
-        $chat_id = $task['chat_id'];
-        $id_user = $task['id_user'];
+        foreach ($tasks as $task) {
+            $chat_id = $task['chat_id'];
+            $id_user = $task['id_user'];
 
-        // logEvent("Обработка задачи из очереди", ['task_id' => $task['id'], 'chat_id' => $task['chat_id'], 'trigger' => $task['trigger_block_key']]);
-        
-        $sql_booking = "SELECT b.id, sl.slot_time_start, b.status FROM schedule_bookings AS b JOIN schedule_slots AS sl ON b.id_slot = sl.id JOIN schedules AS s ON sl.id_schedule = s.id WHERE b.chat_id = :chat_id AND s.id_scenario = :id_scenario AND b.status = 'active' ORDER BY sl.slot_time_start DESC LIMIT 1";
-        $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario']], false, true);
-        
-        if (empty($booking)) {
-            // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
-            $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
-            continue;
-        }
+            // logEvent("Обработка задачи из очереди", ['task_id' => $task['id'], 'chat_id' => $task['chat_id'], 'trigger' => $task['trigger_block_key']]);
+            
+            $sql_booking = "SELECT b.id, sl.slot_time_start, b.status FROM schedule_bookings AS b JOIN schedule_slots AS sl ON b.id_slot = sl.id JOIN schedules AS s ON sl.id_schedule = s.id WHERE b.chat_id = :chat_id AND s.id_scenario = :id_scenario AND b.status = 'active' ORDER BY sl.slot_time_start DESC LIMIT 1";
+            $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario']], false, true);
+            
+            if (empty($booking)) {
+                // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
+                $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
+                continue;
+            }
 
-        $base_time = strtotime($booking['slot_time_start']);
-        
-        $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key'], null, null);
-        if (empty($trigger_data_array)) { continue; }
-        
-        $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
-        $processed_conditions = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
-        $original_processed_count = count($processed_conditions);
+            $base_time = strtotime($booking['slot_time_start']);
+            
+            $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key'], null, null);
+            if (empty($trigger_data_array)) { continue; }
+            
+            $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
+            $processed_conditions = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
+            $original_processed_count = count($processed_conditions);
 
-        if (is_array($conditions)) {
-            $all_condition_uuids = array();
             if (is_array($conditions)) {
+                $all_condition_uuids = array();
+                if (is_array($conditions)) {
+                    foreach ($conditions as $condition) {
+                        if (isset($condition['uuid'])) {
+                            $all_condition_uuids[] = $condition['uuid'];
+                        }
+                    }
+                }
+
                 foreach ($conditions as $condition) {
-                    if (isset($condition['uuid'])) {
-                        $all_condition_uuids[] = $condition['uuid'];
-                    }
+        if (isset($condition['rule_type']) && $condition['rule_type'] === 'absolute') {
+            if (in_array($condition['uuid'], $processed_conditions)) { continue; }
+
+            // Get bot timezone with proper fallback
+            $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($task['id_bot'], $objBots);
+
+            try {
+                $booking_dt = TimezoneHelper::convertToBotTimezone($booking['slot_time_start'], $bot_timezone);
+                $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($booking['slot_time_start']);
+            } catch (Exception $e) {
+                logEvent('Неверный часовой пояс', ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
+                continue;
+            }
+
+            $offset_value = (int)$condition['offset_value'];
+            $offset_unit = isset($condition['offset_unit']) ? $condition['offset_unit'] : 'minutes';
+            $offset_direction = $condition['offset_direction'];
+
+            $offset_seconds = 0;
+            switch ($offset_unit) {
+                case 'minutes': $offset_seconds = $offset_value * 60; break;
+                case 'hours':   $offset_seconds = $offset_value * 3600; break;
+                case 'days':    $offset_seconds = $offset_value * 86400; break;
+            }
+
+            $trigger_time = ($offset_direction === 'before') 
+                ? $base_time_in_bot_tz - $offset_seconds 
+                : $base_time_in_bot_tz + $offset_seconds;
+            
+            $tolerance_seconds = 600;
+
+            if ($now >= $trigger_time && ($now - $trigger_time) <= $tolerance_seconds) {
+                // logEvent("Время триггера наступило. Отправляем уведомление.",['chat_id' => $task['chat_id'], 'target' => $condition['target']]);
+                
+                $sql_user = 'SELECT * FROM fsm_subscribers WHERE chat_id = :chat_id AND id_bot = :id_bot';
+                $user_data = $objData->Query($sql_user, ['chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot']], false, true);
+                if (empty($user_data)) { continue; }
+
+                $botInfo = $objBots->getAllAboutBot($task['id_bot']);
+                if (empty($botInfo)) { continue; }
+                $token = $botInfo[0]['token'];
+                
+                $message_to_delete = !empty($user_data['last_notification_message_id']) ? $user_data['last_notification_message_id'] : $user_data['last_bot_message_id'];
+                if (!empty($message_to_delete)) {
+                    $objTGbot->deleteMessage($token, $task['chat_id'], $message_to_delete);
                 }
-            }
+                
+                $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target'], null, null);
+                if (empty($notification_step_data_array)) { continue; }
+                
+                $step = $notification_step_data_array[0];
+                
+                // Format booking datetime in user-friendly bot timezone format
+                $booking_formatted = $booking_dt->format('d.m.Y в H:i');
+                $context = array_merge($user_data, ['booking_datetime' => $booking_formatted]);
+                $message_text = replaceVariables($step['message_text'], $task['chat_id'], $context);
+                $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
-            foreach ($conditions as $condition) {
-                if (isset($condition['rule_type']) && $condition['rule_type'] === 'absolute') {
-                    if (in_array($condition['uuid'], $processed_conditions)) { continue; }
-
-                    // Get bot timezone from bots table
-                    $botInfo = $objBots->getAllAboutBot($task['id_bot']);
-                    if (empty($botInfo)) { continue; }
-                    $bot_timezone = isset($botInfo[0]['timezone']) && !empty($botInfo[0]['timezone']) 
-                        ? $botInfo[0]['timezone'] 
-                        : 'UTC';
-
-                    try {
-                        // Parse booking time from DB as UTC, convert to bot timezone
-                        $booking_dt = new DateTime($booking['slot_time_start'], new DateTimeZone('UTC'));
-                        $booking_dt->setTimezone(new DateTimeZone($bot_timezone));
-                        $base_time_in_bot_tz = $booking_dt->getTimestamp();
-                    } catch (Exception $e) {
-                        logEvent("Неверный часовой пояс", ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
-                        continue;
-                    }
-
-                    $offset_value = (int)$condition['offset_value'];
-                    $offset_unit = isset($condition['offset_unit']) ? $condition['offset_unit'] : 'minutes';
-                    $offset_direction = $condition['offset_direction'];
-
-                    $offset_seconds = 0;
-                    switch ($offset_unit) {
-                        case 'minutes': $offset_seconds = $offset_value * 60; break;
-                        case 'hours':   $offset_seconds = $offset_value * 3600; break;
-                        case 'days':    $offset_seconds = $offset_value * 86400; break;
-                    }
-        
-                    $trigger_time = ($offset_direction === 'before') 
-                        ? $base_time_in_bot_tz - $offset_seconds 
-                        : $base_time_in_bot_tz + $offset_seconds;
+                logEvent('Отправляем напоминание. ', ['chat_id' => $task['chat_id'], 'target_step' => $condition['target'], 'step' => $step]);
+                $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
+                
+                if ($sent_message && isset($sent_message['result']['message_id'])) {           
+                    logEvent('Напоминание успешно отправлено', ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
+                    $new_notification_id = $sent_message['result']['message_id'];
                     
-                    $tolerance_seconds = 600;
+                    $target_step_key = $condition['target'];
 
-                    if ($now >= $trigger_time && ($now - $trigger_time) <= $tolerance_seconds) {
-                        // logEvent("Время триггера наступило. Отправляем уведомление.",['chat_id' => $task['chat_id'], 'target' => $condition['target']]);
-                        
-                        $sql_user = "SELECT * FROM fsm_subscribers WHERE chat_id = :chat_id AND id_bot = :id_bot";
-                        $user_data = $objData->Query($sql_user, ['chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot']], false, true);
-                        if (empty($user_data)) { continue; }
-
-                        $botInfo = $objBots->getAllAboutBot($task['id_bot']);
-                        if (empty($botInfo)) { continue; }
-                        $token = $botInfo[0]['token'];
-                        
-                        $message_to_delete = !empty($user_data['last_notification_message_id']) ? $user_data['last_notification_message_id'] : $user_data['last_bot_message_id'];
-                        if (!empty($message_to_delete)) {
-                            $objTGbot->deleteMessage($token, $task['chat_id'], $message_to_delete);
-                        }
-                        
-                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target'], null, null);
-                        if (empty($notification_step_data_array)) { continue; }
-                        
-                        $step = $notification_step_data_array[0];
-                        
-                        // Форматируем дату брони для контекста
-                        $booking_formatted = $booking_dt->format('Y-m-d H:i:s');
-                        $context = array_merge($user_data, ['booking_datetime' => $booking_formatted]);
-                        $message_text = replaceVariables($step['message_text'], $task['chat_id'], $context);
-                        $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
-
-                        logEvent("Отправляем напоминание. ", ['chat_id' => $task['chat_id'], 'target_step' => $condition['target'], 'step' => $step]);
-                        $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
-                        
-                        if ($sent_message && isset($sent_message['result']['message_id'])) {           
-                            logEvent("Напоминание успешно отправлено", ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
-                            $new_notification_id = $sent_message['result']['message_id'];
-                            
-							$target_step_key = $condition['target'];
-
-							// ИСПРАВЛЕННЫЙ ЗАПРОС:
-							// 1. Записываем ID нового уведомления в last_notification_message_id
-							// 2. Обнуляем last_bot_message_id, чтобы он больше не мешал
-							// 3. Обновляем текущее состояние пользователя
-							$sql_update_fsm = "UPDATE fsm_subscribers 
-											   SET 
-												   last_notification_message_id = :new_id, 
-												   last_bot_message_id = NULL,
-												   current_state = :new_state,
-												   date_last_visit = :date_last_visit
-											   WHERE chat_id = :chat_id AND id_bot = :id_bot";
-							$objData->Query($sql_update_fsm, [
-								'new_id' => $new_notification_id, 
-								'new_state' => $target_step_key,
-                                'date_last_visit' => date('Y-m-d H:i:s'),
-								'chat_id' => $task['chat_id'], 
-								'id_bot' => $task['id_bot']
-							]);
-                            
-							$processed_conditions[] = $condition['uuid'];
-							$sql_update_task = "UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id";
-							$objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
-							
-                        } else {
-                            logEvent("Не удалось отправить напоминание!", ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], 'ERROR');
-                        }
+                    // ИСПРАВЛЕННЫЙ ЗАПРОС:
+                    // 1. Записываем ID нового уведомления в last_notification_message_id
+                    // 2. Обнуляем last_bot_message_id, чтобы он больше не мешал
+                    // 3. Обновляем текущее состояние пользователя
+                    $sql_update_fsm = 'UPDATE fsm_subscribers 
+                                    SET 
+                                        last_notification_message_id = :new_id, 
+                                        last_bot_message_id = NULL,
+                                        current_state = :new_state,
+                                        date_last_visit = :date_last_visit
+                                    WHERE chat_id = :chat_id AND id_bot = :id_bot';
+                    $objData->Query($sql_update_fsm, [
+                        'new_id' => $new_notification_id, 
+                        'new_state' => $target_step_key,
+                        'date_last_visit' => date('Y-m-d H:i:s'),
+                        'chat_id' => $task['chat_id'], 
+                        'id_bot' => $task['id_bot']
+                    ]);
                     
-                    } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
-                        // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);
-                        $processed_conditions[] = $condition['uuid'];
-                    }
+                    $processed_conditions[] = $condition['uuid'];
+                    $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
+                    $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
+                    
+                } else {
+                    logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], 'ERROR');
                 }
-            }
-
-            if (count($processed_conditions) > $original_processed_count) {
-                $sql_update_task = "UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id";
-                $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
-            }
-
-            if (count(array_diff($all_condition_uuids, $processed_conditions)) === 0) {
-                $sql_complete_task = "UPDATE trigger_queue SET status = 'processed' WHERE id = :id";
-                $objData->Query($sql_complete_task, ['id' => $task['id']]);
-                // logEvent("Все условия по задаче выполнены. Задача закрыта.", ['task_id' => $task['id'], 'status' => 'processed']);
+            
+            } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
+                // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);
+                $processed_conditions[] = $condition['uuid'];
             }
         }
+    }
+
+    if (count($processed_conditions) > $original_processed_count) {
+        $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
+        $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
+    }
+
+    if (count(array_diff($all_condition_uuids, $processed_conditions)) === 0) {
+        $sql_complete_task = 'UPDATE trigger_queue SET status = \'processed\' WHERE id = :id';
+        $objData->Query($sql_complete_task, ['id' => $task['id']]);
+        // logEvent("Все условия по задаче выполнены. Задача закрыта.", ['task_id' => $task['id'], 'status' => 'processed']);
+    }
     }
 }
 

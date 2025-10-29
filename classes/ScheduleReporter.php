@@ -176,10 +176,10 @@ class ScheduleReporter
                 }
             } elseif ($slot['is_visible'] == 0 || $booking_is_closed) {
                 // Слот закрыт
-                $line .= "🔒 <b>Запись закрыта</b>";
+                $line .= "🔒 <b>Закрыта</b>";
             } elseif ($slot_is_in_the_past) {
                 // Слот в прошлом
-                $line .= "⏳ <i>Прошедший слот</i>";
+                $line .= "⏳ <i>Истек</i>";
             } else {
                 // Слот свободен
                 $line .= "✅ <b>Свободен</b>";
