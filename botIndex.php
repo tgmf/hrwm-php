@@ -128,10 +128,12 @@ if (!$chat_id) {
 // БЛОК СБРОСА ИММУНИТЕТА
 // =========================================================
 
-// Если пользователь проявил любую активность (нажал кнопку или прислал текст),
-// мы снимаем с него временный иммунитет к триггерам.
+// Сброс иммунитета и stuck_on_step при любой активности
 // Это позволит ему снова получать "дожимы", если он опять "залипнет".
-$sql_reset_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
+$sql_reset_immunity = "UPDATE fsm_subscribers\
+                        SET trigger_immunity_until = NULL,
+                            stuck_on_step = NULL
+                        WHERE chat_id = :chat_id AND id_bot = :id_bot";
 $objData->Query($sql_reset_immunity, [
     'chat_id' => $chat_id,
     'id_bot' => $id_bot_from_webhook
