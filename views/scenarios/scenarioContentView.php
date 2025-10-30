@@ -6,7 +6,7 @@
 //echo 'json_scenario: ' . $json_scenario . '<br>';
 // Переменная $all_available_variables_for_text_editor уже полностью подготовлена в scenarioController.php 
 
-// Шаг 3: Формируем структуру данных для JavaScript.
+// Формируем структуру данных для JavaScript.
 $modules_data_for_js = array( // Используем синтаксис array()
     // Добавляем наш новый модуль
     'schedule' => array(
@@ -21,7 +21,7 @@ $modules_data_for_js = array( // Используем синтаксис array()
     )
 );
 
-// Шаг 4: Кодируем финальную структуру в JSON для безопасной передачи в JavaScript.
+// Кодируем финальную структуру в JSON для безопасной передачи в JavaScript.
 $modules_data_json = json_encode($modules_data_for_js, JSON_UNESCAPED_UNICODE);
 
 
@@ -114,11 +114,12 @@ echo '
                     <option value="validate_text_only" data-hook="validate" data-type="scenario">Валидация: Только текст</option>
                 </optgroup>
                 
-<optgroup label="Подсчет и результаты">
-     <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
-     <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
-					<option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
-</optgroup>
+                <optgroup label="Подсчет и результаты">
+                    <option value="assessQuestionnaireWithAi" data-hook="finalize" data-type="all">Оценить анкету с помощью ИИ</option>
+                    <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
+                    <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
+                    <option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
+                </optgroup>
 
             </select>
             <button class="btn btn-primary" id="addActionStackButton" title="Добавить выбранное действие в стек">+</button>
@@ -1809,7 +1810,7 @@ document.querySelectorAll('input[name="buttonLayoutOptions"]').forEach(radio => 
 
 
 /**
- * [ФИНАЛЬНАЯ ИСПРАВЛЕННАЯ ВЕРСИЯ] Отрисовывает стек действий и поля для их параметров.
+ * Отрисовывает стек действий и поля для их параметров.
  */
 function renderActionStack() {
     if (currentEditingBlockId === null) return;
@@ -1827,29 +1828,28 @@ function renderActionStack() {
         card.className = 'card bg-light mb-2 action-card';
         card.dataset.actionIndex = index;
 
-// ИЩЕМ ТОЧНОЕ СООТВЕТСТВИЕ по ДВУМ атрибутам: value И data-hook
-const actionOption = document.querySelector(`#selectNewAction option[value="${action.function}"][data-hook="${action.hook}"]`);
-// Если нашли - берем текст, если нет - показываем запасной вариант
-const actionName = actionOption ? actionOption.textContent : `${action.function} (${action.hook})`;
+        // ИЩЕМ ТОЧНОЕ СООТВЕТСТВИЕ по ДВУМ атрибутам: value И data-hook
+        const actionOption = document.querySelector(`#selectNewAction option[value="${action.function}"][data-hook="${action.hook}"]`);
+        // Если нашли - берем текст, если нет - показываем запасной вариант
+        const actionName = actionOption ? actionOption.textContent : `${action.function} (${action.hook})`;
 
         let paramsHtml = '';
-        
+            
         switch (action.function) {
             
-            // --- НОВЫЙ КЕЙС ДЛЯ ДЕЙСТВИЙ С РАСПИСАНИЯМИ ---
             case 'cancelBookingAction':
             case 'rescheduleBookingAction':
             case 'injectBookingStatus':
-            case 'injectUserCounters': // <<<--- ДОБАВИЛИ НОВОЕ ДЕЙСТВИЕ СЮДА
-                { // Используем блок, чтобы область видимости переменных была локальной
+            case 'injectUserCounters':
+                {
                     let scheduleOptions = '<option value="">Выберите расписание...</option>';
                     for (const scheduleId in availableSchedulesForActions) {
                         if (availableSchedulesForActions.hasOwnProperty(scheduleId)) {
                             const scheduleName = availableSchedulesForActions[scheduleId];
-                             const isSelected = (String(action.params.schedule_id) === String(scheduleId)) ? 'selected' : '';
+                                const isSelected = (String(action.params.schedule_id) === String(scheduleId)) ? 'selected' : '';
                             scheduleOptions += `<option value="${scheduleId}" ${isSelected}>${scheduleName}</option>`;
                         }
-                    } // <<--- ЦИКЛ ЗАКРЫТ ПРАВИЛЬНО
+                    } 
 
                     paramsHtml = `
                         <div>
@@ -1860,12 +1860,10 @@ const actionName = actionOption ? actionOption.textContent : `${action.function}
                             <small class="form-text text-muted">Укажите, к какому расписанию применяется действие.</small>
                         </div>
                     `;
-                } // Блок закрыт
+                }
                 break;
-            
-            // --- ВАШИ СУЩЕСТВУЮЩИЕ КЕЙСЫ ---
+
             case 'notifyAdmins':
-                // Преобразуем массив обратно в строку для отображения в input
                 const chatIdsString = Array.isArray(action.params.chat_ids) 
                     ? action.params.chat_ids.join(', ') 
                     : (action.params.chat_ids || '');
@@ -1887,12 +1885,41 @@ const actionName = actionOption ? actionOption.textContent : `${action.function}
                 paramsHtml = `<div class="verdict-editor-container"></div>`;
                 break;
             
+            case 'assessQuestionnaireWithAi':
+                paramsHtml = `
+                    <div class="mb-2">
+                        <label class="form-label form-label-sm">AI Model</label>
+                        <select class="form-select form-select-sm" data-param-name="model">
+                            <option value="">Выберите модель...</option>
+                            <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
+                            <option value="gpt-3.5-turbo" ${action.params.model === 'gpt-3.5-turbo' ? 'selected' : ''} disabled>GPT-3.5 Turbo</option>
+                            <option value="claude-sonnet" ${action.params.model === 'claude-sonnet' ? 'selected' : ''} disabled>Claude Sonnet</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label form-label-sm">Системные инструкции</label>
+                        <textarea class="form-control form-control-sm" 
+                                rows="4" 
+                                data-param-name="system_prompt" 
+                                placeholder="Вы кадровик-эксперт ...">${action.params.system_prompt || ''}</textarea>
+                        <small class="form-text text-muted">Инструкции для искусственного интеллекта.</small>
+                    </div>
+                    <!--div class="mb-2">
+                        <label class="form-label form-label-sm">Шаблон запроса</label>
+                        <textarea class="form-control form-control-sm" 
+                                rows="3" 
+                                data-param-name="user_prompt" 
+                                placeholder="Оцени эту анкету по 10 бальной шкале: {questionnaire}">${action.params.user_prompt || ''}</textarea>
+                        <small class="form-text text-muted">Используйте плейсхолдер {questionnaire} для полной анкеты соискателя</small>
+                    </div-->
+                `;
+                break;
+            
             default:
                 paramsHtml = '';
                 break;
         }
 
-        // --- Остальной код сборки карточки без изменений ---
         card.innerHTML = `
             <div class="card-body p-2">
                 <div class="d-flex justify-content-between align-items-center">

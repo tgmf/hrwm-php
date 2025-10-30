@@ -1,13 +1,11 @@
 <?php
 /**
- * ActionHandler.php - Финальная версия без сессий.
+ * ActionHandler.php
  *
  * Обрабатывает действия, опираясь на номер попытки (num_try).
  * Все методы готовы к последовательному вызову из вебхука.
  * Этот файл содержит всю бизнес-логику, отделенную от маршрутизации.
  */
-
-
 
 class ActionHandler
 {
@@ -18,8 +16,6 @@ class ActionHandler
     private $token;
     private $objScheduleModule;
     private $objBots;
-
-    
 
     // Константа для стикера...
     const DELETION_EFFECT_STICKER_ID = "CAACAgIAAxkBAAEXeKxoWwABPwOH_Wyu9suaFmEN8KpbKlAAAvkCAAK1cdoG5JltyvDLcgg2BA";
@@ -43,7 +39,7 @@ class ActionHandler
     // ===================================================================
 
 /**
-     * [ФИНАЛЬНАЯ ВЕРСИЯ] Проверяет статус записи для конкретного расписания.
+     * Проверяет статус записи для конкретного расписания.
      * ID расписания должен быть передан в параметрах действия.
      */
     public function injectBookingStatus($context)
@@ -88,9 +84,8 @@ class ActionHandler
         return $contextToInject;
     }
 
-
-/**
-     * [ФИНАЛЬНАЯ ВЕРСИЯ] Получает счетчики из user_schedule_stats для конкретного расписания.
+    /**
+     * Получает счетчики из user_schedule_stats для конкретного расписания.
      * ID расписания должен быть передан в параметрах.
      */
     public function injectUserCounters($context)
@@ -113,20 +108,12 @@ class ActionHandler
         return ['cancellation_count' => 0, 'reschedule_count' => 0];
     }
 
-
-
-
-
-
-
-
     // ===================================================================
     // --- ДЕЙСТВИЯ, КОТОРЫЕ МОГУТ ИСПОЛЬЗОВАТЬСЯ ВЕЗДЕ ---
     // ===================================================================
     
- 
    /**
-     * [ФИНАЛЬНАЯ НАДЕЖНАЯ ВЕРСИЯ] Отменяет бронь и увеличивает счетчик.
+     * Отменяет бронь и увеличивает счетчик.
      */
     public function cancelBookingAction($context)
     {
@@ -135,7 +122,6 @@ class ActionHandler
         $id_bot = $context['id_bot'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
-        // <<< ГЛАВНОЕ ИСПРАВЛЕНИЕ: ПОЛУЧАЕМ id_user ИЗ БАЗЫ, А НЕ ИЗ КОНТЕКСТА >>>
         $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_user->execute([$chat_id, $id_bot]);
         $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
@@ -162,7 +148,7 @@ class ActionHandler
 
 
 /**
-     * [ФИНАЛЬНАЯ НАДЕЖНАЯ ВЕРСИЯ] Отменяет бронь для переноса и увеличивает счетчик.
+     * Отменяет бронь для переноса и увеличивает счетчик.
      */
     public function rescheduleBookingAction($context)
     {
@@ -171,7 +157,6 @@ class ActionHandler
         $id_bot = $context['id_bot'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
-        // <<< ГЛАВНОЕ ИСПРАВЛЕНИЕ: ПОЛУЧАЕМ id_user ИЗ БАЗЫ >>>
         $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_user->execute([$chat_id, $id_bot]);
         $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
@@ -194,8 +179,6 @@ class ActionHandler
         }
         return false;
     }
-
-
 
     // ===================================================================
     // --- УПРАВЛЯЮЩИЕ ДЕЙСТВИЯ (Управляют состоянием попытки) ---
@@ -290,260 +273,306 @@ class ActionHandler
         );
     }
 
+    public function generateAndShowQuestionnaire($params)
+    {
+        // --- 1. ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
+        log_to_file("[generateAndShowQuestionnaire] 1. ENTERED");
+        
+        if (empty($params['chat_id']) || empty($params['id_scenario']) || empty($params['id_bot'])) {
+            log_to_file("[generateAndShowQuestionnaire] 2. EXIT - Missing required IDs.");
+            return array('questionnaire' => 'Ошибка: не удалось получить ID для генерации анкеты.');
+        }
+        
+        $chat_id = $params['chat_id'];
+        $id_scenario = $params['id_scenario'];
+        $id_bot = $params['id_bot'];
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
 
- 
-public function generateAndShowQuestionnaire($params)
-{
-    // --- 1. ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
-    log_to_file("[generateAndShowQuestionnaire] 1. ENTERED");
-    
-    if (empty($params['chat_id']) || empty($params['id_scenario']) || empty($params['id_bot'])) {
-        log_to_file("[generateAndShowQuestionnaire] 2. EXIT - Missing required IDs.");
-        return array('questionnaire' => 'Ошибка: не удалось получить ID для генерации анкеты.');
-    }
-    
-    $chat_id = $params['chat_id'];
-    $id_scenario = $params['id_scenario'];
-    $id_bot = $params['id_bot'];
-    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
+        // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ ---
+        $stmt_last_try = $this->pdo->prepare(
+            "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
+        );
+        $stmt_last_try->execute(array($chat_id, $id_scenario));
+        $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
 
-    // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ (БЕЗ ИЗМЕНЕНИЙ) ---
-    $stmt_last_try = $this->pdo->prepare(
-        "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
-    );
-    $stmt_last_try->execute(array($chat_id, $id_scenario));
-    $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
+        if (empty($last_try_data) || $last_try_data['last_try'] === null) {
+            log_to_file("[generateAndShowQuestionnaire] 3. EXIT - No tries found for this user in this scenario.");
+            return array('questionnaire' => 'Анкета еще не заполнена.');
+        }
+        $last_try_number = (int)$last_try_data['last_try'];
+        log_to_file("[generateAndShowQuestionnaire] 4. Last try found: #{$last_try_number}");
 
-    if (empty($last_try_data) || $last_try_data['last_try'] === null) {
-        log_to_file("[generateAndShowQuestionnaire] 3. EXIT - No tries found for this user in this scenario.");
-        return array('questionnaire' => 'Анкета еще не заполнена.');
-    }
-    $last_try_number = (int)$last_try_data['last_try'];
-    log_to_file("[generateAndShowQuestionnaire] 4. Last try found: #{$last_try_number}");
+        // --- 3. ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
+        // получаем первые ответы нажатия без повторов даже если такие были
+        $sql = "
+            SELECT t1.*
+            FROM fsm_states_history t1
+            INNER JOIN ( 
+                SELECT state_key, MIN(id) as min_id 
+                FROM fsm_states_history
+                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
+                GROUP BY state_key 
+            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
+            ORDER BY t1.id ASC
+        ";	
+        
+        
+        $stmt_history = $this->pdo->prepare($sql);
+        $stmt_history->execute(array(
+            ':chat_id' => $chat_id,
+            ':id_scenario' => $id_scenario,
+            ':num_try' => $last_try_number
+        ));
+        $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
 
-    // --- 3. ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ (БЕЗ ИЗМЕНЕНИЙ) ---
-/*     $sql = "
-        SELECT t1.*
-        FROM fsm_states_history t1
-        INNER JOIN (
-            SELECT state_key, MAX(id) as max_id
-            FROM fsm_states_history
-            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
-            GROUP BY state_key
-        ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.max_id
-        ORDER BY t1.id ASC
-    "; */
+        // --- 4. ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА ---
+        $stmt_sub = $this->pdo->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_sub->execute(array($chat_id, $id_bot));
+        $subscriber_data = $stmt_sub->fetch(PDO::FETCH_ASSOC);
 
-	// получаем первые ответы нажатия без повторов даже если такие были
-	$sql = "
-		SELECT t1.*
-		FROM fsm_states_history t1
-		INNER JOIN ( 
-			SELECT state_key, MIN(id) as min_id 
-			FROM fsm_states_history
-			WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
-			GROUP BY state_key 
-		) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
-		ORDER BY t1.id ASC
-	";	
-	
-    
-    $stmt_history = $this->pdo->prepare($sql);
-    $stmt_history->execute(array(
-        ':chat_id' => $chat_id,
-        ':id_scenario' => $id_scenario,
-        ':num_try' => $last_try_number
-    ));
-    $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
+        $sql_booking = "
+            SELECT ss.slot_time_start 
+            FROM schedule_bookings as sb
+            JOIN schedule_slots as ss ON sb.id_slot = ss.id
+            WHERE sb.chat_id = ? AND sb.status = 'active'
+            ORDER BY sb.id DESC 
+            LIMIT 1
+        ";
+        $stmt_booking = $this->pdo->prepare($sql_booking);
+        $stmt_booking->execute(array($chat_id));
+        $booking_data = $stmt_booking->fetch(PDO::FETCH_ASSOC);
 
-    // --- 4. ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА (БЕЗ ИЗМЕНЕНИЙ) ---
-    $stmt_sub = $this->pdo->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
-    $stmt_sub->execute(array($chat_id, $id_bot));
-    $subscriber_data = $stmt_sub->fetch(PDO::FETCH_ASSOC);
+        // --- 5. СБОРКА ТЕКСТА АНКЕТЫ ---
+        $questionnaire_parts = array();
+        $questions_and_answers = array();
+        $special_fields = array();
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $last_try_number);
 
-    $sql_booking = "
-        SELECT ss.slot_time_start 
-        FROM schedule_bookings as sb
-        JOIN schedule_slots as ss ON sb.id_slot = ss.id
-        WHERE sb.chat_id = ? AND sb.status = 'active'
-        ORDER BY sb.id DESC 
-        LIMIT 1
-    ";
-    $stmt_booking = $this->pdo->prepare($sql_booking);
-    $stmt_booking->execute(array($chat_id));
-    $booking_data = $stmt_booking->fetch(PDO::FETCH_ASSOC);
+        log_to_file("[generateAndShowQuestionnaire] 5. Found " . count($history_records) . " history records to process.");
 
-    // --- 5. СБОРКА ТЕКСТА АНКЕТЫ (ЗДЕСЬ НАХОДЯТСЯ ВСЕ ИЗМЕНЕНИЯ) ---
-    $questionnaire_parts = array();
-    $questions_and_answers = array();
-    $special_fields = array();
-    $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $last_try_number);
+        if (!empty($history_records)) {
+            foreach ($history_records as $record) {
+                $full_block_text = $record['text_info_block'];
+                $question_start_pos = strpos($full_block_text, '<b>');
+                
+                if ($question_start_pos !== false) {
+                    $question_part_with_html = substr($full_block_text, $question_start_pos);
+                } else {
+                    $question_part_with_html = $full_block_text;
+                }
+                
+                $raw_question_text = strip_tags($question_part_with_html);
+                
+                $user_choice_number = trim($record['answer']);
+                $user_answer_text = trim($record['text_answer']);
+                
+                $score_for_answer = (int)$record['score'];
 
-    log_to_file("[generateAndShowQuestionnaire] 5. Found " . count($history_records) . " history records to process.");
-
-    if (!empty($history_records)) {
-        foreach ($history_records as $record) {
-            // ИЗМЕНЕНИЕ 1: Отсекаем "шапку" до вопроса
-            $full_block_text = $record['text_info_block'];
-            $question_start_pos = strpos($full_block_text, '<b>');
-            
-            if ($question_start_pos !== false) {
-                $question_part_with_html = substr($full_block_text, $question_start_pos);
-            } else {
-                $question_part_with_html = $full_block_text;
-            }
-            
-            $raw_question_text = strip_tags($question_part_with_html);
-            
-            $user_choice_number = trim($record['answer']);
-            $user_answer_text = trim($record['text_answer']);
-            
-            // ИЗМЕНЕНИЕ 2: Получаем балл
-            $score_for_answer = (int)$record['score'];
-
-            if (!is_numeric($user_choice_number)) {
-                $clean_question = trim($raw_question_text);
-                $final_answer = $user_answer_text;
-            } else {
-                $first_option_pos = -1;
-                if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) { $first_option_pos = $matches[0][1]; }
-                $clean_question = ($first_option_pos !== -1) ? trim(substr($raw_question_text, 0, $first_option_pos)) : trim($raw_question_text);
-                $final_answer = $user_choice_number;
-                $lines = explode("\n", $question_part_with_html);
-                foreach ($lines as $line) {
-                    $trimmed_line = trim(strip_tags($line));
-                    if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
-                        $final_answer = trim($match[1]);
-                        break;
+                if (!is_numeric($user_choice_number)) {
+                    $clean_question = trim($raw_question_text);
+                    $final_answer = $user_answer_text;
+                } else {
+                    $first_option_pos = -1;
+                    if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) { $first_option_pos = $matches[0][1]; }
+                    $clean_question = ($first_option_pos !== -1) ? trim(substr($raw_question_text, 0, $first_option_pos)) : trim($raw_question_text);
+                    $final_answer = $user_choice_number;
+                    $lines = explode("\n", $question_part_with_html);
+                    foreach ($lines as $line) {
+                        $trimmed_line = trim(strip_tags($line));
+                        if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
+                            $final_answer = trim($match[1]);
+                            break;
+                        }
+                    }
+                }
+                
+                if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
+                    $special_fields['ФИО'] = $final_answer;
+                } elseif (preg_match('/телефон|номер/iu', $clean_question)) {
+                    $special_fields['Телефон'] = $final_answer;
+                } elseif (preg_match('/email|почта|e-mail/iu', $clean_question)) {
+                    $special_fields['Email'] = $final_answer;
+                } else {
+                    if (!empty($clean_question)) {
+                        $score_display = " <b>(Баллы: " . $score_for_answer . ")</b>";
+                        if ($score_for_answer < 0) {
+                            $score_display = " ❌" . $score_display;
+                        }
+                        $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n" 
+                                                . "Ответ: " . htmlspecialchars($final_answer) 
+                                                . $score_display;
                     }
                 }
             }
-            
-            if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
-                $special_fields['ФИО'] = $final_answer;
-            } elseif (preg_match('/телефон|номер/iu', $clean_question)) {
-                $special_fields['Телефон'] = $final_answer;
-            } elseif (preg_match('/email|почта|e-mail/iu', $clean_question)) {
-                $special_fields['Email'] = $final_answer;
-            } else {
-                 if (!empty($clean_question)) {
-                    // ИЗМЕНЕНИЕ 3: Формируем строку с баллом и значком
-                    $score_display = " <b>(Баллы: " . $score_for_answer . ")</b>";
-                    if ($score_for_answer < 0) {
-                        $score_display = " ❌" . $score_display;
-                    }
-                    $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n" 
-                                             . "Ответ: " . htmlspecialchars($final_answer) 
-                                             . $score_display;
-                 }
+        }
+        
+        // --- 6. ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА ---
+        $questionnaire_parts[] = "<b>📝 Анкета кандидата</b>";
+        $questionnaire_parts[] = "<b>Итого баллов:</b> " . $totalScore;
+
+        if (isset($special_fields['ФИО'])) $questionnaire_parts[] = "<b>ФИО:</b> " . htmlspecialchars($special_fields['ФИО']);
+        if (isset($special_fields['Телефон'])) $questionnaire_parts[] = "<b>Телефон:</b> " . htmlspecialchars($special_fields['Телефон']);
+        if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
+        if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
+        if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
+            $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
+            $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
+            $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
+        }
+        if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
+        
+        $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
+        $now = new DateTime('now', new DateTimeZone($bot_timezone));
+        $questionnaire_parts[] = "<b>Дата заполнения:</b> " . $now->format('d.m.Y H:i');
+        
+        if (!empty($questions_and_answers)) {
+            $questionnaire_parts[] = "";
+            $questionnaire_parts[] = "<b>Ответы на вопросы:</b>";
+            $questionnaire_parts[] = "";
+            $questionnaire_parts[] = implode("\n\n", $questions_and_answers);
+        }
+
+        $final_text = implode("\n", $questionnaire_parts);
+
+        // --- 7. ВОЗВРАТ РЕЗУЛЬТАТА ---
+        $result_to_return = array('questionnaire' => $final_text);
+        log_to_file("[generateAndShowQuestionnaire] 7. FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
+        
+        return $result_to_return;
+    }
+ 
+    public function notifyAdmins($params)
+    {
+        log_to_file("--- [notifyAdmins] EXECUTED ---");
+        log_to_file("Full params received: " . json_encode($params, JSON_UNESCAPED_UNICODE));
+
+        if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
+            log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
+            return false;
+        }
+
+        $template = !empty($params['params']['message_template']) ? $params['params']['message_template'] : '';
+        $context = $params['context'];
+        
+        // --- ПОДГОТОВКА ПЕРЕМЕННЫХ ДЛЯ ЗАМЕНЫ ---
+        $placeholders = [];
+        $values = [];
+
+        // --- ШАГ 1: СПЕЦИАЛЬНАЯ ОБРАБОТКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ ---
+        // Извлекаем вложенный массив с данными пользователя, если он есть
+        $user_info = isset($params['user_info']) && is_array($params['user_info']) ? $params['user_info'] : [];
+        
+        // Вручную добавляем переменные пользователя, чтобы они всегда были
+        $placeholders[] = '{user_firstname}';
+        $values[] = isset($user_info['first_name']) ? $user_info['first_name'] : 'Гость';
+
+        $placeholders[] = '{user_lastname}';
+        $values[] = isset($user_info['last_name']) ? $user_info['last_name'] : '';
+
+        $placeholders[] = '{username}';
+        $values[] = isset($user_info['username']) ? '@' . $user_info['username'] : '';
+        
+        $placeholders[] = '{user_id}';
+        $values[] = isset($user_info['id']) ? $user_info['id'] : 'N/A';
+
+        // --- ШАГ 2: ДИНАМИЧЕСКАЯ ОБРАБОТКА ВСЕХ ОСТАЛЬНЫХ ПЕРЕМЕННЫХ ---
+        // Автоматически собираем все, что лежит в "рюкзаке" (results, total_score, chat_id, questionnaire и т.д.)
+        foreach ($context as $key => $value) {
+            // Пропускаем массивы (например, сам user_info) и уже обработанные ключи
+            if (!is_array($value) && !in_array('{' . $key . '}', $placeholders)) {
+                $placeholders[] = '{' . $key . '}';
+                $values[] = $value;
             }
         }
-    }
-    
-    // --- 6. ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА (БЕЗ ИЗМЕНЕНИЙ) ---
-    $questionnaire_parts[] = "<b>📝 Анкета кандидата</b>";
-    $questionnaire_parts[] = "<b>Итого баллов:</b> " . $totalScore;
-
-    if (isset($special_fields['ФИО'])) $questionnaire_parts[] = "<b>ФИО:</b> " . htmlspecialchars($special_fields['ФИО']);
-    if (isset($special_fields['Телефон'])) $questionnaire_parts[] = "<b>Телефон:</b> " . htmlspecialchars($special_fields['Телефон']);
-    if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
-    if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
-    if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
-        $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
-        $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
-        $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
-    }
-    if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
-    
-    $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
-    $now = new DateTime('now', new DateTimeZone($bot_timezone));
-    $questionnaire_parts[] = "<b>Дата заполнения:</b> " . $now->format('d.m.Y H:i');
-    
-    if (!empty($questions_and_answers)) {
-        $questionnaire_parts[] = "";
-        $questionnaire_parts[] = "<b>Ответы на вопросы:</b>";
-        $questionnaire_parts[] = "";
-        $questionnaire_parts[] = implode("\n\n", $questions_and_answers);
-    }
-
-    $final_text = implode("\n", $questionnaire_parts);
-
-    // --- 7. ВОЗВРАТ РЕЗУЛЬТАТА (БЕЗ ИЗМЕНЕНИЙ) ---
-    $result_to_return = array('questionnaire' => $final_text);
-    log_to_file("[generateAndShowQuestionnaire] 7. FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
-    
-    return $result_to_return;
-}
- 
-
-
- 
-public function notifyAdmins($params)
-{
-    log_to_file("--- [notifyAdmins] EXECUTED ---");
-    log_to_file("Full params received: " . json_encode($params, JSON_UNESCAPED_UNICODE));
-
-    if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
-        log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
-        return false;
-    }
-
-    $template = !empty($params['params']['message_template']) ? $params['params']['message_template'] : '';
-    $context = $params['context'];
-    
-    // --- ПОДГОТОВКА ПЕРЕМЕННЫХ ДЛЯ ЗАМЕНЫ ---
-    $placeholders = [];
-    $values = [];
-
-    // --- ШАГ 1: СПЕЦИАЛЬНАЯ ОБРАБОТКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ ---
-    // Извлекаем вложенный массив с данными пользователя, если он есть
-    //$user_info = isset($context['user_info']) && is_array($context['user_info']) ? $context['user_info'] : [];
-	$user_info = isset($params['user_info']) && is_array($params['user_info']) ? $params['user_info'] : [];
-    
-    // Вручную добавляем переменные пользователя, чтобы они всегда были
-    $placeholders[] = '{user_firstname}';
-    $values[] = isset($user_info['first_name']) ? $user_info['first_name'] : 'Гость';
-
-    $placeholders[] = '{user_lastname}'; // На случай, если вы захотите использовать
-    $values[] = isset($user_info['last_name']) ? $user_info['last_name'] : '';
-
-    $placeholders[] = '{username}';
-    $values[] = isset($user_info['username']) ? '@' . $user_info['username'] : '';
-    
-    $placeholders[] = '{user_id}';
-    $values[] = isset($user_info['id']) ? $user_info['id'] : 'N/A';
-
-    // --- ШАГ 2: ДИНАМИЧЕСКАЯ ОБРАБОТКА ВСЕХ ОСТАЛЬНЫХ ПЕРЕМЕННЫХ ---
-    // Автоматически собираем все, что лежит в "рюкзаке" (results, total_score, chat_id, questionnaire и т.д.)
-    foreach ($context as $key => $value) {
-        // Пропускаем массивы (например, сам user_info) и уже обработанные ключи
-        if (!is_array($value) && !in_array('{' . $key . '}', $placeholders)) {
-            $placeholders[] = '{' . $key . '}';
-            $values[] = $value;
-        }
-    }
-    
-    // --- ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ ---
-    $message_to_send = str_replace($placeholders, $values, $template);
-
-    // --- ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА ---
-    $chat_ids_from_constructor = $params['params']['chat_ids'];
-
-    foreach ($chat_ids_from_constructor as $recipient_entry) {
-        // Применяем замену переменных к КАЖДОМУ ID получателя
-        $processed_recipient_id = str_replace($placeholders, $values, $recipient_entry);
-        $processed_recipient_id = trim($processed_recipient_id);
         
-        if (is_numeric($processed_recipient_id)) {
-            log_to_file("[notifyAdmins] Sending message to processed ID: {$processed_recipient_id}");
-            $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $message_to_send, null, ['parse_mode' => 'HTML']);
-        } else {
-            log_to_file("[notifyAdmins] SKIPPING invalid recipient entry: '{$processed_recipient_id}'");
+        // --- ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ ---
+        $message_to_send = str_replace($placeholders, $values, $template);
+
+        // --- ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА ---
+        $chat_ids_from_constructor = $params['params']['chat_ids'];
+
+        foreach ($chat_ids_from_constructor as $recipient_entry) {
+            // Применяем замену переменных к КАЖДОМУ ID получателя
+            $processed_recipient_id = str_replace($placeholders, $values, $recipient_entry);
+            $processed_recipient_id = trim($processed_recipient_id);
+            
+            if (is_numeric($processed_recipient_id)) {
+                log_to_file("[notifyAdmins] Sending message to processed ID: {$processed_recipient_id}");
+                $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $message_to_send, null, ['parse_mode' => 'HTML']);
+            } else {
+                log_to_file("[notifyAdmins] SKIPPING invalid recipient entry: '{$processed_recipient_id}'");
+            }
+        }
+        
+        return true;
+    }
+
+    /**
+     * Assess questionnaire using AI
+     * Sends user answers to AI and expects structured JSON response
+     */
+    public function assessQuestionnaireWithAi($context)
+    {
+        log_to_file('[ActionHandler] Executing assessQuestionnaireWithAi...');
+        
+        $chat_id = $context['chat_id'];
+        $id_bot = $context['id_bot'];
+        $id_scenario = $context['id_scenario'];
+        $params = isset($context['params']) ? $context['params'] : [];
+        
+        // Get parameters
+        $model = isset($params['model']) ? $params['model'] : 'gemini-2.5-pro';
+        $systemPrompt = isset($params['system_prompt']) ? $params['system_prompt'] : '';
+        
+        // Validate parameters
+        if (empty($systemPrompt)) {
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Missing system_prompt parameter.');
+            return ['ai_assessment_error' => 'Configuration error: missing system prompt'];
+        }
+        
+        try {
+            // Step 1: Send typing action to Telegram
+            $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
+            
+            // Step 2: Get user's answers from history
+            $userAnswers = $this->getUserAnswers($chat_id, $id_bot, $id_scenario);
+            
+            if (empty($userAnswers)) {
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
+                return ['ai_assessment_error' => 'No answers to assess'];
+            }
+            
+            // Step 3: Build prompt with user answers
+            $userPrompt = $this->buildAIPrompt($userAnswers);
+            
+            // Step 4: Call AI based on model selection
+            $aiResult = $this->callAIModel($model, $userPrompt, $systemPrompt);
+            
+            if (!$aiResult['success']) {
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call failed - ' . $aiResult['error']);
+                return ['ai_assessment_error' => $aiResult['error']];
+            }
+            
+            // Step 5: Parse JSON response with validation
+            $assessmentData = $this->parseAIResponse($aiResult['response']);
+            
+            if ($assessmentData === null) {
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Failed to parse AI response as JSON.');
+                return ['ai_assessment_error' => 'Invalid AI response format'];
+            }
+            
+            // Step 6: Save assessment to database (optional)
+            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $aiResult['response']);
+            
+            // Step 7: Return data for use in next steps
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success!');
+            return array_merge(['ai_assessment_success' => true], $assessmentData);
+            
+        } catch (Exception $e) {
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Exception - ' . $e->getMessage());
+            return ['ai_assessment_error' => 'System error: ' . $e->getMessage()];
         }
     }
-    
-    return true;
-}
 
     // ===================================================================
     // --- ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя) ---
@@ -600,7 +629,6 @@ public function notifyAdmins($params)
     // ===================================================================
     // --- ПРИВАТНЫЕ ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
     // ===================================================================
-    
     private function sendValidationError($chat_id, $error_text)
     {
         $formatted_error_text = "❗ <code>" . htmlspecialchars($error_text) . "</code>";
@@ -612,7 +640,7 @@ public function notifyAdmins($params)
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();
             }
-/*             sleep(4);
+            /* sleep(4);
             $sentStickerMessage = $this->objTGbot->sendSticker($this->token, $chat_id, self::DELETION_EFFECT_STICKER_ID);
             $this->objTGbot->deleteMessage($this->token, $chat_id, $text_message_id);
             if (isset($sentStickerMessage['ok']) && $sentStickerMessage['ok'] === true && isset($sentStickerMessage['result']['message_id'])) {
@@ -620,6 +648,180 @@ public function notifyAdmins($params)
                 usleep(1500000);
                 $this->objTGbot->deleteMessage($this->token, $chat_id, $sticker_message_id);
             } */
+        }
+    }
+
+    /**
+     * Get user's answers from history for AI assessment
+     */
+    private function getUserAnswers($chat_id, $id_bot, $id_scenario)
+    {
+        $sql = '
+            SELECT 
+                fh.num_try,
+                fh.user_text_answer,
+                fh.callback_answer,
+                fh.state_key,
+                fs.message_text as question_text
+            FROM fsm_history fh
+            LEFT JOIN fsm_states fs ON fh.state_key = fs.state_key AND fh.id_scenario = fs.id_scenario
+            WHERE fh.chat_id = :chat_id 
+            AND fh.id_bot = :id_bot 
+            AND fh.id_scenario = :id_scenario
+            ORDER BY fh.num_try DESC, fh.id DESC
+        ';
+        
+        $result = $this->objHistory->objDatabase->Query(
+            $sql,
+            [
+                ':chat_id' => $chat_id,
+                ':id_bot' => $id_bot,
+                ':id_scenario' => $id_scenario
+            ],
+            1,
+            1
+        );
+        
+        return $result ?: [];
+    }
+
+    /**
+     * Build prompt for AI with user answers and structured JSON format
+     */
+    private function buildAIPrompt($userAnswers, $systemPrompt)
+    {
+        // Build questionnaire text with numbered questions
+        $questionnaire_text = "User's questionnaire answers:\n\n";
+        
+        $answerNumber = 1;
+        $questionKeys = []; // Store question identifiers for JSON structure
+        
+        foreach ($userAnswers as $answer) {
+            $question = $answer['question_text'] ?: 'Вопрос (шаг: ' . $answer['state_key'] . ')';
+            $userResponse = $answer['user_text_answer'] ?: $answer['callback_answer'];
+            
+            $questionnaire_text .= "Q{$answerNumber}: {$question}\n";
+            $questionnaire_text .= "A{$answerNumber}: {$userResponse}\n\n";
+            
+            // Store question key for JSON structure reference
+            $questionKeys[] = "q{$answerNumber}";
+            
+            $answerNumber++;
+        }
+        
+        // Build the complete prompt with system instructions and JSON format
+        $final_prompt = $systemPrompt . "\n\n" . $questionnaire_text . "\n\n";
+        $final_prompt .= "ВАЖНО: Ответьте ТОЛЬКО валидным JSON в следующем формате (без дополнительного текста, без markdown кодовых блоков):\n";
+        
+        // Build dynamic JSON structure based on number of questions
+        $questionsJsonStructure = [];
+        foreach ($questionKeys as $qKey) {
+            $questionsJsonStructure[] = "  \"{$qKey}\": {\"score\": <число от 1 до 10>, \"comment\": \"<краткий комментарий>\"}";
+        }
+        
+        $final_prompt .= "{\n";
+        $final_prompt .= "  \"overall_score\": <число от 1 до 10>,\n";
+        $final_prompt .= "  \"verdict\": \"<краткий вердикт 2-3 предложения>\",\n";
+        $final_prompt .= "  \"strengths\": \"<сильные стороны>\",\n";
+        $final_prompt .= "  \"weaknesses\": \"<слабые стороны>\",\n";
+        $final_prompt .= "  \"questions\": {\n";
+        $final_prompt .= implode(",\n", $questionsJsonStructure) . "\n";
+        $final_prompt .= "  }\n";
+        $final_prompt .= "}\n\n";
+        
+        $final_prompt .= "ПОВТОРЯЮ: Верните ТОЛЬКО JSON без дополнительного текста. Не используйте markdown блоки кода (```json). Только чистый JSON.";
+        
+        return $final_prompt;
+    }
+
+    /**
+     * Call appropriate AI model
+     */
+    private function callAIModel($model, $userPrompt, $systemPrompt)
+    {
+        switch ($model) {
+            case 'gemini-2.5-pro':
+                require_once(__DIR__ . '/ai_models/GeminiConnector.php');
+                $connector = new GeminiConnector();
+                return $connector->generateContent($userPrompt, $systemPrompt, 0.2);
+                
+            case 'gpt-3.5-turbo':
+                // Future implementation
+                return [
+                    'success' => false,
+                    'error' => 'GPT-3.5 integration not yet implemented'
+                ];
+                
+            case 'claude-sonnet':
+                // Future implementation
+                return [
+                    'success' => false,
+                    'error' => 'Claude integration not yet implemented'
+                ];
+                
+            default:
+                return [
+                    'success' => false,
+                    'error' => 'Unknown AI model: ' . $model
+                ];
+        }
+    }
+
+    /**
+     * Parse AI response and extract JSON with fallbacks
+     */
+    private function parseAIResponse($responseText)
+    {
+        // Remove markdown code blocks if present
+        $responseText = preg_replace('/```json\s*/i', '', $responseText);
+        $responseText = preg_replace('/```\s*$/i', '', $responseText);
+        $responseText = trim($responseText);
+        
+        // Try to decode JSON
+        $decoded = json_decode($responseText, true);
+        
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return $decoded;
+        }
+        
+        // Fallback: Try to extract JSON from text
+        if (preg_match('/\{.*\}/s', $responseText, $matches)) {
+            $decoded = json_decode($matches[0], true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                return $decoded;
+            }
+        }
+        
+        return null;
+    }
+
+    /**
+     * Save AI assessment to database
+     */
+    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $rawResponse)
+    {
+        $sql = '
+            INSERT INTO ai_assessments 
+            (chat_id, id_bot, id_scenario, assessment_data, raw_response, created_at)
+            VALUES 
+            (:chat_id, :id_bot, :id_scenario, :assessment_data, :raw_response, NOW())
+        ';
+        
+        try {
+            $this->objHistory->objDatabase->Query(
+                $sql,
+                [
+                    ':chat_id' => $chat_id,
+                    ':id_bot' => $id_bot,
+                    ':id_scenario' => $id_scenario,
+                    ':assessment_data' => json_encode($assessmentData, JSON_UNESCAPED_UNICODE),
+                    ':raw_response' => $rawResponse
+                ],
+                0,
+                0
+            );
+        } catch (Exception $e) {
+            log_to_file('[ActionHandler] saveAIAssessment: Failed to save - ' . $e->getMessage());
         }
     }
 }
