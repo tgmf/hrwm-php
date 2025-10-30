@@ -531,8 +531,7 @@ class ActionHandler
         }
         
         try {
-            // Step 1: Send typing action to Telegram
-            $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
+            // TODO: Step 1: Send typing action to Telegram
             
             // Step 2: Get user's answers from history
             $userAnswers = $this->getUserAnswers($chat_id, $id_bot, $id_scenario);
@@ -543,7 +542,7 @@ class ActionHandler
             }
             
             // Step 3: Build prompt with user answers
-            $userPrompt = $this->buildAIPrompt($userAnswers);
+            $userPrompt = $this->buildAIPrompt($userAnswers, $systemPrompt);
             
             // Step 4: Call AI based on model selection
             $aiResult = $this->callAIModel($model, $userPrompt, $systemPrompt);
