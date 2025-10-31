@@ -24,7 +24,22 @@ header('Content-Type: text/html; charset=utf-8');
 	
     // Передаём objTGbot 	
 	$objBots->getobjTGbot($objTGbot); 
-	$objSubscribers->getObjDatabase($objData);
+	$objSubscribers->getObjDatabase($objData); 
+
+	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
+	if( $id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '' )
+	{
+		
+		//echo $id_user.'<br>';
+		//echo $id_bot_delete_history_tg_user.'<br>';
+		//echo $chat_id_delete_history_tg.'<br>';
+		
+		$objSubscribers-> deleteHistoryTGSubscriber( 
+			$id_user,					// пользователя сайта (админ бота)
+			$id_bot_delete_history_tg_user,		// бота 
+			$chat_id_delete_history_tg		// chat_id подписчика 	
+		);
+	}
 
 	// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ 	
 	if( $id_bot_filt_subscribes != '' )
@@ -54,10 +69,7 @@ header('Content-Type: text/html; charset=utf-8');
 		);
 	}
 
-	
 	// редирект на страницу контроллера
-	$objSubscribers->redirect($objSubscribers->URLSubscribers); 
-	
-	
+	// $objSubscribers->redirect($objSubscribers->URLSubscribers);  
 ?>
 

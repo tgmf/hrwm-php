@@ -154,6 +154,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
     }	
 
 
+
+	// delete_history_tg_user ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
+    if (isset($_POST['delete_history_tg_user'])) 
+	{
+		// получаем chat_id_delete_history_tg
+        $chat_id_delete_history_tg = $_POST['chat_id_delete_history_tg'];
+		echo $chat_id_delete_history_tg.'<br>';	 
+
+		// получаем id_bot_delete_history_tg_user
+        $id_bot_delete_history_tg_user = $_POST['id_bot_delete_history_tg_user'];
+		echo $id_bot_delete_history_tg_user.'<br>';			
+		 
+        // Подключаем обработчик отключения бота
+        //require_once 'processing/subscribers/subscribersProc.php';
+        exit; // Выходим после обработки POST
+    }	
+
+
+
 	// lock_tg_user блокировать разблокировать пользователя  
     if (isset($_POST['lock_tg_user'])) 
 	{

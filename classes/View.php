@@ -1259,6 +1259,24 @@ function viewSubscribersTable(
 				<td>'.$is_banned.'</td>
 				<td>';
 
+			// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ модальное окно с кнопкой и иконкой  
+			$this->view_modal_icon_button(
+						'bi bi-eraser',           // Иконка
+						'success',                // Цвет
+						'delete_history_tg_user.'.$chat_id,           // ID модалки
+						'Очистить историю взамодействия пользователя с ботом',          // Заголовок
+						"Очистить историю взамодействия пользователя с ботом <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
+						
+						'<form method="POST" action="https://tgbot.tech/siteRouter.php">
+							<input type="hidden" name="id_bot_delete_history_tg_user" value="'.$id_bot.'"> 
+							<input type="hidden" name="page" value="delete_history_tg_user"> 
+							<input type="hidden" name="chat_id_delete_history_tg" value="'.$chat_id.'"> 
+							<button type="submit" class="btn btn-success" name = "delete_history_tg_user">Очистить</button>
+						</form>',	
+						'Очистить',           // Подсказка при наведении 
+						$disabled
+			);	
+
 			// модальное окно с кнопкой и иконкой  
 			$this->view_modal_icon_button(
 						'bi bi-lock',           // Иконка

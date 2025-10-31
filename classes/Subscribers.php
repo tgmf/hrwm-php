@@ -14,6 +14,15 @@ class Subscribers extends Base
 		
 		// определяем таблицы из конфига 
 		$this->tablesubscribers = $this->getFromConfig('tables.subscribers'); 
+		$this->tablefsmsubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
+		$this->tablefsmstateshistory = $this->getFromConfig('tables.fsm_states_history'); 
+		$this->tableuserschedulestats = $this->getFromConfig('tables.user_schedule_stats'); 
+		$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
+		$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings'); 
+		
+		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
+		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
+		
 		
 		// определяем редирект на котроллер profile из конфига 
 		$this->URLSubscribers = $this->getFromConfig('redirects.subscribers_controller_redirect_url');  
@@ -121,21 +130,38 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-/* 		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		echo 'first_name: '.$first_name.'<br>';
-		echo 'last_name: '.$last_name.'<br>';
-		echo 'user_name: '.$user_name.'<br>';
-		
-		echo 'user_name: '.$this->tablesubscribers.'<br>'; */
-		
-		
+		 
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
-		{		
-	
+		{	
+			echo 'id_user: '.$id_user.'<br>'; 
+			echo 'id_bot: '.$id_bot.'<br>'; 
+			echo 'chat_id: '.$chat_id.'<br>'; 	
+			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 	
+			
+			var_dump($this -> objDatabase);
+
+
+				$query = "
+						DELETE FROM
+							{$this->tablesubscribers}    
+						WHERE 
+							id_bot = :id_bot 
+						AND
+							chat_id = :chat_id 
+						AND
+							id_user = :id_user 
+								
+						";
+				// массив с переменными
+				$params = 	[ 
+						'id_bot' => $id_bot,
+						'chat_id' => $chat_id,
+						'id_user' => $id_user
+				];
+						 
+				// получаем данные 
+				$this -> objDatabase -> Query($query, $params, 0, 0);	
 		}		
 	}  
 	
@@ -434,7 +460,311 @@ public function createSubscriber(
 			}
 		}  	
 	} 
-	 	
+
+	
+	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tablefsmsubscribers
+	private function deleteFsmSubscriber(
+			$id_bot,		// бота 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+			$query = "
+						DELETE FROM
+							{$this->tablefsmsubscribers}    
+						WHERE 
+							id_bot = :id_bot 
+						AND
+							chat_id = :chat_id 
+								
+						";
+						
+				// массив с переменными
+				$params = 	[ 
+						'id_bot' => $id_bot,
+						'chat_id' => $chat_id
+				];
+						 
+				// получаем данные 
+				$this -> objDatabase -> Query($query, $params, 0, 0);
+	}
+		
+	
+	// УДАЛЯЕМ FSM_STATES_HISTORY ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tablefsmstateshistory fsm_states_history
+	private function deleteFsmStatesHistorySubscriber(
+			$id_user,		// пользователя сайта (админ бота) 
+			$id_bot,		// бота 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+				$query = "
+						DELETE FROM
+							{$this->tablefsmstateshistory}    
+						WHERE 
+							id_bot = :id_bot 
+						AND
+							chat_id = :chat_id 
+						AND
+							id_user = :id_user 
+								
+						";
+				// массив с переменными
+				$params = 	[ 
+						'id_bot' => $id_bot,
+						'chat_id' => $chat_id,
+						'id_user' => $id_user
+				];
+						 
+				// получаем данные 
+				$this -> objDatabase -> Query($query, $params, 0, 0);
+	}
+						
+		
+	
+	// УДАЛЯЕМ USERSCHEDULESTATS ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableuserschedulestats user_schedule_stats
+	private function deleteScheduleStatsSubscriber(
+			$id_user,		// пользователя сайта (админ бота) 
+			$id_bot,		// бота 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+				$query = "
+						DELETE FROM
+							{$this->tableuserschedulestats}    
+						WHERE 
+							id_bot = :id_bot 
+						AND
+							chat_id = :chat_id 
+						AND
+							id_user = :id_user 
+								
+						";
+				// массив с переменными
+				$params = 	[ 
+						'id_bot' => $id_bot,
+						'chat_id' => $chat_id,
+						'id_user' => $id_user
+				];
+						 
+				// получаем данные 
+				$this -> objDatabase -> Query($query, $params, 0, 0);
+	}
+
+
+
+	/**
+	 * Находит все бронирования для указанного chat_id, которые связаны с конкретным id_bot.
+	 * @return array Массив с записями бронирований (нам нужен только id_slot).
+	 */
+	private function findSubscriberBookingsByBot($id_bot, $chat_id)
+	{
+		
+/* 	
+			echo 'id_bot: '.$id_bot.'<br>'; 
+			echo 'chat_id: '.$chat_id.'<br>'; 
+		
+			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 
+			echo 'tablefsmsubscribers: '.$this->tablefsmsubscribers.'<br>'; 
+			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
+			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>'; 
+			echo 'tableschedules: '.$this->tableschedules.'<br>';
+			echo 'tablescenarios: '.$this->tablescenarios.'<br>'; 	
+			echo 'tablescheduleslots: '.$this->tablescheduleslots.'<br>'; 
+			echo 'tableschedulebookings: '.$this->tableschedulebookings.'<br>';  */	
+		
+		
+		// Этот сложный запрос объединяет все таблицы, чтобы найти нужные брони
+		$query = "
+			SELECT
+				b.id_slot
+			FROM
+				{$this->tableschedulebookings} AS b
+			JOIN
+				{$this->tablescheduleslots} AS sl ON b.id_slot = sl.id
+			JOIN
+				{$this->tableschedules} AS sch ON sl.id_schedule = sch.id
+			JOIN
+				{$this->tablescenarios} AS sc ON sch.id_scenario = sc.id_scenario
+			WHERE
+				b.chat_id = :chat_id AND sc.id_bot = :id_bot
+		";
+		
+		// массив с переменными
+		$params = [
+			'chat_id' => $chat_id,
+			'id_bot' => $id_bot
+		];
+				 
+		// получаем данные и возвращаем все найденные строки
+		return $this->objDatabase->Query($query, $params, 1, 1);
+	}
+
+
+	/**
+	 * Удаляет все записи о бронированиях для указанного chat_id, связанные с id_bot.
+	 */
+	private function deleteSubscriberBookingsByBot($id_bot, $chat_id)
+	{
+		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
+		$query = "
+			DELETE FROM
+				{$this->tableschedulebookings}
+			WHERE 
+				chat_id = :chat_id 
+			AND
+				id_slot IN (
+					SELECT sl.id FROM {$this->tablescheduleslots} AS sl
+					JOIN {$this->tableschedules} AS sch ON sl.id_schedule = sch.id
+					JOIN {$this->tablescenarios} AS sc ON sch.id_scenario = sc.id_scenario
+					WHERE sc.id_bot = :id_bot
+				)
+		";
+						
+		// массив с переменными
+		$params = [
+			'chat_id' => $chat_id,
+			'id_bot' => $id_bot
+		];
+						 
+		// выполняем запрос
+		$this->objDatabase->Query($query, $params, 0, 0);
+	}
+
+	/**
+	 * Главный метод для удаления бронирований пользователя, связанных с конкретным ботом.
+	 */
+	public function deleteScheduleBookingsByBotSubscriber(
+			$id_bot,		// ID бота 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+		// Проверяем, что ID не пустые
+		if( $chat_id != '' && $id_bot != '' )
+		{	
+			// 1. Находим все бронирования этого подписчика, связанные с этим ботом через цепочку таблиц
+			$bookings = $this->findSubscriberBookingsByBot($id_bot, $chat_id);
+			
+			if (!empty($bookings)) {
+				// 2. Для каждого бронирования освобождаем слот (уменьшаем счетчик)
+				foreach ($bookings as $booking) {
+					if (isset($booking['id_slot'])) {
+						$this->freeBookedSlot($booking['id_slot']);
+					}
+				}
+			}
+			
+			// 3. Удаляем все записи о бронированиях подписчика, связанные с этим ботом
+			$this->deleteSubscriberBookingsByBot($id_bot, $chat_id);
+		}
+	}
+
+
+	/**
+	 * Уменьшает счетчик current_bookings и ОБНОВЛЯЕТ СТАТУС слота.
+	 * Этот метод теперь полностью корректен для вашей структуры БД.
+	 */
+	private function freeBookedSlot($id_slot)
+	{
+		/*
+		 * Логика этого запроса:
+		 * 1. Уменьшаем 'current_bookings' на 1.
+		 * 2. Сразу же устанавливаем статус 'available', потому что если мы удаляем бронь,
+		 *    слот по определению больше не может быть полностью забронирован ('booked').
+		 *    Он либо становится доступным для новой брони, либо остается доступным, если в нем были еще места.
+		 * 3. Условия WHERE гарантируют, что мы не трогаем слоты с 0 броней и работаем только с нужным id.
+		 */
+		$query = "
+			UPDATE
+				{$this->tablescheduleslots}    
+			SET
+				current_bookings = current_bookings - 1,
+				status = 'available' 
+			WHERE 
+				id = :id_slot
+			AND
+			    current_bookings > 0 
+		";
+						
+		// массив с переменными
+		$params = ['id_slot' => $id_slot];
+						 
+		// выполняем запрос
+		$this->objDatabase->Query($query, $params, 0, 0);
+	}
+
+						
+	
+	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
+	public function deleteHistoryTGSubscriber(
+			$id_user,		// id_user 
+			$id_bot,		// бот 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+		 		
+		//echo '<br><br>';
+		
+		// проверяем переменные id_user id_bot chat_id, если они пусты, то мы не можем получить всех подписчиков 
+		if( $chat_id != '' && $id_bot != '' && $id_user != '')
+		{	
+	
+/* 			echo 'id_user: '.$id_user.'<br>'; 
+			echo 'id_bot: '.$id_bot.'<br>'; 
+			echo 'chat_id: '.$chat_id.'<br>';  */
+			
+/* 			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 
+			echo 'tablefsmsubscribers: '.$this->tablefsmsubscribers.'<br>'; 
+			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
+			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>';   */
+			/*
+				УДАЛИТЬ ИСТОРИЮ ВСЕХ ОТВЕТОВ ПОПЫТОК В ТАБЛИЦАХ 
+				
+				$this->tablesubscribers = $this->getFromConfig('tables.subscribers'); 
+				$this->tablefsmsubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
+				$this->tablefsmstateshistory = $this->getFromConfig('tables.fsm_states_history'); 
+				$this->tableuserschedulestats = $this->getFromConfig('tables.user_schedule_stats'); 
+				$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
+				$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings');  
+				
+			*/
+			
+			// УДАЛЯЕМ ПОДПИСЧИКА ИЗ ТАБЛИЦЫ ПОДПИСЧИКОВ tablesubscribers
+			$this -> deleteSubscriber(
+				$id_user,		// пользователя сайта (админ бота) 
+				$id_bot,		// бота 
+				$chat_id		// chat_id подписчика 	
+			);
+			
+			// удаляем fsm подписчика из таблицы tablefsmsubscribers
+			$this -> deletefsmsubscriber(
+				$id_bot,		// бота 
+				$chat_id		// chat_id подписчика 	
+			);
+			
+			// удаляем fsm_states_history подписчика из таблицы tablefsmstateshistory fsm_states_history
+			$this -> deletefsmstateshistorysubscriber(
+					$id_user,		// пользователя сайта (админ бота) 
+					$id_bot,		// бота 
+					$chat_id		// chat_id подписчика 	
+			);	 
+			
+			// удаляем userschedulestats подписчика из таблицы tableuserschedulestats user_schedule_stats
+			$this ->  deleteschedulestatssubscriber(
+					$id_user,		// пользователя сайта (админ бота) 
+					$id_bot,		// бота 
+					$chat_id		// chat_id подписчика 	
+			);
+			
+			// удаляем бронирования и освобождаем слоты только для этого бота
+			$this->deleteScheduleBookingsByBotSubscriber(
+					$id_bot,
+					$chat_id
+			);
+			 
+	 
+		}  	
+	} 		
+	
+	
 	
 	
 	// установить статус подписчиков бота по фильтру Active  
