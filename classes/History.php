@@ -182,6 +182,54 @@ class History extends Base
         $result = $this->objDatabase->Query($query, $params, 1, 1);
         return !empty($result) ? $result : array();
     }
+
+    /**
+     * Получает данные AI оценки для конкретной попытки пользователя.
+     * 
+     * @param int $chat_id ID пользователя в Telegram
+     * @param int $id_bot ID бота
+     * @param int $id_scenario ID сценария
+     * @param int $try_number Номер попытки
+     * @return array Массив с данными AI оценки или значения по умолчанию
+     */
+    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $try_number)
+    {
+        if (empty($chat_id) || empty($id_bot) || empty($id_scenario) || empty($try_number)) {
+            return array(
+                'ai_overall_score' => 0,
+                'ai_verdict' => '',
+                'ai_strengths' => '',
+                'ai_weaknesses' => ''
+            );
+        }
+        
+        $query = "SELECT overall_score, verdict, strengths, weaknesses FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try LIMIT 1";
+        $params = array(
+            'chat_id' => $chat_id,
+            'id_bot' => $id_bot,
+            'id_scenario' => $id_scenario,
+            'num_try' => $try_number
+        );
+        
+        $result = $this->objDatabase->Query($query, $params, false, true);
+        
+        if ($result && !empty($result)) {
+            return array(
+                'ai_overall_score' => $result['overall_score'] ?? 0,
+                'ai_verdict' => $result['verdict'] ?? '',
+                'ai_strengths' => $result['strengths'] ?? '',
+                'ai_weaknesses' => $result['weaknesses'] ?? ''
+            );
+        }
+        
+        // Возвращаем значения по умолчанию если данных нет
+        return array(
+            'ai_overall_score' => 0,
+            'ai_verdict' => '',
+            'ai_strengths' => '',
+            'ai_weaknesses' => ''
+        );
+    }
 	
 	 public function getHistoryData(
 			$chat_id_history_tg_user,

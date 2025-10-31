@@ -554,6 +554,13 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
     $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 1;
     if (!isset($runtime_context['attempt_count'])) $runtime_context['attempt_count'] = $attempt_count;
+    
+    // Get AI assessment data if not already in context
+    if (!isset($runtime_context['ai_overall_score'])) {
+        $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $attempt_count);
+        $runtime_context = array_merge($runtime_context, $ai_assessment);
+    }
+    
     if (!isset($runtime_context['total_score'])) $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $attempt_count);
     
     $runtime_context['chat_id'] = $chat_id;
@@ -780,7 +787,7 @@ foreach ($actionsOnEnter as $action) {
  */
 function handleRouterLogic($stepData, $userContext) {
 	
-    logEvent("Роутер: Начало обработки.", ['received_context' => $userContext]);
+    logEvent(message: "Роутер: Начало обработки.", ['received_context' => $userContext]);
 	
     
     // Проверяем, что условия существуют и являются массивом

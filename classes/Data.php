@@ -1,5 +1,4 @@
 <?php
-
 // Класс Data — отвечает за работу с базой данных (подключение + все действия)
 class Data 
 {
@@ -40,12 +39,9 @@ class Data
 		}
 	}
 
-
-
 	public function getPDO() {
 		return $this->pdo;
 	}
-
 
     /**
      * Начинает транзакцию.
@@ -71,11 +67,8 @@ class Data
         return $this->pdo->rollBack();
     }
 
-
-
-
-	
-		// Универсальный метод выполнения SQL-запросов с параметрами
+    // Универсальный метод выполнения SQL-запросов с параметрами
+    // TODO: add proper update capability
 	public function Query(
 					$sql, 
 					$params = [], 
@@ -109,10 +102,36 @@ class Data
 			return false;
 		}
 	}
+
+    /**
+     * Creates a fresh database connection using the same config.
+     * Useful after long operations that may cause connection timeouts.
+     * 
+     * @return PDO Fresh PDO connection
+     */
+    public function getFreshConnection()
+    {
+        try {
+            $host = $this->config['db']['host'];
+            $dbname = $this->config['db']['database'];
+            $user = $this->config['db']['user'];
+            $pass = $this->config['db']['password'];
+
+            $dsn = "mysql:host=$host;dbname=$dbname;charset=utf8mb4";
+
+            $pdo = new PDO($dsn, $user, $pass);
+            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $pdo->exec("SET NAMES utf8mb4");
+
+            return $pdo;
+
+        } catch (PDOException $e) {
+            // Log error and rethrow
+            error_log("Error creating fresh connection: " . $e->getMessage());
+            throw $e;
+        }
+    }
 	
-	
-	
-  
     // Получить первый вопрос (по SerialNumber)
     public function get_first_question() {
         $stmt = $this->pdo->query("SELECT * FROM db_qualification_candidate WHERE VisibleStatus = 'Visible' ORDER BY SerialNumber ASC LIMIT 1");
@@ -331,7 +350,4 @@ class Data
             return false;
         }
     }
-
-
- 
 }

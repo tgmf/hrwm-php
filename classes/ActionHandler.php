@@ -535,11 +535,13 @@ class ActionHandler
             
             // Step 2: Get user's answers from history
             $userAnswers = $this->getUserAnswers($chat_id, $id_scenario);
-            
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
                 return ['ai_assessment_error' => 'No answers to assess'];
             }
+            
+            // Get num_try from the first answer record
+            $num_try = isset($userAnswers[0]['num_try']) ? (int)$userAnswers[0]['num_try'] : null;
             
             // Step 3: Build prompt with user answers
             $completePrompt = $this->buildAIPrompt($userAnswers, $systemPrompt);
@@ -569,10 +571,10 @@ class ActionHandler
             }
             
             // Step 7: Save assessment to database
-            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $aiResult['response']);
+            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData, $aiResult['response']);
             
             // Step 8: Update history records with AI scores
-            $this->updateHistoryWithAIScores($chat_id, $id_scenario, $assessmentData);
+            $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
             
             // Step 9: Flatten data for easy variable access in scenarios
             $flattenedData = $this->flattenAssessmentData($assessmentData);
@@ -883,29 +885,56 @@ class ActionHandler
     /**
      * Save AI assessment to database
      */
-    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $rawResponse)
+    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData, $rawResponse)
     {
+        //TODO: forbid rewriting after adding table to cleaning scripts
+
+        $created_at = date('Y-m-d H:i:s');
+        
+        // Extract first-level objects from assessmentData
+        $overall_score = isset($assessmentData['overall_score']) ? (int)$assessmentData['overall_score'] : null;
+        $verdict = isset($assessmentData['verdict']) ? $assessmentData['verdict'] : null;
+        $strengths = isset($assessmentData['strengths']) ? $assessmentData['strengths'] : null;
+        $weaknesses = isset($assessmentData['weaknesses']) ? $assessmentData['weaknesses'] : null;
+        $questions = isset($assessmentData['questions']) ? json_encode($assessmentData['questions'], JSON_UNESCAPED_UNICODE) : null;
+        
         $sql = '
             INSERT INTO ai_assessments 
-            (chat_id, id_bot, id_scenario, assessment_data, raw_response, created_at)
+            (chat_id, id_bot, id_scenario, num_try, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
             VALUES 
-            (:chat_id, :id_bot, :id_scenario, :assessment_data, :raw_response, NOW())
+            (:chat_id, :id_bot, :id_scenario, :num_try, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
+            ON DUPLICATE KEY UPDATE
+            assessment_data = VALUES(assessment_data),
+            overall_score = VALUES(overall_score),
+            verdict = VALUES(verdict),
+            strengths = VALUES(strengths),
+            weaknesses = VALUES(weaknesses),
+            questions = VALUES(questions),
+            created_at = VALUES(created_at)
         ';
         
         try {
-            $this->objHistory->objDatabase->Query(
-                $sql,
-                [
-                    ':chat_id' => $chat_id,
-                    ':id_bot' => $id_bot,
-                    ':id_scenario' => $id_scenario,
-                    ':assessment_data' => json_encode($assessmentData, JSON_UNESCAPED_UNICODE),
-                    ':raw_response' => $rawResponse
-                ],
-                0,
-                0
-            );
-        } catch (Exception $e) {
+            // Get fresh connection after long AI call
+            $pdo = $this->objHistory->objDatabase->getFreshConnection();
+            
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([
+                ':chat_id' => $chat_id,
+                ':id_bot' => $id_bot,
+                ':id_scenario' => $id_scenario,
+                ':num_try' => $num_try,
+                ':assessment_data' => json_encode($assessmentData, JSON_UNESCAPED_UNICODE),
+                ':overall_score' => $overall_score,
+                ':verdict' => $verdict,
+                ':strengths' => $strengths,
+                ':weaknesses' => $weaknesses,
+                ':questions' => $questions,
+                ':created_at' => $created_at
+            ]);
+            
+            log_to_file('[ActionHandler] saveAIAssessment: Successfully saved/updated assessment.');
+            
+        } catch (PDOException $e) {
             log_to_file('[ActionHandler] saveAIAssessment: Failed to save - ' . $e->getMessage());
         }
     }
@@ -913,43 +942,26 @@ class ActionHandler
     /**
      * Update history records with AI scores for each question
      */
-    private function updateHistoryWithAIScores($chat_id, $id_scenario, $assessmentData)
+    private function updateHistoryWithAIScores($assessmentData, $userAnswers)
     {
         if (!isset($assessmentData['questions']) || !is_array($assessmentData['questions'])) {
             log_to_file('[ActionHandler] updateHistoryWithAIScores: No questions data to update.');
             return false;
         }
         
+        if (empty($userAnswers)) {
+            log_to_file('[ActionHandler] updateHistoryWithAIScores: No user answers provided.');
+            return false;
+        }
+        
         try {
-            // Get user's history records in the same order as getUserAnswers
-            $sql = '
-                SELECT id, state_key
-                FROM fsm_states_history 
-                WHERE chat_id = :chat_id 
-                AND id_scenario = :id_scenario
-                ORDER BY id DESC
-            ';
+            // Get fresh connection after long AI call
+            $pdo = $this->objHistory->objDatabase->getFreshConnection();
             
-            $historyRecords = $this->objHistory->objDatabase->Query(
-                $sql,
-                [
-                    ':chat_id' => $chat_id,
-                    ':id_scenario' => $id_scenario
-                ],
-                1,
-                1
-            );
-            
-            if (empty($historyRecords)) {
-                log_to_file('[ActionHandler] updateHistoryWithAIScores: No history records found.');
-                return false;
-            }
-            
-            // Map question numbers to history record IDs
             $questionNumber = 1;
             $updatedCount = 0;
             
-            foreach ($historyRecords as $record) {
+            foreach ($userAnswers as $answer) {
                 $questionKey = 'q' . $questionNumber;
                 
                 // Check if we have an AI score for this question
@@ -957,26 +969,26 @@ class ActionHandler
                     isset($assessmentData['questions'][$questionKey]['score'])) {
                     
                     $aiScore = (int)$assessmentData['questions'][$questionKey]['score'];
+                    $aiComment = isset($assessmentData['questions'][$questionKey]['comment']) 
+                        ? $assessmentData['questions'][$questionKey]['comment'] 
+                        : '';
                     
-                    // Update the history record with AI score
-                    $updateSql = '
-                        UPDATE fsm_states_history 
-                        SET ai_score = :ai_score 
-                        WHERE id = :id
-                    ';
+                    // Update the history record with AI score and comment
+                    $updateSql = 'UPDATE fsm_states_history SET ai_score = :ai_score, ai_comment = :ai_comment WHERE id = :id';
                     
-                    $this->objHistory->objDatabase->Query(
-                        $updateSql,
-                        [
-                            ':ai_score' => $aiScore,
-                            ':id' => $record['id']
-                        ],
-                        0,
-                        0
-                    );
+                    $stmt = $pdo->prepare($updateSql);
+                    $stmt->execute([
+                        ':ai_score' => $aiScore,
+                        ':ai_comment' => $aiComment,
+                        ':id' => $answer['id']
+                    ]);
                     
-                    $updatedCount++;
-                    log_to_file("[ActionHandler] Updated history ID {$record['id']} with AI score: {$aiScore}");
+                    if ($stmt->rowCount() > 0) {
+                        $updatedCount++;
+                        log_to_file("[ActionHandler] Updated history ID {$answer['id']} with AI score: {$aiScore} and comment");
+                    } else {
+                        log_to_file("[ActionHandler] No rows updated for history ID {$answer['id']}");
+                    }
                 }
                 
                 $questionNumber++;
@@ -985,6 +997,9 @@ class ActionHandler
             log_to_file("[ActionHandler] updateHistoryWithAIScores: Updated {$updatedCount} records.");
             return true;
             
+        } catch (PDOException $e) {
+            log_to_file('[ActionHandler] updateHistoryWithAIScores: PDOException - ' . $e->getMessage());
+            return false;
         } catch (Exception $e) {
             log_to_file('[ActionHandler] updateHistoryWithAIScores: Exception - ' . $e->getMessage());
             return false;
