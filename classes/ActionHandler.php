@@ -731,11 +731,11 @@ class ActionHandler
             // Get user's answer text
             $userResponse = $answer['text_answer'] ?? 'Ответ не найден';
             
-            $questionnaire_text .= "Q{$answerNumber}: {$questionText}\n";
-            $questionnaire_text .= "A{$answerNumber}: {$userResponse}\n\n";
+            $questionnaire_text .= "В{$answerNumber}: {$questionText}\n";
+            $questionnaire_text .= "О{$answerNumber}: {$userResponse}\n\n";
             
             // Store question key for JSON structure reference
-            $questionKeys[] = "q{$answerNumber}";
+            $questionKeys[] = "{$answer['state_key']}";
             
             $answerNumber++;
         }
@@ -869,7 +869,7 @@ class ActionHandler
         foreach ($assessmentData['questions'] as $questionKey => $questionData) {
             $questionCount++;
             if (isset($questionData['score']) && isset($questionData['comment'])) {
-                $questionsBreakdown .= "Q{$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
+                $questionsBreakdown .= "{$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
             }
         }
         
@@ -885,7 +885,7 @@ class ActionHandler
     /**
      * Save AI assessment to database
      */
-    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData, $rawResponse)
+    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData)
     {
         //TODO: forbid rewriting after adding table to cleaning scripts
 

@@ -786,10 +786,9 @@ foreach ($actionsOnEnter as $action) {
  * НЕ содержит проверок на время.
  */
 function handleRouterLogic($stepData, $userContext) {
-	
-    logEvent(message: "Роутер: Начало обработки.", ['received_context' => $userContext]);
-	
-    
+
+    logEvent("Роутер: Начало обработки.", ['received_context' => $userContext]);
+
     // Проверяем, что условия существуют и являются массивом
     $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
     if (!is_array($conditions)) {
