@@ -5,7 +5,7 @@ if (!function_exists('log_to_file')) {
     function log_to_file($message) {
         require_once __DIR__ . '/../log_rotation.php';
         // Указываем путь к лог-файлу относительно папки, где лежит requireClasses.php
-        $log_file = __DIR__ . '/../processing/schedules/debug_log.txt'; 
+        $log_file = __DIR__ . '/../debug_log.txt'; 
         
         // Rotate if needed (1MB max, keep 10 files)
         rotateLogIfNeeded($log_file, 1, 10);
