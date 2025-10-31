@@ -36,7 +36,6 @@ $date_variables_for_trigger = array(
 // Кодируем в JSON для JavaScript
 $variables_for_trigger_json = json_encode($date_variables_for_trigger, JSON_UNESCAPED_UNICODE);
 
-
 echo '
     <div class="offcanvas offcanvas-end offcanvas-wide" tabindex="-1" id="blockSidebar">
       <div class="offcanvas-header">
