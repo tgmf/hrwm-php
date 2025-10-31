@@ -17,7 +17,6 @@ class VariableRegistry extends Base
 		 
     } 
 
-
     /**
      * Возвращает полный словарь всех переменных, доступных в сценариях.
      * Структура:
@@ -26,7 +25,7 @@ class VariableRegistry extends Base
      * ]
      * @return array
      */
-   public static function getAvailableVariables()
+    public static function getAvailableVariables()
     {
         // ==========================================================
         // Категория 1: Системные переменные
@@ -59,10 +58,18 @@ class VariableRegistry extends Base
             // От действия 'generateAndShowQuestionnaire'
             '{questionnaire}' => ['label' => 'Полная анкета пользователя', 'type' => 'string', 'source' => 'Сформировать анкету'],
 
-            // >>>>> ВОТ НОВЫЕ ПЕРЕМЕННЫЕ <<<<<
             // От действия 'injectUserCounters'
             '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Проверить счетчики'],
             '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Проверить счетчики'],
+
+            // От действия 'assessQuestionnaireWithAi'
+            '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_verdict}' => ['label' => 'ИИ: Вердикт', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_strengths}' => ['label' => 'ИИ: Сильные стороны', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_weaknesses}' => ['label' => 'ИИ: Слабые стороны', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_q1_score}' => ['label' => 'ИИ: Оценка вопроса 1', 'type' => 'number', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_q1_comment}' => ['label' => 'ИИ: Комментарий к вопросу 1', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
         ];
 		
         // ==========================================================

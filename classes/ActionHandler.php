@@ -849,6 +849,35 @@ class ActionHandler
             }
         }
         
+        // ADD THIS: Create a formatted summary for easy display
+        $summary = "🤖 <b>Оценка ИИ</b>\n\n";
+        $summary .= "📊 <b>Общая оценка:</b> " . $flattened['ai_overall_score'] . "/10\n\n";
+        $summary .= "💬 <b>Вердикт:</b>\n" . $flattened['ai_verdict'] . "\n\n";
+        
+        if (!empty($flattened['ai_strengths'])) {
+            $summary .= "✅ <b>Сильные стороны:</b>\n" . $flattened['ai_strengths'] . "\n\n";
+        }
+        
+        if (!empty($flattened['ai_weaknesses'])) {
+            $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $flattened['ai_weaknesses'] . "\n\n";
+        }
+        
+        // Add per-question breakdown if available
+        $questionCount = 0;
+        $questionsBreakdown = "";
+        foreach ($assessmentData['questions'] as $questionKey => $questionData) {
+            $questionCount++;
+            if (isset($questionData['score']) && isset($questionData['comment'])) {
+                $questionsBreakdown .= "Q{$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
+            }
+        }
+        
+        if (!empty($questionsBreakdown)) {
+            $summary .= "📝 <b>Детальная оценка:</b>\n" . $questionsBreakdown;
+        }
+        
+        $flattened['ai_assessment'] = $summary;
+        
         return $flattened;
     }
 
