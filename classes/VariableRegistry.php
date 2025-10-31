@@ -64,13 +64,11 @@ class VariableRegistry extends Base
             '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Проверить счетчики'],
 
             // От действия 'assessQuestionnaireWithAi'
-            '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_verdict}' => ['label' => 'ИИ: Вердикт', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_strengths}' => ['label' => 'ИИ: Сильные стороны', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_weaknesses}' => ['label' => 'ИИ: Слабые стороны', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_q1_score}' => ['label' => 'ИИ: Оценка вопроса 1', 'type' => 'number', 'source' => 'Действие: assessQuestionnaireWithAi'],
-            '{ai_q1_comment}' => ['label' => 'ИИ: Комментарий к вопросу 1', 'type' => 'string', 'source' => 'Действие: assessQuestionnaireWithAi'],
+            '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ'],
+            '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Оценить анкету с помощью ИИ'],
+            '{ai_verdict}' => ['label' => 'ИИ: Вердикт', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ'],
+            '{ai_strengths}' => ['label' => 'ИИ: Сильные стороны', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ'],
+            '{ai_weaknesses}' => ['label' => 'ИИ: Слабые стороны', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ'],
         ];
 		
         // ==========================================================
