@@ -571,7 +571,10 @@ class ActionHandler
             // Step 7: Save assessment to database
             $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $aiResult['response']);
             
-            // Step 8: Flatten data for easy variable access in scenarios
+            // Step 8: Update history records with AI scores
+            $this->updateHistoryWithAIScores($chat_id, $id_scenario, $assessmentData);
+            
+            // Step 9: Flatten data for easy variable access in scenarios
             $flattenedData = $this->flattenAssessmentData($assessmentData);
             
             log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success! Overall score: ' . $assessmentData['overall_score']);
@@ -847,7 +850,6 @@ class ActionHandler
             }
         }
         
-        // ADD THIS: Create a formatted summary for easy display
         $summary = "🤖 <b>Оценка ИИ</b>\n\n";
         $summary .= "📊 <b>Общая оценка:</b> " . $flattened['ai_overall_score'] . "/10\n\n";
         $summary .= "💬 <b>Вердикт:</b>\n" . $flattened['ai_verdict'] . "\n\n";
@@ -860,7 +862,6 @@ class ActionHandler
             $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $flattened['ai_weaknesses'] . "\n\n";
         }
         
-        // Add per-question breakdown if available
         $questionCount = 0;
         $questionsBreakdown = "";
         foreach ($assessmentData['questions'] as $questionKey => $questionData) {
@@ -906,6 +907,87 @@ class ActionHandler
             );
         } catch (Exception $e) {
             log_to_file('[ActionHandler] saveAIAssessment: Failed to save - ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Update history records with AI scores for each question
+     */
+    private function updateHistoryWithAIScores($chat_id, $id_scenario, $assessmentData)
+    {
+        if (!isset($assessmentData['questions']) || !is_array($assessmentData['questions'])) {
+            log_to_file('[ActionHandler] updateHistoryWithAIScores: No questions data to update.');
+            return false;
+        }
+        
+        try {
+            // Get user's history records in the same order as getUserAnswers
+            $sql = '
+                SELECT id, state_key
+                FROM fsm_states_history 
+                WHERE chat_id = :chat_id 
+                AND id_scenario = :id_scenario
+                ORDER BY id DESC
+            ';
+            
+            $historyRecords = $this->objHistory->objDatabase->Query(
+                $sql,
+                [
+                    ':chat_id' => $chat_id,
+                    ':id_scenario' => $id_scenario
+                ],
+                1,
+                1
+            );
+            
+            if (empty($historyRecords)) {
+                log_to_file('[ActionHandler] updateHistoryWithAIScores: No history records found.');
+                return false;
+            }
+            
+            // Map question numbers to history record IDs
+            $questionNumber = 1;
+            $updatedCount = 0;
+            
+            foreach ($historyRecords as $record) {
+                $questionKey = 'q' . $questionNumber;
+                
+                // Check if we have an AI score for this question
+                if (isset($assessmentData['questions'][$questionKey]) && 
+                    isset($assessmentData['questions'][$questionKey]['score'])) {
+                    
+                    $aiScore = (int)$assessmentData['questions'][$questionKey]['score'];
+                    
+                    // Update the history record with AI score
+                    $updateSql = '
+                        UPDATE fsm_states_history 
+                        SET ai_score = :ai_score 
+                        WHERE id = :id
+                    ';
+                    
+                    $this->objHistory->objDatabase->Query(
+                        $updateSql,
+                        [
+                            ':ai_score' => $aiScore,
+                            ':id' => $record['id']
+                        ],
+                        0,
+                        0
+                    );
+                    
+                    $updatedCount++;
+                    log_to_file("[ActionHandler] Updated history ID {$record['id']} with AI score: {$aiScore}");
+                }
+                
+                $questionNumber++;
+            }
+            
+            log_to_file("[ActionHandler] updateHistoryWithAIScores: Updated {$updatedCount} records.");
+            return true;
+            
+        } catch (Exception $e) {
+            log_to_file('[ActionHandler] updateHistoryWithAIScores: Exception - ' . $e->getMessage());
+            return false;
         }
     }
 }

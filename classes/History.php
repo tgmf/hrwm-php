@@ -93,8 +93,8 @@ class History extends Base
         $allowed_fields = array(
             'id_user', 'id_bot', 'id_scenario', 'module_key',
             'module_id', 'chat_id', 'state_key', 'id_info_block',
-            'text_info_block', 'text_answer', 'answer', 'score', 'num_try',
-            'date_time_created'
+            'text_info_block', 'text_answer', 'answer', 'score', 'ai_score',
+            'num_try', 'date_time_created'
         );
 
         $columns_for_sql = array();
