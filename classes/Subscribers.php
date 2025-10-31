@@ -22,6 +22,7 @@ class Subscribers extends Base
 		
 		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
 		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
+		$this->tablesaiassessments = $this->getFromConfig('tables.ai_assessments'); 
 		
 		
 		// определяем редирект на котроллер profile из конфига 
@@ -691,6 +692,37 @@ public function createSubscriber(
 		$this->objDatabase->Query($query, $params, 0, 0);
 	}
 
+
+
+	/**
+	 *  метод для удаления оценки ИИ
+	 */
+	public function deleteAiAssessments(
+			$id_bot,		// ID бота 
+			$chat_id		// chat_id подписчика 	
+	)
+	{
+		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
+		$query = "
+			DELETE FROM
+				{$this->tablesaiassessments}
+			WHERE 
+				chat_id = :chat_id 
+			AND
+				id_bot = :id_bot
+		";
+						
+		// массив с переменными
+		$params = [
+			'chat_id' => $chat_id,
+			'id_bot' => $id_bot
+		];
+						 
+		// выполняем запрос
+		$this->objDatabase->Query($query, $params, 0, 0); 
+	}
+
+
 						
 	
 	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
@@ -759,7 +791,12 @@ public function createSubscriber(
 					$id_bot,
 					$chat_id
 			);
-			 
+			
+			// удаляем оценку ИИ
+			$this->deleteAiAssessments(
+					$id_bot,		// ID бота 
+					$chat_id		// chat_id подписчика 	
+			);			 
 	 
 		}  	
 	} 		
