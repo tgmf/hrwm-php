@@ -718,11 +718,9 @@ class ActionHandler
             // Extract question from text_info_block, removing HTML tags and progress indicators
             $questionText = $answer['text_info_block'] ?? 'Вопрос (шаг: ' . $answer['state_key'] . ')';
             
-            // Clean up question text - remove progress bars and HTML
+            // Clean up question text - remove HTML and progress indicators
             $questionText = strip_tags($questionText);
             $questionText = preg_replace('/Шаг \d+ из \d+\s*/', '', $questionText);
-            $questionText = preg_replace('/[🟩⬜]+\s*/', '', $questionText);
-            $questionText = preg_replace('/[👍🚀]+\s*[^!]*!\s*/', '', $questionText);
             $questionText = trim($questionText);
             
             // Get user's answer text
