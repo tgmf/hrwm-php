@@ -534,7 +534,7 @@ class ActionHandler
             // TODO: Step 1: Send typing action to Telegram
             
             // Step 2: Get user's answers from history
-            $userAnswers = $this->getUserAnswers($chat_id, $id_bot, $id_scenario);
+            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario);
             
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
@@ -542,10 +542,12 @@ class ActionHandler
             }
             
             // Step 3: Build prompt with user answers
-            $userPrompt = $this->buildAIPrompt($userAnswers, $systemPrompt);
+            $completePrompt = $this->buildAIPrompt($userAnswers, $systemPrompt);
+
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Prompt built with ' . count($userAnswers) . ' questions.');
             
             // Step 4: Call AI based on model selection
-            $aiResult = $this->callAIModel($model, $userPrompt, $systemPrompt);
+            $aiResult = $this->callAIModel($model, $completePrompt, $systemPrompt);
             
             if (!$aiResult['success']) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call failed - ' . $aiResult['error']);
@@ -559,13 +561,25 @@ class ActionHandler
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: Failed to parse AI response as JSON.');
                 return ['ai_assessment_error' => 'Invalid AI response format'];
             }
+        
+            // Step 6: Validate JSON structure
+            if (!isset($assessmentData['overall_score']) || !isset($assessmentData['questions'])) {
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: JSON missing required fields.');
+                return ['ai_assessment_error' => 'AI response missing required data'];
+            }
             
-            // Step 6: Save assessment to database (optional)
+            // Step 7: Save assessment to database
             $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $assessmentData, $aiResult['response']);
             
-            // Step 7: Return data for use in next steps
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success!');
-            return array_merge(['ai_assessment_success' => true], $assessmentData);
+            // Step 8: Flatten data for easy variable access in scenarios
+            $flattenedData = $this->flattenAssessmentData($assessmentData);
+            
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success! Overall score: ' . $assessmentData['overall_score']);
+            
+            return array_merge(
+                ['ai_assessment_success' => true],
+                $flattenedData
+            );
             
         } catch (Exception $e) {
             log_to_file('[ActionHandler] assessQuestionnaireWithAi: Exception - ' . $e->getMessage());
@@ -653,35 +667,40 @@ class ActionHandler
     /**
      * Get user's answers from history for AI assessment
      */
-    private function getUserAnswers($chat_id, $id_bot, $id_scenario)
+    private function getUserAnswers($chat_id, $id_scenario)
     {
-        $sql = '
-            SELECT 
-                fh.num_try,
-                fh.user_text_answer,
-                fh.callback_answer,
-                fh.state_key,
-                fs.message_text as question_text
-            FROM fsm_history fh
-            LEFT JOIN fsm_states fs ON fh.state_key = fs.state_key AND fh.id_scenario = fs.id_scenario
-            WHERE fh.chat_id = :chat_id 
-            AND fh.id_bot = :id_bot 
-            AND fh.id_scenario = :id_scenario
-            ORDER BY fh.num_try DESC, fh.id DESC
-        ';
-        
-        $result = $this->objHistory->objDatabase->Query(
-            $sql,
-            [
-                ':chat_id' => $chat_id,
-                ':id_bot' => $id_bot,
-                ':id_scenario' => $id_scenario
-            ],
-            1,
-            1
+        $stmt_last_try = $this->pdo->prepare(
+            "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
         );
+        $stmt_last_try->execute(array($chat_id, $id_scenario));
+        $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
+
+        if (empty($last_try_data) || $last_try_data['last_try'] === null) {
+            return array('questionnaire' => 'Анкета еще не заполнена.');
+        }
+        $last_try_number = (int)$last_try_data['last_try'];
+
+        $sql = "
+            SELECT t1.*
+            FROM fsm_states_history t1
+            INNER JOIN ( 
+                SELECT state_key, MIN(id) as min_id 
+                FROM fsm_states_history
+                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
+                GROUP BY state_key 
+            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
+            ORDER BY t1.id ASC
+        ";	
         
-        return $result ?: [];
+        $stmt_history = $this->pdo->prepare($sql);
+        $stmt_history->execute(array(
+            ':chat_id' => $chat_id,
+            ':id_scenario' => $id_scenario,
+            ':num_try' => $last_try_number
+        ));
+        $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
+
+        return $history_records ?: [];
     }
 
     /**
@@ -690,16 +709,26 @@ class ActionHandler
     private function buildAIPrompt($userAnswers, $systemPrompt)
     {
         // Build questionnaire text with numbered questions
-        $questionnaire_text = "User's questionnaire answers:\n\n";
+        $questionnaire_text = "Ответы соискателя:\n\n";
         
         $answerNumber = 1;
         $questionKeys = []; // Store question identifiers for JSON structure
         
         foreach ($userAnswers as $answer) {
-            $question = $answer['question_text'] ?: 'Вопрос (шаг: ' . $answer['state_key'] . ')';
-            $userResponse = $answer['user_text_answer'] ?: $answer['callback_answer'];
+            // Extract question from text_info_block, removing HTML tags and progress indicators
+            $questionText = $answer['text_info_block'] ?? 'Вопрос (шаг: ' . $answer['state_key'] . ')';
             
-            $questionnaire_text .= "Q{$answerNumber}: {$question}\n";
+            // Clean up question text - remove progress bars and HTML
+            $questionText = strip_tags($questionText);
+            $questionText = preg_replace('/Шаг \d+ из \d+\s*/', '', $questionText);
+            $questionText = preg_replace('/[🟩⬜]+\s*/', '', $questionText);
+            $questionText = preg_replace('/[👍🚀]+\s*[^!]*!\s*/', '', $questionText);
+            $questionText = trim($questionText);
+            
+            // Get user's answer text
+            $userResponse = $answer['text_answer'] ?? 'Ответ не найден';
+            
+            $questionnaire_text .= "Q{$answerNumber}: {$questionText}\n";
             $questionnaire_text .= "A{$answerNumber}: {$userResponse}\n\n";
             
             // Store question key for JSON structure reference
@@ -709,7 +738,7 @@ class ActionHandler
         }
         
         // Build the complete prompt with system instructions and JSON format
-        $final_prompt = $systemPrompt . "\n\n" . $questionnaire_text . "\n\n";
+        $final_prompt = $questionnaire_text . "\n\n";
         $final_prompt .= "ВАЖНО: Ответьте ТОЛЬКО валидным JSON в следующем формате (без дополнительного текста, без markdown кодовых блоков):\n";
         
         // Build dynamic JSON structure based on number of questions
@@ -742,6 +771,7 @@ class ActionHandler
             case 'gemini-2.5-pro':
                 require_once(__DIR__ . '/ai_models/GeminiConnector.php');
                 $connector = new GeminiConnector();
+                
                 return $connector->generateContent($userPrompt, $systemPrompt, 0.2);
                 
             case 'gpt-3.5-turbo':
@@ -792,6 +822,34 @@ class ActionHandler
         }
         
         return null;
+    }
+
+    /**
+     * Flatten assessment data for easy variable access in bot messages
+     * Converts nested JSON to flat variables like {ai_overall_score}, {ai_q1_score}, etc.
+     */
+    private function flattenAssessmentData($assessmentData)
+    {
+        $flattened = [
+            'ai_overall_score' => isset($assessmentData['overall_score']) ? $assessmentData['overall_score'] : 0,
+            'ai_verdict' => isset($assessmentData['verdict']) ? $assessmentData['verdict'] : '',
+            'ai_strengths' => isset($assessmentData['strengths']) ? $assessmentData['strengths'] : '',
+            'ai_weaknesses' => isset($assessmentData['weaknesses']) ? $assessmentData['weaknesses'] : ''
+        ];
+        
+        // Flatten per-question scores
+        if (isset($assessmentData['questions']) && is_array($assessmentData['questions'])) {
+            foreach ($assessmentData['questions'] as $questionKey => $questionData) {
+                if (isset($questionData['score'])) {
+                    $flattened["ai_{$questionKey}_score"] = $questionData['score'];
+                }
+                if (isset($questionData['comment'])) {
+                    $flattened["ai_{$questionKey}_comment"] = $questionData['comment'];
+                }
+            }
+        }
+        
+        return $flattened;
     }
 
     /**

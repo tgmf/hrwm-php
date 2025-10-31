@@ -100,13 +100,23 @@ class GeminiConnector
             'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',   // OAuth 2.0 JWT grant type
             'assertion' => $jwt                                               // The signed JWT token
         ]));
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);  // Verify SSL certificates
+        
+        // SSL configuration for Windows compatibility
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);  // Disable SSL verification for now
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);  // Disable hostname verification
         curl_setopt($ch, CURLOPT_TIMEOUT, 30);           // 30 second timeout
         
         $response_json = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $curl_error = curl_error($ch);
+        $curl_info = curl_getinfo($ch);
         curl_close($ch);
+        
+        
+        // Check for cURL errors first
+        if ($curl_error) {
+            throw new Exception("cURL error during token request: {$curl_error}");
+        }
         
         // Check for HTTP errors
         if ($http_code != 200) {
@@ -129,6 +139,11 @@ class GeminiConnector
     public function generateContent($prompt, $systemPrompt = '', $temperature = 0.2)
     {
         try {
+            // Validate input parameters
+            if (empty($prompt) && empty($systemPrompt)) {
+                throw new Exception('Both prompt and system prompt cannot be empty.');
+            }
+            
             // Step 1: Authenticate and get access token
             $accessToken = $this->getAccessToken();
             if (!$accessToken) {
@@ -136,54 +151,80 @@ class GeminiConnector
             }
             
             // Step 2: Construct the Gemini API endpoint URL
-            $apiUrl = "https://{$this->location}-aiplatform.googleapis.com/v1/projects/{$this->projectId}/locations/{$this->location}/publishers/google/models/{$this->model}:streamGenerateContent";
+            $apiUrl = "https://{$this->location}-aiplatform.googleapis.com/v1/projects/{$this->projectId}/locations/{$this->location}/publishers/google/models/{$this->model}:generateContent";
             
-            // Step 3: Build conversation content array for the API request
+            // Step 3: Sanitize prompts for JSON encoding
+            $cleanPrompt = $this->sanitizeTextForJson($prompt);
+            $cleanSystemPrompt = $this->sanitizeTextForJson($systemPrompt);
+            
+            // Step 4: Build conversation content array for the API request
             $contents = [];
             
             // Add system prompt if provided (sets AI behavior/context)
-            if (!empty($systemPrompt)) {
+            if (!empty($cleanSystemPrompt)) {
                 $contents[] = [
                     'role' => 'user',
-                    'parts' => [['text' => $systemPrompt]]
+                    'parts' => [['text' => $cleanSystemPrompt]]
                 ];
                 // Model acknowledges system instructions
                 $contents[] = [
                     'role' => 'model',
-                    'parts' => [['text' => 'Understood. I will follow these instructions.']]
+                    'parts' => [['text' => 'Понятно. Я буду следовать этим инструкциям.']]
                 ];
             }
             
-            // Add the actual user prompt
-            $contents[] = [
-                'role' => 'user',
-                'parts' => [['text' => $prompt]]
-            ];
+            // Add the actual user prompt if it's not empty
+            if (!empty($cleanPrompt)) {
+                $contents[] = [
+                    'role' => 'user',
+                    'parts' => [['text' => $cleanPrompt]]
+                ];
+            }
             
-            // Step 4: Prepare the API request payload
+            // Ensure we have at least one content entry
+            if (empty($contents)) {
+                throw new Exception('No content to send to API.');
+            }
+            
+            // Step 5: Prepare the API request payload
             $data = [
-                'contents' => $contents,                    // Conversation history
+                'contents' => $contents,                    // Conversation history (sanitized prompts)
                 'generationConfig' => [
                     'temperature' => $temperature          // Controls response randomness (0.0 = deterministic, 2.0 = very random)
                 ]
             ];
             
-            // Step 5: Set up HTTP headers for the API request
+            // Encode request payload
+            $payloadJson = json_encode($data, JSON_UNESCAPED_UNICODE);
+            $jsonError = json_last_error();
+            
+            if ($jsonError !== JSON_ERROR_NONE) {
+                // Try fallback encoding without unicode preservation
+                $payloadJson = json_encode($data);
+                
+                if (json_last_error() !== JSON_ERROR_NONE) {
+                    throw new Exception("JSON encoding failed: " . json_last_error_msg());
+                }
+            }
+            
+            // Step 6: Set up HTTP headers for the API request
             $headers = [
                 'Authorization: Bearer ' . $accessToken,   // OAuth 2.0 authentication
                 'Content-Type: application/json'           // JSON request body
             ];
             
-            // Step 6: Execute the API request using cURL
+            // Step 7: Execute the API request using cURL
             $ch = curl_init();
             curl_setopt($ch, CURLOPT_URL, $apiUrl);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);     // Return response as string
             curl_setopt($ch, CURLOPT_POST, true);               // Use POST method
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($data));  // Send JSON payload
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $payloadJson);  // Send cleaned JSON payload
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
             curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 20);       // 20 sec connection timeout
             curl_setopt($ch, CURLOPT_TIMEOUT, 60);              // 60 sec total timeout
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);     // Verify SSL certificates
+            // SSL configuration for Windows compatibility
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);    // Disable SSL verification for now
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);    // Disable hostname verification
             
             // Execute the request and get response
             $response = curl_exec($ch);
@@ -191,7 +232,7 @@ class GeminiConnector
             $curlError = curl_error($ch);
             curl_close($ch);
             
-            // Step 7: Handle request errors
+            // Step 8: Handle request errors
             if ($curlError) {
                 throw new Exception("cURL error: {$curlError}");
             }
@@ -200,30 +241,55 @@ class GeminiConnector
                 throw new Exception("API request failed with HTTP {$httpCode}: {$response}");
             }
             
-            // Step 8: Parse the streaming response from Gemini API
-            // Gemini returns a streaming response with multiple JSON objects separated by newlines
+            // Step 9: Parse the response from Gemini API
+            // The API can return either streaming or single JSON response
             $responseText = '';
-            $jsonLines = explode("\n", trim($response));
             
-            foreach ($jsonLines as $line) {
-                $line = trim($line);
-                if (empty($line)) continue;  // Skip empty lines
+            // First try to parse as single JSON response
+            $fullResponse = json_decode($response, true);
+            
+            if (json_last_error() === JSON_ERROR_NONE && isset($fullResponse['candidates'][0]['content']['parts'][0]['text'])) {
+                // Single JSON response format
+                $responseText = $fullResponse['candidates'][0]['content']['parts'][0]['text'];
+            } else {
+                // Try streaming format (multiple JSON objects separated by newlines)
+                $jsonLines = explode("\n", trim($response));
                 
-                $dataPart = json_decode($line, true);
-                
-                // Extract text content from each streaming chunk
-                if (json_last_error() === JSON_ERROR_NONE && 
-                    isset($dataPart['candidates'][0]['content']['parts'][0]['text'])) {
-                    $responseText .= $dataPart['candidates'][0]['content']['parts'][0]['text'];
+                foreach ($jsonLines as $lineIndex => $line) {
+                    $line = trim($line);
+                    if (empty($line)) {
+                        continue;  // Skip empty lines
+                    }
+                    
+                    $dataPart = json_decode($line, true);
+                    
+                    if (json_last_error() !== JSON_ERROR_NONE) {
+                        continue;
+                    }
+                    
+                    // Extract text content from each streaming chunk
+                    if (isset($dataPart['candidates'][0]['content']['parts'][0]['text'])) {
+                        $textContent = $dataPart['candidates'][0]['content']['parts'][0]['text'];
+                        $responseText .= $textContent;
+                    }
                 }
             }
             
-            // Step 9: Validate that we received content
+            // Clean up response text by removing markdown code blocks if present
+            if (!empty($responseText)) {
+                // Remove markdown code blocks (```json ... ``` or ``` ... ```)
+                $responseText = preg_replace('/^\s*```(?:json)?\s*\n?/', '', $responseText);
+                $responseText = preg_replace('/\n?\s*```\s*$/', '', $responseText);
+                $responseText = trim($responseText);
+            }
+            
+            // Step 10: Validate that we received content
+            
             if (empty($responseText)) {
                 throw new Exception('Empty response from Gemini API.');
             }
             
-            // Step 10: Return success response with the AI-generated content
+            // Step 11: Return success response with the AI-generated content
             return [
                 'success' => true,
                 'response' => $responseText,
@@ -241,5 +307,35 @@ class GeminiConnector
                 'error' => $e->getMessage()
             ];
         }
+    }
+
+    /**
+     * Sanitize text content to ensure proper UTF-8 encoding for JSON
+     * Fixes malformed UTF-8 characters that cause JSON encoding to fail
+     * 
+     * @param string $text The text to sanitize
+     * @return string Sanitized text
+     */
+    private function sanitizeTextForJson($text)
+    {
+        if (empty($text)) {
+            return $text;
+        }
+        
+        // Convert to UTF-8 if not already properly encoded
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'auto');
+        }
+        
+        // Remove null bytes and control characters except newlines, tabs, and carriage returns
+        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text);
+        
+        // Fix any remaining encoding issues by re-encoding as UTF-8
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        
+        // Final cleanup - remove any invalid UTF-8 sequences
+        $text = @iconv('UTF-8', 'UTF-8//IGNORE', $text);
+        
+        return $text ?: ''; // Return empty string if conversion failed
     }
 }
