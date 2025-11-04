@@ -199,11 +199,12 @@ class History extends Base
                 'ai_overall_score' => 0,
                 'ai_verdict' => '',
                 'ai_strengths' => '',
-                'ai_weaknesses' => ''
+                'ai_weaknesses' => '',
+                'ai_assessment' => ''
             );
         }
         
-        $query = "SELECT overall_score, verdict, strengths, weaknesses FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try LIMIT 1";
+        $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try LIMIT 1";
         $params = array(
             'chat_id' => $chat_id,
             'id_bot' => $id_bot,
@@ -214,12 +215,24 @@ class History extends Base
         $result = $this->objDatabase->Query($query, $params, false, true);
         
         if ($result && !empty($result)) {
-            return array(
-                'ai_overall_score' => $result['overall_score'] ?? 0,
-                'ai_verdict' => $result['verdict'] ?? '',
-                'ai_strengths' => $result['strengths'] ?? '',
-                'ai_weaknesses' => $result['weaknesses'] ?? ''
+            // Prepare assessment data in expected format for the centralized method
+            $assessmentData = array(
+                'overall_score' => $result['overall_score'] ?? 0,
+                'verdict' => $result['verdict'] ?? '',
+                'strengths' => $result['strengths'] ?? '',
+                'weaknesses' => $result['weaknesses'] ?? ''
             );
+            
+            // Add questions data if it exists
+            if (!empty($result['questions'])) {
+                $questions = json_decode($result['questions'], true);
+                if (is_array($questions)) {
+                    $assessmentData['questions'] = $questions;
+                }
+            }
+            
+            // Use centralized method to flatten assessment data
+            return $this->flattenAssessmentData($assessmentData);
         }
         
         // Возвращаем значения по умолчанию если данных нет
@@ -227,8 +240,66 @@ class History extends Base
             'ai_overall_score' => 0,
             'ai_verdict' => '',
             'ai_strengths' => '',
-            'ai_weaknesses' => ''
+            'ai_weaknesses' => '',
+            'ai_assessment' => ''
         );
+    }
+
+    /**
+     * Flatten assessment data for easy variable access in bot messages
+     * Converts nested JSON to flat variables like {ai_overall_score}, {ai_q1_score}, etc.
+     */
+    public function flattenAssessmentData($assessmentData)
+    {
+        $flattened = [
+            'ai_overall_score' => isset($assessmentData['overall_score']) ? $assessmentData['overall_score'] : 0,
+            'ai_verdict' => isset($assessmentData['verdict']) ? $assessmentData['verdict'] : '',
+            'ai_strengths' => isset($assessmentData['strengths']) ? $assessmentData['strengths'] : '',
+            'ai_weaknesses' => isset($assessmentData['weaknesses']) ? $assessmentData['weaknesses'] : ''
+        ];
+        
+        // Flatten per-question scores
+        if (isset($assessmentData['questions']) && is_array($assessmentData['questions'])) {
+            foreach ($assessmentData['questions'] as $questionKey => $questionData) {
+                if (isset($questionData['score'])) {
+                    $flattened["ai_{$questionKey}_score"] = $questionData['score'];
+                }
+                if (isset($questionData['comment'])) {
+                    $flattened["ai_{$questionKey}_comment"] = $questionData['comment'];
+                }
+            }
+        }
+        
+        $summary = "🤖 <b>Оценка ИИ</b>\n\n";
+        $summary .= "📊 <b>Общая оценка:</b> " . $flattened['ai_overall_score'] . "/10\n\n";
+        $summary .= "💬 <b>Вердикт:</b>\n" . $flattened['ai_verdict'] . "\n\n";
+        
+        if (!empty($flattened['ai_strengths'])) {
+            $summary .= "✅ <b>Сильные стороны:</b>\n" . $flattened['ai_strengths'] . "\n\n";
+        }
+        
+        if (!empty($flattened['ai_weaknesses'])) {
+            $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $flattened['ai_weaknesses'] . "\n\n";
+        }
+        
+        $questionCount = 0;
+        $questionsBreakdown = "";
+        if (isset($assessmentData['questions']) && is_array($assessmentData['questions'])) {
+            foreach ($assessmentData['questions'] as $questionKey => $questionData) {
+                $questionCount++;
+                if (isset($questionData['score']) && isset($questionData['comment'])) {
+                    $questionsBreakdown .= "Вопрос {$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
+                }
+            }
+        }
+        
+        if (!empty($questionsBreakdown)) {
+            $summary .= "📝 <b>Детальная оценка:</b>\n" . $questionsBreakdown;
+        }
+        
+        $flattened['ai_assessment'] = $summary;
+        
+        return $flattened;
     }
 	
 	 public function getHistoryData(
