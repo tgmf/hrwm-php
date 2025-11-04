@@ -488,6 +488,12 @@ class ActionHandler
         // --- ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ ---
         $message_to_send = str_replace($placeholders, $values, $template);
 
+        // --- РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ ---
+        // Резервируем место для заголовков и индикаторов продолжения
+        $reserved_space = 150; // ~100 символов на заголовок + ~50 на индикатор продолжения
+        $effective_chunk_size = 3900 - $reserved_space;
+        $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
+
         // --- ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА ---
         $chat_ids_from_constructor = $params['params']['chat_ids'];
 
@@ -497,8 +503,41 @@ class ActionHandler
             $processed_recipient_id = trim($processed_recipient_id);
             
             if (is_numeric($processed_recipient_id)) {
-                log_to_file("[notifyAdmins] Sending message to processed ID: {$processed_recipient_id}");
-                $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $message_to_send, null, ['parse_mode' => 'HTML']);
+                log_to_file("[notifyAdmins] Sending " . count($message_chunks) . " message chunk(s) to processed ID: {$processed_recipient_id}");
+                
+                // Отправляем каждую часть сообщения
+                foreach ($message_chunks as $chunk_index => $chunk) {
+                    $chunk_header = "";
+                    $chunk_footer = "";
+                    
+                    // Добавляем заголовок и индикаторы продолжения только для многочастных сообщений
+                    if (count($message_chunks) > 1) {
+                        $chunk_header = "📄 Часть " . ($chunk_index + 1) . "/" . count($message_chunks);
+                        
+                        // Добавляем индикатор начала продолжения (кроме первого чанка)
+                        if ($chunk_index > 0) {
+                            $chunk_header .= "\n<i>⬅️ Продолжение...</i>";
+                        }
+                        
+                        $chunk_header .= "\n\n";
+                        
+                        // Добавляем индикатор продолжения в конец (кроме последнего чанка)
+                        if ($chunk_index < count($message_chunks) - 1) {
+                            $chunk_footer = "\n\n<i>➡️ Продолжение в следующем сообщении...</i>";
+                        }
+                    }
+                    
+                    $final_chunk = $chunk_header . $chunk . $chunk_footer;
+                    
+                    log_to_file("[notifyAdmins] Sending chunk " . ($chunk_index + 1) . " (length: " . strlen($final_chunk) . ")");
+                    $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, ['parse_mode' => 'HTML']);
+                    
+                    // Небольшая пауза между сообщениями, чтобы избежать rate limiting
+                    if (count($message_chunks) > 1 && $chunk_index < count($message_chunks) - 1) {
+                        usleep(500000); // 0.5 секунды
+                    }
+                }
+
             } else {
                 log_to_file("[notifyAdmins] SKIPPING invalid recipient entry: '{$processed_recipient_id}'");
             }
@@ -571,13 +610,13 @@ class ActionHandler
             }
             
             // Step 7: Save assessment to database
-            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData, $aiResult['response']);
+            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData);
             
             // Step 8: Update history records with AI scores
             $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
             
             // Step 9: Flatten data for easy variable access in scenarios
-            $flattenedData = $this->flattenAssessmentData($assessmentData);
+            $flattenedData = $this->objHistory->flattenAssessmentData($assessmentData);
             
             log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success! Overall score: ' . $assessmentData['overall_score']);
             
@@ -647,6 +686,163 @@ class ActionHandler
     // ===================================================================
     // --- ПРИВАТНЫЕ ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ---
     // ===================================================================
+    
+    /**
+     * Разбивает длинное сообщение на части не более указанного количества символов
+     * Стараемся разбивать по строкам, чтобы не обрезать слова посередине
+     * Учитываем HTML теги, чтобы не разрывать их
+     */
+    private function splitMessageIntoChunks($message, $max_chunk_size = 3900)
+    {
+        if (strlen($message) <= $max_chunk_size) {
+            return [$message];
+        }
+        
+        $chunks = [];
+        $remaining_message = $message;
+        
+        while (strlen($remaining_message) > $max_chunk_size) {
+            // Ищем подходящее место для разбивки (желательно конец строки)
+            $chunk_end_pos = $max_chunk_size;
+            
+            // Ищем последний перенос строки в пределах лимита
+            $last_newline = strrpos(substr($remaining_message, 0, $max_chunk_size), "\n");
+            if ($last_newline !== false && $last_newline > ($max_chunk_size * 0.7)) {
+                // Если нашли перенос строки в разумных пределах (не слишком рано), используем его
+                $chunk_end_pos = $last_newline + 1;
+            } else {
+                // Иначе ищем последний пробел
+                $last_space = strrpos(substr($remaining_message, 0, $max_chunk_size), " ");
+                if ($last_space !== false && $last_space > ($max_chunk_size * 0.8)) {
+                    $chunk_end_pos = $last_space + 1;
+                }
+            }
+            
+            // Проверяем, не разрываем ли мы HTML тег
+            $chunk_end_pos = $this->adjustChunkEndForHtmlTags($remaining_message, $chunk_end_pos);
+            
+            // Извлекаем часть сообщения
+            $chunk = substr($remaining_message, 0, $chunk_end_pos);
+            
+            // Закрываем незакрытые HTML теги в конце чанка
+            $chunk = $this->closeOpenHtmlTags(trim($chunk));
+            $chunks[] = $chunk;
+            
+            // Обновляем оставшуюся часть сообщения
+            $remaining_message = substr($remaining_message, $chunk_end_pos);
+            
+            // Добавляем открывающие теги в начало следующего чанка, если нужно
+            $remaining_message = $this->addOpeningTagsToStart($chunk, $remaining_message);
+        }
+        
+        // Добавляем последнюю часть, если она есть
+        if (!empty(trim($remaining_message))) {
+            $chunks[] = trim($remaining_message);
+        }
+        
+        return $chunks;
+    }
+    
+    /**
+     * Корректирует позицию разреза, чтобы не разрывать HTML теги
+     */
+    private function adjustChunkEndForHtmlTags($message, $chunk_end_pos)
+    {
+        $chunk_part = substr($message, 0, $chunk_end_pos);
+        
+        // Проверяем, не находимся ли мы внутри HTML тега
+        $last_open_bracket = strrpos($chunk_part, '<');
+        $last_close_bracket = strrpos($chunk_part, '>');
+        
+        // Если последний < идет после последнего >, значит мы внутри тега
+        if ($last_open_bracket !== false && ($last_close_bracket === false || $last_open_bracket > $last_close_bracket)) {
+            // Сдвигаем позицию назад, чтобы не разрывать тег
+            $chunk_end_pos = $last_open_bracket;
+        }
+        
+        return $chunk_end_pos;
+    }
+    
+    /**
+     * Закрывает незакрытые HTML теги в конце чанка
+     */
+    private function closeOpenHtmlTags($chunk)
+    {
+        // Список HTML тегов, которые нужно закрывать (для Telegram)
+        $closeable_tags = ['b', 'i', 'u', 's', 'code', 'pre', 'a'];
+        $open_tags = [];
+        
+        // Ищем все открывающие и закрывающие теги
+        preg_match_all('/<(\/?)(b|i|u|s|code|pre|a)(?:\s[^>]*)?>/', $chunk, $matches, PREG_SET_ORDER);
+        
+        foreach ($matches as $match) {
+            $is_closing = !empty($match[1]); // "/" означает закрывающий тег
+            $tag_name = $match[2];
+            
+            if ($is_closing) {
+                // Удаляем из стека открытых тегов
+                $key = array_search($tag_name, $open_tags);
+                if ($key !== false) {
+                    unset($open_tags[$key]);
+                    $open_tags = array_values($open_tags); // Переиндексируем массив
+                }
+            } else {
+                // Добавляем в стек открытых тегов
+                $open_tags[] = $tag_name;
+            }
+        }
+        
+        // Закрываем все незакрытые теги в обратном порядке
+        $open_tags = array_reverse($open_tags);
+        foreach ($open_tags as $tag) {
+            $chunk .= '</' . $tag . '>';
+        }
+        
+        return $chunk;
+    }
+    
+    /**
+     * Добавляет открывающие теги в начало следующего чанка
+     */
+    private function addOpeningTagsToStart($previous_chunk, $next_chunk)
+    {
+        // Список HTML тегов, которые нужно переносить
+        $transferable_tags = ['b', 'i', 'u', 's', 'code'];
+        $open_tags = [];
+        
+        // Ищем все открывающие и закрывающие теги в предыдущем чанке
+        preg_match_all('/<(\/?)(b|i|u|s|code|pre|a)(?:\s[^>]*)?>/', $previous_chunk, $matches, PREG_SET_ORDER);
+        
+        foreach ($matches as $match) {
+            $is_closing = !empty($match[1]);
+            $tag_name = $match[2];
+            
+            if (!in_array($tag_name, $transferable_tags)) {
+                continue; // Пропускаем теги, которые не переносим
+            }
+            
+            if ($is_closing) {
+                // Удаляем из стека открытых тегов
+                $key = array_search($tag_name, $open_tags);
+                if ($key !== false) {
+                    unset($open_tags[$key]);
+                    $open_tags = array_values($open_tags);
+                }
+            } else {
+                // Добавляем в стек открытых тегов
+                $open_tags[] = $tag_name;
+            }
+        }
+        
+        // Добавляем открывающие теги в начало следующего чанка
+        $opening_tags = '';
+        foreach ($open_tags as $tag) {
+            $opening_tags .= '<' . $tag . '>';
+        }
+        
+        return $opening_tags . $next_chunk;
+    }
+
     private function sendValidationError($chat_id, $error_text)
     {
         $formatted_error_text = "❗ <code>" . htmlspecialchars($error_text) . "</code>";
@@ -670,7 +866,7 @@ class ActionHandler
     }
 
     /**
-     * Get user's answers from history for AI assessment
+     * Get user's answers from history
      */
     private function getUserAnswers($chat_id, $id_scenario)
     {
@@ -708,6 +904,8 @@ class ActionHandler
         return $history_records ?: [];
     }
 
+
+    // TODO: Move to AI helper class
     /**
      * Build prompt for AI with user answers and structured JSON format
      */
@@ -825,61 +1023,6 @@ class ActionHandler
         }
         
         return null;
-    }
-
-    /**
-     * Flatten assessment data for easy variable access in bot messages
-     * Converts nested JSON to flat variables like {ai_overall_score}, {ai_q1_score}, etc.
-     */
-    private function flattenAssessmentData($assessmentData)
-    {
-        $flattened = [
-            'ai_overall_score' => isset($assessmentData['overall_score']) ? $assessmentData['overall_score'] : 0,
-            'ai_verdict' => isset($assessmentData['verdict']) ? $assessmentData['verdict'] : '',
-            'ai_strengths' => isset($assessmentData['strengths']) ? $assessmentData['strengths'] : '',
-            'ai_weaknesses' => isset($assessmentData['weaknesses']) ? $assessmentData['weaknesses'] : ''
-        ];
-        
-        // Flatten per-question scores
-        if (isset($assessmentData['questions']) && is_array($assessmentData['questions'])) {
-            foreach ($assessmentData['questions'] as $questionKey => $questionData) {
-                if (isset($questionData['score'])) {
-                    $flattened["ai_{$questionKey}_score"] = $questionData['score'];
-                }
-                if (isset($questionData['comment'])) {
-                    $flattened["ai_{$questionKey}_comment"] = $questionData['comment'];
-                }
-            }
-        }
-        
-        $summary = "🤖 <b>Оценка ИИ</b>\n\n";
-        $summary .= "📊 <b>Общая оценка:</b> " . $flattened['ai_overall_score'] . "/10\n\n";
-        $summary .= "💬 <b>Вердикт:</b>\n" . $flattened['ai_verdict'] . "\n\n";
-        
-        if (!empty($flattened['ai_strengths'])) {
-            $summary .= "✅ <b>Сильные стороны:</b>\n" . $flattened['ai_strengths'] . "\n\n";
-        }
-        
-        if (!empty($flattened['ai_weaknesses'])) {
-            $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $flattened['ai_weaknesses'] . "\n\n";
-        }
-        
-        $questionCount = 0;
-        $questionsBreakdown = "";
-        foreach ($assessmentData['questions'] as $questionKey => $questionData) {
-            $questionCount++;
-            if (isset($questionData['score']) && isset($questionData['comment'])) {
-                $questionsBreakdown .= "{$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
-            }
-        }
-        
-        if (!empty($questionsBreakdown)) {
-            $summary .= "📝 <b>Детальная оценка:</b>\n" . $questionsBreakdown;
-        }
-        
-        $flattened['ai_assessment'] = $summary;
-        
-        return $flattened;
     }
 
     /**
