@@ -1874,7 +1874,7 @@ function renderActionStack() {
                     </div>
                     <div>
                         <label class="form-label form-label-sm">Шаблон сообщения</label>
-                        <textarea class="form-control form-control-sm" data-param-name="message_template" rows="3">${action.params.message_template || ''}</textarea>
+                        <textarea class="form-control form-control-sm" data-param-name="message_template" rows="8">${action.params.message_template || ''}</textarea>
                         <small class="form-text text-muted">Используйте переменные и текст.</small>
                     </div>
                 `;
