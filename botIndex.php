@@ -2,7 +2,7 @@
 require_once __DIR__ . '/logger.php'; // Подключаем наш универсальный логгер
 
 // =========================================================
-// БЛОК 0: НАСТРОЙКИ
+// НАСТРОЙКИ
 // =========================================================
 ini_set('log_errors', 1);
 ini_set('error_log', __DIR__ . '/php_error.log');
@@ -11,7 +11,7 @@ error_reporting(E_ALL);
 header('Content-Type: text/html; charset=utf-8');
 
 // =========================================================
-// БЛОК 1: ИНИЦИАЛИЗАЦИЯ
+// ИНИЦИАЛИЗАЦИЯ
 // =========================================================
 $config = require(__DIR__ . '/config.php');
 require_once 'classes/requireClasses.php';
@@ -62,7 +62,7 @@ logEvent(
 $actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule, $objBots);
 
 // =========================================================
-// БЛОК 2: ПАРСИНГ ЗАПРОСА
+// ПАРСИНГ ЗАПРОСА
 // =========================================================
 $update = json_decode(file_get_contents("php://input"), true);
 if (empty($update)) {
@@ -125,7 +125,7 @@ if (!$chat_id) {
 }
 
 // =========================================================
-// БЛОК СБРОСА ИММУНИТЕТА
+// СБРОС ИММУНИТЕТА
 // =========================================================
 
 // Сброс иммунитета и stuck_on_step при любой активности
@@ -146,7 +146,7 @@ logEvent("Активность пользователя: иммунитет к �
 
 
 // =========================================================
-// БЛОК 3: ГЛАВНЫЙ РОУТЕР (без изменений)
+// ГЛАВНЫЙ РОУТЕР (без изменений)
 // =========================================================
  // $target_state_key = null;
 $target_module_key = 'scenario';
@@ -171,201 +171,191 @@ if ($user_input_text === '/start') {
 } elseif ($is_callback) {
 
 
- // >>>>> НАЧАЛО НОВОГО БЛОКА: ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
+ // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
     list($event_str, $params_str, $nav_str) = explode('|', $callback_data . '||');
     list($prefix, $state_id_from_cb, $action_or_slot_id) = explode(':', $event_str . '::');
 
-// В главном файле вебхука (например, webhook.php) 
+    if ($prefix === 'Sch') {
+        
+        logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
+        
+        // Set bot timezone for proper time display
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
+        $objScheduleModule->setBotTimezone($bot_timezone);
 
-if ($prefix === 'Sch') {
-    
-    logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
-    
-    // Set bot timezone for proper time display
-    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
-    $objScheduleModule->setBotTimezone($bot_timezone);
+        parse_str($params_str, $params);
 
-    parse_str($params_str, $params);
+        switch ($action_or_slot_id) {
 
-    switch ($action_or_slot_id) {
-
-        // ==========================================================
-        // КЕЙС 1: Пользователь листает дни в календаре
-        // ==========================================================
-        case 'show_day':
-            $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-            $schedule_id = $parentStepData['next_module_id'];
-            $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date']);
-            $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
-            break;
-
-        // ==========================================================
-        // КЕЙС 2: Пользователь нажал "Перенести"
-        // Логика: отменить старую бронь -> показать календарь заново
-        // ==========================================================
-        case 'reschedule':
-            
-            $schedule_id = $parentStepData['next_module_id'];
-            // 1. Находим текущую активную бронь пользователя
-            $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
-            
-            if (empty($current_booking)) {
-                // На случай, если пользователь нажал кнопку, а брони уже нет
-                $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для переноса. Пожалуйста, выберите новый слот.", null);
-                // И сразу показываем календарь для новой записи
-                $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-                $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
-                break;
-            }
-
-            // 2. Отменяем найденную бронь. Метод cancelBooking освободит слот.
-            if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                // 3. Если отмена прошла успешно, показываем календарь заново
+            // ==========================================================
+            // КЕЙС 1: Пользователь листает дни в календаре
+            // ==========================================================
+            case 'show_day':
                 $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                 $schedule_id = $parentStepData['next_module_id'];
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-                
-                // Формируем сообщение, что старая бронь отменена и просим выбрать новую
-                $new_text = "Ваша предыдущая запись отменена. Пожалуйста, выберите новое время.\n\n" . $response['text'];
-                $objTGbot->editMessageText($token, $chat_id, $message_id, $new_text, $response['keyboard_json']);
-            } else {
-                // Если по какой-то причине отмена не удалась
-				logEvent("Модуль Расписания: КРИТИЧЕСКАЯ ОШИБКА при отмене брони!", ['booking_id' => $current_booking['booking_id']], 'ERROR');
-                $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене вашей предыдущей записи. Пожалуйста, попробуйте позже или свяжитесь с поддержкой.", null);
-            }
-            break;
-
-        // ==========================================================
-        // КЕЙС 3: Пользователь нажал "Отменить"
-        // Логика: отменить бронь -> показать сообщение об успехе
-        // ==========================================================
- case 'cancel':
-            
-            $schedule_id = $parentStepData['next_module_id'];
-            $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
-
-            if (empty($current_booking)) {
-                $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для отмены.", null);
+                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date']);
+                $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
                 break;
-            }
-            
-            if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+
+            // ==========================================================
+            // КЕЙС 2: Пользователь нажал "Перенести"
+            // Логика: отменить старую бронь -> показать календарь заново
+            // ==========================================================
+            case 'reschedule':
                 
-                $sql_cancel_tasks = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
-                $objData->Query($sql_cancel_tasks, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+                $schedule_id = $parentStepData['next_module_id'];
+                // 1. Находим текущую активную бронь пользователя
+                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
                 
-                $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Ваша запись успешно отменена.", null);
-            } else {
-                $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене записи. Пожалуйста, попробуйте позже.", null);
-            }
-            break;
-
-        // ==========================================================
-        // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
-        // ==========================================================
-  default:
-            $slot_id = (int)$action_or_slot_id;
-			
-			logEvent("Попытка забронировать слот", ['slot_id' => $slot_id]);
-			
-
-            $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id);
- 
-			if ($booking_result === true) {
-                // --- СЦЕНАРИЙ А: Успешное бронирование ---
-				
-				logEvent("Слот успешно забронирован", ['slot_id' => $slot_id], 'INFO');
-
-                $slot_data_query = "SELECT slot_time_start, slot_time_end FROM schedule_slots WHERE id = :slot_id";
-                $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
-                if (empty($slot_info)) { 
-                    logEvent("КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные слота после успешного бронирования.", ['slot_id' => $slot_id], 'ERROR');
-                    exit;
+                if (empty($current_booking)) {
+                    // На случай, если пользователь нажал кнопку, а брони уже нет
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для переноса. Пожалуйста, выберите новый слот.", null);
+                    // И сразу показываем календарь для новой записи
+                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
+                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
+                    $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
+                    break;
                 }
 
-                // Old timezone-ignorant code:
-				// $startTime = strtotime($slot_info['slot_time_start']);
-                // $booking_datetime_for_trigger = date('Y-m-d H:i:s', $startTime);
-                // --- ИСПРАВЛЕНИЕ: УЧЕТ ЧАСОВОЙ ПОЯСЫ БОТА ДЛЯ ТРИГГЕРОВ ---
-				// Get bot timezone with proper fallback
-                $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
-
-                // Convert using TimezoneHelper
-                $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
-                $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
-                
-                $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
-                $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
-                
-                // !!! ВОТ ИСПРАВЛЕННЫЙ, УМНЫЙ SQL-ЗАПРОС !!!
-                // Он ищет только те триггеры, у которых в условиях есть строка "rule_type":"absolute"
-                $sql_find_triggers = "SELECT state_key FROM fsm_states 
-                                      WHERE id_scenario = :id_scenario 
-                                      AND type_text = 'trigger'
-                                      AND conditions_json LIKE '%\"rule_type\":\"absolute\"%'";
-                
-                $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario], true, true);
-
-                if (!empty($all_triggers)) {
-                    $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_bot, id_scenario, trigger_block_key, base_datetime) VALUES (:chat_id, :id_bot, :id_scenario, :trigger_block_key, :base_datetime)";
+                // 2. Отменяем найденную бронь. Метод cancelBooking освободит слот.
+                if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+                    // 3. Если отмена прошла успешно, показываем календарь заново
+                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
+                    $schedule_id = $parentStepData['next_module_id'];
+                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
                     
-                    foreach ($all_triggers as $trigger) {
-                        $params = [
-                            'chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario,
-                            'trigger_block_key' => $trigger['state_key'], 'base_datetime' => $booking_datetime_for_trigger
-                        ];
-                        $objData->Query($sql_insert_task, $params);
-                    }
+                    // Формируем сообщение, что старая бронь отменена и просим выбрать новую
+                    $new_text = "Ваша предыдущая запись отменена. Пожалуйста, выберите новое время.\n\n" . $response['text'];
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, $new_text, $response['keyboard_json']);
                 } else {
+                    // Если по какой-то причине отмена не удалась
+                    logEvent("Модуль Расписания: КРИТИЧЕСКАЯ ОШИБКА при отмене брони!", ['booking_id' => $current_booking['booking_id']], 'ERROR');
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене вашей предыдущей записи. Пожалуйста, попробуйте позже или свяжитесь с поддержкой.", null);
                 }
-				
-				
-				$nav_parts = explode(':', $nav_str);
-				$next_state_key = end($nav_parts); 
+                break;
+
+            // ==========================================================
+            // КЕЙС 3: Пользователь нажал "Отменить"
+            // Логика: отменить бронь -> показать сообщение об успехе
+            // ==========================================================
+            case 'cancel':
                 
-				// Prepare context data for the next step
-				$context_for_next_step = [
-					'booking_slot_id' => $slot_id,
-					'booking_datetime' => $booking_datetime_for_trigger,
-					'booking_start_time' => $slot_info['slot_time_start'],
-					'booking_end_time' => $slot_info['slot_time_end']
-				];
-                
-				if ($next_state_key) {
-					processStep($next_state_key, 'scenario', null, $context_for_next_step);
-				} else {
-					logEvent("Бронь прошла успешно, но не найден следующий шаг для перехода!", ['nav_string' => $nav_str], 'ERROR');
-					$objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null);
-				}
-				exit; // Важно завершить скрипт после вызова processStep
-			
-            } else {
-                // --- СЦЕНАРИЙ В: Слот только что заняли (createBooking вернул false) ---
-				logEvent("Слот уже занят, не удалось забронировать", ['slot_id' => $slot_id], 'WARNING');
-				
-				
-                $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                 $schedule_id = $parentStepData['next_module_id'];
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
+                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
+
+                if (empty($current_booking)) {
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для отмены.", null);
+                    break;
+                }
                 
-                $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
-                $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет.";
-                $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
-            }
-            break;
-    }
+                if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+                    
+                    $sql_cancel_tasks = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
+                    $objData->Query($sql_cancel_tasks, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+                    
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Ваша запись успешно отменена.", null);
+                } else {
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене записи. Пожалуйста, попробуйте позже.", null);
+                }
+                break;
+
+            // ==========================================================
+            // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
+            // ==========================================================
+            default:
+                $slot_id = (int)$action_or_slot_id;
+                
+                logEvent("Попытка забронировать слот", ['slot_id' => $slot_id]);
+                
+
+                $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id);
     
-    exit; // Важно завершить выполнение скрипта после обработки колбэка модуля
-}
+                if ($booking_result === true) {
+                    // --- СЦЕНАРИЙ А: Успешное бронирование ---
+                    
+                    logEvent("Слот успешно забронирован", ['slot_id' => $slot_id], 'INFO');
+
+                    $slot_data_query = "SELECT slot_time_start, slot_time_end FROM schedule_slots WHERE id = :slot_id";
+                    $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
+                    if (empty($slot_info)) { 
+                        logEvent("КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные слота после успешного бронирования.", ['slot_id' => $slot_id], 'ERROR');
+                        exit;
+                    }
+
+                    // --- УЧЕТ ЧАСОВОЙ ПОЯСЫ БОТА ДЛЯ ТРИГГЕРОВ ---
+                    // Get bot timezone with proper fallback
+                    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
+
+                    // Convert using TimezoneHelper
+                    $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
+                    $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
+                    
+                    $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
+                    $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+                    
+                    // Ищет только те триггеры, у которых в условиях есть строка "rule_type":"absolute"
+                    $sql_find_triggers = "SELECT state_key FROM fsm_states 
+                                        WHERE id_scenario = :id_scenario 
+                                        AND type_text = 'trigger'
+                                        AND conditions_json LIKE '%\"rule_type\":\"absolute\"%'";
+                    
+                    $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario], true, true);
+
+                    if (!empty($all_triggers)) {
+                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_bot, id_scenario, trigger_block_key, base_datetime) VALUES (:chat_id, :id_bot, :id_scenario, :trigger_block_key, :base_datetime)";
+                        
+                        foreach ($all_triggers as $trigger) {
+                            $params = [
+                                'chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario,
+                                'trigger_block_key' => $trigger['state_key'], 'base_datetime' => $booking_datetime_for_trigger
+                            ];
+                            $objData->Query($sql_insert_task, $params);
+                        }
+                    } else {
+                    }
+                    
+                    
+                    $nav_parts = explode(':', $nav_str);
+                    $next_state_key = end($nav_parts); 
+                    
+                    // Prepare context data for the next step
+                    $context_for_next_step = [
+                        'booking_slot_id' => $slot_id,
+                        'booking_datetime' => $booking_datetime_for_trigger,
+                        'booking_start_time' => $slot_info['slot_time_start'],
+                        'booking_end_time' => $slot_info['slot_time_end']
+                    ];
+                    
+                    if ($next_state_key) {
+                        processStep($next_state_key, 'scenario', null, $context_for_next_step);
+                    } else {
+                        logEvent("Бронь прошла успешно, но не найден следующий шаг для перехода!", ['nav_string' => $nav_str], 'ERROR');
+                        $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null);
+                    }
+                    exit; // Важно завершить скрипт после вызова processStep
+                
+                } else {
+                    // --- СЦЕНАРИЙ В: Слот только что заняли (createBooking вернул false) ---
+                    logEvent("Слот уже занят, не удалось забронировать", ['slot_id' => $slot_id], 'WARNING');
+                    
+                    
+                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
+                    $schedule_id = $parentStepData['next_module_id'];
+                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
+                    
+                    $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
+                    $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет.";
+                    $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
+                }
+                break;
+        }
+        
+        exit; // Важно завершить выполнение скрипта после обработки колбэка модуля
+    }
  
-	
-    // --- БЛОК 2: ОБРАБОТКА СТАНДАРТНЫХ КОЛБЭКОВ СЦЕНАРИЯ ---
     $target_info = getTargetFromCallback($callback_data);
     $target_state_key = $target_info[0];
     
-    
-    // <<< ДОБАВЬТЕ ЭТОТ БЛОК ПРОВЕРКИ И ЛОГИРОВАНИЯ >>>
     if ($target_state_key) {
         // Улика: "Маршрут построен"
         // Что логируем: Успешно определили, на какой шаг вести пользователя после нажатия кнопки.
@@ -388,18 +378,7 @@ if ($prefix === 'Sch') {
     }
     
 } else {
-	
-    // Для текстового ввода
-    // ==================================================================
-    // >>>>> НОВЫЙ БЛОК №2: СБРОС ТРИГГЕРОВ ПРИ ВВОДЕ ТЕКСТА <<<<<
-    // ==================================================================
-/*     $sent_notifications_key = "/tmp/sent_notifications_{$chat_id}_{$id_scenario}";
-    if (file_exists($sent_notifications_key)) {
-        unlink($sent_notifications_key);
-    } */
-    // ==================================================================	
-	
-
+    // --- БЛОК ОБРАБОТКА ТЕКСТОВОГО ВВОДА ПОЛЬЗОВАТЕЛЯ ---
     
     $userStateData = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
     if (empty($userStateData)) {
@@ -408,12 +387,6 @@ if ($prefix === 'Sch') {
         exit();
     }
 
-    // 2. Удаляем временный файл (ЭТОТ БЛОК НУЖНО ДОБАВИТЬ)
-/*     $sent_notifications_key = "/tmp/sent_notifications_{$chat_id}_{$id_scenario}";
-    if (file_exists($sent_notifications_key)) {
-        unlink($sent_notifications_key);
-    } 
-	 */
     $userState = $userStateData[0];
 	logEvent("Текущее состояние пользователя: '{$userState['current_state']}'. Обрабатываем текстовый ввод.");
 	
@@ -513,10 +486,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                         $hook = isset($action['hook']) ? $action['hook'] : 'process';
                         if ($hook === 'process' || $hook === 'validate') {
                             if ($action['function'] === 'saveUserAnswer') {
-                                logEvent(
-                                    "Действие 'При уходе': Сохраняем ответ с предыдущего шага.",
-                                    ['previous_step' => $userStateBefore['current_state']]
-                                );
+                                logEvent( "Действие 'При уходе': Сохраняем ответ с предыдущего шага." );
                                 $historyData = buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
                                 $actionHandler->saveUserAnswer(['historyData' => $historyData]);
                             }
@@ -722,9 +692,6 @@ foreach ($actionsOnEnter as $action) {
         }
     }
     
-// =========================================================================
-// >>>>> НАЧАЛО ФИНАЛЬНОГО ИСПРАВЛЕНИЯ ДЛЯ WEBHOOK.PHP <<<<<
-// =========================================================================
     if ($sent_message && isset($sent_message['result']['message_id'])) {
         $new_message_id = $sent_message['result']['message_id'];
         
@@ -743,11 +710,8 @@ foreach ($actionsOnEnter as $action) {
             'id_bot' => $id_bot_from_webhook
         ]);
     }
-// =========================================================================
-// >>>>> КОНЕЦ ФИНАЛЬНОГО ИСПРАВЛЕНИЯ <<<<<
-// =========================================================================
     
-	// --- НОВАЯ ЛОГИКА АВТОПЕРЕХОДА (упрощенная) ---
+	// --- АВТОПЕРЕХОД ---
 
 	// 1. Проверяем, нужно ли ждать на ТЕКУЩЕМ шаге (том, что только что отправили)
 	$hasButtonsOnCurrentStep = !empty($keyboard['inline_keyboard'][0]);
@@ -766,6 +730,7 @@ foreach ($actionsOnEnter as $action) {
 		}
 	}
 
+    // TODO: DOESNT WORK IF THE NEXT STEP IS ROUTER (check triggers too)!!!
 	// 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
 	if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($nextStepData['next_state'])) {
 		logEvent("Автопереход: Текущий шаг '{$state_key}' является проходным. Переходим дальше.", ['next_step' => $nextStepData['next_state']]);
@@ -777,17 +742,16 @@ foreach ($actionsOnEnter as $action) {
 		// Если есть кнопки или нужно ждать ввода - просто завершаем работу.
 		$reason = $hasButtonsOnCurrentStep ? 'has buttons' : 'waits for user input';
 	}	 
-	
 }
-
  
 /**
- * [ФИНАЛЬНАЯ, ОЧИЩЕННАЯ ВЕРСИЯ] Обрабатывает логику блока-роутера.
- * НЕ содержит проверок на время.
+ * Обрабатывает логику блока-роутера.
  */
 function handleRouterLogic($stepData, $userContext) {
 
-    logEvent("Роутер: Начало обработки.", ['received_context' => $userContext]);
+    // TODO: check why assessQuestionnaireWithAi doesn't work here!!! 
+
+    logEvent("Роутер: Начало обработки.");
 
     // Проверяем, что условия существуют и являются массивом
     $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
