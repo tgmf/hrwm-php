@@ -134,20 +134,16 @@ echo '
         <!-- Группа для редактирования ТЕКСТА -->
         <div id="textEditorGroup">
 		
-<div class="mb-2">
-    <label class="form-label">Вставить переменную</label>
-    <div class="input-group">
-        <select class="form-select" id="insertVariableSelect">
-            <option value="">Выбрать переменную...</option>
-            <!-- JavaScript заполнит этот список -->
-        </select>
-        <button class="btn btn-outline-secondary" type="button" id="insertVariableButton">Вставить</button>
-    </div>
-</div>		
-		
-		
-		
-		
+        <div class="mb-2">
+            <label class="form-label">Вставить переменную</label>
+            <div class="input-group">
+                <select class="form-select" id="insertVariableSelect">
+                    <option value="">Выбрать переменную...</option>
+                    <!-- JavaScript заполнит этот список -->
+                </select>
+                <button class="btn btn-outline-secondary" type="button" id="insertVariableButton">Вставить</button>
+            </div>
+        </div>		
             <div class="mb-3">
                 <label class="form-label">Текст</label>
                 <textarea class="form-control" id="editBlockText" rows="8"></textarea>
@@ -756,10 +752,22 @@ function handleActionParamChange(event) {
     if (event.target.dataset.paramName) {
         const paramName = event.target.dataset.paramName;
         
-        // ВАЖНО: для schedule_id мы хотим сохранить число, а не строку
-        if (paramName === 'schedule_id') {
+        // Handle checkbox specifically
+        if (event.target.type === 'checkbox') {
+            action.params[paramName] = event.target.checked;
+            
+            // Toggle AI prompt visibility for ai_assess_flag checkbox
+            if (paramName === 'ai_assess_flag') {
+                const promptContainer = card.querySelector('.ai-prompt-container');
+                if (promptContainer) {
+                    promptContainer.style.display = event.target.checked ? 'block' : 'none';
+                }
+            }
+        } else if (paramName === 'schedule_id') {
+            // ВАЖНО: для schedule_id мы хотим сохранить число, а не строку
             action.params[paramName] = parseInt(event.target.value, 10) || null;
         } else {
+            // Handle everything else as string
             action.params[paramName] = event.target.value;
         }
     }
@@ -1895,22 +1903,44 @@ function renderActionStack() {
                             <option value="claude-sonnet" ${action.params.model === 'claude-sonnet' ? 'selected' : ''} disabled>Claude Sonnet</option>
                         </select>
                     </div>
-                    <div class="mb-2">
+                    <div>
                         <label class="form-label form-label-sm">Системные инструкции</label>
                         <textarea class="form-control form-control-sm" 
                                 rows="4" 
                                 data-param-name="system_prompt" 
-                                placeholder="Вы кадровик-эксперт ...">${action.params.system_prompt || ''}</textarea>
+                                placeholder="Например: Вы кадровик-эксперт ...">${action.params.system_prompt || ''}</textarea>
                         <small class="form-text text-muted">Инструкции для искусственного интеллекта.</small>
                     </div>
-                    <!--div class="mb-2">
-                        <label class="form-label form-label-sm">Шаблон запроса</label>
+                `;
+                break;
+
+            case 'saveUserAnswer':
+                const isAiAssessChecked = action.params.ai_assess_flag || false;
+                paramsHtml = `
+                    <div class="mb-2">
+                        <div class="form-check">
+                            <input class="form-check-input" 
+                                type="checkbox" 
+                                data-param-name="ai_assess_flag" 
+                                id="aiAssessFlag_${actionIndex}"
+                                ${isAiAssessChecked ? 'checked' : ''}>
+                            <label class="form-check-label" for="aiAssessFlag_${actionIndex}">
+                                Включить в AI оценку
+                            </label>
+                        </div>
+                    </div>
+                    <div class="mb-2 ai-prompt-container" style="display: ${isAiAssessChecked ? 'block' : 'none'};">
+                        <label class="form-label form-label-sm">
+                            Индивидуальный промпт для AI (необязательно)
+                        </label>
                         <textarea class="form-control form-control-sm" 
-                                rows="3" 
-                                data-param-name="user_prompt" 
-                                placeholder="Оцени эту анкету по 10 бальной шкале: {questionnaire}">${action.params.user_prompt || ''}</textarea>
-                        <small class="form-text text-muted">Используйте плейсхолдер {questionnaire} для полной анкеты соискателя</small>
-                    </div-->
+                                data-param-name="ai_assess_prompt" 
+                                rows="8"
+                                placeholder="Дополнительные инструкции для оценки этого вопроса...">${action.params.ai_assess_prompt || ''}</textarea>
+                        <small class="form-text text-muted">
+                            Если указан, AI получит эти инструкции при оценке данного вопроса
+                        </small>
+                    </div>
                 `;
                 break;
             

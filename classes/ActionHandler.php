@@ -573,7 +573,7 @@ class ActionHandler
             // TODO: Step 1: Send typing action to Telegram
             
             // Step 2: Get user's answers from history
-            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario);
+            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true);
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
                 return ['ai_assessment_error' => 'No answers to assess'];
@@ -868,10 +868,10 @@ class ActionHandler
     /**
      * Get user's answers from history
      */
-    private function getUserAnswers($chat_id, $id_scenario)
+    private function getUserAnswers($chat_id, $id_scenario, $getOnlyMarkedForAssessment = false)
     {
         $stmt_last_try = $this->pdo->prepare(
-            "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
+            'SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?'
         );
         $stmt_last_try->execute(array($chat_id, $id_scenario));
         $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
@@ -881,13 +881,19 @@ class ActionHandler
         }
         $last_try_number = (int)$last_try_data['last_try'];
 
+        // Build WHERE clause based on filter parameter
+        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try';
+        if ($getOnlyMarkedForAssessment) {
+            $whereClause .= ' AND ai_assess_flag = 1';
+        }
+
         $sql = "
             SELECT t1.*
             FROM fsm_states_history t1
             INNER JOIN ( 
                 SELECT state_key, MIN(id) as min_id 
                 FROM fsm_states_history
-                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
+                {$whereClause}
                 GROUP BY state_key 
             ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
             ORDER BY t1.id ASC
@@ -930,6 +936,11 @@ class ActionHandler
             $userResponse = $answer['text_answer'] ?? 'Ответ не найден';
             
             $questionnaire_text .= "В{$answerNumber}: {$questionText}\n";
+        
+            // Add individual prompt if exists
+            if (!empty($answer['ai_assess_prompt'])) {
+                $questionnaire_text .= "Инструкции для оценки этого вопроса: {$answer['ai_assess_prompt']}\n";
+            }
             $questionnaire_text .= "О{$answerNumber}: {$userResponse}\n\n";
             
             // Store question key for JSON structure reference

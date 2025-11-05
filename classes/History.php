@@ -43,13 +43,10 @@ class History extends Base
                           ORDER BY `id` DESC 
                           LIMIT 1";
             
-            // =================== ИСПРАВЛЕНИЕ ЗДЕСЬ ===================
-            // Заменен короткий синтаксис [...] на array() для совместимости с PHP 5.4
             $check_params = array(
                 'chat_id'       => $data['chat_id'],
                 'id_info_block' => $data['id_info_block']
             );
-            // =========================================================
             
             $last_answer_result = $this->objDatabase->Query($sql_check, $check_params, 1, 1);
 
@@ -66,9 +63,6 @@ class History extends Base
         // =================================================================
         // КОНЕЦ БЛОКА ЗАЩИТЫ
         // =================================================================		
-		
-		
-		
 
         if ((empty($data['text_answer']) || is_numeric($data['text_answer'])) && !empty($data['answer']) && !empty($data['text_info_block'])) {
             $question_text = $data['text_info_block'];
@@ -93,7 +87,8 @@ class History extends Base
         $allowed_fields = array(
             'id_user', 'id_bot', 'id_scenario', 'module_key',
             'module_id', 'chat_id', 'state_key', 'id_info_block',
-            'text_info_block', 'text_answer', 'answer', 'score', 'ai_score',
+            'text_info_block', 'text_answer', 'answer', 'score',
+            'ai_assess_flag', 'ai_assess_prompt', 'ai_score',
             'num_try', 'date_time_created'
         );
 
