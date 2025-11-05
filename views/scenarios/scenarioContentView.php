@@ -1922,9 +1922,9 @@ function renderActionStack() {
                             <input class="form-check-input" 
                                 type="checkbox" 
                                 data-param-name="ai_assess_flag" 
-                                id="aiAssessFlag_${actionIndex}"
+                                id="aiAssessFlag_${index}"
                                 ${isAiAssessChecked ? 'checked' : ''}>
-                            <label class="form-check-label" for="aiAssessFlag_${actionIndex}">
+                            <label class="form-check-label" for="aiAssessFlag_${index}">
                                 Включить в AI оценку
                             </label>
                         </div>

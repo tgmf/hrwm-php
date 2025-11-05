@@ -427,7 +427,7 @@ logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---")
 
 
 /**
- * [ФИНАЛЬНАЯ, ПОЛНАЯ, РАБОЧАЯ ВЕРСИЯ] Обрабатывает логику перехода по шагам.
+ * Обрабатывает логику перехода по шагам.
  * - Исправлена логика мгновенного прохода через Триггер.
  * - Вся остальная ваша логика сохранена.
  */
@@ -904,17 +904,20 @@ function buildHistoryData($callback_data, $user_input_text, $stepData, $userStat
         $history['score'] = 0;
     }
     
-    // ADD THIS: Extract AI assessment params from stepData actions
+    // Extract AI assessment params from stepData actions
     $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : [];
     foreach ($actions as $action) {
-        if (isset($action['function']) && $action['function'] === 'saveUserAnswer' && isset($action['params'])) {
-            if (isset($action['params']['ai_assess_flag'])) {
-                $history['ai_assess_flag'] = (int)$action['params']['ai_assess_flag'];
+        if (isset($action['function']) && $action['function'] === 'saveUserAnswer') {
+            // Make sure params exists and is an array with content
+            if (!empty($action['params']) && is_array($action['params'])) {
+                if (isset($action['params']['ai_assess_flag'])) {
+                    $history['ai_assess_flag'] = (int)$action['params']['ai_assess_flag'];
+                }
+                if (isset($action['params']['ai_assess_prompt'])) {
+                    $history['ai_assess_prompt'] = $action['params']['ai_assess_prompt'];
+                }
             }
-            if (isset($action['params']['ai_assess_prompt'])) {
-                $history['ai_assess_prompt'] = $action['params']['ai_assess_prompt'];
-            }
-            break; // Found saveUserAnswer action, no need to continue
+            break;
         }
     }
     
@@ -922,7 +925,7 @@ function buildHistoryData($callback_data, $user_input_text, $stepData, $userStat
 }
 
 /**
- * [УЛУЧШЕННАЯ ВЕРСИЯ] Находит переменные и заменяет их на реальные значения.
+ * Находит переменные и заменяет их на реальные значения.
  * Теперь умеет работать с любыми переменными, переданными в контексте.
  *
  * @param string $text Текст для обработки.

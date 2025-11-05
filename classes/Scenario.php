@@ -144,6 +144,15 @@ public function refreshScenarioInDB($DataScenario, $id_user)
                 $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null;
                 $params['conditions_json'] = isset($block['conditions']) ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) : null;
                 $actions_array_router = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
+    
+                // Convert empty params arrays to objects before encoding
+                foreach ($actions_array_router as &$action) {
+                    if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                        $action['params'] = new stdClass(); // Will encode as {}
+                    }
+                }
+                unset($action); // Break reference
+
                 $params['actions_json'] = json_encode($actions_array_router, JSON_UNESCAPED_UNICODE);
                 break;
             
@@ -155,6 +164,15 @@ public function refreshScenarioInDB($DataScenario, $id_user)
                 $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null; // Выход по умолчанию
                 $params['conditions_json'] = isset($block['conditions']) ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) : null; // Условия
                 $actions_array_trigger = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
+                    
+                // Convert empty params arrays to objects before encoding
+                foreach ($actions_array_trigger as &$action) {
+                    if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                        $action['params'] = new stdClass(); // Will encode as {}
+                    }
+                }
+                unset($action); // Break reference
+                
                 $params['actions_json'] = json_encode($actions_array_trigger, JSON_UNESCAPED_UNICODE); // Действия
                 break;
             
@@ -175,6 +193,15 @@ public function refreshScenarioInDB($DataScenario, $id_user)
                    $params['next_state'] = $block['target'];
                 }
                 $actions_array = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
+                    
+                // Convert empty params arrays to objects before encoding
+                foreach ($actions_array as &$action) {
+                    if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                        $action['params'] = new stdClass(); // Will encode as {}
+                    }
+                }
+                unset($action); // Break reference
+
                 $params['actions_json'] = json_encode($actions_array, JSON_UNESCAPED_UNICODE);
                 break;
         }
