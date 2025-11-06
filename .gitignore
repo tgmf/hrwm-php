@@ -37,16 +37,12 @@ error_log*
 php_error.log
 php_cron_error.log
 platform_journal.log
-webhook_log.txt
-cron_log.txt
 *.log.*
-
-# Debug and monitoring files
 error_monitor_state.txt
 debug.txt
-debug_log.txt
 *_debug.txt
 *_log.txt
+*_log.*.txt
 
 # Processing logs
 processing/**/*.log
