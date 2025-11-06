@@ -596,7 +596,6 @@ public function getAllScenariosForUser($id_user)
 		$group_chat_id,          // group_chat_id
 		$chat_ids,               // chat_ids
 		$google_credentials,     // google_credentials (JSON text)
-		$google_project_id,      // google_project_id
 		$google_location,        // google_location
 		$id_scenario             // id_scenario
 	)
@@ -608,7 +607,6 @@ public function getAllScenariosForUser($id_user)
 			// echo 'chat_ids '.$chat_ids.'<br>';	
 			// echo 'group_chat_id '.$group_chat_id.'<br>';	
 			// echo 'google_credentials '.$google_credentials.'<br>';	
-			// echo 'google_project_id '.$google_project_id.'<br>';	
 			// echo 'google_location '.$google_location.'<br>';	
 			
 			// запрос в бд
@@ -619,7 +617,6 @@ public function getAllScenariosForUser($id_user)
 							chat_ids = :chat_ids, 
 							group_chat_id = :group_chat_id,
 							google_credentials = :google_credentials,
-							google_project_id = :google_project_id,
 							google_location = :google_location
 						WHERE
 							id_scenario  = :id_scenario  	
@@ -630,7 +627,6 @@ public function getAllScenariosForUser($id_user)
 							'chat_ids' => $chat_ids,
 							'group_chat_id' => $group_chat_id,
 							'google_credentials' => $google_credentials,
-							'google_project_id' => $google_project_id,
 							'google_location' => $google_location,
 							'id_scenario' => $id_scenario 
 						];

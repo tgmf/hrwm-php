@@ -60,14 +60,12 @@ header('Content-Type: text/html; charset=utf-8');
 		//echo 'chat_ids '.$chat_ids.'<br>';
 		//echo 'id_scenario '.$id_scenario.'<br>';
 		//echo 'google_credentials '.$google_credentials.'<br>';
-		//echo 'google_project_id '.$google_project_id.'<br>';
 		//echo 'google_location '.$google_location.'<br>';
 		
 		$objScenarios->setSettingsScenario(
 			$group_chat_id,          // group_chat_id
 			$chat_ids,               // chat_ids
 			$google_credentials,     // google_credentials
-			$google_project_id,      // google_project_id
 			$google_location,        // google_location
 			$id_scenario             // id_scenario
 		);			

@@ -1905,9 +1905,6 @@ comment
 		
 		// group_chat_id   
         $value_group_chat_id = htmlspecialchars($row['group_chat_id']);
-		
-		// google_project_id
-		$value_google_project_id = htmlspecialchars($row['google_project_id']);
 
 		// google_credentials
 		$value_google_credentials = isset($row['google_credentials']) ? $row['google_credentials'] : '';
@@ -2108,27 +2105,6 @@ comment
 				100      				// Максимальная длина ввода
 			);
 
-			// инпут Google Project ID
-			$google_project_id_input = $this-> viewInput(
-				'google_project_id',      	        // $id_input - ID элемента
-				12,           			            // $col - Сколько колонок Bootstrap будет занимать контейнер
-				0,        				            // $offset - Сколько колонок пропустить слева (отступ)
-				'',      		                    // $required - Атрибут required (обязательно к заполнению или нет)
-				'Google Project ID',     	        // $label - Название над полем (Label)
-				'ID проекта Google Cloud Platform (например: my-project-123)', // $small - Маленький текст под полем (описание)
-				'',   					            // $placeholder - Подсказка внутри поля
-				$position,      		            // $position - Позиционирование (например, text-center)
-				$class,        			            // $class - Дополнительные классы для input
-				$disabled,      		            // $disabled - Атрибут disabled (отключено или нет)
-				$value_google_project_id,           // $value - Значение input
-				'text',          		            // $type - Тип поля (text, password, email и т.д.)
-				'text-muted',                       // $text - Класс для описания (например, text-muted)
-				'return',				            // $view_or_return - Режим работы: 'view' (показать) или 'return' (вернуть строку)
-				'settings_scenario'.$id_scenario,   // $form - Название формы (атрибут form)
-				'google_project_id',    	        // $name - Название поля (атрибут name)
-				100      				            // $maxlength - Максимальная длина ввода
-			);
-
 			// инпут Google Credentials (JSON)
 			$google_credentials = $this-> viewTextarea(
 				'google_credentials',
@@ -2173,7 +2149,7 @@ comment
 						'success',                // Цвет
 						'settings_scenario.'.$id_scenario,           // ID модалки
 						'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
-						$chat_ids.$group_chat_id.$google_project_id_input.$google_credentials.$google_location_input,  // Содержимое
+						$chat_ids.$group_chat_id.$google_credentials.$google_location_input,  // Содержимое
 						
 						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
