@@ -114,7 +114,7 @@ echo '
                 </optgroup>
                 
                 <optgroup label="Подсчет и результаты">
-                    <option value="assessQuestionnaireWithAi" data-hook="finalize" data-type="all">Оценить анкету с помощью ИИ</option>
+                    <option value="assessQuestionnaireWithAi" data-hook="after_send" data-type="all">Оценить анкету с помощью ИИ</option>
                     <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
                     <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
                     <option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
