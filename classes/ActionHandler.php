@@ -1112,11 +1112,11 @@ class ActionHandler
             // Get fresh connection after long AI call
             $pdo = $this->objHistory->objDatabase->getFreshConnection();
             
-            $questionNumber = 1;
             $updatedCount = 0;
             
             foreach ($userAnswers as $answer) {
-                $questionKey = 'q' . $questionNumber;
+                // Use state_key as the question identifier
+                $questionKey = (string)$answer['state_key'];
                 
                 // Check if we have an AI score for this question
                 if (isset($assessmentData['questions'][$questionKey]) && 
@@ -1126,6 +1126,19 @@ class ActionHandler
                     $aiComment = isset($assessmentData['questions'][$questionKey]['comment']) 
                         ? $assessmentData['questions'][$questionKey]['comment'] 
                         : '';
+                    
+                    // First check if the record exists
+                    $checkSql = 'SELECT id, ai_score, ai_comment FROM fsm_states_history WHERE id = :id';
+                    $checkStmt = $pdo->prepare($checkSql);
+                    $checkStmt->execute([':id' => $answer['id']]);
+                    $existingRecord = $checkStmt->fetch(PDO::FETCH_ASSOC);
+                    
+                    if ($existingRecord) {
+                        log_to_file("[ActionHandler] Record EXISTS before update: id={$existingRecord['id']}, current ai_score={$existingRecord['ai_score']}, current ai_comment=" . (empty($existingRecord['ai_comment']) ? 'NULL' : 'has value'));
+                    } else {
+                        log_to_file("[ActionHandler] ⚠️ WARNING: Record with id={$answer['id']} does NOT exist in fsm_states_history!");
+                        continue; // Skip this one
+                    }
                     
                     // Update the history record with AI score and comment
                     $updateSql = 'UPDATE fsm_states_history SET ai_score = :ai_score, ai_comment = :ai_comment WHERE id = :id';
@@ -1137,22 +1150,25 @@ class ActionHandler
                         ':id' => $answer['id']
                     ]);
                     
-                    if ($stmt->rowCount() > 0) {
+                    $rowCount = $stmt->rowCount();
+                    
+                    if ($rowCount > 0) {
                         $updatedCount++;
-                        log_to_file("[ActionHandler] Updated history ID {$answer['id']} with AI score: {$aiScore} and comment");
+                        log_to_file("[ActionHandler] ✅ Successfully updated history ID {$answer['id']} with AI score: {$aiScore}");
                     } else {
-                        log_to_file("[ActionHandler] No rows updated for history ID {$answer['id']}");
+                        log_to_file("[ActionHandler] ⚠️ UPDATE returned 0 rows for ID {$answer['id']} - values may already be the same");
                     }
+                } else {
+                    log_to_file("[ActionHandler] ⚠️ No AI assessment found for state_key '{$questionKey}'");
                 }
-                
-                $questionNumber++;
             }
             
-            log_to_file("[ActionHandler] updateHistoryWithAIScores: Updated {$updatedCount} records.");
+            log_to_file("[ActionHandler] updateHistoryWithAIScores: Final result - Updated {$updatedCount} out of " . count($userAnswers) . " records.");
             return true;
             
         } catch (PDOException $e) {
             log_to_file('[ActionHandler] updateHistoryWithAIScores: PDOException - ' . $e->getMessage());
+            log_to_file('[ActionHandler] updateHistoryWithAIScores: Stack trace - ' . $e->getTraceAsString());
             return false;
         } catch (Exception $e) {
             log_to_file('[ActionHandler] updateHistoryWithAIScores: Exception - ' . $e->getMessage());
