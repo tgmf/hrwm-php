@@ -63,6 +63,15 @@ class AnalyticsReporter
             $bot_timezone, 
             'd.m.Y H:i'
         );
+        
+        // --- Calculate timezone objects once for efficiency ---
+        $server_tz = new DateTimeZone(TimezoneHelper::getServerTimezone());
+        $bot_tz = new DateTimeZone($bot_timezone);
+        $now = new DateTime('now', new DateTimeZone('UTC'));
+        $bot_offset_hours = $bot_tz->getOffset($now) / 3600;
+        $server_offset_hours = $server_tz->getOffset($now) / 3600;
+        $offset_hours = $bot_offset_hours - $server_offset_hours;
+
         $header .= "<i>Отчет обновлен: " . $current_time_in_bot_tz . "</i>";
 
         // --- Используем рабочие методы для получения данных ---
@@ -115,7 +124,7 @@ class AnalyticsReporter
         $bar_booking = $this->createProgressBar($conv_to_booking, 'green');
         $bar_cancellation = $this->createProgressBar($conv_to_cancellation, 'red');
         $bar_stuck = $this->createProgressBar($conv_to_stuck, 'blue');
-        
+
         // --- Получение данных для остальных блоков ---
         $average_total_score = $this->getAverageTotalScorePerValidAttempt($id_bot);
         $average_time_seconds = $this->getAverageCompletionTime($id_bot);
@@ -126,16 +135,16 @@ class AnalyticsReporter
         $slowest_questions = $question_time_data['top_slowest'];
         $cancellation_reasons = $this->getInterviewCancellationReasons($id_bot);
         $raw_failed_answers = $this->getFailedAnswersSummary($id_bot);
-        $all_time_activity_data = $this->getCandidateActivityData($id_bot);
-        $weekly_activity_data = $this->getCandidateActivityDataForCurrentWeek($id_bot);
-        $popular_booking_days = $this->getPopularBookingDays($id_bot);
-        $popular_booking_intervals = $this->getPopularBookingIntervals($id_bot);
-        $avg_time_to_start_seconds = $this->getAverageTimeToStartQuestionnaire($id_bot);
-        $median_time_to_start_seconds = $this->getMedianTimeToStartQuestionnaire($id_bot);
+        $all_time_activity_data = $this->getCandidateActivityData($id_bot, $offset_hours);
+        $weekly_activity_data = $this->getCandidateActivityDataForCurrentWeek($id_bot, $offset_hours);
+        $popular_booking_days = $this->getPopularBookingDays($id_bot, $offset_hours);
+        $popular_booking_intervals = $this->getPopularBookingIntervals($id_bot, $offset_hours);
+        $avg_time_to_start_seconds = $this->getAverageTimeToStartQuestionnaire($id_bot, $offset_hours);
+        $median_time_to_start_seconds = $this->getMedianTimeToStartQuestionnaire($id_bot, $offset_hours);
         $toxicity_analysis = $this->getQuestionToxicityAnalysis($id_bot);
 
         // --- [ИЗМЕНЕНО] Получение расширенных данных по активности и бронированиям ---
-        $activity_stats = $this->getActivityAndBookingStats($id_bot);
+        $activity_stats = $this->getActivityAndBookingStats($id_bot, $offset_hours);
         
         // --- Сборка отчета в нужном порядке ---
         $body = "\n\n<b>📈 Воронка кандидатов:</b>\n";
@@ -356,8 +365,10 @@ class AnalyticsReporter
     }
     
     // --- [НОВЫЙ МЕТОД] ---
-    private function getActivityAndBookingStats($id_bot)
+    private function getActivityAndBookingStats($id_bot, $offset_hours)
     {
+        $bot_hour_8 = (8 - $offset_hours + 24) % 24; // Convert 8 AM bot time to server time
+        
         $sql = "
             SELECT
                 t.activity_segment,
@@ -367,7 +378,7 @@ class AnalyticsReporter
                 SELECT
                     fs.chat_id,
                     (CASE
-                        WHEN DAYOFWEEK(fs.date_last_visit) IN (1, 7) OR HOUR(fs.date_last_visit) < 8 THEN 'night_weekend'
+                        WHEN DAYOFWEEK(fs.date_last_visit) IN (1, 7) OR HOUR(fs.date_last_visit) < :bot_hour_8 THEN 'night_weekend'
                         ELSE 'weekday_day'
                     END) AS activity_segment,
                     (CASE WHEN bookers.chat_id IS NOT NULL THEN 1 ELSE 0 END) AS has_booking
@@ -389,7 +400,8 @@ class AnalyticsReporter
 
         $params = array(
             ':id_bot_inner' => $id_bot,
-            ':id_bot_outer' => $id_bot
+            ':id_bot_outer' => $id_bot,
+            ':bot_hour_8' => $bot_hour_8
         );
         
         $results = $this->objData->Query($sql, $params, true, true);
@@ -491,20 +503,38 @@ class AnalyticsReporter
         return str_repeat($filled_char, $filled_count) . str_repeat($empty_char, $empty_count);
     }
 
-    private function getCandidateActivityData($id_bot) {
+    private function getCandidateActivityData($id_bot, $offset_hours) {
         $sql = "
-            SELECT DAYOFWEEK(date_time_created) AS day_of_week, HOUR(date_time_created) AS hour_of_day, COUNT(id) AS activity_count
-            FROM subscribers WHERE id_bot = ? GROUP BY day_of_week, hour_of_day";
-        return $this->objData->Query($sql, array($id_bot), true, true);
+            SELECT DAYOFWEEK(DATE_ADD(date_time_created, INTERVAL :offset_hours HOUR)) AS day_of_week, 
+                   HOUR(DATE_ADD(date_time_created, INTERVAL :offset_hours_2 HOUR)) AS hour_of_day, 
+                   COUNT(id) AS activity_count
+            FROM subscribers WHERE id_bot = :id_bot GROUP BY day_of_week, hour_of_day";
+        
+        $params = array(
+            ':id_bot' => $id_bot,
+            ':offset_hours' => $offset_hours,
+            ':offset_hours_2' => $offset_hours
+        );
+        
+        return $this->objData->Query($sql, $params, true, true);
     }
     
-    private function getCandidateActivityDataForCurrentWeek($id_bot) {
+    private function getCandidateActivityDataForCurrentWeek($id_bot, $offset_hours) {
         $sql = "
-            SELECT DAYOFWEEK(date_time_created) AS day_of_week, HOUR(date_time_created) AS hour_of_day, COUNT(id) AS activity_count
+            SELECT DAYOFWEEK(DATE_ADD(date_time_created, INTERVAL :offset_hours HOUR)) AS day_of_week, 
+                   HOUR(DATE_ADD(date_time_created, INTERVAL :offset_hours_2 HOUR)) AS hour_of_day, 
+                   COUNT(id) AS activity_count
             FROM subscribers 
-            WHERE id_bot = ? AND date_time_created >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)
+            WHERE id_bot = :id_bot AND date_time_created >= DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)
             GROUP BY day_of_week, hour_of_day";
-        return $this->objData->Query($sql, array($id_bot), true, true);
+        
+        $params = array(
+            ':id_bot' => $id_bot,
+            ':offset_hours' => $offset_hours,
+            ':offset_hours_2' => $offset_hours
+        );
+        
+        return $this->objData->Query($sql, $params, true, true);
     }
 
     private function buildHeatmapGrid($data) {
@@ -682,11 +712,11 @@ class AnalyticsReporter
         return $this->objData->Query($sql, $params, true, true);
     }
     
-    private function getPopularBookingDays($id_bot)
+    private function getPopularBookingDays($id_bot, $offset_hours)
     {
         $sql = "
             SELECT 
-                DAYNAME(ss.slot_time_start) AS day_name, 
+                DAYNAME(DATE_ADD(ss.slot_time_start, INTERVAL :offset_hours HOUR)) AS day_name, 
                 COUNT(sb.id) AS booking_count
             FROM schedule_bookings sb
             JOIN schedule_slots ss ON sb.id_slot = ss.id
@@ -697,17 +727,45 @@ class AnalyticsReporter
             ORDER BY booking_count DESC
             LIMIT 3;
         ";
-        return $this->objData->Query($sql, array(':id_bot' => $id_bot), true, true);
+        
+        $params = array(
+            ':id_bot' => $id_bot,
+            ':offset_hours' => $offset_hours
+        );
+        
+        return $this->objData->Query($sql, $params, true, true);
     }
     
-    private function getPopularBookingIntervals($id_bot)
+    private function getPopularBookingIntervals($id_bot, $offset_hours)
     {
+        
+        // Convert bot timezone ranges to server timezone ranges
+        $morning_start_server = (9 - $offset_hours + 24) % 24;  // 9 AM bot time
+        $morning_end_server = (11 - $offset_hours + 24) % 24;   // 11 AM bot time
+        $day_start_server = (12 - $offset_hours + 24) % 24;     // 12 PM bot time  
+        $day_end_server = (16 - $offset_hours + 24) % 24;       // 4 PM bot time
+        $evening_start_server = (17 - $offset_hours + 24) % 24; // 5 PM bot time
+        $evening_end_server = (21 - $offset_hours + 24) % 24;   // 9 PM bot time
+        
+        // Handle cases where ranges cross midnight
+        $morning_condition = $morning_start_server <= $morning_end_server 
+            ? "HOUR(ss.slot_time_start) BETWEEN $morning_start_server AND $morning_end_server"
+            : "(HOUR(ss.slot_time_start) >= $morning_start_server OR HOUR(ss.slot_time_start) <= $morning_end_server)";
+            
+        $day_condition = $day_start_server <= $day_end_server
+            ? "HOUR(ss.slot_time_start) BETWEEN $day_start_server AND $day_end_server"
+            : "(HOUR(ss.slot_time_start) >= $day_start_server OR HOUR(ss.slot_time_start) <= $day_end_server)";
+            
+        $evening_condition = $evening_start_server <= $evening_end_server
+            ? "HOUR(ss.slot_time_start) BETWEEN $evening_start_server AND $evening_end_server"
+            : "(HOUR(ss.slot_time_start) >= $evening_start_server OR HOUR(ss.slot_time_start) <= $evening_end_server)";
+        
         $sql = "
             SELECT
                 CASE
-                    WHEN HOUR(ss.slot_time_start) BETWEEN 9 AND 11 THEN 'Утро (9-12)'
-                    WHEN HOUR(ss.slot_time_start) BETWEEN 12 AND 16 THEN 'День (12-17)'
-                    WHEN HOUR(ss.slot_time_start) BETWEEN 17 AND 21 THEN 'Вечер (17-22)'
+                    WHEN $morning_condition THEN 'Утро (9-12)'
+                    WHEN $day_condition THEN 'День (12-17)'
+                    WHEN $evening_condition THEN 'Вечер (17-22)'
                     ELSE 'Ночь/Раннее утро'
                 END AS time_interval,
                 COUNT(sb.id) AS booking_count
@@ -723,11 +781,15 @@ class AnalyticsReporter
         return $this->objData->Query($sql, array(':id_bot' => $id_bot), true, true);
     }
 
-    private function getAverageTimeToStartQuestionnaire($id_bot)
+    private function getAverageTimeToStartQuestionnaire($id_bot, $offset_hours)
     {
+        
         $sql = "
             SELECT 
-                AVG(TIMESTAMPDIFF(SECOND, s.date_time_created, first_history.first_response_time)) AS avg_time_seconds
+                AVG(TIMESTAMPDIFF(SECOND, 
+                    DATE_ADD(s.date_time_created, INTERVAL :offset_hours HOUR), 
+                    DATE_ADD(first_history.first_response_time, INTERVAL :offset_hours_2 HOUR)
+                )) AS avg_time_seconds
             FROM 
                 subscribers s
             JOIN (
@@ -747,18 +809,24 @@ class AnalyticsReporter
         
         $params = array(
             ':id_bot_inner' => $id_bot,
-            ':id_bot_outer' => $id_bot
+            ':id_bot_outer' => $id_bot,
+            ':offset_hours' => $offset_hours,
+            ':offset_hours_2' => $offset_hours
         );
 
         $result = $this->objData->Query($sql, $params, false, true);
         return ($result && isset($result['avg_time_seconds'])) ? (int)$result['avg_time_seconds'] : 0;
     }
     
-    private function getMedianTimeToStartQuestionnaire($id_bot)
+    private function getMedianTimeToStartQuestionnaire($id_bot, $offset_hours)
     {
+        
         $sql = "
             SELECT 
-                TIMESTAMPDIFF(SECOND, s.date_time_created, first_history.first_response_time) AS time_diff_seconds
+                TIMESTAMPDIFF(SECOND, 
+                    DATE_ADD(s.date_time_created, INTERVAL :offset_hours HOUR), 
+                    DATE_ADD(first_history.first_response_time, INTERVAL :offset_hours_2 HOUR)
+                ) AS time_diff_seconds
             FROM 
                 subscribers s
             JOIN (
@@ -778,7 +846,9 @@ class AnalyticsReporter
         
         $params = array(
             ':id_bot_inner' => $id_bot,
-            ':id_bot_outer' => $id_bot
+            ':id_bot_outer' => $id_bot,
+            ':offset_hours' => $offset_hours,
+            ':offset_hours_2' => $offset_hours
         );
 
         $results = $this->objData->Query($sql, $params, true, true);
