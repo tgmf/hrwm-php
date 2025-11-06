@@ -275,11 +275,11 @@ class ActionHandler
 
     public function generateAndShowQuestionnaire($params)
     {
-        // --- 1. ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
-        log_to_file("[generateAndShowQuestionnaire] 1. ENTERED");
+        // --- ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
+        log_to_file("[generateAndShowQuestionnaire] ENTERED");
         
         if (empty($params['chat_id']) || empty($params['id_scenario']) || empty($params['id_bot'])) {
-            log_to_file("[generateAndShowQuestionnaire] 2. EXIT - Missing required IDs.");
+            log_to_file("[generateAndShowQuestionnaire] EXIT - Missing required IDs.");
             return array('questionnaire' => 'Ошибка: не удалось получить ID для генерации анкеты.');
         }
         
@@ -287,8 +287,28 @@ class ActionHandler
         $id_scenario = $params['id_scenario'];
         $id_bot = $params['id_bot'];
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
+        
+        // Check if we need to save to Google Sheets
+        $save_to_sheets = !empty($params['save_to_sheets']) && $params['save_to_sheets'] === true;
+        
+        // Only get Google credentials if needed
+        $google_credentials = null;
+        $spreadsheet_id = null;
+        $sheet_id = null;
+        
+        if ($save_to_sheets) {
+            $google_credentials = $params['google_credentials'] ?? null;
+            $spreadsheet_id = $this->extractSpreadsheetId($params['sheets_spreadsheet_id'] ?? '');
+            $sheet_id = $params['sheets_sheet_id'] ?? '';
+            
+            // Validate that we have required Google settings
+            if (empty($google_credentials) || empty($spreadsheet_id)) {
+                log_to_file("[generateAndShowQuestionnaire] WARNING - Save to sheets enabled but missing credentials or spreadsheet ID");
+                $save_to_sheets = false; // Disable if missing required data
+            }
+        }
 
-        // --- 2. ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ ---
+        // --- ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ ---
         $stmt_last_try = $this->pdo->prepare(
             "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
         );
@@ -296,13 +316,32 @@ class ActionHandler
         $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
 
         if (empty($last_try_data) || $last_try_data['last_try'] === null) {
-            log_to_file("[generateAndShowQuestionnaire] 3. EXIT - No tries found for this user in this scenario.");
+            log_to_file("[generateAndShowQuestionnaire] EXIT - No tries found for this user in this scenario.");
             return array('questionnaire' => 'Анкета еще не заполнена.');
         }
         $last_try_number = (int)$last_try_data['last_try'];
-        log_to_file("[generateAndShowQuestionnaire] 4. Last try found: #{$last_try_number}");
 
-        // --- 3. ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
+        // --- ПОЛУЧЕНИЕ AI ASSESSMENT DATA (only if saving to sheets) ---
+        $ai_overall_score = 0;
+        $ai_verdict = '';
+        $ai_strengths = '';
+        $ai_weaknesses = '';
+        $ai_questions_data = array();
+        
+        if ($save_to_sheets) {
+            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $last_try_number);
+            
+            $ai_overall_score = $ai_assessment_data['ai_overall_score'] ?? 0;
+            $ai_verdict = $ai_assessment_data['ai_verdict'] ?? '';
+            $ai_strengths = $ai_assessment_data['ai_strengths'] ?? '';
+            $ai_weaknesses = $ai_assessment_data['ai_weaknesses'] ?? '';
+            
+            if (!empty($ai_assessment_data['questions'])) {
+                $ai_questions_data = $ai_assessment_data['questions'];
+            }
+        }
+
+        // --- ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
         // получаем первые ответы нажатия без повторов даже если такие были
         $sql = "
             SELECT t1.*
@@ -316,7 +355,6 @@ class ActionHandler
             ORDER BY t1.id ASC
         ";	
         
-        
         $stmt_history = $this->pdo->prepare($sql);
         $stmt_history->execute(array(
             ':chat_id' => $chat_id,
@@ -325,7 +363,7 @@ class ActionHandler
         ));
         $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
 
-        // --- 4. ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА ---
+        // --- ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА ---
         $stmt_sub = $this->pdo->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_sub->execute(array($chat_id, $id_bot));
         $subscriber_data = $stmt_sub->fetch(PDO::FETCH_ASSOC);
@@ -342,15 +380,24 @@ class ActionHandler
         $stmt_booking->execute(array($chat_id));
         $booking_data = $stmt_booking->fetch(PDO::FETCH_ASSOC);
 
-        // --- 5. СБОРКА ТЕКСТА АНКЕТЫ ---
+        // --- СБОРКА ТЕКСТА АНКЕТЫ ---
         $questionnaire_parts = array();
         $questions_and_answers = array();
         $special_fields = array();
         $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $last_try_number);
 
-        log_to_file("[generateAndShowQuestionnaire] 5. Found " . count($history_records) . " history records to process.");
+        // Spreadsheet data structure (only build if needed)
+        $spreadsheet_data = null;
+        if ($save_to_sheets) {
+            $spreadsheet_data = array(
+                'fixed_fields' => array(),
+                'questions' => array()
+            );
+        }
 
         if (!empty($history_records)) {
+        $question_number = 1;
+
             foreach ($history_records as $record) {
                 $full_block_text = $record['text_info_block'];
                 $question_start_pos = strpos($full_block_text, '<b>');
@@ -367,6 +414,18 @@ class ActionHandler
                 $user_answer_text = trim($record['text_answer']);
                 
                 $score_for_answer = (int)$record['score'];
+            
+                // Get AI data for this specific question (only if saving to sheets)
+                $ai_score = null;
+                $ai_comment = null;
+                
+                if ($save_to_sheets) {
+                    $state_key = $record['state_key'];
+                    if (isset($ai_questions_data[$state_key])) {
+                        $ai_score = $ai_questions_data[$state_key]['score'] ?? null;
+                        $ai_comment = $ai_questions_data[$state_key]['comment'] ?? null;
+                    }
+                }
 
                 if (!is_numeric($user_choice_number)) {
                     $clean_question = trim($raw_question_text);
@@ -401,12 +460,27 @@ class ActionHandler
                         $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n" 
                                                 . "Ответ: " . htmlspecialchars($final_answer) 
                                                 . $score_display;
+                    
+                        // Add to spreadsheet bundle only if saving to sheets
+                        if ($save_to_sheets) {
+                            $spreadsheet_data['questions'][] = array(
+                                'number' => $question_number,
+                                'state_key' => $record['state_key'],
+                                'question' => $clean_question,
+                                'answer' => $final_answer,
+                                'score' => $score_for_answer,
+                                'ai_score' => $ai_score,
+                                'ai_comment' => $ai_comment
+                            );
+                        }
+                        
+                        $question_number++;
                     }
                 }
             }
         }
         
-        // --- 6. ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА ---
+        // --- ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА ---
         $questionnaire_parts[] = "<b>📝 Анкета кандидата</b>";
         $questionnaire_parts[] = "<b>Итого баллов:</b> " . $totalScore;
 
@@ -434,10 +508,45 @@ class ActionHandler
 
         $final_text = implode("\n", $questionnaire_parts);
 
-        // --- 7. ВОЗВРАТ РЕЗУЛЬТАТА ---
+        // --- BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets) ---
+        if ($save_to_sheets && $spreadsheet_data !== null) {
+            $spreadsheet_data['fixed_fields'] = array(
+                'submission_date' => $now,
+                'chat_id' => $chat_id,
+                'fio' => $special_fields['ФИО'] ?? '',
+                'phone' => $special_fields['Телефон'] ?? '',
+                'email' => $special_fields['Email'] ?? '',
+                'telegram_first_name' => $subscriber_data['first_name'] ?? '',
+                'telegram_username' => $subscriber_data['user_name'] ?? '',
+                'interview_datetime' => $formatted_booking_time ?? '',
+                'total_score' => $totalScore,
+                'ai_overall_score' => $ai_overall_score,
+                'ai_verdict' => $ai_verdict,
+                'ai_strengths' => $ai_strengths,
+                'ai_weaknesses' => $ai_weaknesses
+            );
+            
+            // --- ACTUALLY SAVE TO GOOGLE SHEETS ---
+            log_to_file("[generateAndShowQuestionnaire] Attempting to save to Google Sheets");
+            
+            try {
+                $this->saveToGoogleSheets(
+                    $google_credentials,
+                    $spreadsheet_id,
+                    $sheet_id,
+                    $spreadsheet_data
+                );
+                
+                log_to_file("[generateAndShowQuestionnaire] Successfully saved to Google Sheets");
+            } catch (Exception $e) {
+                log_to_file("[generateAndShowQuestionnaire] ERROR saving to Google Sheets: " . $e->getMessage());
+            }
+        }
+
+        // --- ВОЗВРАТ РЕЗУЛЬТАТА ---
         $result_to_return = array('questionnaire' => $final_text);
-        log_to_file("[generateAndShowQuestionnaire] 7. FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
-        
+        log_to_file("[generateAndShowQuestionnaire] FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
+
         return $result_to_return;
     }
  
@@ -1174,5 +1283,191 @@ class ActionHandler
             log_to_file('[ActionHandler] updateHistoryWithAIScores: Exception - ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Extract Spreadsheet ID from URL or return as-is if already an ID
+     * 
+     * @param string $input - Can be full URL or just the ID
+     * @return string - The spreadsheet ID
+     */
+    private function extractSpreadsheetId($input) {
+        if (empty($input)) {
+            return '';
+        }
+        
+        // If it's already just an ID (no slashes), return as-is
+        if (strpos($input, '/') === false) {
+            return trim($input);
+        }
+        
+        // Pattern: /d/{SPREADSHEET_ID}/edit or /spreadsheets/d/{SPREADSHEET_ID}
+        if (preg_match('/\/d\/([a-zA-Z0-9-_]+)/', $input, $matches)) {
+            return $matches[1];
+        }
+        
+        // If pattern doesn't match, return original (might be malformed)
+        return trim($input);
+    }
+
+    /**
+     * Save questionnaire data to Google Sheets
+     * 
+     * @param string $google_credentials_json - JSON string of service account credentials
+     * @param string $spreadsheet_id - Google Sheets spreadsheet ID
+     * @param string $sheet_id - Sheet name or ID
+     * @param array $spreadsheet_data - Data bundle with fixed_fields and questions
+     * @throws Exception on failure
+     */
+    private function saveToGoogleSheets($google_credentials_json, $spreadsheet_id, $sheet_id, $spreadsheet_data)
+    {
+        if (empty($google_credentials_json) || empty($spreadsheet_id) || empty($spreadsheet_data)) {
+            throw new Exception('Missing required parameters for Google Sheets');
+        }
+        
+        // --- GET ACCESS TOKEN ---
+        $credentials = json_decode($google_credentials_json, true);
+        
+        if (!$credentials || !isset($credentials['private_key'], $credentials['client_email'], $credentials['token_uri'])) {
+            throw new Exception('Invalid Google credentials format');
+        }
+        
+        // Create JWT
+        $header = ['alg' => 'RS256', 'typ' => 'JWT'];
+        $header_encoded = rtrim(strtr(base64_encode(json_encode($header)), '+/', '-_'), '=');
+        
+        $iat = time();
+        $exp = $iat + 3600;
+        $claim_set = [
+            'iss' => $credentials['client_email'],
+            'scope' => 'https://www.googleapis.com/auth/spreadsheets',
+            'aud' => $credentials['token_uri'],
+            'exp' => $exp,
+            'iat' => $iat
+        ];
+        $claim_set_encoded = rtrim(strtr(base64_encode(json_encode($claim_set)), '+/', '-_'), '=');
+        
+        // Sign JWT
+        $signature = '';
+        if (!openssl_sign("$header_encoded.$claim_set_encoded", $signature, $credentials['private_key'], 'sha256')) {
+            throw new Exception('Failed to sign JWT token');
+        }
+        $signature_encoded = rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
+        
+        $jwt = "$header_encoded.$claim_set_encoded.$signature_encoded";
+        
+        // Exchange JWT for access token
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $credentials['token_uri']);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion' => $jwt
+        ]));
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        
+        $response_json = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        
+        if ($http_code != 200) {
+            throw new Exception("Failed to get access token (HTTP {$http_code}): {$response_json}");
+        }
+        
+        $response = json_decode($response_json, true);
+        $access_token = $response['access_token'] ?? null;
+        
+        if (!$access_token) {
+            throw new Exception('No access token in response');
+        }
+        
+        // --- BUILD ROW DATA ---
+        $fixed = $spreadsheet_data['fixed_fields'];
+        $questions = $spreadsheet_data['questions'];
+        
+        // Start with fixed columns
+        $row = [
+            $fixed['submission_date'],
+            $fixed['chat_id'],
+            $fixed['fio'],
+            $fixed['phone'],
+            $fixed['email'],
+            $fixed['telegram_first_name'],
+            $fixed['telegram_username'],
+            $fixed['interview_datetime'],
+            $fixed['total_score'],
+            $fixed['ai_overall_score'],
+            $fixed['ai_verdict'],
+            $fixed['ai_strengths'],
+            $fixed['ai_weaknesses']
+        ];
+        
+        // Add dynamic question columns (5 columns per question)
+        foreach ($questions as $q) {
+            $row[] = $q['question'];      // Question text
+            $row[] = $q['answer'];         // Answer
+            $row[] = $q['score'];          // Score
+            $row[] = $q['ai_score'] ?? ''; // AI Score
+            $row[] = $q['ai_comment'] ?? ''; // AI Comment
+        }
+        
+        // --- DETERMINE SHEET NAME/ID ---
+        // If sheet_id is numeric, use gid parameter, otherwise use sheet name in range
+        $range = '';
+        if (is_numeric($sheet_id)) {
+            // Use default sheet name with gid
+            $range = 'Sheet1!A:ZZ'; // Will append gid to URL
+            $use_gid = $sheet_id;
+        } else {
+            // Use sheet name in range
+            $sheet_name = !empty($sheet_id) ? $sheet_id : 'Sheet1';
+            $range = "'{$sheet_name}'!A:ZZ";
+            $use_gid = null;
+        }
+        
+        // --- APPEND ROW TO SHEET ---
+        $api_url = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$range}:append";
+        
+        // Add gid parameter if using numeric sheet ID
+        if ($use_gid !== null) {
+            $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
+        } else {
+            $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
+        }
+        
+        $post_data = json_encode([
+            'values' => [$row]
+        ]);
+        
+        $headers = [
+            'Authorization: Bearer ' . $access_token,
+            'Content-Type: application/json'
+        ];
+        
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $api_url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $post_data);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
+        
+        $response = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($ch);
+        curl_close($ch);
+        
+        if ($curl_error) {
+            throw new Exception("cURL error: {$curl_error}");
+        }
+        
+        if ($http_code !== 200) {
+            throw new Exception("Google Sheets API error (HTTP {$http_code}): {$response}");
+        }
+        
+        log_to_file("[saveToGoogleSheets] Successfully appended row to spreadsheet {$spreadsheet_id}");
+        
+        return true;
     }
 }

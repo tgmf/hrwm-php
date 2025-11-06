@@ -533,16 +533,30 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
     $runtime_context['chat_id'] = $chat_id;
 
-    // Добавляем переменные из самого сценария ({group_chat_id}, {chat_ids})
-    $sql_scenario_vars = "SELECT group_chat_id, chat_ids FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+    // Добавляем переменные из самого сценария ({group_chat_id}, {chat_ids}, Google credentials)
+    $sql_scenario_vars = "
+        SELECT 
+            group_chat_id, 
+            chat_ids, 
+            google_credentials, 
+            google_project_id, 
+            google_location 
+        FROM scenarios 
+        WHERE id_scenario = :id_scenario 
+        LIMIT 1
+    ";
     $scenario_data = $objData->Query($sql_scenario_vars, ['id_scenario' => $id_scenario], false, true);
 
     if ($scenario_data) {
-        // Логируем, что мы нашли данные сценария
-        logEvent("Контекст: Загружены переменные из сценария.", ['data' => $scenario_data], 'DEBUG');
-        // Сливаем эти данные с основным контекстом.
-        // Это добавит ключи 'group_chat_id' и 'chat_ids' в $runtime_context, если они не пустые в базе.
-        $runtime_context = array_merge($runtime_context, array_filter($scenario_data));
+        // Сливаем основные данные с контекстом (без Google credentials, чтобы не светить в логах)
+        $basic_scenario_data = array_filter([
+            'group_chat_id' => $scenario_data['group_chat_id'] ?? null,
+            'chat_ids' => $scenario_data['chat_ids'] ?? null,
+            'google_project_id' => $scenario_data['google_project_id'] ?? null,
+            'google_location' => $scenario_data['google_location'] ?? null
+        ]);
+        $runtime_context = array_merge($runtime_context, $basic_scenario_data);
+        $runtime_context['google_credentials'] = $scenario_data['google_credentials'] ?? null;
     }
 
     // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ ---

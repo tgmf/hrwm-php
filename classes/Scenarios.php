@@ -591,47 +591,54 @@ public function getAllScenariosForUser($id_user)
 		}	
 	}
 
-
-	// // НАСТРОЙКИ СЦЕНАРИЯ
+	// НАСТРОЙКИ СЦЕНАРИЯ
 	public function setSettingsScenario(
-			$group_chat_id,		// group_chat_id
-			$chat_ids,			// chat_ids
-			$id_scenario		// id_scenario
-		)
+		$group_chat_id,          // group_chat_id
+		$chat_ids,               // chat_ids
+		$google_credentials,     // google_credentials (JSON text)
+		$google_project_id,      // google_project_id
+		$google_location,        // google_location
+		$id_scenario             // id_scenario
+	)
 	{
 		// проверка 
 		if( $id_scenario != '')
 		{ 
-			 // echo 'id_scenario '.$id_scenario.'<br>';	
-				//  echo 'chat_ids '.$chat_ids.'<br>';	
-			 // echo 'group_chat_id '.$group_chat_id.'<br>';	
-			 
+			// echo 'id_scenario '.$id_scenario.'<br>';	
+			// echo 'chat_ids '.$chat_ids.'<br>';	
+			// echo 'group_chat_id '.$group_chat_id.'<br>';	
+			// echo 'google_credentials '.$google_credentials.'<br>';	
+			// echo 'google_project_id '.$google_project_id.'<br>';	
+			// echo 'google_location '.$google_location.'<br>';	
+			
 			// запрос в бд
 			$query = "
 						UPDATE 
 							{$this->tablescenarios}
 						SET  			 
 							chat_ids = :chat_ids, 
-							group_chat_id = :group_chat_id 
+							group_chat_id = :group_chat_id,
+							google_credentials = :google_credentials,
+							google_project_id = :google_project_id,
+							google_location = :google_location
 						WHERE
 							id_scenario  = :id_scenario  	
 					";
 											
 			// массив с переменными
-			$params = 	[   
+			$params = [   
 							'chat_ids' => $chat_ids,
 							'group_chat_id' => $group_chat_id,
+							'google_credentials' => $google_credentials,
+							'google_project_id' => $google_project_id,
+							'google_location' => $google_location,
 							'id_scenario' => $id_scenario 
 						];
-											 
+											
 			// Выполняем
 			$this -> objDatabase -> Query($query, $params, 0, 0);				 
-			 
-			 
 		}	
 	}
-
-
 
 	// получаем какой сценарий связан с ботом, по id_bot для ботиндекса, например
 	public function getIdScenarioByIdBot(

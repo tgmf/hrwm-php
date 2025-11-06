@@ -1905,8 +1905,16 @@ comment
 		
 		// group_chat_id   
         $value_group_chat_id = htmlspecialchars($row['group_chat_id']);
+		
+		// google_project_id
+		$value_google_project_id = htmlspecialchars($row['google_project_id']);
 
-		//
+		// google_credentials
+		$value_google_credentials = isset($row['google_credentials']) ? $row['google_credentials'] : '';
+		
+		// google_location
+		$value_google_location = htmlspecialchars($row['google_location']);
+
 		foreach( $AllGetBots as $row)
 		{
 			$bot_name_user_by_bots = htmlspecialchars($row['bot_name_user']); 
@@ -2098,7 +2106,66 @@ comment
 				'settings_scenario'.$id_scenario,           // Название формы (атрибут form)
 				'group_chat_id',    	// Название поля (атрибут name)
 				100      				// Максимальная длина ввода
-			);				
+			);
+
+			// инпут Google Project ID
+			$google_project_id_input = $this-> viewInput(
+				'google_project_id',      	        // $id_input - ID элемента
+				12,           			            // $col - Сколько колонок Bootstrap будет занимать контейнер
+				0,        				            // $offset - Сколько колонок пропустить слева (отступ)
+				'',      		                    // $required - Атрибут required (обязательно к заполнению или нет)
+				'Google Project ID',     	        // $label - Название над полем (Label)
+				'ID проекта Google Cloud Platform (например: my-project-123)', // $small - Маленький текст под полем (описание)
+				'',   					            // $placeholder - Подсказка внутри поля
+				$position,      		            // $position - Позиционирование (например, text-center)
+				$class,        			            // $class - Дополнительные классы для input
+				$disabled,      		            // $disabled - Атрибут disabled (отключено или нет)
+				$value_google_project_id,           // $value - Значение input
+				'text',          		            // $type - Тип поля (text, password, email и т.д.)
+				'text-muted',                       // $text - Класс для описания (например, text-muted)
+				'return',				            // $view_or_return - Режим работы: 'view' (показать) или 'return' (вернуть строку)
+				'settings_scenario'.$id_scenario,   // $form - Название формы (атрибут form)
+				'google_project_id',    	        // $name - Название поля (атрибут name)
+				100      				            // $maxlength - Максимальная длина ввода
+			);
+
+			// инпут Google Credentials (JSON)
+			$google_credentials = $this-> viewTextarea(
+				'google_credentials',
+				12,
+				12,
+				0,
+				8,
+				'settings_scenario'.$id_scenario,
+				'google_credentials',
+				'',
+				'Google Service Account Credentials (JSON)',
+				'Вставьте содержимое JSON-файла сервисного аккаунта Google',
+				'font-monospace',
+				'return',
+				$value_google_credentials
+			);
+
+			// инпут Google Location
+			$google_location_input = $this-> viewInput(
+				'google_location',      	        // $id_input
+				12,           			            // $col
+				0,        				            // $offset
+				'',      		                    // $required
+				'Google API Location',     	        // $label
+				'Регион API (например: us-central1, europe-west1)', // $small
+				'us-central1',   		            // $placeholder
+				$position,      		            // $position
+				$class,        			            // $class
+				$disabled,      		            // $disabled
+				$value_google_location,             // $value
+				'text',          		            // $type
+				'text-muted',                       // $text
+				'return',				            // $view_or_return
+				'settings_scenario'.$id_scenario,   // $form
+				'google_location',    	            // $name
+				50      				            // $maxlength
+			);
 		
 			// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
 			$this->view_modal_icon_button(
@@ -2106,7 +2173,7 @@ comment
 						'success',                // Цвет
 						'settings_scenario.'.$id_scenario,           // ID модалки
 						'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
-						$chat_ids.$group_chat_id,  // Содержимое
+						$chat_ids.$group_chat_id.$google_project_id_input.$google_credentials.$google_location_input,  // Содержимое
 						
 						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
@@ -2116,8 +2183,6 @@ comment
 						'Настройки сценария',           // Подсказка при наведении 
 						$disabled
 			);				
-			
-			
 			
 			// модальное окно Редактировать сценарий
 			$this->view_modal_icon_button(
@@ -2129,9 +2194,9 @@ comment
 						
 						'<a href="https://tgbot.tech/controllers/scenarios/scenarioController.php?id_scenario=' . $id_scenario . '" class="btn btn-primary">Редактировать</a>',	
 						'Редактировать сценарий',           // Подсказка при наведении 
-						$disabled
+						$disabled,
+    					'xl' 
 			);				
-			
 			
 			// модальное окно Клонировать сценарий
 			$this->view_modal_icon_button(

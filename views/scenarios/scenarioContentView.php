@@ -763,6 +763,14 @@ function handleActionParamChange(event) {
                     promptContainer.style.display = event.target.checked ? 'block' : 'none';
                 }
             }
+
+            // Toggle Google Sheets settings visibility for save_to_sheets checkbox
+            if (paramName === 'save_to_sheets') {
+                const sheetsContainer = card.querySelector('.sheets-settings-container');
+                if (sheetsContainer) {
+                    sheetsContainer.style.display = event.target.checked ? 'block' : 'none';
+                }
+            }
         } else if (paramName === 'schedule_id') {
             // ВАЖНО: для schedule_id мы хотим сохранить число, а не строку
             action.params[paramName] = parseInt(event.target.value, 10) || null;
@@ -1910,6 +1918,44 @@ function renderActionStack() {
                                 data-param-name="system_prompt" 
                                 placeholder="Например: Вы кадровик-эксперт ...">${action.params.system_prompt || ''}</textarea>
                         <small class="form-text text-muted">Инструкции для искусственного интеллекта.</small>
+                    </div>
+                `;
+                break;
+            
+            case 'generateAndShowQuestionnaire':
+                const isSaveToSheetsChecked = action.params.save_to_sheets || false;
+                paramsHtml = `
+                    <div class="mb-2">
+                        <div class="form-check">
+                            <input class="form-check-input" 
+                                type="checkbox" 
+                                data-param-name="save_to_sheets" 
+                                id="saveToSheets_${index}"
+                                ${isSaveToSheetsChecked ? 'checked' : ''}>
+                            <label class="form-check-label" for="saveToSheets_${index}">
+                                Сохранить в Google Spreadsheets
+                            </label>
+                        </div>
+                    </div>
+                    <div class="sheets-settings-container" style="display: ${isSaveToSheetsChecked ? 'block' : 'none'};">
+                        <div class="mb-2">
+                            <label class="form-label form-label-sm">Spreadsheet ID или URL</label>
+                            <input type="text" 
+                                class="form-control form-control-sm" 
+                                data-param-name="sheets_spreadsheet_id" 
+                                value="${action.params.sheets_spreadsheet_id || ''}"
+                                placeholder="Например: 1mmwJgV9ASBLZuGUZv39BfZsijVzhcxiuQWEWyscW2u4 или https://docs.google.com/spreadsheets/d/1mmwJgV9ASBLZuGUZv39BfZsijVzhcxiuQWEWyscW2u4/edit">
+                            <small class="form-text text-muted">ID таблицы Google Sheets или его URL (автоматически извлечем ID из URL)</small>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label form-label-sm">Sheet ID или Название листа</label>
+                            <input type="text" 
+                                class="form-control form-control-sm" 
+                                data-param-name="sheets_sheet_id" 
+                                value="${action.params.sheets_sheet_id || ''}"
+                                placeholder="Например: Лист1 или 0">
+                            <small class="form-text text-muted">Название листа или его ID (число)</small>
+                        </div>
                     </div>
                 `;
                 break;
