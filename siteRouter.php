@@ -299,25 +299,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
         exit; // Выходим после обработки POST
     }	 
 	
-
-
 	// settings_scenario Настройки сценария
     if (isset($_POST['settings_scenario'])) 
 	{
-		
 		// маркируем 
 		$marker_settings_scenario = 'settings_scenario';
 		//echo 'settings_scenario<br>';	 
-		// получаем  id_scenario
+		// получаем id_scenario
         $id_scenario = $_POST['id_scenario'];
-		// получаем  group_chat_id
+		// получаем group_chat_id
         $group_chat_id = $_POST['group_chat_id'];
-		// получаем ichat_ids
+		// получаем chat_ids
         $chat_ids = $_POST['chat_ids'];
-		//echo 'group_chat_id '.$group_chat_id.'<br>';	
-		//echo 'chat_ids '.$chat_ids.'<br>';
-		//echo 'id_scenario '.$id_scenario.'<br>';
-		
+        // получаем google_credentials
+        $google_credentials = $_POST['google_credentials'];
+        // получаем google_location
+        $google_location = $_POST['google_location'];		
 		 
         // Подключаем обработчик отключения бота
         require_once 'processing/scenarios/scenariosProc.php';

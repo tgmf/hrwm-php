@@ -10,40 +10,53 @@ class GeminiConnector
     private $projectId;
     private $location;
     private $model;
-    private $credentialsFile;
+    private $credentials; // Store credentials array directly
     
     /**
      * Constructor - Initialize Gemini API connection parameters
      * 
-     * @param string $credentialsFile Path to Google service account credentials JSON file
+     * @param string|null $credentialsJson JSON string of Google service account credentials from DB
+     * @param string|null $location API endpoint region from DB (e.g., 'us-central1', 'europe-west1')
      */
-    public function __construct($credentialsFile = 'credentials.json')
+    public function __construct($credentialsJson = null, $location = null)
     {
-        // Google Cloud Project settings
-        $this->projectId = 'eastern-map-475114-d3';        // Your GCP project ID
-        $this->location = 'us-central1';                   // API endpoint region
-        $this->model = 'gemini-2.5-pro';                  // Gemini model version
-        $this->credentialsFile = $credentialsFile;
-        
-        // Verify that all required components are available
-        $this->validateEnvironment();
-    }
-    
-    /**
-     * Validate that all required PHP extensions and files are available
-     * Throws exceptions if any prerequisites are missing
-     */
-    private function validateEnvironment()
-    {
-        // Check if Google service account credentials file exists
-        if (!file_exists($this->credentialsFile)) {
-            throw new Exception("Credentials file '{$this->credentialsFile}' not found.");
+        // Handle credentials
+        if ($credentialsJson !== null && !empty(trim($credentialsJson))) {
+            // Credentials provided from database
+            $this->credentials = json_decode($credentialsJson, true);
+            if (!$this->credentials || !isset($this->credentials['project_id'])) {
+                throw new Exception('Google credentials JSON missing project_id field');
+            }
+            $this->projectId = $this->credentials['project_id'];
+            
+        } else {
+            // Fallback to credentials file in project root
+            $credentialsFile = 'credentials.json';
+            
+            // Get project ID from file
+            if (file_exists($credentialsFile)) {
+                $this->credentials = json_decode(file_get_contents($credentialsFile), true);
+                if ($this->credentials && isset($this->credentials['project_id'])) {
+                    $this->projectId = $this->credentials['project_id'];
+                } else {
+                    // Ultimate fallback to hardcoded project ID
+                    $this->projectId = 'eastern-map-475114-d3';
+                }
+            } else {
+                throw new Exception('No Google credentials provided and credentials.json file not found');
+            }
         }
-        // Verify cURL is available for HTTP requests
+        
+        // Use location from DB if provided, otherwise use default
+        $this->location = ($location !== null && !empty(trim($location))) ? $location : 'us-central1';
+        
+        // Model version
+        $this->model = 'gemini-2.5-pro';
+        
+        // Verify that all required PHP extensions are available
         if (!function_exists('curl_init')) {
             throw new Exception('cURL extension is not installed.');
         }
-        // Verify OpenSSL is available for JWT token signing
         if (!function_exists('openssl_sign')) {
             throw new Exception('OpenSSL extension is not installed.');
         }
@@ -58,11 +71,8 @@ class GeminiConnector
      */
     private function getAccessToken()
     {
-        // Load and validate service account credentials
-        $credentials = json_decode(file_get_contents($this->credentialsFile), true);
-        
-        if (!$credentials || !isset($credentials['private_key'], $credentials['client_email'], $credentials['token_uri'])) {
-            throw new Exception('Invalid credentials file format.');
+        if (!$this->credentials || !isset($this->credentials['private_key'], $this->credentials['client_email'], $this->credentials['token_uri'])) {
+            throw new Exception('Invalid credentials format.');
         }
         
         // Step 1: Create JWT header (specifies RS256 algorithm)
@@ -73,9 +83,9 @@ class GeminiConnector
         $iat = time();                    // Token issued at (current time)
         $exp = $iat + 3600;              // Token expires in 1 hour
         $claim_set = [
-            'iss' => $credentials['client_email'],                          // Issuer (service account email)
+            'iss' => $this->credentials['client_email'],                    // Issuer (service account email)
             'scope' => 'https://www.googleapis.com/auth/cloud-platform',   // Required scope for Gemini API
-            'aud' => $credentials['token_uri'],                             // Audience (Google's token endpoint)
+            'aud' => $this->credentials['token_uri'],                       // Audience (Google's token endpoint)
             'exp' => $exp,                                                  // Expiration time
             'iat' => $iat                                                   // Issued at time
         ];
@@ -83,7 +93,7 @@ class GeminiConnector
         
         // Step 3: Sign the JWT token using the private key
         $signature = '';
-        if (!openssl_sign("$header_encoded.$claim_set_encoded", $signature, $credentials['private_key'], 'sha256')) {
+        if (!openssl_sign("$header_encoded.$claim_set_encoded", $signature, $this->credentials['private_key'], 'sha256')) {
             throw new Exception('Failed to sign JWT token.');
         }
         $signature_encoded = rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
@@ -93,7 +103,7 @@ class GeminiConnector
         
         // Step 5: Exchange JWT for access token via Google's OAuth 2.0 endpoint
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $credentials['token_uri']);
+        curl_setopt($ch, CURLOPT_URL, $this->credentials['token_uri']);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([

@@ -290,6 +290,8 @@ class ActionHandler
         
         // Check if we need to save to Google Sheets
         $save_to_sheets = !empty($params['save_to_sheets']) && $params['save_to_sheets'] === true;
+
+        log_to_file("[generateAndShowQuestionnaire] save_to_sheets: " . ($save_to_sheets ? 'true' : 'false'));
         
         // Only get Google credentials if needed
         $google_credentials = null;
@@ -545,7 +547,7 @@ class ActionHandler
 
         // --- ВОЗВРАТ РЕЗУЛЬТАТА ---
         $result_to_return = array('questionnaire' => $final_text);
-        log_to_file("[generateAndShowQuestionnaire] FINISHED. Returning data: " . json_encode($result_to_return, JSON_UNESCAPED_UNICODE));
+        log_to_file("[generateAndShowQuestionnaire] FINISHED.");
 
         return $result_to_return;
     }
@@ -553,7 +555,6 @@ class ActionHandler
     public function notifyAdmins($params)
     {
         log_to_file("--- [notifyAdmins] EXECUTED ---");
-        log_to_file("Full params received: " . json_encode($params, JSON_UNESCAPED_UNICODE));
 
         if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
             log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
@@ -666,17 +667,6 @@ class ActionHandler
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
         $id_scenario = $context['id_scenario'];
-        $params = isset($context['params']) ? $context['params'] : [];
-        
-        // Get parameters
-        $model = isset($params['model']) ? $params['model'] : 'gemini-2.5-pro';
-        $systemPrompt = isset($params['system_prompt']) ? $params['system_prompt'] : '';
-        
-        // Validate parameters
-        if (empty($systemPrompt)) {
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Missing system_prompt parameter.');
-            return ['ai_assessment_error' => 'Configuration error: missing system prompt'];
-        }
         
         try {
             // TODO: Step 1: Send typing action to Telegram
@@ -692,12 +682,12 @@ class ActionHandler
             $num_try = isset($userAnswers[0]['num_try']) ? (int)$userAnswers[0]['num_try'] : null;
             
             // Step 3: Build prompt with user answers
-            $completePrompt = $this->buildAIPrompt($userAnswers, $systemPrompt);
+            $completePrompt = $this->buildAIPrompt($userAnswers);
 
             log_to_file('[ActionHandler] assessQuestionnaireWithAi: Prompt built with ' . count($userAnswers) . ' questions.');
             
             // Step 4: Call AI based on model selection
-            $aiResult = $this->callAIModel($model, $completePrompt, $systemPrompt);
+            $aiResult = $this->callAIModel($context, $completePrompt);
             
             if (!$aiResult['success']) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call failed - ' . $aiResult['error']);
@@ -1024,7 +1014,7 @@ class ActionHandler
     /**
      * Build prompt for AI with user answers and structured JSON format
      */
-    private function buildAIPrompt($userAnswers, $systemPrompt)
+    private function buildAIPrompt($userAnswers)
     {
         // Build questionnaire text with numbered questions
         $questionnaire_text = "Ответы соискателя:\n\n";
@@ -1085,13 +1075,35 @@ class ActionHandler
 
     /**
      * Call appropriate AI model
+     * 
+     * @param array $context Full context including params, google_credentials, google_location
+     * @param string $userPrompt The user/content prompt
+     * @param string $systemPrompt The system/instruction prompt
+     * @return array ['success' => bool, 'response' => string, 'error' => string|null]
      */
-    private function callAIModel($model, $userPrompt, $systemPrompt)
+    private function callAIModel($context, $userPrompt)
     {
+        // Extract AI configuration from context
+        $params = isset($context['params']) ? $context['params'] : [];
+        $model = isset($params['model']) ? $params['model'] : 'gemini-2.5-pro';
+        $systemPrompt = isset($params['system_prompt']) ? $params['system_prompt'] : '';
+        
+        // Validate parameters
+        if (empty($systemPrompt)) {
+            log_to_file('[ActionHandler] callAIModel: Missing system_prompt parameter.');
+            return ['ai_assessment_error' => 'Configuration error: missing system prompt'];
+        }
+        
+        // Get credentials from context (from scenarios table)
+        $google_credentials = isset($context['google_credentials']) ? $context['google_credentials'] : null;
+        $google_location = isset($context['google_location']) ? $context['google_location'] : null;
+        
         switch ($model) {
             case 'gemini-2.5-pro':
                 require_once(__DIR__ . '/ai_models/GeminiConnector.php');
-                $connector = new GeminiConnector();
+                
+                // Pass credentials to connector
+                $connector = new GeminiConnector($google_credentials, $google_location);
                 
                 return $connector->generateContent($userPrompt, $systemPrompt, 0.2);
                 
