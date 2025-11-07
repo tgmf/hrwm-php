@@ -29,7 +29,6 @@ header('Content-Type: text/html; charset=utf-8');
 	// СОЗДАТЬ СЦЕНАРИЙ	
 	if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 	{
-		
 		//echo $scenario_name.'<br>';
 		
 		$objScenarios->createScenario(
@@ -69,9 +68,7 @@ header('Content-Type: text/html; charset=utf-8');
 			$google_location,        // google_location
 			$id_scenario             // id_scenario
 		);			
-	}	
-
-
+	}
 	
 	// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
 	if( $scenario_name != '' and $id_scenario != '' )
@@ -88,22 +85,19 @@ header('Content-Type: text/html; charset=utf-8');
 			$comment				// comment
 		);		
 	}	
-
 	
 	//  КЛОНИРОВАТЬ СЦЕНАРИЙ 
 	if( $marker == 'clone_scenario' and $id_scenario != '' )
 	{
 		// echo 'id_scenario '.$id_scenario.'<br>'; 
-		
+
 		// КЛОНИРОВАТЬ СЦЕНАРИЙ 
 		$objScenarios->cloneScenario(
 			$id_user,	//  id_user	 
 			$id_scenario			// id_scenario 
 		);	
-
 	}
 
-	
 	//  УДАЛИТЬ СЦЕНАРИЙ  
 	if( $marker == 'delete_scenario' and $id_scenario != '' )
 	{
@@ -116,10 +110,6 @@ header('Content-Type: text/html; charset=utf-8');
 
 		// еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
 	}
-
-
-
-
 	// редирект на страницу контроллера
 	$objScenarios->redirect($objScenarios->URLscenarios);	
 ?>

@@ -137,7 +137,6 @@ $objData->Query($sql_reset_immunity, [
     'chat_id' => $chat_id,
     'id_bot' => $id_bot_from_webhook
 ]);
-logEvent("Активность пользователя: иммунитет к триггерам сброшен.", [], 'DEBUG');
 
 // =========================================================
 
@@ -446,7 +445,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         'chat_id' => $chat_id,
         'id_bot'  => $id_bot_from_webhook
     ]);
-    logEvent("Активность пользователя: очередь относительных триггеров сброшена.", [], 'DEBUG');
     // =========================================================================	   
 
     // --- Блок проверки бана ---
@@ -472,12 +470,8 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             if (isset($prevStepResult[0])) {
                 $prevStepData = $prevStepResult[0];
                 $prevStepType = isset($prevStepData['type_text']) ? $prevStepData['type_text'] : null;
-                logEvent("Обрабатываем действия 'При уходе' с предыдущего шага.", ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType, 'prevStepResult' => $prevStepResult], 'DEBUG');
                 if ($prevStepType === 'trigger') {
-                    logEvent(
-                        "Пропускаем сохранение ответа: предыдущий шаг был триггером (уведомлением)",
-                        ['previous_step' => $userStateBefore['current_state'], 'type' => $prevStepType]
-                    );
+                    logEvent("Пропускаем действия 'При уходе' для триггерного шага.");
                 } else {
                     $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();
                     foreach ($actionsOnExit as $action) {
@@ -606,7 +600,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                 if (is_array($resultFromAction)) {
                     logEvent(
                         "Действие '{$functionName}' вернуло результат. Обновляем контекст.",
-                        ['returned_data' => $resultFromAction]
+                        // ['returned_data' => $resultFromAction]
                     );
                     $runtime_context = array_merge($runtime_context, $resultFromAction);
                 }
@@ -933,21 +927,13 @@ function handleRouterLogic($stepData, $userContext)
             }
         }
 
-        // --- 4. Если правило сработало ---
+        // --- Если правило сработало ---
         if ($ruleMatched) {
-            logEvent("Роутер: Правило сработало! Переход на '{$condition['target']}'.");
-
             return $condition['target'];
-        } else {
-            logEvent(
-                "Роутер: Правило НЕ сработало. Переход к следующему.",
-                [], // Контекст здесь не нужен, т.к. он уже был в логе проверки
-                'DEBUG' // Используем уровень DEBUG, чтобы не засорять основной лог.
-            );
         }
     }
 
-    // --- 5. Если ни одно правило не сработало ---
+    // --- Если ни одно правило не сработало ---
     $defaultTarget = isset($stepData['next_state']) ? $stepData['next_state'] : null;
     logEvent("Роутер: Ни одно правило не сработало. Используется путь по умолчанию: '{$defaultTarget}'.");
 
@@ -961,22 +947,21 @@ function getTargetFromCallback($data)
 {
     if (empty($data) || strpos($data, '|') === false) {
         // Улика: "Пришла битая callback_data"
-        logEvent("getTargetFromCallback: Получены некорректные данные (пусто или нет '|').", ['raw_data' => $data], 'DEBUG');
+        logEvent("getTargetFromCallback: Получены некорректные данные (пусто или нет '|').", ['raw_data' => $data], 'WARNING');
         return array(null, null, null);
     }
     $parts = explode('|', $data);
     if (count($parts) < 3 || empty($parts[2])) {
-        logEvent("getTargetFromCallback: Неверное количество частей в callback_data.", ['raw_data' => $data], 'DEBUG');
+        logEvent("getTargetFromCallback: Неверное количество частей в callback_data.", ['raw_data' => $data], 'WARNING');
         return array(null, null, null);
     }
     $target_string = $parts[2];
     $target_parts = explode(':', $target_string);
     if (count($target_parts) < 2) {
-        logEvent("getTargetFromCallback: Не удалось извлечь ключ шага из третьей части.", ['target_string' => $target_string], 'DEBUG');
+        logEvent("getTargetFromCallback: Не удалось извлечь ключ шага из третьей части.", ['target_string' => $target_string], 'WARNING');
         return array(null, null, null);
     }
     $target_state_key = end($target_parts);
-    logEvent("getTargetFromCallback: Успешно извлечен ключ шага '{$target_state_key}'.", [], 'DEBUG');
     return array($target_state_key, 'scenario', null);
 }
 
@@ -1062,12 +1047,10 @@ function replaceVariables($text, $chat_id, $context = [])
 
     global $objSubscribers, $id_bot_from_webhook;
 
-    // 1. Начинаем с пустого массива для всех замен
+    // Начинаем с пустого массива для всех замен
     $replacements = [];
-    // --- Логируем начало процесса ---
-    logEvent("replaceVariables: Начинаем замену переменных.", [], 'DEBUG');
 
-    // 2. Загружаем данные подписчика (имя, фамилия и т.д.)
+    // Загружаем данные подписчика (имя, фамилия и т.д.)
     $subscriber_data = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
     if (!empty($subscriber_data)) {
         $subscriber_data = $subscriber_data[0];
@@ -1082,7 +1065,6 @@ function replaceVariables($text, $chat_id, $context = [])
             // json_decode возвращает null в случае ошибки
             $custom_vars = json_decode($subscriber_data['custom_variables'], true);
             if (is_array($custom_vars)) {
-                logEvent("replaceVariables: Найдены и обработаны кастомные переменные.", ['count' => count($custom_vars)], 'DEBUG');
                 foreach ($custom_vars as $key => $value) {
                     $replacements['{' . $key . '}'] = $value;
                 }
@@ -1101,7 +1083,7 @@ function replaceVariables($text, $chat_id, $context = [])
     }
 
 
-    // 3. Добавляем переменные из переданного контекста (самый важный шаг!)
+    // Добавляем переменные из переданного контекста (самый важный шаг!)
     // Это добавит {total_score}, {user_answer} и т.д.
     if (!empty($context)) {
         foreach ($context as $key => $value) {
@@ -1110,9 +1092,8 @@ function replaceVariables($text, $chat_id, $context = [])
         }
     }
 
-    // 4. Выполняем все замены за один раз
+    // Выполняем все замены за один раз
     $final_text = str_replace(array_keys($replacements), array_values($replacements), $text);
-    logEvent("replaceVariables: Замена переменных завершена.", ['variables_found' => count($replacements)], 'DEBUG');
 
     return $final_text;
 }
