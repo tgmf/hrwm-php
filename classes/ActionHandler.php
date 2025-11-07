@@ -334,16 +334,13 @@ class ActionHandler
         $ai_questions_data = array();
         
         if ($save_to_sheets) {
-            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $last_try_number);
+            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $last_try_number, false);
             
-            $ai_overall_score = $ai_assessment_data['ai_overall_score'] ?? 0;
-            $ai_verdict = $ai_assessment_data['ai_verdict'] ?? '';
-            $ai_strengths = $ai_assessment_data['ai_strengths'] ?? '';
-            $ai_weaknesses = $ai_assessment_data['ai_weaknesses'] ?? '';
-            
-            if (!empty($ai_assessment_data['questions'])) {
-                $ai_questions_data = $ai_assessment_data['questions'];
-            }
+            $ai_overall_score = $ai_assessment_data['overall_score'] ?? 0;
+            $ai_verdict = $ai_assessment_data['verdict'] ?? '';
+            $ai_strengths = $ai_assessment_data['strengths'] ?? '';
+            $ai_weaknesses = $ai_assessment_data['weaknesses'] ?? '';
+            $ai_questions_data = $ai_assessment_data['questions'] ?? array();
         }
 
         // --- ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
@@ -398,6 +395,18 @@ class ActionHandler
                 'fixed_fields' => array(),
                 'questions' => array()
             );
+        }
+
+        // ✅ Process booking data for interview datetime display
+        $formatted_booking_time = '';
+        if (!empty($booking_data) && !empty($booking_data['slot_time_start'])) {
+            // Has booking - show the datetime
+            $booking_dt = new DateTime($booking_data['slot_time_start'], new DateTimeZone('UTC'));
+            $booking_dt->setTimezone(new DateTimeZone($bot_timezone));
+            $formatted_booking_time = $booking_dt->format('d.m.Y в H:i');
+        } else {
+            // No booking - candidate failed
+            $formatted_booking_time = 'Не прошел отбор';
         }
 
         if (!empty($history_records)) {
@@ -497,7 +506,11 @@ class ActionHandler
             $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
             $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
             $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
+        } else {
+            // ✅ Show failure status in questionnaire text too
+            $questionnaire_parts[] = "📌<b>Статус:</b> Не прошел отбор";
         }
+
         if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
         
         $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
@@ -518,12 +531,9 @@ class ActionHandler
             $spreadsheet_data['fixed_fields'] = array(
                 'submission_date' => $now->format('d.m.Y H:i:s'),
                 'chat_id' => $chat_id,
-                'fio' => $special_fields['ФИО'] ?? '',
-                'phone' => $special_fields['Телефон'] ?? '',
-                'email' => $special_fields['Email'] ?? '',
                 'telegram_first_name' => $subscriber_data['first_name'] ?? '',
                 'telegram_username' => $subscriber_data['user_name'] ?? '',
-                'interview_datetime' => $formatted_booking_time ?? '',
+                'interview_datetime' => $formatted_booking_time,
                 'total_score' => $totalScore,
                 'ai_overall_score' => $ai_overall_score,
                 'ai_verdict' => $ai_verdict,
@@ -1405,9 +1415,6 @@ class ActionHandler
         $row = [
             $fixed['submission_date'],
             $fixed['chat_id'],
-            $fixed['fio'],
-            $fixed['phone'],
-            $fixed['email'],
             $fixed['telegram_first_name'],
             $fixed['telegram_username'],
             $fixed['interview_datetime'],
@@ -1420,6 +1427,7 @@ class ActionHandler
         
         // Add dynamic question columns (5 columns per question)
         foreach ($questions as $q) {
+            $row[] = $q['state_key']; // Question number
             $row[] = $q['question'];      // Question text
             $row[] = $q['answer'];         // Answer
             $row[] = $q['score'];          // Score

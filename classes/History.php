@@ -185,9 +185,10 @@ class History extends Base
      * @param int $id_bot ID бота
      * @param int $id_scenario ID сценария
      * @param int $try_number Номер попытки
+     * @param bool $flat If true, returns flattened data for variable replacement. If false, returns structured data with questions array.
      * @return array Массив с данными AI оценки или значения по умолчанию
      */
-    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $try_number)
+    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $try_number, $flat = true)
     {
         if (empty($chat_id) || empty($id_bot) || empty($id_scenario) || empty($try_number)) {
             return array(
@@ -225,9 +226,14 @@ class History extends Base
                     $assessmentData['questions'] = $questions;
                 }
             }
-            
-            // Use centralized method to flatten assessment data
-            return $this->flattenAssessmentData($assessmentData);
+        
+            // Return flattened or structured based on parameter
+            if ($flat) {
+                return $this->flattenAssessmentData($assessmentData);
+            } else {
+                // Return structured data with questions array intact
+                return $assessmentData;
+            }
         }
         
         // Возвращаем значения по умолчанию если данных нет
