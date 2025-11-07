@@ -623,6 +623,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             );
             try {
                 $objData->pdo = $objData->getFreshConnection();
+                $actionHandler->pdo = $objData->pdo;
                 logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
             } catch (Exception $e) {
                 logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
@@ -816,6 +817,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         );
         try {
             $objData->pdo = $objData->getFreshConnection();
+            $actionHandler->pdo = $objData->pdo;
             logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
         } catch (Exception $e) {
             logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
