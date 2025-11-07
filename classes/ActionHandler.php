@@ -288,8 +288,11 @@ class ActionHandler
         $id_bot = $params['id_bot'];
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
         
+        // Extract action params from nested structure (same as notifyAdmins)
+        $action_params = isset($params['params']) ? $params['params'] : [];
+        
         // Check if we need to save to Google Sheets
-        $save_to_sheets = !empty($params['save_to_sheets']) && $params['save_to_sheets'] === true;
+        $save_to_sheets = !empty($action_params['save_to_sheets']) && $action_params['save_to_sheets'] === true;
 
         log_to_file("[generateAndShowQuestionnaire] save_to_sheets: " . ($save_to_sheets ? 'true' : 'false'));
         
@@ -299,9 +302,9 @@ class ActionHandler
         $sheet_id = null;
         
         if ($save_to_sheets) {
-            $google_credentials = $params['google_credentials'] ?? null;
-            $spreadsheet_id = $this->extractSpreadsheetId($params['sheets_spreadsheet_id'] ?? '');
-            $sheet_id = $params['sheets_sheet_id'] ?? '';
+            $google_credentials = $params['context']['google_credentials'] ?? null;
+            $spreadsheet_id = $this->extractSpreadsheetId($action_params['sheets_spreadsheet_id'] ?? '');
+            $sheet_id = $action_params['sheets_sheet_id'] ?? '';
             
             // Validate that we have required Google settings
             if (empty($google_credentials) || empty($spreadsheet_id)) {
@@ -513,7 +516,7 @@ class ActionHandler
         // --- BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets) ---
         if ($save_to_sheets && $spreadsheet_data !== null) {
             $spreadsheet_data['fixed_fields'] = array(
-                'submission_date' => $now,
+                'submission_date' => $now->format('d.m.Y H:i:s'),
                 'chat_id' => $chat_id,
                 'fio' => $special_fields['ФИО'] ?? '',
                 'phone' => $special_fields['Телефон'] ?? '',
@@ -554,7 +557,7 @@ class ActionHandler
  
     public function notifyAdmins($params)
     {
-        log_to_file("--- [notifyAdmins] EXECUTED ---");
+        log_to_file("--- [notifyAdmins] ENTERED ---");
 
         if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
             log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
@@ -662,7 +665,7 @@ class ActionHandler
      */
     public function assessQuestionnaireWithAi($context)
     {
-        log_to_file('[ActionHandler] Executing assessQuestionnaireWithAi...');
+        log_to_file('[assessQuestionnaireWithAi] : ENTERED');
         
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
