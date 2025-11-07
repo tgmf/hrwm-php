@@ -1427,29 +1427,15 @@ class ActionHandler
             $row[] = $q['ai_comment'] ?? ''; // AI Comment
         }
         
-        // --- DETERMINE SHEET NAME/ID ---
-        // If sheet_id is numeric, use gid parameter, otherwise use sheet name in range
-        $range = '';
-        if (is_numeric($sheet_id)) {
-            // Use default sheet name with gid
-            $range = 'Sheet1!A:ZZ'; // Will append gid to URL
-            $use_gid = $sheet_id;
-        } else {
-            // Use sheet name in range
-            $sheet_name = !empty($sheet_id) ? $sheet_id : 'Sheet1';
-            $range = "'{$sheet_name}'!A:ZZ";
-            $use_gid = null;
-        }
+        // --- DETERMINE SHEET NAME ---
+        $sheet_name = !empty($sheet_id) ? $sheet_id : 'Sheet1';
+        $range = "'{$sheet_name}'!A1";
         
         // --- APPEND ROW TO SHEET ---
         $api_url = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$range}:append";
         
         // Add gid parameter if using numeric sheet ID
-        if ($use_gid !== null) {
-            $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
-        } else {
-            $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
-        }
+        $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
         
         $post_data = json_encode([
             'values' => [$row]

@@ -1953,8 +1953,8 @@ function renderActionStack() {
                                 class="form-control form-control-sm" 
                                 data-param-name="sheets_sheet_id" 
                                 value="${action.params.sheets_sheet_id || ''}"
-                                placeholder="Например: Лист1 или 0">
-                            <small class="form-text text-muted">Название листа или его ID (число)</small>
+                                placeholder="Например: Лист1 или Sheet1">
+                            <small class="form-text text-muted">Название листа</small>
                         </div>
                     </div>
                 `;
