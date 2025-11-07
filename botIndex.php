@@ -648,6 +648,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         // Триггер в рамках вебхука - это всегда "проходной двор".
         // Логика "залипания" и "напоминаний" полностью лежит на крон-скрипте.
         $default_target = isset($nextStepData['next_state']) ? $nextStepData['next_state'] : null;
+        logEvent("Обрабатываем мгновенный триггер.", ['trigger_step_key' => $state_key, 'default_target' => $default_target], 'DEBUG');
 
         if ($default_target) {
             logEvent("Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
