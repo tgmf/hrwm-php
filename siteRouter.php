@@ -167,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
 		echo $id_bot_delete_history_tg_user.'<br>';			
 		 
         // Подключаем обработчик отключения бота
-        //require_once 'processing/subscribers/subscribersProc.php';
+        require_once 'processing/subscribers/subscribersProc.php';
         exit; // Выходим после обработки POST
     }	
 
