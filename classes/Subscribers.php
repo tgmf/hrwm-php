@@ -678,6 +678,7 @@ public function createSubscriber(
 				{$this->tablescheduleslots}    
 			SET
 				current_bookings = current_bookings - 1,
+				-- TODO: remove available
 				status = 'available' 
 			WHERE 
 				id = :id_slot

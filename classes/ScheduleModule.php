@@ -84,7 +84,8 @@ private function getAvailableDays($schedule_id)
         FROM schedule_slots sl
         JOIN schedules s ON sl.id_schedule = s.id
         WHERE 
-            sl.id_schedule = :id 
+            sl.id_schedule = :id
+            -- TODO: remove available
             AND sl.status = 'available' 
             AND sl.is_visible = 1
             AND sl.current_bookings < sl.max_bookings
@@ -117,8 +118,7 @@ private function getAvailableDays($schedule_id)
 }
 
 
-  /**
-     * [ФИНАЛЬНАЯ ВЕРСИЯ]
+    /**
      * Получает из БД массив слотов на конкретный день С УЧЕТОМ НАСТРОЕК.
      */
     private function getAvailableSlotsForDay($schedule_id, $date_str)
@@ -132,6 +132,7 @@ private function getAvailableDays($schedule_id)
             WHERE 
                 sl.id_schedule = :id 
                 AND DATE(sl.slot_time_start) = :date 
+                -- TODO: remove available
                 AND sl.status = 'available' 
                 AND sl.is_visible = 1 
                 AND sl.current_bookings < sl.max_bookings
@@ -349,7 +350,7 @@ public function cancelBooking($booking_id)
         $slot_id = $booking_info['id_slot'];
 
         $this->objDatabase->Query("DELETE FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, false);
-
+        // TODO: remove available
         $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = GREATEST(0, current_bookings - 1), status = 'available' WHERE id = :slot_id", ['slot_id' => $slot_id], false, false);
         
         $this->objDatabase->commit();
