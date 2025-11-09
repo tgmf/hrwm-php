@@ -10,7 +10,7 @@
 class ActionHandler
 {
     // --- Свойства класса ---
-    private $pdo;
+    private $objData;
     private $objHistory;
     private $objTGbot;
     private $token;
@@ -24,9 +24,9 @@ class ActionHandler
      * Конструктор класса.
      * Принимает все необходимые зависимости.
      */
-    public function __construct($pdo, $objHistory, $objTGbot, $token, $objScheduleModule, $objBots)
+    public function __construct($objData, $objHistory, $objTGbot, $token, $objScheduleModule, $objBots)
     {
-        $this->pdo = $pdo;
+        $this->objData = $objData;
         $this->objHistory = $objHistory;
         $this->objTGbot = $objTGbot;
         $this->token = $token;
@@ -98,7 +98,7 @@ class ActionHandler
             return ['cancellation_count' => 0, 'reschedule_count' => 0];
         }
 
-        $stmt = $this->pdo->prepare("SELECT cancellation_count, reschedule_count FROM user_schedule_stats WHERE chat_id = ? AND id_schedule = ? LIMIT 1");
+        $stmt = $this->objData->getPDO()->prepare("SELECT cancellation_count, reschedule_count FROM user_schedule_stats WHERE chat_id = ? AND id_schedule = ? LIMIT 1");
         $stmt->execute([$chat_id, $schedule_id]);
         $counts = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -122,7 +122,7 @@ class ActionHandler
         $id_bot = $context['id_bot'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
-        $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_user = $this->objData->getPDO()->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_user->execute([$chat_id, $id_bot]);
         $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
         $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
@@ -137,7 +137,7 @@ class ActionHandler
         if (!empty($current_booking) && isset($current_booking['booking_id'])) {
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
                 $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, cancellation_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE cancellation_count = cancellation_count + 1;";
-                $this->pdo->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
+                $this->objData->getPDO()->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
                 
                 return $this->injectUserCounters($context);
             }
@@ -157,7 +157,7 @@ class ActionHandler
         $id_bot = $context['id_bot'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
-        $stmt_user = $this->pdo->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_user = $this->objData->getPDO()->prepare("SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_user->execute([$chat_id, $id_bot]);
         $subscriber_info = $stmt_user->fetch(PDO::FETCH_ASSOC);
         $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
@@ -172,7 +172,7 @@ class ActionHandler
         if (!empty($current_booking) && isset($current_booking['booking_id'])) {
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
                 $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, reschedule_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE reschedule_count = reschedule_count + 1;";
-                $this->pdo->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
+                $this->objData->getPDO()->prepare($sql)->execute([$id_user, $id_bot, $chat_id, $schedule_id]);
 
                 return $this->injectUserCounters($context);
             }
@@ -193,7 +193,7 @@ class ActionHandler
             return false;
         }
 
-        $stmt = $this->pdo->prepare(
+        $stmt = $this->objData->getPDO()->prepare(
             "UPDATE fsm_subscribers SET current_try = IFNULL(current_try, 0) + 1 WHERE chat_id = ? AND id_bot = ?"
         );
         $stmt->execute(array($chat_id, $id_bot));
@@ -224,7 +224,7 @@ class ActionHandler
         log_to_file("[Action: forbidScenario] Fired for chat_id: {$chat_id}, id_bot: {$id_bot}");
 
         $sql = "UPDATE subscribers SET is_banned = 1 WHERE chat_id = :chat_id AND id_bot = :id_bot";
-        $stmt = $this->pdo->prepare($sql);
+        $stmt = $this->objData->getPDO()->prepare($sql);
         return $stmt->execute(['chat_id' => $chat_id, 'id_bot' => $id_bot]);
     }
 
@@ -234,13 +234,13 @@ class ActionHandler
         $id_scenario = $params['id_scenario'];
         $stepData = $params['stepData'];
 
-        $stmt_bot = $this->pdo->prepare("SELECT id_bot FROM scenarios WHERE id_scenario = ? LIMIT 1");
+        $stmt_bot = $this->objData->getPDO()->prepare("SELECT id_bot FROM scenarios WHERE id_scenario = ? LIMIT 1");
         $stmt_bot->execute(array($id_scenario));
         $bot_info = $stmt_bot->fetch(PDO::FETCH_ASSOC);
         if (!$bot_info) { return array('text' => 'Ошибка: бот не найден', 'score' => 0); }
         $id_bot = $bot_info['id_bot'];
 
-        $stmt_try = $this->pdo->prepare("SELECT current_try FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_try = $this->objData->getPDO()->prepare("SELECT current_try FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_try->execute(array($chat_id, $id_bot));
         $user_fsm_data = $stmt_try->fetch(PDO::FETCH_ASSOC);
         if (!$user_fsm_data) { return array('text' => 'Ошибка: пользователь не найден', 'score' => 0); }
@@ -314,7 +314,7 @@ class ActionHandler
         }
 
         // --- ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ ---
-        $stmt_last_try = $this->pdo->prepare(
+        $stmt_last_try = $this->objData->getPDO()->prepare(
             "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
         );
         $stmt_last_try->execute(array($chat_id, $id_scenario));
@@ -357,7 +357,7 @@ class ActionHandler
             ORDER BY t1.id ASC
         ";	
         
-        $stmt_history = $this->pdo->prepare($sql);
+        $stmt_history = $this->objData->getPDO()->prepare($sql);
         $stmt_history->execute(array(
             ':chat_id' => $chat_id,
             ':id_scenario' => $id_scenario,
@@ -366,7 +366,7 @@ class ActionHandler
         $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
 
         // --- ПОЛУЧЕНИЕ ДАННЫХ ПОДПИСЧИКА ---
-        $stmt_sub = $this->pdo->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+        $stmt_sub = $this->objData->getPDO()->prepare("SELECT user_name, first_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
         $stmt_sub->execute(array($chat_id, $id_bot));
         $subscriber_data = $stmt_sub->fetch(PDO::FETCH_ASSOC);
 
@@ -378,7 +378,7 @@ class ActionHandler
             ORDER BY sb.id DESC 
             LIMIT 1
         ";
-        $stmt_booking = $this->pdo->prepare($sql_booking);
+        $stmt_booking = $this->objData->getPDO()->prepare($sql_booking);
         $stmt_booking->execute(array($chat_id));
         $booking_data = $stmt_booking->fetch(PDO::FETCH_ASSOC);
 
@@ -487,7 +487,6 @@ class ActionHandler
                                 'ai_comment' => $ai_comment
                             );
                         }
-                        
                         $question_number++;
                     }
                 }
@@ -982,7 +981,7 @@ class ActionHandler
      */
     private function getUserAnswers($chat_id, $id_scenario, $getOnlyMarkedForAssessment = false)
     {
-        $stmt_last_try = $this->pdo->prepare(
+        $stmt_last_try = $this->objData->getPDO()->prepare(
             'SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?'
         );
         $stmt_last_try->execute(array($chat_id, $id_scenario));
@@ -1011,7 +1010,7 @@ class ActionHandler
             ORDER BY t1.id ASC
         ";	
         
-        $stmt_history = $this->pdo->prepare($sql);
+        $stmt_history = $this->objData->getPDO()->prepare($sql);
         $stmt_history->execute(array(
             ':chat_id' => $chat_id,
             ':id_scenario' => $id_scenario,
@@ -1424,6 +1423,9 @@ class ActionHandler
             $fixed['ai_strengths'],
             $fixed['ai_weaknesses']
         ];
+        
+        // ✅ ADD LOGGING HERE
+        log_to_file('[saveToGoogleSheets] Fixed fields row: ' . json_encode($row, JSON_UNESCAPED_UNICODE));
         
         // Add dynamic question columns (5 columns per question)
         foreach ($questions as $q) {
