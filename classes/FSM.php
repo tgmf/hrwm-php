@@ -83,11 +83,6 @@ class FSM extends Base
         return $resFSM;
     }
 
-
-
-
-
-
     // ОБНОВИТЬ СОСТОЯНИЕ пользователя
     public function setCurrentState(
 			$chat_id, 				// id пользователя в ТГ 
@@ -109,7 +104,6 @@ class FSM extends Base
 			//echo 'module_key '.$module_key.'<br>';
 			//echo 'next_module_id '.$next_module_id.'<br>';
 			//echo 'tableFSMsubscribers '.$this->tableFSMsubscribers.'<br>';
-		
 
 			// запрос в бд 
 			$query = "
@@ -142,5 +136,4 @@ class FSM extends Base
 			$this -> objDatabase -> Query($query, $params, 0, 0);	
 		}	
     }
- 
 }
