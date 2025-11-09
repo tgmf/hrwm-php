@@ -313,7 +313,7 @@ if (empty($stuck_users)) {
                 if (!empty($actions_to_execute)) {
                     // logEvent("Крон: на целевом шаге '{$best_notification_target}' найдены действия. Выполняем.", ['actions_count' => count($actions_to_execute)]);
 
-                    $actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $user['token'], $objScheduleModule, $objBots);
+                    $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $user['token'], $objScheduleModule, $objBots);
 
                     foreach ($actions_to_execute as $action) {
                         $functionName = isset($action['function']) ? $action['function'] : null;
@@ -342,7 +342,7 @@ if (empty($stuck_users)) {
 
                                 // logEvent("Крон [БЛОК 2]: Устанавливаем иммунитет к триггерам после автоотмены.", ['chat_id' => $user['chat_id']]);
                                 $immunity_date = date('Y-m-d H:i:s', strtotime('+1 year'));
-                                $sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                                $sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
                                 $objData->Query($sql_set_immunity, ['immunity_date' => $immunity_date, 'chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
                             }
                         }

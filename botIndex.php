@@ -59,7 +59,7 @@ logEvent(
     'INFO' // Уровень INFO, потому что это не ошибка, а констатация факта.
 );
 
-$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule, $objBots);
+$actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $token, $objScheduleModule, $objBots);
 
 // =========================================================
 // ПАРСИНГ ЗАПРОСА
@@ -514,7 +514,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-    $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 1;
+    $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 0;
     if (!isset($runtime_context['attempt_count'])) $runtime_context['attempt_count'] = $attempt_count;
 
     // Get AI assessment data if not already in context
@@ -623,7 +623,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             );
             try {
                 $objData->pdo = $objData->getFreshConnection();
-                $actionHandler->pdo = $objData->pdo;
                 logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
             } catch (Exception $e) {
                 logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
@@ -817,7 +816,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         );
         try {
             $objData->pdo = $objData->getFreshConnection();
-            $actionHandler->pdo = $objData->pdo;
             logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
         } catch (Exception $e) {
             logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
