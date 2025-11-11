@@ -23,6 +23,7 @@ class Subscribers extends Base
 		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
 		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
 		$this->tablesaiassessments = $this->getFromConfig('tables.ai_assessments'); 
+		$this->tabletriggerqueue = $this->getFromConfig('tables.trigger_queue'); 
 		
 		
 		// определяем редирект на котроллер profile из конфига 
@@ -698,7 +699,7 @@ public function createSubscriber(
 	/**
 	 *  метод для удаления оценки ИИ
 	 */
-	public function deleteAiAssessments(
+	private function deleteAiAssessments(
 			$id_bot,		// ID бота 
 			$chat_id		// chat_id подписчика 	
 	)
@@ -724,6 +725,36 @@ public function createSubscriber(
 	}
 
 
+	// удаляем записи об абсолютных триггерах в $this->tabletriggerqueue по id_bot chat_id
+	private function deleteTriggerQueue(
+		$id_bot,			// ID бота 
+		$chat_id			// chat_id подписчика 	 
+	)
+	{
+		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
+		$query = "
+			DELETE FROM
+				{$this->tabletriggerqueue}
+			WHERE 
+				chat_id = :chat_id 
+			AND
+				id_bot = :id_bot
+		";
+						
+		// массив с переменными
+		$params = [
+			'chat_id' => $chat_id,
+			'id_bot' => $id_bot
+		];
+						 
+		// выполняем запрос
+		$this->objDatabase->Query($query, $params, 0, 0); 
+	}
+
+
+
+
+
 						
 	
 	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
@@ -747,7 +778,10 @@ public function createSubscriber(
 /* 			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 
 			echo 'tablefsmsubscribers: '.$this->tablefsmsubscribers.'<br>'; 
 			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
-			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>';   */
+			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>';   
+
+			echo 'tabletriggerqueue: '.$this->tabletriggerqueue.'<br>'; 	 
+			*/
 			/*
 				УДАЛИТЬ ИСТОРИЮ ВСЕХ ОТВЕТОВ ПОПЫТОК В ТАБЛИЦАХ 
 				
@@ -797,7 +831,13 @@ public function createSubscriber(
 			$this->deleteAiAssessments(
 					$id_bot,		// ID бота 
 					$chat_id		// chat_id подписчика 	
-			);			 
+			);		
+
+			// удаляем записи об абсолютных триггерах в $this->tabletriggerqueue по id_scenario	id_bot chat_id
+			$this->deleteTriggerQueue(
+								$id_bot,			// ID бота 
+								$chat_id			// chat_id подписчика 		
+						);				
 	 
 		}  	
 	} 		
