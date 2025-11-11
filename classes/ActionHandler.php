@@ -293,8 +293,6 @@ class ActionHandler
         
         // Check if we need to save to Google Sheets
         $save_to_sheets = !empty($action_params['save_to_sheets']) && $action_params['save_to_sheets'] === true;
-
-        log_to_file("[generateAndShowQuestionnaire] save_to_sheets: " . ($save_to_sheets ? 'true' : 'false'));
         
         // Only get Google credentials if needed
         $google_credentials = null;
@@ -532,16 +530,16 @@ class ActionHandler
                 'chat_id' => $chat_id,
                 'telegram_first_name' => $subscriber_data['first_name'] ?? '',
                 'telegram_username' => $subscriber_data['user_name'] ?? '',
-                'interview_datetime' => $formatted_booking_time,
+                'fio' => $special_fields['ФИО'] ?? '',
+                'phone' => $special_fields['Телефон'] ?? '',
+                'email' => $special_fields['Email'] ?? '',
+                'interview_datetime' => $formatted_booking_time ?? '',
                 'total_score' => $totalScore,
                 'ai_overall_score' => $ai_overall_score,
                 'ai_verdict' => $ai_verdict,
                 'ai_strengths' => $ai_strengths,
                 'ai_weaknesses' => $ai_weaknesses
             );
-            
-            // --- ACTUALLY SAVE TO GOOGLE SHEETS ---
-            log_to_file("[generateAndShowQuestionnaire] Attempting to save to Google Sheets");
             
             try {
                 $this->saveToGoogleSheets(
@@ -551,7 +549,6 @@ class ActionHandler
                     $spreadsheet_data
                 );
                 
-                log_to_file("[generateAndShowQuestionnaire] Successfully saved to Google Sheets");
             } catch (Exception $e) {
                 log_to_file("[generateAndShowQuestionnaire] ERROR saving to Google Sheets: " . $e->getMessage());
             }
@@ -566,7 +563,7 @@ class ActionHandler
  
     public function notifyAdmins($params)
     {
-        log_to_file("--- [notifyAdmins] ENTERED ---");
+        log_to_file("[notifyAdmins] ENTERED");
 
         if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
             log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
@@ -625,8 +622,6 @@ class ActionHandler
             $processed_recipient_id = trim($processed_recipient_id);
             
             if (is_numeric($processed_recipient_id)) {
-                log_to_file("[notifyAdmins] Sending " . count($message_chunks) . " message chunk(s) to processed ID: {$processed_recipient_id}");
-                
                 // Отправляем каждую часть сообщения
                 foreach ($message_chunks as $chunk_index => $chunk) {
                     $chunk_header = "";
@@ -650,8 +645,6 @@ class ActionHandler
                     }
                     
                     $final_chunk = $chunk_header . $chunk . $chunk_footer;
-                    
-                    log_to_file("[notifyAdmins] Sending chunk " . ($chunk_index + 1) . " (length: " . strlen($final_chunk) . ")");
                     $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, ['parse_mode' => 'HTML']);
                     
                     // Небольшая пауза между сообщениями, чтобы избежать rate limiting
@@ -683,7 +676,7 @@ class ActionHandler
         try {
             // TODO: Step 1: Send typing action to Telegram
             
-            // Step 2: Get user's answers from history
+            // Get user's answers from history
             $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true);
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
@@ -693,12 +686,10 @@ class ActionHandler
             // Get num_try from the first answer record
             $num_try = isset($userAnswers[0]['num_try']) ? (int)$userAnswers[0]['num_try'] : null;
             
-            // Step 3: Build prompt with user answers
+            // Build prompt with user answers
             $completePrompt = $this->buildAIPrompt($userAnswers);
-
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Prompt built with ' . count($userAnswers) . ' questions.');
             
-            // Step 4: Call AI based on model selection
+            // Call AI based on model selection
             $aiResult = $this->callAIModel($context, $completePrompt);
             
             if (!$aiResult['success']) {
@@ -706,7 +697,7 @@ class ActionHandler
                 return ['ai_assessment_error' => $aiResult['error']];
             }
             
-            // Step 5: Parse JSON response with validation
+            // Parse JSON response with validation
             $assessmentData = $this->parseAIResponse($aiResult['response']);
             
             if ($assessmentData === null) {
@@ -714,22 +705,20 @@ class ActionHandler
                 return ['ai_assessment_error' => 'Invalid AI response format'];
             }
         
-            // Step 6: Validate JSON structure
+            // Validate JSON structure
             if (!isset($assessmentData['overall_score']) || !isset($assessmentData['questions'])) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: JSON missing required fields.');
                 return ['ai_assessment_error' => 'AI response missing required data'];
             }
             
-            // Step 7: Save assessment to database
+            // Save assessment to database
             $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData);
             
-            // Step 8: Update history records with AI scores
+            // Update history records with AI scores
             $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
             
-            // Step 9: Flatten data for easy variable access in scenarios
+            // Flatten data for easy variable access in scenarios
             $flattenedData = $this->objHistory->flattenAssessmentData($assessmentData);
-            
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Success! Overall score: ' . $assessmentData['overall_score']);
             
             return array_merge(
                 ['ai_assessment_success' => true],
@@ -1219,8 +1208,6 @@ class ActionHandler
                 ':created_at' => $created_at
             ]);
             
-            log_to_file('[ActionHandler] saveAIAssessment: Successfully saved/updated assessment.');
-            
         } catch (PDOException $e) {
             log_to_file('[ActionHandler] saveAIAssessment: Failed to save - ' . $e->getMessage());
         }
@@ -1296,7 +1283,6 @@ class ActionHandler
                 }
             }
             
-            log_to_file("[ActionHandler] updateHistoryWithAIScores: Final result - Updated {$updatedCount} out of " . count($userAnswers) . " records.");
             return true;
             
         } catch (PDOException $e) {
@@ -1412,20 +1398,20 @@ class ActionHandler
         
         // Start with fixed columns
         $row = [
-            $fixed['submission_date'],
-            $fixed['chat_id'],
-            $fixed['telegram_first_name'],
-            $fixed['telegram_username'],
-            $fixed['interview_datetime'],
-            $fixed['total_score'],
-            $fixed['ai_overall_score'],
-            $fixed['ai_verdict'],
-            $fixed['ai_strengths'],
-            $fixed['ai_weaknesses']
+            $fixed['submission_date'] ?? '',
+            $fixed['chat_id'] ?? '',
+            $fixed['telegram_first_name'] ?? '',
+            $fixed['telegram_username'] ?? '',
+            $fixed['fio'] ?? '',
+            $fixed['phone'] ?? '',
+            $fixed['email'] ?? '',
+            $fixed['interview_datetime'] ?? '',
+            $fixed['total_score'] ?? 0,
+            $fixed['ai_overall_score'] ?? 0,
+            $fixed['ai_verdict'] ?? '',
+            $fixed['ai_strengths'] ?? '',
+            $fixed['ai_weaknesses'] ?? ''
         ];
-        
-        // ✅ ADD LOGGING HERE
-        log_to_file('[saveToGoogleSheets] Fixed fields row: ' . json_encode($row, JSON_UNESCAPED_UNICODE));
         
         // Add dynamic question columns (5 columns per question)
         foreach ($questions as $q) {
@@ -1439,10 +1425,12 @@ class ActionHandler
         
         // --- DETERMINE SHEET NAME ---
         $sheet_name = !empty($sheet_id) ? $sheet_id : 'Sheet1';
-        $range = "'{$sheet_name}'!A1";
+        $range = "'{$sheet_name}'!A2";
+
+        $encoded_range = rawurlencode($range);
         
         // --- APPEND ROW TO SHEET ---
-        $api_url = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$range}:append";
+        $api_url = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$encoded_range}:append";
         
         // Add gid parameter if using numeric sheet ID
         $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
@@ -1476,8 +1464,6 @@ class ActionHandler
         if ($http_code !== 200) {
             throw new Exception("Google Sheets API error (HTTP {$http_code}): {$response}");
         }
-        
-        log_to_file("[saveToGoogleSheets] Successfully appended row to spreadsheet {$spreadsheet_id}");
         
         return true;
     }
