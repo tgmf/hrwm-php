@@ -44,7 +44,7 @@ $objBots->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 
 // ===================================================================
-// БЛОК 2: ОТНОСИТЕЛЬНЫЕ ТРИГГЕРЫ ("ЗАЛИПАНИЕ") - ФИНАЛЬНАЯ ВЕРСИЯ
+// БЛОК 2: ОТНОСИТЕЛЬНЫЕ ТРИГГЕРЫ ("ЗАЛИПАНИЕ")
 // ===================================================================
 $chat_id = 'CRON_RELATIVE';
 logEvent("Начало проверки 'залипших' пользователей.");
@@ -75,7 +75,7 @@ $stuck_users = $objData->Query($sql, [], true, true);
 if (empty($stuck_users)) {
     // logEvent("Кандидатов на 'залипание' не найдено.");
 } else {
-    // logEvent("Найдено кандидатов на 'залипание': " . count($stuck_users));
+    logEvent("Найдено кандидатов на 'залипание': " . count($stuck_users));
 
     foreach ($stuck_users as $user) {
         $chat_id = $user['chat_id'];
@@ -272,7 +272,7 @@ if (empty($stuck_users)) {
             // =======================================================================
 
             if ($best_notification_target) {
-                // logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
+                logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
                 $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target, null, null);
                 if (empty($notification_step_data_array)) continue;
 
@@ -281,24 +281,7 @@ if (empty($stuck_users)) {
                 $delete_source = !empty($user['last_notification_message_id']) ? 'last_notification_message_id' : 'last_bot_message_id';
 
                 if (!empty($message_to_delete)) {
-                    // logEvent("Крон: Пытаемся удалить предыдущее сообщение.", [
-                    // 'chat_id' => $user['chat_id'],
-                    // 'message_id_to_delete' => $message_to_delete,
-                    // 'source_field' => $delete_source
-                    // ]);
-
                     $delete_result = $objTGbot->deleteMessage($user['token'], $user['chat_id'], $message_to_delete);
-
-                    // Логируем результат от Telegram API
-                    // logEvent("Крон: Результат удаления сообщения от Telegram API.", [
-                    // 'chat_id' => $user['chat_id'],
-                    // 'tg_response' => $delete_result
-                    // ], 'DEBUG');
-
-                } else {
-                    // logEvent("Крон: Сообщений для удаления не найдено.", [
-                    // 'chat_id' => $user['chat_id']
-                    // ], 'DEBUG');
                 }
 
                 $context = [];
@@ -336,11 +319,11 @@ if (empty($stuck_users)) {
                                 $task_to_cancel = $objData->Query($sql_find_task, ['chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']], false, true);
 
                                 if ($task_to_cancel) {
-                                    // logEvent("Крон [БЛОК 2]: Отменяем связанную задачу в trigger_queue.", ['task_id' => $task_to_cancel['id']]);
+                                    logEvent("Отменяем связанную задачу в trigger_queue.", ['task_id' => $task_to_cancel['id']]);
                                     $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task_to_cancel['id']]);
                                 }
 
-                                // logEvent("Крон [БЛОК 2]: Устанавливаем иммунитет к триггерам после автоотмены.", ['chat_id' => $user['chat_id']]);
+                                logEvent("Устанавливаем иммунитет к триггерам после автоотмены.", ['chat_id' => $user['chat_id']]);
                                 $immunity_date = date('Y-m-d H:i:s', strtotime('+1 year'));
                                 $sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
                                 $objData->Query($sql_set_immunity, ['immunity_date' => $immunity_date, 'chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
@@ -359,7 +342,7 @@ if (empty($stuck_users)) {
 
                 if ($sent_message && isset($sent_message['result']['message_id'])) {
                     $new_notification_id = $sent_message['result']['message_id'];
-                    // logEvent("Уведомление для 'залипшего' успешно отправлено", ['chat_id' => $user['chat_id'], 'message_id' => $new_notification_id]);
+                    logEvent("Уведомление для 'залипшего' успешно отправлено", ['chat_id' => $user['chat_id'], 'message_id' => $new_notification_id]);
 
                     // Добавляем ID сработавшего триггера в массив
                     $sent_notifications[] = $best_notification_target;
