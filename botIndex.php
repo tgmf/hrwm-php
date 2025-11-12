@@ -473,16 +473,30 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                 if ($prevStepType === 'trigger') {
                     logEvent("Пропускаем действия 'При уходе' для триггерного шага.");
                 } else {
+                    // Check if scenario has save_all_steps_to_history enabled
+                    $sql_scenario_setting = "SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+                    $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], false, true);
+                    $save_all_steps_to_history = !empty($scenario_settings['save_all_steps_to_history']) ? (int)$scenario_settings['save_all_steps_to_history'] : 0;
+
+                    // Check if previous step has saveUserAnswer action
                     $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();
+                    $hasSaveUserAnswer = false;
+                    
                     foreach ($actionsOnExit as $action) {
                         $hook = isset($action['hook']) ? $action['hook'] : 'process';
-                        if ($hook === 'process' || $hook === 'validate') {
-                            if ($action['function'] === 'saveUserAnswer') {
-                                logEvent("Действие 'При уходе': Сохраняем ответ с предыдущего шага.");
-                                $historyData = buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
-                                $actionHandler->saveUserAnswer(['historyData' => $historyData]);
-                            }
+                        if (($hook === 'process' || $hook === 'validate') && $action['function'] === 'saveUserAnswer') {
+                            $hasSaveUserAnswer = true;
+                            break;
                         }
+                    }
+                    
+                    // Save if: (1) has saveUserAnswer action, OR (2) save_all_steps_to_history is enabled
+                    if ($hasSaveUserAnswer || $save_all_steps_to_history) {
+                        logEvent("Действие 'При уходе': Сохраняем шаг в историю.", [
+                            'reason' => $hasSaveUserAnswer ? 'saveUserAnswer action' : 'save_all_steps_to_history enabled'
+                        ]);
+                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
+                        $objHistory->saveFsmStep($historyData);
                     }
                 }
             }
@@ -514,9 +528,33 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+
+    // Get current_try_with_tag for context
+    $current_try_with_tag = isset($fsmStateResult[0]['current_try_with_tag']) 
+        ? $fsmStateResult[0]['current_try_with_tag'] 
+        : null;
+
+    // Parse tag counters
+    $tag_counters = array();
+    if ($current_try_with_tag) {
+        $tag_counters = json_decode($current_try_with_tag, true);
+        if (!is_array($tag_counters)) {
+            $tag_counters = array();
+        }
+    }
+
     $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 0;
     if (!isset($runtime_context['attempt_count'])) $runtime_context['attempt_count'] = $attempt_count;
 
+    // Add to runtime context
+    if (!isset($runtime_context['attempt_count'])) {
+        $runtime_context['attempt_count'] = $attempt_count;
+    }
+    // Also add full tag counters for advanced usage
+    if (!isset($runtime_context['tag_counters'])) {
+        $runtime_context['tag_counters'] = $tag_counters;
+    }
+    
     // Get AI assessment data if not already in context
     if (!isset($runtime_context['ai_overall_score'])) {
         $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $attempt_count);
@@ -964,70 +1002,6 @@ function getTargetFromCallback($data)
     }
     $target_state_key = end($target_parts);
     return array($target_state_key, 'scenario', null);
-}
-
-/**
- * Собирает данные для истории
- */
-function buildHistoryData($callback_data, $user_input_text, $stepData, $userState, $id_user, $id_bot, $id_scenario)
-{
-    $history = array(
-        'id_user' => $id_user,
-        'id_bot' => $id_bot,
-        'id_scenario' => $id_scenario,
-        'module_key' => $userState['module_key'],
-        'module_id' => $userState['module_id'],
-        'chat_id' => $userState['chat_id'],
-        'state_key' => $userState['current_state'],
-        'id_info_block' => $stepData['id_state'],
-        'text_info_block' => $stepData['message_text'],
-        'date_time_created' => date('Y-m-d H:i:s'),
-        'num_try' => $userState['current_try']
-    );
-    if ($callback_data && strpos($callback_data, '|') !== false) {
-        $parts = explode('|', $callback_data);
-        $params_str = isset($parts[1]) ? $parts[1] : '';
-        parse_str($params_str, $params);
-        $text_answer = '';
-        $keyboard = json_decode($stepData['keyboard_json'], true);
-        if ($keyboard && isset($keyboard['inline_keyboard'])) {
-            foreach ($keyboard['inline_keyboard'] as $row) {
-                foreach ($row as $button) {
-                    if ($button['callback_data'] === $callback_data) {
-                        $text_answer = $button['text'];
-                        break 2;
-                    }
-                }
-            }
-        }
-        $history['text_answer'] = $text_answer;
-        $answer_parts = explode(':', $parts[0]);
-        $history['answer'] = end($answer_parts);
-        $history['score'] = isset($params['s']) ? (int)$params['s'] : 0;
-    } else {
-        $history['text_answer'] = $user_input_text;
-        $history['answer'] = $user_input_text;
-        $history['score'] = 0;
-    }
-
-    // Extract AI assessment params from stepData actions
-    $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : [];
-    foreach ($actions as $action) {
-        if (isset($action['function']) && $action['function'] === 'saveUserAnswer') {
-            // Make sure params exists and is an array with content
-            if (!empty($action['params']) && is_array($action['params'])) {
-                if (isset($action['params']['ai_assess_flag'])) {
-                    $history['ai_assess_flag'] = (int)$action['params']['ai_assess_flag'];
-                }
-                if (isset($action['params']['ai_assess_prompt'])) {
-                    $history['ai_assess_prompt'] = $action['params']['ai_assess_prompt'];
-                }
-            }
-            break;
-        }
-    }
-
-    return $history;
 }
 
 /**

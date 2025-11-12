@@ -89,7 +89,7 @@ class History extends Base
             'module_id', 'chat_id', 'state_key', 'id_info_block',
             'text_info_block', 'text_answer', 'answer', 'score',
             'ai_assess_flag', 'ai_assess_prompt', 'ai_score',
-            'num_try', 'date_time_created'
+            'num_try', 'block_tags', 'is_answer', 'date_time_created'
         );
 
         $columns_for_sql = array();
@@ -119,7 +119,110 @@ class History extends Base
         return $result ? true : false;
     }
 
+    /**
+     * Builds history data array from step and user state
+     * 
+     * @param string|null $callback_data Callback data from button click
+     * @param string|null $user_input_text Text input from user
+     * @param array $stepData Step data from fsm_states
+     * @param array $userState User state from fsm_subscribers
+     * @param int $id_user User ID
+     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
+     * @return array History data ready for saveFsmStep()
+     */
+    public function buildHistoryData($callback_data, $user_input_text, $stepData, $userState, $id_user, $id_bot, $id_scenario)
+    {
+        $history = array(
+            'id_user' => $id_user,
+            'id_bot' => $id_bot,
+            'id_scenario' => $id_scenario,
+            'module_key' => $userState['module_key'],
+            'module_id' => $userState['module_id'],
+            'chat_id' => $userState['chat_id'],
+            'state_key' => $userState['current_state'],
+            'id_info_block' => $stepData['id_state'],
+            'text_info_block' => $stepData['message_text'],
+            'date_time_created' => date('Y-m-d H:i:s'),
+            'block_tags' => null,
+            'num_try' => null,
+            'is_answer' => 0
+        );
+        
+        // Determine block_tags and primary_tag
+        $primary_tag = 'default'; // Fallback for backward compatibility
+        
+        if (!empty($stepData['block_tags'])) {
+            $history['block_tags'] = $stepData['block_tags'];
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            
+            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
+                $primary_tag = $block_tags_array[0]; // First tag is primary
+            }
+        }
+        // else: block_tags stays NULL, primary_tag stays 'default'
+        
+        // Populate num_try based on primary_tag counter
+        if (!empty($userState['current_try_with_tag'])) {
+            $tag_counters = json_decode($userState['current_try_with_tag'], true);
+            if (is_array($tag_counters) && isset($tag_counters[$primary_tag])) {
+                $history['num_try'] = (int)$tag_counters[$primary_tag];
+            }
+        }
+        // else: num_try stays NULL (counter doesn't exist yet for this tag)
+        
+        // Check if this step has saveUserAnswer action
+        $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : array();
+        
+        foreach ($actions as $action) {
+            if (isset($action['function']) && $action['function'] === 'saveUserAnswer') {
+                $history['is_answer'] = 1;
+                
+                // Extract AI assessment params if present
+                if (!empty($action['params']) && is_array($action['params'])) {
+                    if (isset($action['params']['ai_assess_flag'])) {
+                        $history['ai_assess_flag'] = (int)$action['params']['ai_assess_flag'];
+                    }
+                    if (isset($action['params']['ai_assess_prompt'])) {
+                        $history['ai_assess_prompt'] = $action['params']['ai_assess_prompt'];
+                    }
+                }
+                break;
+            }
+        }
+        
+        // Handle callback data (button clicks)
+        if ($callback_data && strpos($callback_data, '|') !== false) {
+            $parts = explode('|', $callback_data);
+            $params_str = isset($parts[1]) ? $parts[1] : '';
+            parse_str($params_str, $params);
+            
+            $text_answer = '';
+            $keyboard = json_decode($stepData['keyboard_json'], true);
+            if ($keyboard && isset($keyboard['inline_keyboard'])) {
+                foreach ($keyboard['inline_keyboard'] as $row) {
+                    foreach ($row as $button) {
+                        if ($button['callback_data'] === $callback_data) {
+                            $text_answer = $button['text'];
+                            break 2;
+                        }
+                    }
+                }
+            }
+            
+            $history['text_answer'] = $text_answer;
+            $answer_parts = explode(':', $parts[0]);
+            $history['answer'] = end($answer_parts);
+            $history['score'] = isset($params['s']) ? (int)$params['s'] : 0;
+        } else {
+            // Handle text input
+            $history['text_answer'] = $user_input_text;
+            $history['answer'] = $user_input_text;
+            $history['score'] = 0;
+        }
 
+        return $history;
+    }
 
     /**
      * Считает сумму баллов для конкретной попытки пользователя.
@@ -185,7 +288,7 @@ class History extends Base
      * @param int $id_bot ID бота
      * @param int $id_scenario ID сценария
      * @param int $try_number Номер попытки
-     * @param bool $flat If true, returns flattened data for variable replacement. If false, returns structured data with questions array.
+    * @param bool $flat Если true, возвращает уплощенные данные для замены переменных. Если false, возвращает структурированные данные с массивом вопросов.
      * @return array Массив с данными AI оценки или значения по умолчанию
      */
     public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $try_number, $flat = true)

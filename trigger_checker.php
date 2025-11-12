@@ -31,7 +31,7 @@ require_once __DIR__ . '/logger.php';
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';
 
-logEvent("--- [CRON START] Запуск скрипта проверки триггеров ---");
+logEvent("[CRON START] Запуск скрипта проверки триггеров");
 
 $config = require(__DIR__ . '/config.php');
 require_once 'classes/requireClasses.php';
@@ -60,7 +60,8 @@ $sql = "SELECT
             fsm.last_notification_message_id, 
             fsm.last_bot_message_id, 
             bots.token, 
-            fsm.current_try, 
+            fsm.current_try,
+            fsm.current_try_with_tag,
             fsm.sent_relative_triggers 
         FROM 
             fsm_subscribers AS fsm 
@@ -272,7 +273,7 @@ if (empty($stuck_users)) {
             // =======================================================================
 
             if ($best_notification_target) {
-                logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
+                // logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
                 $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target, null, null);
                 if (empty($notification_step_data_array)) continue;
 
@@ -346,6 +347,25 @@ if (empty($stuck_users)) {
 
                     // Добавляем ID сработавшего триггера в массив
                     $sent_notifications[] = $best_notification_target;
+                    
+                    // Save to fsm_states_history
+                    $notification_step_data = $notification_step_data_array[0];
+
+                    // Get user's current FSM state for building history
+                    $userStateCron = $objFSM->getCurrentState($user['chat_id'], $user['id_bot']);
+                    if (!empty($userStateCron[0])) {
+                        $historyData = $objHistory->buildHistoryData(
+                            null, // no callback_data for cron notification
+                            null, // no user_input_text
+                            $notification_step_data, // the notification step
+                            $userStateCron[0], // user state
+                            $user['id_user'], // from bots table join
+                            $user['id_bot'],
+                            $user['id_scenario']
+                        );
+                        $objHistory->saveFsmStep($historyData);
+                        logEvent("Сохранена нотификация в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
+                    }
 
                     $sql_update = "UPDATE fsm_subscribers SET
                                     stuck_on_step = COALESCE(stuck_on_step, :original_step),
@@ -493,10 +513,24 @@ if (empty($tasks)) {
                         if ($sent_message && isset($sent_message['result']['message_id'])) {
                             logEvent('Напоминание успешно отправлено', ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
                             $new_notification_id = $sent_message['result']['message_id'];
-
                             $target_step_key = $condition['target'];
+                            
+                            // Get user's current FSM state
+                            $userStateCron = $objFSM->getCurrentState($task['chat_id'], $task['id_bot']);
+                            if (!empty($userStateCron[0])) {
+                                $historyData = $objHistory->buildHistoryData(
+                                    null, // no callback_data
+                                    null, // no user_input_text  
+                                    $step, // notification step data (already loaded above)
+                                    $userStateCron[0], // user state
+                                    $task['id_user'], // from JOIN
+                                    $task['id_bot'],
+                                    $task['id_scenario']
+                                );
+                                $objHistory->saveFsmStep($historyData);
+                                logEvent("Сохранена нотификация в историю", ['chat_id' => $task['chat_id'], 'step' => $target_step_key]);
+                            }
 
-                            // ИСПРАВЛЕННЫЙ ЗАПРОС:
                             // 1. Записываем ID нового уведомления в last_notification_message_id
                             // 2. Обнуляем last_bot_message_id, чтобы он больше не мешал
                             // 3. Обновляем текущее состояние пользователя
