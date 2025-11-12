@@ -17,7 +17,7 @@ class Tests extends Base
 		// определяем таблицы из конфига 
 		$this->tabletests = $this->getFromConfig('tables.tests'); 
 		$this->tablebots = $this->getFromConfig('tables.bots');
-		$this->tablescenarios = $this->getFromConfig('tables.scenarios');
+		$this->tableScenarios = $this->getFromConfig('tables.scenarios');
 		$this->tableTest = $this->getFromConfig('tables.test');
 		
 		// определяем редирект на котроллер profile из конфига 
@@ -1061,7 +1061,7 @@ public function setViewStatusByFilterInTests(
             // --- Шаг 1.2: Получаем информацию о боте, к которому привязан сценарий ---
             $query_bot_info = "
                 SELECT b.id_bot, b.bot_name_user, b.bot_name_tg
-                FROM {$this->tablescenarios} s
+                FROM {$this->tableScenarios} s
                 JOIN {$this->tablebots} b ON s.id_bot = b.id_bot
                 WHERE s.id_scenario = :id_scenario LIMIT 1
             ";

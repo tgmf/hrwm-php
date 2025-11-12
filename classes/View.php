@@ -9,9 +9,7 @@ class View extends Base
 		
 		// определяем  из конфига  
 		$this-> siteKey = $this->getFromConfig('tokens.RecaphaSiteKey');
-		  
     }	
-	
 	// получаем доступ к объекту objBots
 	public function getobjBots(Bots $objBots)
 	{
@@ -25,7 +23,6 @@ class View extends Base
 			$this->objBots = $objBots;
 		}
 	}	
-	
 	
 /*****************************************************************************************************************
                                             КНОПКА КОРЗИНА (с кастомизацией стилей)
@@ -61,10 +58,6 @@ function viewBasket(
         ';
     }
 }
-
-
-
-
  
 /*****************************************************************************************************************
 											Header ЗАГОЛОВОК
@@ -82,7 +75,6 @@ function viewHeader($col, $position, $offset, $header, $headerSize) {
         </div>
     </div>';
 }
-	
 	
  /*****************************************************************************************************************
  *
@@ -109,7 +101,6 @@ function viewHeader($col, $position, $offset, $header, $headerSize) {
  *  $maxlength       — Максимальная длина ввода
  *
  *****************************************************************************************************************/
-
 function viewInput(
     $id_input, 
 	$col, 
@@ -182,8 +173,6 @@ function viewInput(
         echo $output;
     }
 }
-
-
 
 /*****************************************************************************************************************
  *
@@ -327,31 +316,24 @@ function veiw_one_button(
 				<ul class="dropdown-menu" aria-labelledby="'.$id[$i][0].'">
 			';
 
-for ($x = 1; $x < $count_items; $x++) {
-	echo '
-	<li>
-		<a 
-			class="dropdown-item '.$class[$i].'" 
-			id="'.$id[$i][$x].'" 
-			href="'.(!empty($href[$i][$x]) ? $href[$i][$x] : '#').'"
-		>
-			'.$names_of_sect[$i][$x].'
-		</a>
-	</li>
-	';
-}
-
-			echo '
-				</ul>
-			</li>
-			';
+			for ($x = 1; $x < $count_items; $x++) {
+				echo '
+				<li>
+					<a 
+						class="dropdown-item '.$class[$i].'" 
+						id="'.$id[$i][$x].'" 
+						href="'.(!empty($href[$i][$x]) ? $href[$i][$x] : '#').'"
+					>
+						'.$names_of_sect[$i][$x].'
+					</a>
+				</li>
+				';
+			}
+			echo '</ul></li>';
 		}
 	}
 
-	echo '
-			</ul>
-	';
-
+	echo '</ul>';
 	// Поиск справа
 	if ($search_on_off == 'on') {
 		echo '
@@ -366,24 +348,18 @@ for ($x = 1; $x < $count_items; $x++) {
 			</form>
 		';
 	}
-
 	echo '
 		</div>
 	</div>
 </nav>
 ';
 }
-
-
- 
 		 
 /*****************************************************************************************************************
 											
 											textarea //  
 											
 *****************************************************************************************************************/
- 	
-	
 // Метод для вывода или возврата текстового поля <textarea> с параметрами оформления под Bootstrap 5.3
 function viewTextarea(	
     $id_area,         // ID элемента
@@ -436,7 +412,6 @@ function viewTextarea(
         echo $textarea;
     }
 }
-
 
 /**
  * Вывод обычной текстовой кнопки, открывающей модальное окно.
@@ -498,8 +473,6 @@ function view_modal_text_button(
     </div>';
 }
 
-	
- 
 /**
  * Вывод одной иконки-кнопки, открывающей модальное окно.
  *
@@ -511,7 +484,6 @@ function view_modal_text_button(
  * @param string $footer_buttons HTML-кнопки для футера модального окна (например, форма или <button>)
  * @param string $tooltip Подсказка при наведении
  */
- 
 function view_modal_icon_button(
     $icon_class, 
     $btn_class, 
@@ -570,18 +542,12 @@ function view_modal_icon_button(
         </div>
     </div>';
 }
-
-
- 
- 
 		 
 /***********************************************************************************************************************************************************************
 											
 											ПАНЕЛЬ МАДАЛЬНЫХ КНОПОК В ПОДВАЛЕ  
 											
 ***********************************************************************************************************************************************************************/
- 	
-	
 function view_modal_buttons(
 		$names, 
 		$classes, 
@@ -607,13 +573,11 @@ function view_modal_buttons(
                 data-bs-target="#' . $targets[$i] . '"
             >' . $names[$i] . '</button>';
     }
-
     echo '
             </div>
         </div>
     </div>';
 }
-
 
 function view_modal_buttons_not_nav(
 		$names, 
@@ -641,7 +605,6 @@ function view_modal_buttons_not_nav(
         </div>
     </div>';
 }
-
 
 function view_modal_windows(
 		$ids, 
@@ -684,7 +647,6 @@ function view_modal_windows(
     }
 }
 
-
 function btn_into_modal(
 		$text, 
 		$type, 
@@ -714,19 +676,12 @@ function btn_into_modal(
 		</button>
 		';
 }
-
-
-
-
-
 		 
 /*****************************************************************************************************************
 											
 											ТАБЛИЦА С БОТАМИ //  
 											
 *****************************************************************************************************************/
- 	
-
 function viewBotsTable(
 		$MassBots, 	// массив с ботами
 		$header,	// заголовок
@@ -1317,7 +1272,6 @@ function viewSubscribersTable(
 				</td>
             </tr>';
     }
-
     // Закрываем таблицу и контейнер
     echo '
             </tbody>
@@ -1325,15 +1279,11 @@ function viewSubscribersTable(
     </div>';
 }
 
-
-
 /*****************************************************************************************************************
 											
 											ТАБЛИЦА С ИСТОРИЕЙ ВЗАИМОДЕЙСТВИЯ С ПОДПИСЧИКОМ
 											
 *****************************************************************************************************************/
- 	
-
 function viewHistoryTGUser(
 		$MassHistoryData, 	// получить из истории взаимодействия пользователя ТГ данные по боту id_bot_history_tg_user и chat_id
 		$header,				// заголовок
@@ -1347,31 +1297,6 @@ function viewHistoryTGUser(
 		
         return; // Выход из функции
     }
-
-/*     echo '<pre>';
-	//print_r($MassHistoryData);
-    echo '<pre>'; */
-
-/*
-id 
-id_user
-id_bot
-id_scenario
-module_key
-module_id
-chat_id
-type_text
-id_info_block
-state_key
-text_info_block
-text_answer
-answer
-score
-date_time_created
-
-*/
-
-
     // Начинаем вывод HTML-контейнера для таблицы
 
 echo '
@@ -1393,14 +1318,10 @@ echo '
             <tbody>
 ';
 	
-	
-
     // Проходимся по массиву
     foreach ($MassHistoryData as $row) 
 	{
         // Получаем значения полей, экранируем для безопасности (htmlspecialchars)
-
- 
 		// id   
         $id = htmlspecialchars($row['id']);
 		// id_user   
@@ -1439,7 +1360,6 @@ echo '
 		$text_answer = str_replace(["\\n", "\n"], '', $text_answer); 
 		$text_answer = str_replace(["\\"], '', $text_answer);
 		
-		
 		// answer   
         $answer = $row['answer'];
 		// score   
@@ -1447,7 +1367,6 @@ echo '
 		// date_time_created   
         $date_time_created = $row['date_time_created'];
   
-		
         // Выводим одну строку таблицы с данными бота
         echo '	
             <tr> 
@@ -1464,7 +1383,6 @@ echo '
         </table>
     </div></div>';
 }
-
 
 /**
  * Генерирует HTML-код select (выпадающий список) из любого массива данных.
@@ -1525,8 +1443,6 @@ public function generateSelect(
     return $html;
 }
 
-
-
 /**
  * Генерирует HTML-код select (выпадающий список) с Bootstrap 5.3
  *
@@ -1545,7 +1461,6 @@ public function ViewSelect(
 		$label = null				//
 )
 {
-	
     // Начинаем формировать HTML
     $html = '<div class="mb-3">';
 
@@ -1564,7 +1479,6 @@ public function ViewSelect(
 				class="form-select"
 				form="' . htmlspecialchars($form) . '"
 				>';
-
 
 	// проверяем есть ли боты ввобще 
 	if( empty($AllGetBots)){exit();}
@@ -1614,8 +1528,6 @@ public function ViewSelect(
 
     return $html;
 }
-
-
 
 public function ViewSelectBots(
     $form,
@@ -1684,8 +1596,6 @@ public function ViewSelectBots(
     return $html;
 }
 
-
-
 // Универсальный селект из произвольного массива
 public function viewSelectFromArray(
     $form,
@@ -1734,11 +1644,6 @@ public function viewSelectFromArray(
 
     return $html;
 }
-
-
-
-
-
 
 public function ViewRadio(
     $form,
@@ -1804,13 +1709,11 @@ public function ViewRadio(
     return $html;
 }
 
-		 
 /*****************************************************************************************************************
 											
 											ТАБЛИЦА СО СЦЕНАРИЯМИ 
 											
 *****************************************************************************************************************/
- 	
 
 function viewScenariosTable(
 		$AllScenarios, 			// массив СО СЦЕНАРИЯМИ
@@ -1835,23 +1738,6 @@ function viewScenariosTable(
 			$timestamp = strtotime($date_time_created);
 			return strftime('%e %B %Y года в %H:%M', $timestamp);
 		}
-		
-/*     echo '<pre>';
-	//print_r($AllScenarios); 
-    echo '<pre>'; */
-
-/*
-
-id_scenario
-id_user
-id_bot
-date_time_created
-status
-name
-comment 
-
-*/
-
 
     // Начинаем вывод HTML-контейнера для таблицы
     echo '
@@ -1912,6 +1798,9 @@ comment
 		// google_location
 		$value_google_location = htmlspecialchars($row['google_location']);
 
+		// save_all_steps_to_history
+		$value_save_all_steps_to_history = isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0;
+
 		foreach( $AllGetBots as $row)
 		{
 			$bot_name_user_by_bots = htmlspecialchars($row['bot_name_user']); 
@@ -1937,28 +1826,18 @@ comment
             <tr>';
 				if($t == 1)
 					{				
-						echo '				
-							<td>
-								'.$id_bot_.' 
-								<a href="https://t.me/' . $bot_name_tg . '" target="_blank">@' . $bot_name_tg . ' </a> '.$bot_name_user.'
-							</td>	
-						';			
+						echo '<td>'.$id_bot_.'<a href="https://t.me/' . $bot_name_tg . '" target="_blank">@' . $bot_name_tg . ' </a> '.$bot_name_user.'</td>';			
 					}	
 					if($t == '')
 					{				
-						echo '				
-							<td>
-								-
-							</td>	
-						';			
+						echo '<td> - </td>';					
 					}			
 			 
-  echo '		<td
+ 		 echo '<td
 					data-bs-toggle="tooltip" 
 					data-bs-placement="top" 
 					title="Комментарий: '.$comment.'"				
 				>';
-
 
 			$scenario_name = $this-> viewInput(
 				'scenario_name',      	// ID элемента
@@ -2142,6 +2021,27 @@ comment
 				'google_location',    	            // $name
 				50      				            // $maxlength
 			);
+
+			// Checkbox для save_all_steps_to_history
+			$checked_save_all_steps_to_history = ($value_save_all_steps_to_history == 1) ? 'checked' : '';
+			$save_all_steps_to_history_checkbox = $this->viewCheckbox(
+				12,                                          // $col - ширина колонки
+				0,                                           // $offset - смещение
+				'save_all_steps_to_history',                 // $name - имя чекбокса
+				'settings_scenario'.$id_scenario,            // $form - ID формы
+				'Сохранять все шаги в историю',              // $label - текст рядом с чекбоксом
+				'save_all_steps_to_history'.$id_scenario,    // $id - ID чекбокса
+				'1',                                         // $value - значение
+				'',                                          // $class - дополнительные классы
+				$checked_save_all_steps_to_history,          // $checked - 'checked' если выбран
+				'return'                                     // $viewOrReturn - вернуть строку
+			);
+			// Добавляем helptext после checkbox
+			$save_all_steps_to_history_checkbox = str_replace(
+				'</div>',
+				'<small class="form-text text-muted d-block mt-1">Если включено, все шаги будут сохраняться в историю. Если выключено, сохраняются только шаги с действием "Сохранить ответ пользователя".</small></div></div>',
+				$save_all_steps_to_history_checkbox
+			);
 		
 			// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
 			$this->view_modal_icon_button(
@@ -2149,7 +2049,7 @@ comment
 						'success',                // Цвет
 						'settings_scenario.'.$id_scenario,           // ID модалки
 						'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
-						$chat_ids.$group_chat_id.$google_credentials.$google_location_input,  // Содержимое
+						$chat_ids.$group_chat_id.$google_credentials.$google_location_input.$save_all_steps_to_history_checkbox  // Содержимое
 						
 						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
 							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
@@ -2222,10 +2122,6 @@ comment
     </div>';
 }
 
-
-
-
-
 	// универсальный метод для вывода любой таблицы с любыми данными 
 	function viewAnyTable(
 			$table,			// название таблицы
@@ -2241,14 +2137,8 @@ comment
 			заголовок таблицы 
 			массив со стилями таблицы, отступами, сколько в сетке блоков занимает, цвет и т.д. 
 			добавлять или не добавлять первой колонкой чекбоксы для выбора каждой строки 
-			
-			
-		
 		*/
 	}
-
-
-
 
 	// подменю слева в виде list  
 function viewList()
@@ -2265,610 +2155,591 @@ function viewList()
     ';
 }
 
-	
-
 /*****************************************************************************************************************
 											
 											ТАБЛИЦА С ТЕСТАМИ 
 											
 *****************************************************************************************************************/
- 	
-
-function viewTestsListTable(
-		$Tests, 			// массив всех тестов по id_user
-		$AllFromTest, 			//массив всех тестов из таблицы test
-		$AllGetScenarios, 	// массив со сценариями
-		$header,			// заголовок
-		$styleTread,		// класс шапки таблицы table-success sticky-top
-		$typeTable			// 
-)
-{
-    // Проверяем, есть ли в массиве данные о ботах
-    if (empty($Tests)) 
+	function viewTestsListTable(
+			$Tests, 			// массив всех тестов по id_user
+			$AllFromTest, 			//массив всех тестов из таблицы test
+			$AllGetScenarios, 	// массив со сценариями
+			$header,			// заголовок
+			$styleTread,		// класс шапки таблицы table-success sticky-top
+			$typeTable			// 
+	)
 	{
-        // Если массив пустой — выводим сообщение об отсутствии данных
-		
-        return; // Выход из функции
-    }
-
-		function formatHumanDate($date_time_created) 
+		// Проверяем, есть ли в массиве данные о ботах
+		if (empty($Tests)) 
 		{
-			setlocale(LC_TIME, 'ru_RU.UTF-8'); // для Linux
-			// setlocale(LC_TIME, 'russian'); // для Windows
-			$timestamp = strtotime($date_time_created);
-			return strftime('%e %B %Y года в %H:%M', $timestamp);
-		}
-
-
-
-/*     echo '<pre>';
-	print_r($AllGetScenarios); 
-    echo '<pre>'; */
- 
-
-
-    // Начинаем вывод HTML-контейнера для таблицы
-    echo '
-    <div class="table-responsive border rounded shadow mb-4"> 
-        <!-- Заголовок блока -->
-        <div class="text-center p-3 border-bottom fw-bold"><h3>'.$header.'</h3></div>
-		
-        <!-- Начало таблицы -->
-        <table class="table table-hover table-bordered mb-0">
-            <!-- Заголовок таблицы -->
-            <thead class="'.$styleTread.'">
-                <tr>
-					<th>Связанные боты</th> 
-					<th>Связанные сценарии</th> 
-					<th>Название теста</th>
-					<th>Статус</th>
-					<th>Действия</th>
-					<th>Прогресс-бар</th>
-                </tr>
-            </thead>
-            <tbody>
-    ';
-
-    // Проходимся по массиву тем
-    foreach ($Tests as $row) 
-	{
-		// обнулим переменную со списком сценариев в чекбоксах 
-		$Checkboxes = '';
-		
-        // Получаем значения полей, экранируем для безопасности (htmlspecialchars)
-		
-		// id_test   
-        $id_test = htmlspecialchars($row['id_test']);
-		// id_user   
-        $id_user = htmlspecialchars($row['id_user']);
-		// id_scenario   
-        $id_scenario_by_test = htmlspecialchars($row['id_scenario']); 
-		// echo 'id_scenario_by_test '.$id_scenario_by_test.'<br>';
-		// progress_bar   
-        $progress_bar = htmlspecialchars($row['progress_bar']); 
-		// echo 'progress_bar '.$progress_bar.'<br>';
-		
-		// name_scenario   
-        $name_scenario = $row['name_scenario']; 
-		//print_r($name_scenario);
-		
-		// Получаем и раскодируем JSON-поля
-		$id_bot         = $row['id_bot'];
-		$bot_name_tg    = $row['bot_name_tg'];
-		$bot_name_user  = $row['bot_name_user'];
-
-		$score_system  = $row['score_system'];
-		//print_r($score_system);
-		
-		 
-		if ($bot_name_tg !== '-') 
-		{
-			// НЕ используем htmlspecialchars на теге <a>
-			$tg = '<a href="https://t.me/' . $bot_name_tg . '" target="_blank">@' . $bot_name_user . '</a>';
-			$result = "[{$id_bot}] {$tg} ({$bot_name_user})"; 
-		} 
-		else 
-		{
-			$result = '-';
-		}
-
- 
-		 
-		// name   
-        $name = htmlspecialchars($row['name']);
-		// status   
-        $status = htmlspecialchars($row['status']);
-		if( $status === 'Не связан' ){$style_status = 'secondary';} 
-		if( $status === 'Подключен' ){$style_status = 'success';} 
-		if( $status === 'Отключен' ){$style_status = 'secondary';} 
-		if( $status === 'Ошибка' ){$style_status = 'danger';} 
-		if( $status === 'Удален' ){$style_status = 'danger';} 
-		if( $status === 'Восстановлен' ){$style_status = 'primary';} 
-		 
-		// date_time_created   
-        $date_time_created = htmlspecialchars($row['date_time_created']);
-		$date_time_created =  formatHumanDate($date_time_created);
-				
-		// comment   
-        $comment = htmlspecialchars($row['comment']); 
-		
-		// Выводим одну строку таблицы с данными теста ['.$id_test.'] '.$name.'   '.$bot_name_user.' '.$bot_name_tg.'
-        echo '	
-            <tr> 
-				<td>'.$result.'</td>  
-				<td>'.$name_scenario.'</td>  
-				<td
-					data-bs-toggle="tooltip" 
-					data-bs-placement="top" 
-					title="Комментарий: '.$comment.'"				
-				>';
-				
-			$test_name = $this-> viewInput(
-				'test_name',      	// ID элемента
-				12,           			// Сколько колонок Bootstrap будет занимать контейнер
-				0,        				// Сколько колонок пропустить слева (отступ)
-				'required',      		// Атрибут required (обязательно к заполнению или нет)
-				'Имя теста',     	// Название над полем (Label)
-				'Напишите название теста',         // Маленький текст под полем (описание)
-				'',   					// Подсказка внутри поля
-				$position,      		// Позиционирование (например, text-center)
-				$class,        			// Дополнительные классы для input
-				$disabled,      		// Атрибут disabled (отключено или нет)
-				$name,         			// Значение input
-				'text',          		// Тип поля (text, password, email и т.д.)
-				'text-muted',           // Класс для описания (например, text-muted)
-				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
-				'formredact_info_test'.$id_test,           // Название формы (атрибут form)
-				'test_name',    	// Название поля (атрибут name)
-				100      				// Максимальная длина ввода
-			);				
-
-
-			$comment = $this-> viewInput(
-				'comment',      	// ID элемента
-				12,           			// Сколько колонок Bootstrap будет занимать контейнер
-				0,        				// Сколько колонок пропустить слева (отступ)
-				'',      		// Атрибут required (обязательно к заполнению или нет)
-				'Комментарий',     	// Название над полем (Label)
-				'Напишите комментарий',         // Маленький текст под полем (описание)
-				'',   					// Подсказка внутри поля
-				$position,      		// Позиционирование (например, text-center)
-				$class,        			// Дополнительные классы для input
-				$disabled,      		// Атрибут disabled (отключено или нет)
-				$comment,         			// Значение input
-				'text',          		// Тип поля (text, password, email и т.д.)
-				'text-muted',           // Класс для описания (например, text-muted)
-				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
-				'formredact_info_test'.$id_test,           // Название формы (атрибут form)
-				'comment',    	// Название поля (атрибут name)
-				100      				// Максимальная длина ввода
-			);	
-
- 
-			// модальное окно с кнопкой и иконкой 
-			$this->view_modal_text_button(
-						'['.$id_test.'] '.$name,           // Иконка
-						'',                // Цвет
-						'redact_info_test.'.$id_test,           // ID модалки
-						'Отредактировать',          // Заголовок
-						$test_name.$comment,  // Содержимое
-						
-						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=redact_info_test" id = "formredact_info_test'.$id_test.'">
-							<input type="hidden" name="id_test" value="'.$id_test.'"> 
-							<button type="submit" class="btn btn-success" name = "redact_info_test" form = "formredact_info_test'.$id_test.'">Выполнить</button>
-						</form>',
-						'Отредактировать',           // Подсказка при наведении 
-						$disabled
-			);				
-				
-		echo'	</td>
-
-				<td 
-					  data-bs-toggle="tooltip" 
-					  data-bs-placement="top" 
-					  title="Создан '.$date_time_created.'"
-					><span class="badge bg-'.$style_status.'">'.$status.'</span>
-				</td> 
-				
-				<td>';		
-		
-		// расфетчим массив со сценариями 
-		foreach( $AllGetScenarios as $row )
-		{
-			$id_scenario = $row['id_scenario'];
-			$id_bot = $row['id_bot'];
-			$id_user = $row['id_user'];
-			$name_scenario = $row['name'];
+			// Если массив пустой — выводим сообщение об отсутствии данных
 			
-		
-					// 
-					if( $id_scenario_by_test === $id_scenario )
-					{
-						$checked = 'checked';
-					
-						$Checkboxes .= $this->viewCheckbox(
-								$col,             // ширина колонки (например, 4)
-								$offset,          // смещение колонки (например, 2)
-								'id_scenario[]',            // имя чекбокса
-								'connect_test_scenario'.$id_test,            // ID формы
-								'['.$id_scenario.'] '.$name_scenario,            // текст рядом с чекбоксом
-								$id_scenario,              // ID чекбокса
-								'['.$id_scenario.'] '.$name_scenario,           // значение
-								$class,           // дополнительные классы
-								$checked,         // 'checked' если выбран
-								'return'     		// 'view' или 'return'
-						);	
-					}
-					else
-					{
-						$checked = '';
-						
-						$Checkboxes .= $this->viewCheckbox(
-								$col,             // ширина колонки (например, 4)
-								$offset,          // смещение колонки (например, 2)
-								'id_scenario[]',            // имя чекбокса
-								'connect_test_scenario'.$id_test,            // ID формы
-								'['.$id_scenario.'] '.$name_scenario,            // текст рядом с чекбоксом
-								$id_scenario,              // ID чекбокса
-								'['.$id_scenario.'] '.$name_scenario,           // значение
-								$class,           // дополнительные классы
-								$checked,         // 'checked' если выбран
-								'return'     		// 'view' или 'return'
-						);					
-					}				
+			return; // Выход из функции
+		}
 
-		} 
-		  // echo $id_test.'<br>';
-        
-			// 
-			$this->view_modal_icon_button(
-						'fa fa-link',           // Иконка
-						'success',                // Цвет
-						'connect_test_scenario.'.$id_test,           // ID модалки
-						'Связать со сценарием',          // Заголовок
-						$Checkboxes,  // Содержимое
-						
-						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=connect_test_scenario" id = "connect_test_scenario'.$id_test.'">
-							<input type="hidden" name="id_test" value="'.$id_test.'">
-							<button type="submit" class="btn btn-success" name = "connect_test_scenario">Выполнить</button>
-						</form>',
-						'Связать со сценарием',           // Подсказка при наведении 
-						$disabled
-			);
-					
-			// модальное окно Редактировать тест
-			$this->view_modal_icon_button(
-						'bi bi-pencil-square',           // Иконка
-						'success',                // Цвет
-						'redact_test.'.$id_test,           // ID модалки
-						'Редактировать тест',          // Заголовок
-						"Перейти к редактированию теста <b>[$id_test] $name </b>?",  // Содержимое
-
-						
-						'<form method="GET" action="https://tgbot.tech/siteRouter.php">
-							<input type="hidden" name="page" value="redact_test"> 
-							<input type="hidden" name="id_test" value="' . $id_test . '"> 
-							<button type="submit" class="btn btn-success" name="redact_test">Редактировать</button>
-						</form>',
-						'Редактировать тест',           // Подсказка при наведении 
-						$disabled
-			);		
-
-			$MassContentTest = '';
-			$MassContentTest .= '
-			<div class="maps_table position-relative"> <!-- фиксированный контейнер -->
-				<div class="scrollable-questions pe-2">
-					<ul id="sortable-list-' . $id_test . '" class="list-group sortable-list" data-idtest="' . $id_test . '">';
-
-			foreach ($AllFromTest as $rowAllFromTest) {
-				if ($id_test == $rowAllFromTest['id_test']) {
-					$id = $rowAllFromTest['id'];
-					$type_text = $rowAllFromTest['type_text'];
-					if( $type_text === 'QuestionVar' ){$type_text = 'Вопрос';}
-					if( $type_text === 'Story' ){$type_text = 'История';}
-					
-					$state_key = $rowAllFromTest['state_key'];
-					$message_text = $rowAllFromTest['message_text'];
-
-					// Удаляем управляющие символы и двойные обратные слэши
-					$message_text = str_replace(['\\n', "\n", "\r", "\\"], '', $message_text);
-					$message_text = strip_tags($message_text); // если вдруг в тексте есть HTML
-
-					// Обрезаем до 100 символов, добавляем троеточие
-					$preview_text = mb_strlen($message_text) > 200
-						? mb_substr($message_text, 0, 200) . '...'
-						: $message_text;
-
-					// Добавляем элемент списка
-					$MassContentTest .= '<li class="list-group-item text-truncate" data-id="' . $id . '" title="' . htmlspecialchars($message_text) . '">';
-					$MassContentTest .= '[' .$state_key . '] <b>' . $type_text . '</b> ' . $preview_text;
-					$MassContentTest .= '</li>';
-				}
+			function formatHumanDate($date_time_created) 
+			{
+				setlocale(LC_TIME, 'ru_RU.UTF-8'); // для Linux
+				// setlocale(LC_TIME, 'russian'); // для Windows
+				$timestamp = strtotime($date_time_created);
+				return strftime('%e %B %Y года в %H:%M', $timestamp);
 			}
 
-
-
-			$MassContentTest .= '</ul></div></div>';
-
+		// Начинаем вывод HTML-контейнера для таблицы
+		echo '
+		<div class="table-responsive border rounded shadow mb-4"> 
+			<!-- Заголовок блока -->
+			<div class="text-center p-3 border-bottom fw-bold"><h3>'.$header.'</h3></div>
 			
-// модальное окно установить порядок элементов в тесте
-$this->view_modal_icon_button(
-    'bi-compass',           // Иконка
-    'success',                // Цвет
-    'order_test.'.$id_test,   // ID модалки
-    "Установить порядок элементов в тесте <b>[$id_test] $name </b>", // Заголовок
-    $MassContentTest,         // Содержимое (ваш UL/LI список)
-    
-    // --- ИЗМЕНЕНИЕ ЗДЕСЬ: ДОБАВЛЯЕМ id="form-order-ID" ---
-    '<form id="form-order-'.$id_test.'" method="POST" action="https://tgbot.tech/processing/tests/testProc.php">
-        <!-- Мы будем отправлять данные в наш универсальный обработчик -->
-        <input type="hidden" name="action" value="update_order_with_redirect"> <!-- Новый action! -->
-        <input type="hidden" name="id_test" value="' . $id_test . '"> 
-        <!-- Сюда JS добавит скрытое поле с порядком -->
-        <button type="submit" class="btn btn-success">Установить</button>
-    </form>',
-    'Установить порядок элементов в тесте', // Подсказка
-    $disabled,
-    'xl'
-);				 
+			<!-- Начало таблицы -->
+			<table class="table table-hover table-bordered mb-0">
+				<!-- Заголовок таблицы -->
+				<thead class="'.$styleTread.'">
+					<tr>
+						<th>Связанные боты</th> 
+						<th>Связанные сценарии</th> 
+						<th>Название теста</th>
+						<th>Статус</th>
+						<th>Действия</th>
+						<th>Прогресс-бар</th>
+					</tr>
+				</thead>
+				<tbody>
+		';
 
-			/*
-				Баллы проходные 
-				2 варианта подсчета
-				- счет % правильных ответов и ошибок, где 0 балов ошибка, 1 бал правильный ответ. считается доля правильных ответов от всего кол-ва вопросов
-				- счет суммы балов, когда считается сумма баллов по всем ответам и сравнивается с проходным балом 
-				
-				соответственно должно быть так, что есть чекбоксы или радио, которые для выбора системы подсчета 
-				а также должны быть инпуты для ввода значений проходного бала или % правильных ответов
-			
-
-$score_system
-stdClass Object ( [type] => percent [value] => 33 ) stdClass Object ( [type] => sum [value] => 55 ) stdClass Object ( [type] => none [value] => 0 )
-*/
-
-// Преобразуем JSON-строку в объект stdClass
-$decoded = json_decode($score_system);
-
-// Если удалось декодировать, берём значения из объекта, иначе устанавливаем значения по умолчанию
-$selected_type = isset($decoded->type) ? $decoded->type : 'none'; // Тип подсчёта: none, percent или sum
-$selected_value = isset($decoded->value) ? $decoded->value : 0;   // Значение (процент или сумма)
-
-
-						
-$form_id = 'set_score_form_' . $id_test; // Уникальный ID формы по ID теста
-
-$cont = '
-<form method="POST" action="https://tgbot.tech/siteRouter.php" id="' . $form_id . '">
-  <input type="hidden" name="page" value="score_test"> 
-  <input type="hidden" name="id_test" value="' . $id_test . '"> 
-  <input type="hidden" name="score_test" value="1">	
-
-  <div class="mb-3">
-	<label class="form-label"><strong>Выберите систему подсчета проходного балла:</strong></label>
-
-	<!-- Радиокнопка: Без проходной оценки -->
-	<div class="form-check">
-	  <input class="form-check-input" type="radio" 
-	         name="score_config[' . $id_test . '][score_type]" 
-	         id="none_type_' . $id_test . '" value="none" ' . ($selected_type === 'none' ? 'checked' : '') . '>
-	  <label class="form-check-label" for="none_type_' . $id_test . '">Без проходной оценки</label>
-	</div>
-
-	<!-- Радиокнопка: По проценту -->
-	<div class="form-check">
-	  <input class="form-check-input" type="radio" 
-	         name="score_config[' . $id_test . '][score_type]" 
-	         id="percent_type_' . $id_test . '" value="percent" ' . ($selected_type === 'percent' ? 'checked' : '') . '>
-	  <label class="form-check-label" for="percent_type_' . $id_test . '">По проценту правильных ответов</label>
-	</div>
-
-	<!-- Радиокнопка: По сумме -->
-	<div class="form-check">
-	  <input class="form-check-input" type="radio" 
-	         name="score_config[' . $id_test . '][score_type]" 
-	         id="sum_type_' . $id_test . '" value="sum" ' . ($selected_type === 'sum' ? 'checked' : '') . '>
-	  <label class="form-check-label" for="sum_type_' . $id_test . '">По сумме баллов</label>
-	</div>
-  </div>
-
-  <!-- Блок для процента -->
-  <div class="mb-3 ' . ($selected_type === 'percent' ? '' : 'd-none') . '" id="percent_block_' . $id_test . '">
-	<label for="pass_percent_' . $id_test . '" class="form-label">Процент правильных ответов (%)</label>
-	<input type="number" class="form-control" id="pass_percent_' . $id_test . '" 
-	       name="score_config[' . $id_test . '][pass_percent]" min="1" max="100" 
-	       placeholder="Например, 70" value="' . ($selected_type === 'percent' ? $selected_value : '') . '">
-  </div>
-
-  <!-- Блок для суммы -->
-  <div class="mb-3 ' . ($selected_type === 'sum' ? '' : 'd-none') . '" id="sum_block_' . $id_test . '">
-	<label for="pass_score_' . $id_test . '" class="form-label">Минимальная сумма баллов</label>
-	<input type="number" class="form-control" id="pass_score_' . $id_test . '" 
-	       name="score_config[' . $id_test . '][pass_score]" min="1" 
-	       placeholder="Например, 15" value="' . ($selected_type === 'sum' ? $selected_value : '') . '">
-  </div>
-</form>
-
-
-			<script>
-			document.addEventListener("DOMContentLoaded", function () {
-			  const formId = "' . $form_id . '";
-			  const radios = document.querySelectorAll("input[name=\'score_config[' . $id_test . '][score_type]\']");
-			  const percentBlock = document.getElementById("percent_block_' . $id_test . '");
-			  const sumBlock = document.getElementById("sum_block_' . $id_test . '");
-			  const percentInput = document.getElementById("pass_percent_' . $id_test . '");
-			  const sumInput = document.getElementById("pass_score_' . $id_test . '");
-			  const form = document.getElementById(formId);
-			  const submitBtn = document.getElementById("submit_btn_' . $id_test . '");
-
-			  function toggleBlocks() {
-				const selected = document.querySelector("input[name=\'score_config[' . $id_test . '][score_type]\']:checked");
-				const value = selected ? selected.value : null;
-
-				percentInput.required = false;
-				sumInput.required = false;
-
-				if (value === "percent") {
-				  percentBlock.classList.remove("d-none");
-				  sumBlock.classList.add("d-none");
-				  percentInput.required = true;
-				} else if (value === "sum") {
-				  percentBlock.classList.add("d-none");
-				  sumBlock.classList.remove("d-none");
-				  sumInput.required = true;
-				} else {
-				  percentBlock.classList.add("d-none");
-				  sumBlock.classList.add("d-none");
-				}
-			  }
-
-			  radios.forEach(r => r.addEventListener("change", toggleBlocks));
-			  toggleBlocks();
-
-			  submitBtn.addEventListener("click", function () {
-				const selected = document.querySelector("input[name=\'score_config[' . $id_test . '][score_type]\']:checked");
-				if (!selected) {
-				  alert("Выберите систему подсчета проходного балла.");
-				  return;
-				}
-
-				if (selected.value === "percent" && (!percentInput.value || percentInput.value <= 0 || percentInput.value > 100)) {
-				  alert("Введите корректный процент проходного балла.");
-				  return;
-				} else if (selected.value === "sum" && (!sumInput.value || sumInput.value <= 0)) {
-				  alert("Введите корректную сумму баллов.");
-				  return;
-				}
-
-				form.submit();
-			  });
-			});
-			</script>';
-
-			$this->view_modal_icon_button(
-			  'bi-trophy',
-			  'success',
-			  'score_test.' . $id_test,
-			  "Установить проходной балл <b>[$id_test] $name</b>",
-			  $cont,
-			  // Кнопка "Отправить" в футере рядом с "Отмена"
-			  '<button type="button" class="btn btn-success" id="submit_btn_' . $id_test . '">Установить</button>',
-			  'Установить проходной балл',
-			  $disabled,
-			  'lg'
-			);
-			
-			// модальное окно Удалить тест delete_test
-			$this->view_modal_icon_button(
-						'bi bi-trash',           // Иконка
-						'danger',                // Цвет
-						'delete_test.'.$id_test,           // ID модалки
-						'Удалить тест',          // Заголовок
-						"Вы действительно хотите удалить тест <b>[$id_test] $name </b>?",  // Содержимое
-						
-						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=delete_test" id = "delete_test'.$id_test.'">
-							<input type="hidden" name="id_test" value="'.$id_test.'">
-							<button type="submit" class="btn btn-danger" name = "delete_test" form = "delete_test'.$id_test.'">Удалить</button>
-						</form>',
-						'Удалить тест',           // Подсказка при наведении 
-						$disabled
-			);	
-			
-				
-			
-        echo '		
-				</td>';
-				
-		if($progress_bar === 'checked')
+		// Проходимся по массиву тем
+		foreach ($Tests as $row) 
 		{
-			$checkedProgress = 'checked';
+			// обнулим переменную со списком сценариев в чекбоксах 
+			$Checkboxes = '';
+			
+			// Получаем значения полей, экранируем для безопасности (htmlspecialchars)
+			
+			// id_test   
+			$id_test = htmlspecialchars($row['id_test']);
+			// id_user   
+			$id_user = htmlspecialchars($row['id_user']);
+			// id_scenario   
+			$id_scenario_by_test = htmlspecialchars($row['id_scenario']); 
+			// echo 'id_scenario_by_test '.$id_scenario_by_test.'<br>';
+			// progress_bar   
+			$progress_bar = htmlspecialchars($row['progress_bar']); 
+			// echo 'progress_bar '.$progress_bar.'<br>';
+			
+			// name_scenario   
+			$name_scenario = $row['name_scenario']; 
+			//print_r($name_scenario);
+			
+			// Получаем и раскодируем JSON-поля
+			$id_bot         = $row['id_bot'];
+			$bot_name_tg    = $row['bot_name_tg'];
+			$bot_name_user  = $row['bot_name_user'];
+
+			$score_system  = $row['score_system'];
+			//print_r($score_system);
+			
+			
+			if ($bot_name_tg !== '-') 
+			{
+				// НЕ используем htmlspecialchars на теге <a>
+				$tg = '<a href="https://t.me/' . $bot_name_tg . '" target="_blank">@' . $bot_name_user . '</a>';
+				$result = "[{$id_bot}] {$tg} ({$bot_name_user})"; 
+			} 
+			else 
+			{
+				$result = '-';
+			}
+
+			// name   
+			$name = htmlspecialchars($row['name']);
+			// status   
+			$status = htmlspecialchars($row['status']);
+			if( $status === 'Не связан' ){$style_status = 'secondary';} 
+			if( $status === 'Подключен' ){$style_status = 'success';} 
+			if( $status === 'Отключен' ){$style_status = 'secondary';} 
+			if( $status === 'Ошибка' ){$style_status = 'danger';} 
+			if( $status === 'Удален' ){$style_status = 'danger';} 
+			if( $status === 'Восстановлен' ){$style_status = 'primary';} 
+			
+			// date_time_created   
+			$date_time_created = htmlspecialchars($row['date_time_created']);
+			$date_time_created =  formatHumanDate($date_time_created);
+					
+			// comment   
+			$comment = htmlspecialchars($row['comment']); 
+			
+			// Выводим одну строку таблицы с данными теста ['.$id_test.'] '.$name.'   '.$bot_name_user.' '.$bot_name_tg.'
+			echo '	
+				<tr> 
+					<td>'.$result.'</td>  
+					<td>'.$name_scenario.'</td>  
+					<td
+						data-bs-toggle="tooltip" 
+						data-bs-placement="top" 
+						title="Комментарий: '.$comment.'"				
+					>';
+					
+				$test_name = $this-> viewInput(
+					'test_name',      	// ID элемента
+					12,           			// Сколько колонок Bootstrap будет занимать контейнер
+					0,        				// Сколько колонок пропустить слева (отступ)
+					'required',      		// Атрибут required (обязательно к заполнению или нет)
+					'Имя теста',     	// Название над полем (Label)
+					'Напишите название теста',         // Маленький текст под полем (описание)
+					'',   					// Подсказка внутри поля
+					$position,      		// Позиционирование (например, text-center)
+					$class,        			// Дополнительные классы для input
+					$disabled,      		// Атрибут disabled (отключено или нет)
+					$name,         			// Значение input
+					'text',          		// Тип поля (text, password, email и т.д.)
+					'text-muted',           // Класс для описания (например, text-muted)
+					'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
+					'formredact_info_test'.$id_test,           // Название формы (атрибут form)
+					'test_name',    	// Название поля (атрибут name)
+					100      				// Максимальная длина ввода
+				);				
+
+
+				$comment = $this-> viewInput(
+					'comment',      	// ID элемента
+					12,           			// Сколько колонок Bootstrap будет занимать контейнер
+					0,        				// Сколько колонок пропустить слева (отступ)
+					'',      		// Атрибут required (обязательно к заполнению или нет)
+					'Комментарий',     	// Название над полем (Label)
+					'Напишите комментарий',         // Маленький текст под полем (описание)
+					'',   					// Подсказка внутри поля
+					$position,      		// Позиционирование (например, text-center)
+					$class,        			// Дополнительные классы для input
+					$disabled,      		// Атрибут disabled (отключено или нет)
+					$comment,         			// Значение input
+					'text',          		// Тип поля (text, password, email и т.д.)
+					'text-muted',           // Класс для описания (например, text-muted)
+					'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
+					'formredact_info_test'.$id_test,           // Название формы (атрибут form)
+					'comment',    	// Название поля (атрибут name)
+					100      				// Максимальная длина ввода
+				);	
+
+	
+				// модальное окно с кнопкой и иконкой 
+				$this->view_modal_text_button(
+							'['.$id_test.'] '.$name,           // Иконка
+							'',                // Цвет
+							'redact_info_test.'.$id_test,           // ID модалки
+							'Отредактировать',          // Заголовок
+							$test_name.$comment,  // Содержимое
+							
+							'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=redact_info_test" id = "formredact_info_test'.$id_test.'">
+								<input type="hidden" name="id_test" value="'.$id_test.'"> 
+								<button type="submit" class="btn btn-success" name = "redact_info_test" form = "formredact_info_test'.$id_test.'">Выполнить</button>
+							</form>',
+							'Отредактировать',           // Подсказка при наведении 
+							$disabled
+				);				
+					
+			echo'	</td>
+
+					<td 
+						data-bs-toggle="tooltip" 
+						data-bs-placement="top" 
+						title="Создан '.$date_time_created.'"
+						><span class="badge bg-'.$style_status.'">'.$status.'</span>
+					</td> 
+					
+					<td>';		
+			
+			// расфетчим массив со сценариями 
+			foreach( $AllGetScenarios as $row )
+			{
+				$id_scenario = $row['id_scenario'];
+				$id_bot = $row['id_bot'];
+				$id_user = $row['id_user'];
+				$name_scenario = $row['name'];
 				
-				// предполагаем, что $checkedProgress содержит 'checked' или пустую строку
-				echo '
-					<td>
-						<div class="form-check form-switch">
-							<input 
-								class="form-check-input text-success Progress" 
-								type="checkbox" 
-								role="switch" 
-								id="progressToggle.' . $id_test . '"  
-								' . $checkedProgress . '
-							>
-						</div>
-					</td>
-				';	
+			
+						// 
+						if( $id_scenario_by_test === $id_scenario )
+						{
+							$checked = 'checked';
+						
+							$Checkboxes .= $this->viewCheckbox(
+									$col,             // ширина колонки (например, 4)
+									$offset,          // смещение колонки (например, 2)
+									'id_scenario[]',            // имя чекбокса
+									'connect_test_scenario'.$id_test,            // ID формы
+									'['.$id_scenario.'] '.$name_scenario,            // текст рядом с чекбоксом
+									$id_scenario,              // ID чекбокса
+									'['.$id_scenario.'] '.$name_scenario,           // значение
+									$class,           // дополнительные классы
+									$checked,         // 'checked' если выбран
+									'return'     		// 'view' или 'return'
+							);	
+						}
+						else
+						{
+							$checked = '';
+							
+							$Checkboxes .= $this->viewCheckbox(
+									$col,             // ширина колонки (например, 4)
+									$offset,          // смещение колонки (например, 2)
+									'id_scenario[]',            // имя чекбокса
+									'connect_test_scenario'.$id_test,            // ID формы
+									'['.$id_scenario.'] '.$name_scenario,            // текст рядом с чекбоксом
+									$id_scenario,              // ID чекбокса
+									'['.$id_scenario.'] '.$name_scenario,           // значение
+									$class,           // дополнительные классы
+									$checked,         // 'checked' если выбран
+									'return'     		// 'view' или 'return'
+							);					
+						}				
+
+			} 
+			// echo $id_test.'<br>';
+			
+				// 
+				$this->view_modal_icon_button(
+							'fa fa-link',           // Иконка
+							'success',                // Цвет
+							'connect_test_scenario.'.$id_test,           // ID модалки
+							'Связать со сценарием',          // Заголовок
+							$Checkboxes,  // Содержимое
+							
+							'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=connect_test_scenario" id = "connect_test_scenario'.$id_test.'">
+								<input type="hidden" name="id_test" value="'.$id_test.'">
+								<button type="submit" class="btn btn-success" name = "connect_test_scenario">Выполнить</button>
+							</form>',
+							'Связать со сценарием',           // Подсказка при наведении 
+							$disabled
+				);
+						
+				// модальное окно Редактировать тест
+				$this->view_modal_icon_button(
+							'bi bi-pencil-square',           // Иконка
+							'success',                // Цвет
+							'redact_test.'.$id_test,           // ID модалки
+							'Редактировать тест',          // Заголовок
+							"Перейти к редактированию теста <b>[$id_test] $name </b>?",  // Содержимое
+
+							
+							'<form method="GET" action="https://tgbot.tech/siteRouter.php">
+								<input type="hidden" name="page" value="redact_test"> 
+								<input type="hidden" name="id_test" value="' . $id_test . '"> 
+								<button type="submit" class="btn btn-success" name="redact_test">Редактировать</button>
+							</form>',
+							'Редактировать тест',           // Подсказка при наведении 
+							$disabled
+				);		
+
+				$MassContentTest = '';
+				$MassContentTest .= '
+				<div class="maps_table position-relative"> <!-- фиксированный контейнер -->
+					<div class="scrollable-questions pe-2">
+						<ul id="sortable-list-' . $id_test . '" class="list-group sortable-list" data-idtest="' . $id_test . '">';
+
+				foreach ($AllFromTest as $rowAllFromTest) {
+					if ($id_test == $rowAllFromTest['id_test']) {
+						$id = $rowAllFromTest['id'];
+						$type_text = $rowAllFromTest['type_text'];
+						if( $type_text === 'QuestionVar' ){$type_text = 'Вопрос';}
+						if( $type_text === 'Story' ){$type_text = 'История';}
+						
+						$state_key = $rowAllFromTest['state_key'];
+						$message_text = $rowAllFromTest['message_text'];
+
+						// Удаляем управляющие символы и двойные обратные слэши
+						$message_text = str_replace(['\\n', "\n", "\r", "\\"], '', $message_text);
+						$message_text = strip_tags($message_text); // если вдруг в тексте есть HTML
+
+						// Обрезаем до 100 символов, добавляем троеточие
+						$preview_text = mb_strlen($message_text) > 200
+							? mb_substr($message_text, 0, 200) . '...'
+							: $message_text;
+
+						// Добавляем элемент списка
+						$MassContentTest .= '<li class="list-group-item text-truncate" data-id="' . $id . '" title="' . htmlspecialchars($message_text) . '">';
+						$MassContentTest .= '[' .$state_key . '] <b>' . $type_text . '</b> ' . $preview_text;
+						$MassContentTest .= '</li>';
+					}
+				}
+
+
+
+				$MassContentTest .= '</ul></div></div>';
+
+				
+	// модальное окно установить порядок элементов в тесте
+	$this->view_modal_icon_button(
+		'bi-compass',           // Иконка
+		'success',                // Цвет
+		'order_test.'.$id_test,   // ID модалки
+		"Установить порядок элементов в тесте <b>[$id_test] $name </b>", // Заголовок
+		$MassContentTest,         // Содержимое (ваш UL/LI список)
+		
+		// --- ИЗМЕНЕНИЕ ЗДЕСЬ: ДОБАВЛЯЕМ id="form-order-ID" ---
+		'<form id="form-order-'.$id_test.'" method="POST" action="https://tgbot.tech/processing/tests/testProc.php">
+			<!-- Мы будем отправлять данные в наш универсальный обработчик -->
+			<input type="hidden" name="action" value="update_order_with_redirect"> <!-- Новый action! -->
+			<input type="hidden" name="id_test" value="' . $id_test . '"> 
+			<!-- Сюда JS добавит скрытое поле с порядком -->
+			<button type="submit" class="btn btn-success">Установить</button>
+		</form>',
+		'Установить порядок элементов в тесте', // Подсказка
+		$disabled,
+		'xl'
+	);				 
+
+				/*
+					Баллы проходные 
+					2 варианта подсчета
+					- счет % правильных ответов и ошибок, где 0 балов ошибка, 1 бал правильный ответ. считается доля правильных ответов от всего кол-ва вопросов
+					- счет суммы балов, когда считается сумма баллов по всем ответам и сравнивается с проходным балом 
+					
+					соответственно должно быть так, что есть чекбоксы или радио, которые для выбора системы подсчета 
+					а также должны быть инпуты для ввода значений проходного бала или % правильных ответов
+				
+
+	$score_system
+	stdClass Object ( [type] => percent [value] => 33 ) stdClass Object ( [type] => sum [value] => 55 ) stdClass Object ( [type] => none [value] => 0 )
+	*/
+
+	// Преобразуем JSON-строку в объект stdClass
+	$decoded = json_decode($score_system);
+
+	// Если удалось декодировать, берём значения из объекта, иначе устанавливаем значения по умолчанию
+	$selected_type = isset($decoded->type) ? $decoded->type : 'none'; // Тип подсчёта: none, percent или sum
+	$selected_value = isset($decoded->value) ? $decoded->value : 0;   // Значение (процент или сумма)
+
+
+							
+	$form_id = 'set_score_form_' . $id_test; // Уникальный ID формы по ID теста
+
+	$cont = '
+	<form method="POST" action="https://tgbot.tech/siteRouter.php" id="' . $form_id . '">
+	<input type="hidden" name="page" value="score_test"> 
+	<input type="hidden" name="id_test" value="' . $id_test . '"> 
+	<input type="hidden" name="score_test" value="1">	
+
+	<div class="mb-3">
+		<label class="form-label"><strong>Выберите систему подсчета проходного балла:</strong></label>
+
+		<!-- Радиокнопка: Без проходной оценки -->
+		<div class="form-check">
+		<input class="form-check-input" type="radio" 
+				name="score_config[' . $id_test . '][score_type]" 
+				id="none_type_' . $id_test . '" value="none" ' . ($selected_type === 'none' ? 'checked' : '') . '>
+		<label class="form-check-label" for="none_type_' . $id_test . '">Без проходной оценки</label>
+		</div>
+
+		<!-- Радиокнопка: По проценту -->
+		<div class="form-check">
+		<input class="form-check-input" type="radio" 
+				name="score_config[' . $id_test . '][score_type]" 
+				id="percent_type_' . $id_test . '" value="percent" ' . ($selected_type === 'percent' ? 'checked' : '') . '>
+		<label class="form-check-label" for="percent_type_' . $id_test . '">По проценту правильных ответов</label>
+		</div>
+
+		<!-- Радиокнопка: По сумме -->
+		<div class="form-check">
+		<input class="form-check-input" type="radio" 
+				name="score_config[' . $id_test . '][score_type]" 
+				id="sum_type_' . $id_test . '" value="sum" ' . ($selected_type === 'sum' ? 'checked' : '') . '>
+		<label class="form-check-label" for="sum_type_' . $id_test . '">По сумме баллов</label>
+		</div>
+	</div>
+
+	<!-- Блок для процента -->
+	<div class="mb-3 ' . ($selected_type === 'percent' ? '' : 'd-none') . '" id="percent_block_' . $id_test . '">
+		<label for="pass_percent_' . $id_test . '" class="form-label">Процент правильных ответов (%)</label>
+		<input type="number" class="form-control" id="pass_percent_' . $id_test . '" 
+			name="score_config[' . $id_test . '][pass_percent]" min="1" max="100" 
+			placeholder="Например, 70" value="' . ($selected_type === 'percent' ? $selected_value : '') . '">
+	</div>
+
+	<!-- Блок для суммы -->
+	<div class="mb-3 ' . ($selected_type === 'sum' ? '' : 'd-none') . '" id="sum_block_' . $id_test . '">
+		<label for="pass_score_' . $id_test . '" class="form-label">Минимальная сумма баллов</label>
+		<input type="number" class="form-control" id="pass_score_' . $id_test . '" 
+			name="score_config[' . $id_test . '][pass_score]" min="1" 
+			placeholder="Например, 15" value="' . ($selected_type === 'sum' ? $selected_value : '') . '">
+	</div>
+	</form>
+
+
+				<script>
+				document.addEventListener("DOMContentLoaded", function () {
+				const formId = "' . $form_id . '";
+				const radios = document.querySelectorAll("input[name=\'score_config[' . $id_test . '][score_type]\']");
+				const percentBlock = document.getElementById("percent_block_' . $id_test . '");
+				const sumBlock = document.getElementById("sum_block_' . $id_test . '");
+				const percentInput = document.getElementById("pass_percent_' . $id_test . '");
+				const sumInput = document.getElementById("pass_score_' . $id_test . '");
+				const form = document.getElementById(formId);
+				const submitBtn = document.getElementById("submit_btn_' . $id_test . '");
+
+				function toggleBlocks() {
+					const selected = document.querySelector("input[name=\'score_config[' . $id_test . '][score_type]\']:checked");
+					const value = selected ? selected.value : null;
+
+					percentInput.required = false;
+					sumInput.required = false;
+
+					if (value === "percent") {
+					percentBlock.classList.remove("d-none");
+					sumBlock.classList.add("d-none");
+					percentInput.required = true;
+					} else if (value === "sum") {
+					percentBlock.classList.add("d-none");
+					sumBlock.classList.remove("d-none");
+					sumInput.required = true;
+					} else {
+					percentBlock.classList.add("d-none");
+					sumBlock.classList.add("d-none");
+					}
+				}
+
+				radios.forEach(r => r.addEventListener("change", toggleBlocks));
+				toggleBlocks();
+
+				submitBtn.addEventListener("click", function () {
+					const selected = document.querySelector("input[name=\'score_config[' . $id_test . '][score_type]\']:checked");
+					if (!selected) {
+					alert("Выберите систему подсчета проходного балла.");
+					return;
+					}
+
+					if (selected.value === "percent" && (!percentInput.value || percentInput.value <= 0 || percentInput.value > 100)) {
+					alert("Введите корректный процент проходного балла.");
+					return;
+					} else if (selected.value === "sum" && (!sumInput.value || sumInput.value <= 0)) {
+					alert("Введите корректную сумму баллов.");
+					return;
+					}
+
+					form.submit();
+				});
+				});
+				</script>';
+
+				$this->view_modal_icon_button(
+				'bi-trophy',
+				'success',
+				'score_test.' . $id_test,
+				"Установить проходной балл <b>[$id_test] $name</b>",
+				$cont,
+				// Кнопка "Отправить" в футере рядом с "Отмена"
+				'<button type="button" class="btn btn-success" id="submit_btn_' . $id_test . '">Установить</button>',
+				'Установить проходной балл',
+				$disabled,
+				'lg'
+				);
+				
+				// модальное окно Удалить тест delete_test
+				$this->view_modal_icon_button(
+							'bi bi-trash',           // Иконка
+							'danger',                // Цвет
+							'delete_test.'.$id_test,           // ID модалки
+							'Удалить тест',          // Заголовок
+							"Вы действительно хотите удалить тест <b>[$id_test] $name </b>?",  // Содержимое
+							
+							'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=delete_test" id = "delete_test'.$id_test.'">
+								<input type="hidden" name="id_test" value="'.$id_test.'">
+								<button type="submit" class="btn btn-danger" name = "delete_test" form = "delete_test'.$id_test.'">Удалить</button>
+							</form>',
+							'Удалить тест',           // Подсказка при наведении 
+							$disabled
+				);	
+				
+					
+				
+			echo '		
+					</td>';
+					
+			if($progress_bar === 'checked')
+			{
+				$checkedProgress = 'checked';
+					
+					// предполагаем, что $checkedProgress содержит 'checked' или пустую строку
+					echo '
+						<td>
+							<div class="form-check form-switch">
+								<input 
+									class="form-check-input text-success Progress" 
+									type="checkbox" 
+									role="switch" 
+									id="progressToggle.' . $id_test . '"  
+									' . $checkedProgress . '
+								>
+							</div>
+						</td>
+					';	
+			}
+
+			if($progress_bar !== 'checked')
+			{
+				$checkedProgress = '';
+					
+					// предполагаем, что $checkedProgress содержит 'checked' или пустую строку
+					echo '
+						<td>
+							<div class="form-check form-switch">
+								<input 
+									class="form-check-input text-success Progress" 
+									type="checkbox" 
+									role="switch" 
+									id="progressToggle.' . $id_test . '"  
+									' . $checkedProgress . '
+								>
+							</div>
+						</td>
+					';	
+			}
+					
+					
+	echo '           </tr>';
 		}
 
-		if($progress_bar !== 'checked')
-		{
-			$checkedProgress = '';
-				
-				// предполагаем, что $checkedProgress содержит 'checked' или пустую строку
-				echo '
-					<td>
-						<div class="form-check form-switch">
-							<input 
-								class="form-check-input text-success Progress" 
-								type="checkbox" 
-								role="switch" 
-								id="progressToggle.' . $id_test . '"  
-								' . $checkedProgress . '
-							>
-						</div>
-					</td>
-				';	
+		// Закрываем таблицу и контейнер
+		echo '
+				</tbody>
+			</table>
+		</div>';
+	}
+
+	/**
+	 * Генерация формы загрузки файла на Bootstrap 5.3
+	 */
+	function viewUploadForm(
+		$col,            // ширина колонки (например, 6)
+		$offset,         // смещение колонки (например, 3)
+		$form,         // ID формы
+		$inputName,      // name поля input
+		$labelText,      // текст лейбла  
+		$viewOrReturn    // 'view' или 'return'
+	) {
+		// Класс смещения колонки
+		$offsetClass = $offset > 0 ? ' offset-md-' . intval($offset) : '';
+
+		$form = '
+		<div class="col-md-' . intval($col) . $offsetClass . '">
+			<div class="mb-3">
+					<label for="' . htmlspecialchars($inputName) . '" class="form-label">' . htmlspecialchars($labelText) . '</label>
+					<input 
+					class="form-control" 
+					type="file" 
+					id="' . htmlspecialchars($inputName) . '" 
+					name="' . htmlspecialchars($inputName) . '" 
+					form="' . htmlspecialchars($form) . '"
+					required>
+			</div>  
+		</div>
+		';
+
+		if ($viewOrReturn === 'return') {
+			return $form;
+		} else {
+			echo $form;
 		}
-				
-				
-  echo '           </tr>';
-    }
-
-    // Закрываем таблицу и контейнер
-    echo '
-            </tbody>
-        </table>
-    </div>';
-}
-
-
-/**
- * Генерация формы загрузки файла на Bootstrap 5.3
- */
-function viewUploadForm(
-    $col,            // ширина колонки (например, 6)
-    $offset,         // смещение колонки (например, 3)
-    $form,         // ID формы
-    $inputName,      // name поля input
-    $labelText,      // текст лейбла  
-    $viewOrReturn    // 'view' или 'return'
-) {
-    // Класс смещения колонки
-    $offsetClass = $offset > 0 ? ' offset-md-' . intval($offset) : '';
-
-    $form = '
-    <div class="col-md-' . intval($col) . $offsetClass . '">
-		<div class="mb-3">
-                <label for="' . htmlspecialchars($inputName) . '" class="form-label">' . htmlspecialchars($labelText) . '</label>
-                <input 
-				class="form-control" 
-				type="file" 
-				id="' . htmlspecialchars($inputName) . '" 
-				name="' . htmlspecialchars($inputName) . '" 
-				form="' . htmlspecialchars($form) . '"
-				required>
-		</div>  
-    </div>
-    ';
-
-    if ($viewOrReturn === 'return') {
-        return $form;
-    } else {
-        echo $form;
-    }
-}
-
-
-
-
+	}
 
 	// чекбокс 
 	/**
@@ -2950,156 +2821,153 @@ function viewUploadForm(
 		}
 	}
 
+	public function viewInfoBlock(
+		$DataTest = [], 
+		$options = [], 
+		$index = 0
+	)
+	{
+		if (!empty($DataTest)) {
+			foreach ($DataTest as $row) {
+				$id = $row['id'];
+				$type_text = $row['type_text'];
+				$state_key = $row['state_key'];
+				$text = $row['text'];
+				$include_status = $row['include_status'];
+				$keyboard_json = json_decode($row['keyboard_json'], true);
+				$IncludeStatusChecked = ($include_status == 1) ? 'checked' : '';
 
+				// --- ОБЩАЯ "ШАПКА" БЛОКА ---
+				echo '
+				<div class="card mb-4 question-block" data-question-id="'.$state_key.'">
+					<div class="card-header d-flex justify-content-between align-items-center">
+						<div><strong>#'.$state_key.'</strong></div>
+						<div class="form-check">
+							<input class="form-check-input testCheck" type="checkbox" name="include.'.$id.'" id="include.'.$id.'" '.$IncludeStatusChecked.'>
+							<label class="form-check-label" for="include.'.$id.'">Включить в тест</label>
+						</div>
+					</div>
+					<div class="card-body">';
 
-public function viewInfoBlock(
-    $DataTest = [], 
-    $options = [], 
-    $index = 0
-)
-{
-    if (!empty($DataTest)) {
-        foreach ($DataTest as $row) {
-            $id = $row['id'];
-            $type_text = $row['type_text'];
-            $state_key = $row['state_key'];
-            $text = $row['text'];
-            $include_status = $row['include_status'];
-            $keyboard_json = json_decode($row['keyboard_json'], true);
-            $IncludeStatusChecked = ($include_status == 1) ? 'checked' : '';
+				// --- СОДЕРЖИМОЕ В ЗАВИСИМОСТИ ОТ ТИПА ---
+				if ($type_text === 'QuestionVar') {
+					echo '
+						<div class="mb-3">
+							<label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
+							<!-- ИЗМЕНЕНИЕ: name="text" -->
+							<textarea class="form-control testInputs" name="text" rows="3" placeholder="Введите текст">'.htmlspecialchars($text).'</textarea>
+						</div>
+						<div class="mb-3"> 
+							<div class="row g-2 mb-1">
+								<div class="col-md-8"><b>Текст ответа</b></div>
+								<div class="col-md-1"><b>Баллы</b></div>
+								<div class="col-md-2"><b>Текст кнопки</b></div>
+								<div class="col-md-1"></div>
+							</div>					
+							<div class="answers-wrapper">';
+					
+					for ($i = 1; $i <= 10; $i++) {
+						$key = 'var' . $i;
+						if (!empty($row[$key])) {
+							$value = json_decode($row[$key], true);
+							if (!empty($value['text'])) {
+								$varIndex = $i - 1; 
+								$buttonText = isset($keyboard_json['inline_keyboard'][0][$varIndex]['text']) 
+											? $keyboard_json['inline_keyboard'][0][$varIndex]['text'] 
+											: $i;
+								echo '
+								<div class="row g-2 mb-2 answer-button-item"> 
+									<div class="col-md-8">
+										<!-- ИЗМЕНЕНИЕ: name="varX" -->
+										<input type="text" class="form-control testInputs" name="'.$key.'" value="'.htmlspecialchars($value['text']).'">
+									</div>
+									<div class="col-md-1">
+										<!-- ИЗМЕНЕНИЕ: name="Score.varX" -->
+										<input type="number" class="form-control testInputs" name="Score.'.$key.'" value="'.htmlspecialchars($value['score']).'">
+									</div>	
+									<div class="col-md-2">
+										<!-- ИЗМЕНЕНИЕ: name="textBtn.varX" -->
+										<input type="text" class="form-control testInputs" name="textBtn.'.$key.'" value="'.htmlspecialchars($buttonText).'" title="'.htmlspecialchars(isset($keyboard_json['inline_keyboard'][0][$varIndex]['callback_data']) ? $keyboard_json['inline_keyboard'][0][$varIndex]['callback_data'] : '').'" data-bs-toggle="tooltip" data-bs-placement="top">
+									</div>
+									<div class="col-md-1">
+										<form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
+											<input type="hidden" name="keyVar" value="'.$key.'">
+											<button class="btn btn-sm btn-outline-danger" type="submit" name="btnDelVar">×</button>
+										</form> 
+									</div>	
+								</div>';
+							}
+						}
+					}
+					echo '
+							</div>
+							<form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
+								<button class="btn btn-sm btn-outline-success add-answer" type="submit" name="btnAddVar">Добавить ответ</button>
+							</form> 
+						</div>
+						<div class="row g-2 mb-3">
+							<div class="col-md-2">
+								<label class="form-label"><b>Кнопки:</b></label>
+								<select class="form-select testSelects" name="groupingButtons"><option value="AdaptAll">Адаптировать</option><option value="OneToRow">По 1 в ряд</option></select>
+							</div>
+							<div class="col-md-2">
+								<label class="form-label"><b>Перемешивать:</b></label>
+								<select class="form-select testSelects" name="shuffleAnswers"><option value="Yes">Да</option><option value="No">Нет</option></select>
+							</div>
+						</div>';
+				} else if ($type_text === 'Story') {
+					// --- БЛОК ДЛЯ ТИПА "ИСТОРИЯ" ---
+					echo '
+						<div class="mb-3">
+							<label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
+							<textarea class="form-control testInputs" name="text" rows="12" placeholder="Введите текст истории">'.htmlspecialchars($text).'</textarea>
+						</div>
+						<div class="mb-3">
+							<label class="form-label">Кнопка:</label><br>
+							<button type="button" class="btn btn-secondary" disabled>'.(isset($keyboard_json['inline_keyboard'][0][0]['text']) ? htmlspecialchars($keyboard_json['inline_keyboard'][0][0]['text']) : 'Далее').'</button>
+						</div>';
 
-            // --- ОБЩАЯ "ШАПКА" БЛОКА ---
-            echo '
-            <div class="card mb-4 question-block" data-question-id="'.$state_key.'">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <div><strong>#'.$state_key.'</strong></div>
-                    <div class="form-check">
-                        <input class="form-check-input testCheck" type="checkbox" name="include.'.$id.'" id="include.'.$id.'" '.$IncludeStatusChecked.'>
-                        <label class="form-check-label" for="include.'.$id.'">Включить в тест</label>
-                    </div>
-                </div>
-                <div class="card-body">';
+				} else if ($type_text === 'QuestionNotVar') {
+					// --- БЛОК ДЛЯ ТИПА "ВОПРОС БЕЗ ВАРИАНТОВ" ---
+					echo '
+						<div class="mb-3">
+							<label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
+							<textarea class="form-control testInputs" name="text" rows="12" placeholder="Введите текст вопроса">'.htmlspecialchars($text).'</textarea>
+						</div>';
 
-            // --- СОДЕРЖИМОЕ В ЗАВИСИМОСТИ ОТ ТИПА ---
-            if ($type_text === 'QuestionVar') {
-                echo '
-                    <div class="mb-3">
-                        <label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
-                        <!-- ИЗМЕНЕНИЕ: name="text" -->
-                        <textarea class="form-control testInputs" name="text" rows="3" placeholder="Введите текст">'.htmlspecialchars($text).'</textarea>
-                    </div>
-                    <div class="mb-3"> 
-                        <div class="row g-2 mb-1">
-                            <div class="col-md-8"><b>Текст ответа</b></div>
-                            <div class="col-md-1"><b>Баллы</b></div>
-                            <div class="col-md-2"><b>Текст кнопки</b></div>
-                            <div class="col-md-1"></div>
-                        </div>					
-                        <div class="answers-wrapper">';
-                
-                for ($i = 1; $i <= 10; $i++) {
-                    $key = 'var' . $i;
-                    if (!empty($row[$key])) {
-                        $value = json_decode($row[$key], true);
-                        if (!empty($value['text'])) {
-                            $varIndex = $i - 1; 
-                            $buttonText = isset($keyboard_json['inline_keyboard'][0][$varIndex]['text']) 
-                                        ? $keyboard_json['inline_keyboard'][0][$varIndex]['text'] 
-                                        : $i;
-                            echo '
-                            <div class="row g-2 mb-2 answer-button-item"> 
-                                <div class="col-md-8">
-                                    <!-- ИЗМЕНЕНИЕ: name="varX" -->
-                                    <input type="text" class="form-control testInputs" name="'.$key.'" value="'.htmlspecialchars($value['text']).'">
-                                </div>
-                                <div class="col-md-1">
-                                    <!-- ИЗМЕНЕНИЕ: name="Score.varX" -->
-                                    <input type="number" class="form-control testInputs" name="Score.'.$key.'" value="'.htmlspecialchars($value['score']).'">
-                                </div>	
-                                <div class="col-md-2">
-                                    <!-- ИЗМЕНЕНИЕ: name="textBtn.varX" -->
-                                    <input type="text" class="form-control testInputs" name="textBtn.'.$key.'" value="'.htmlspecialchars($buttonText).'" title="'.htmlspecialchars(isset($keyboard_json['inline_keyboard'][0][$varIndex]['callback_data']) ? $keyboard_json['inline_keyboard'][0][$varIndex]['callback_data'] : '').'" data-bs-toggle="tooltip" data-bs-placement="top">
-                                </div>
-                                <div class="col-md-1">
-                                    <form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
-                                        <input type="hidden" name="keyVar" value="'.$key.'">
-                                        <button class="btn btn-sm btn-outline-danger" type="submit" name="btnDelVar">×</button>
-                                    </form> 
-                                </div>	
-                            </div>';
-                        }
-                    }
-                }
-                echo '
-                        </div>
-                        <form method="POST" action="https://tgbot.tech/processing/tests/testProc.php" style="display:inline;">
-                            <button class="btn btn-sm btn-outline-success add-answer" type="submit" name="btnAddVar">Добавить ответ</button>
-                        </form> 
-                    </div>
-                    <div class="row g-2 mb-3">
-                        <div class="col-md-2">
-                            <label class="form-label"><b>Кнопки:</b></label>
-                            <select class="form-select testSelects" name="groupingButtons"><option value="AdaptAll">Адаптировать</option><option value="OneToRow">По 1 в ряд</option></select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label"><b>Перемешивать:</b></label>
-                            <select class="form-select testSelects" name="shuffleAnswers"><option value="Yes">Да</option><option value="No">Нет</option></select>
-                        </div>
-                    </div>';
-            } else if ($type_text === 'Story') {
-                // --- БЛОК ДЛЯ ТИПА "ИСТОРИЯ" ---
-                echo '
-                    <div class="mb-3">
-                        <label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
-                        <textarea class="form-control testInputs" name="text" rows="12" placeholder="Введите текст истории">'.htmlspecialchars($text).'</textarea>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Кнопка:</label><br>
-                        <button type="button" class="btn btn-secondary" disabled>'.(isset($keyboard_json['inline_keyboard'][0][0]['text']) ? htmlspecialchars($keyboard_json['inline_keyboard'][0][0]['text']) : 'Далее').'</button>
-                    </div>';
+				} else if ($type_text === 'Results') {
+					// --- БЛОК ДЛЯ ТИПА "РЕЗУЛЬТАТЫ" ---
+					echo '
+						<div class="mb-3">
+							<label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
+							<div class="alert alert-info" role="alert">
+								Это финальный блок. Текст будет сгенерирован автоматически. Кнопки ниже нередактируемы.
+							</div>
+						</div>
+						<div class="mb-3">
+							<label class="form-label">Кнопки:</label><br>';
+					
+					// Проверяем, что клавиатура и кнопки существуют
+					if (isset($keyboard_json['inline_keyboard']) && is_array($keyboard_json['inline_keyboard'])) {
+						// Цикл напрямую перебирает кнопки из массива inline_keyboard
+						foreach ($keyboard_json['inline_keyboard'] as $button) {
+							if (isset($button['text'])) {
+								// Выводим неактивную кнопку
+								echo '<button type="button" class="btn btn-secondary me-2" disabled>'.htmlspecialchars($button['text']).'</button>';
+							}
+						}
+					}
 
-            } else if ($type_text === 'QuestionNotVar') {
-                // --- БЛОК ДЛЯ ТИПА "ВОПРОС БЕЗ ВАРИАНТОВ" ---
-                 echo '
-                    <div class="mb-3">
-                        <label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
-                        <textarea class="form-control testInputs" name="text" rows="12" placeholder="Введите текст вопроса">'.htmlspecialchars($text).'</textarea>
-                    </div>';
+					echo '</div>';
+				}
 
-            } else if ($type_text === 'Results') {
-                // --- БЛОК ДЛЯ ТИПА "РЕЗУЛЬТАТЫ" ---
-                echo '
-                    <div class="mb-3">
-                        <label class="form-label"><b>'.htmlspecialchars($options[$type_text]).'</b></label>
-                        <div class="alert alert-info" role="alert">
-                            Это финальный блок. Текст будет сгенерирован автоматически. Кнопки ниже нередактируемы.
-                        </div>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Кнопки:</label><br>';
-                
-                // Проверяем, что клавиатура и кнопки существуют
-                if (isset($keyboard_json['inline_keyboard']) && is_array($keyboard_json['inline_keyboard'])) {
-                    // Цикл напрямую перебирает кнопки из массива inline_keyboard
-                    foreach ($keyboard_json['inline_keyboard'] as $button) {
-                         if (isset($button['text'])) {
-                             // Выводим неактивную кнопку
-                             echo '<button type="button" class="btn btn-secondary me-2" disabled>'.htmlspecialchars($button['text']).'</button>';
-                         }
-                    }
-                }
-
-                echo '</div>';
-            }
-
-            // --- ОБЩИЙ "ПОДВАЛ" ДЛЯ ВСЕХ БЛОКОВ ---
-            echo '
-                </div>
-            </div>'; 
-        } // конец foreach
-    } // конец if
-}
-
+				// --- ОБЩИЙ "ПОДВАЛ" ДЛЯ ВСЕХ БЛОКОВ ---
+				echo '
+					</div>
+				</div>'; 
+			} // конец foreach
+		} // конец if
+	}
 
 	// нумерация страниц 
 	public function viewPageNav(
@@ -3107,7 +2975,6 @@ public function viewInfoBlock(
 			$ViewAll = 0	// 1 показать 0 не показывать 
 	)
 	{			
-	
 		// если нужно показать массив 
 		if( $ViewAll === 1 )
 		{
@@ -3121,7 +2988,6 @@ public function viewInfoBlock(
 		{ 
 			// посчитаем массив 
 			$count = count($Mass);
-			//echo 'count '.$count.'<br>';
 
 			// напечатаем начало на бара
 			print'
@@ -3165,7 +3031,6 @@ public function viewInfoBlock(
 						</li>
 					';						
 				}	 
-				 
 			}
 			
 			// напечатаем конец на бара
@@ -3173,213 +3038,185 @@ public function viewInfoBlock(
 				  </ul>
 				</nav>
 			';	
-		}
-		
-		else
-		{
+		} else{
 			// если пустой то вернем false 
 			return false;
 			exit;
 		}
-
 	}
-
-
 
 /*****************************************************************************************************************
 											
 											ТАБЛИЦА С ИСТОРИЕЙ АНКЕТИРОВАНИЯ
 											
 *****************************************************************************************************************/
- 	
-
-function viewAnketsTable(
-		$AllAnketsByIdBot
-)
-{
-    // Если массив с данными пуст, ничего не выводим и выходим из функции
-    if (empty($AllAnketsByIdBot)) {
-        return;
-    }
-
-    // Выводим основной HTML-контейнер, который обеспечивает прокрутку и содержит таблицу.
-    echo '
-    <div class="sticky-table-container border rounded shadow mb-4"> 
-		
-        <table class="table table-bordered mb-0">
-            
-            <!-- Заголовок таблицы. Стили для него (включая "прилипание") применяются из CSS -->
-            <thead>
-                <tr>
-					<th class="px-3">Шаг</th> 
-					<th class="px-3">Ответ</th>
-                </tr>
-            </thead>
-
-            <tbody>
-    ';
-
-    // Начинаем перебирать все строки с ответами в цикле
-    foreach ($AllAnketsByIdBot as $row) {
-        
-        // --- 1. ПОДГОТОВКА ДАННЫХ ---
-
-        // Безопасно получаем все нужные данные из текущей строки массива
-		$id              = isset($row['id']) ? htmlspecialchars($row['id']) : '';
-		$id_user         = isset($row['id_user']) ? htmlspecialchars($row['id_user']) : '';
-		$id_bot          = isset($row['id_bot']) ? htmlspecialchars($row['id_bot']) : '';
-		$id_scenario     = isset($row['id_scenario']) ? htmlspecialchars($row['id_scenario']) : '';
-		$module_key      = isset($row['module_key']) ? htmlspecialchars($row['module_key']) : '';
-		$module_id       = isset($row['module_id']) ? htmlspecialchars($row['module_id']) : '';
-		$chat_id         = isset($row['chat_id']) ? htmlspecialchars($row['chat_id']) : '';
-		$type_text       = isset($row['type_text']) ? htmlspecialchars($row['type_text']) : '';
-		$id_info_block   = isset($row['id_info_block']) ? htmlspecialchars($row['id_info_block']) : '';
-		$state_key       = isset($row['state_key']) ? htmlspecialchars($row['state_key']) : '';
-		$text_info_block = isset($row['text_info_block']) ? $row['text_info_block'] : ''; // Исходный текст вопроса
-		$text_answer     = isset($row['text_answer']) ? htmlspecialchars($row['text_answer']) : ''; // Текст ответа
-		$answer          = isset($row['answer']) ? htmlspecialchars($row['answer']) : '';
-		$score           = isset($row['score']) ? htmlspecialchars($row['score']) : '';
-		$date_time_created = isset($row['date_time_created']) ? htmlspecialchars($row['date_time_created']) : '';
-		$num_try         = isset($row['num_try']) ? htmlspecialchars($row['num_try']) : '';
-
-
-        // Извлекаем чистый текст вопроса из тегов <b>...</b>
-        $extracted_text = '';
-        if (preg_match('/<b>(.*?)<\/b>/s', $text_info_block, $matches)) {
-            $extracted_text = $matches[1];
-        } else {
-            // Если тегов нет, экранируем исходную строку для безопасности
-            $extracted_text = htmlspecialchars($text_info_block);
-        }		
-
-        // --- 2. ЛОГИКА ОТОБРАЖЕНИЯ ---
-
-        // Инициализируем переменную для CSS-класса строки.
-        $row_class = '';
-        $phone_pattern = '/телефон/iu'; // Проверка на слово "телефон"
-
-        if (preg_match($phone_pattern, $extracted_text)) {
-            // Если совпадение найдено — присваиваем класс для фона строки
-            $row_class = 'table-success'; // Вы просили зеленый фон в последнем коде
-        }
-
-		// Определяем иконку и СТИЛЬ ТЕКСТА в зависимости от балла
-		$scoreEmodji = '';
-		if( is_numeric($score) ) {
-			if( $score < 0){ 
-                // Ставим красный крестик
-                $scoreEmodji = '<i class="bi bi-x-lg text-danger bi-bold"></i>';
-                
-                // === ИЗМЕНЕНИЕ ЗДЕСЬ ===
-                // Оборачиваем текст ответа в тег для жирности и красного цвета
-                $text_answer = '<b class="text-danger">' . $text_answer . '</b>';
-
-            } 
-			if( $score >= 0){ 
-                // Ставим зеленую галочку
-                $scoreEmodji = '<i class="bi bi-check-lg text-success bi-bold"></i>';
-            } 
+	function viewAnketsTable(
+			$AllAnketsByIdBot
+	)
+	{
+		// Если массив с данными пуст, ничего не выводим и выходим из функции
+		if (empty($AllAnketsByIdBot)) {
+			return;
 		}
+
+		// Выводим основной HTML-контейнер, который обеспечивает прокрутку и содержит таблицу.
+		echo '
+		<div class="sticky-table-container border rounded shadow mb-4"> 
+			
+			<table class="table table-bordered mb-0">
+				
+				<!-- Заголовок таблицы. Стили для него (включая "прилипание") применяются из CSS -->
+				<thead>
+					<tr>
+						<th class="px-3">Шаг</th> 
+						<th class="px-3">Ответ</th>
+					</tr>
+				</thead>
+
+				<tbody>
+		';
+
+		// Начинаем перебирать все строки с ответами в цикле
+		foreach ($AllAnketsByIdBot as $row) {
+			
+			// --- 1. ПОДГОТОВКА ДАННЫХ ---
+
+			// Безопасно получаем все нужные данные из текущей строки массива
+			$id              = isset($row['id']) ? htmlspecialchars($row['id']) : '';
+			$id_user         = isset($row['id_user']) ? htmlspecialchars($row['id_user']) : '';
+			$id_bot          = isset($row['id_bot']) ? htmlspecialchars($row['id_bot']) : '';
+			$id_scenario     = isset($row['id_scenario']) ? htmlspecialchars($row['id_scenario']) : '';
+			$module_key      = isset($row['module_key']) ? htmlspecialchars($row['module_key']) : '';
+			$module_id       = isset($row['module_id']) ? htmlspecialchars($row['module_id']) : '';
+			$chat_id         = isset($row['chat_id']) ? htmlspecialchars($row['chat_id']) : '';
+			$type_text       = isset($row['type_text']) ? htmlspecialchars($row['type_text']) : '';
+			$id_info_block   = isset($row['id_info_block']) ? htmlspecialchars($row['id_info_block']) : '';
+			$state_key       = isset($row['state_key']) ? htmlspecialchars($row['state_key']) : '';
+			$text_info_block = isset($row['text_info_block']) ? $row['text_info_block'] : ''; // Исходный текст вопроса
+			$text_answer     = isset($row['text_answer']) ? htmlspecialchars($row['text_answer']) : ''; // Текст ответа
+			$answer          = isset($row['answer']) ? htmlspecialchars($row['answer']) : '';
+			$score           = isset($row['score']) ? htmlspecialchars($row['score']) : '';
+			$date_time_created = isset($row['date_time_created']) ? htmlspecialchars($row['date_time_created']) : '';
+			$num_try         = isset($row['num_try']) ? htmlspecialchars($row['num_try']) : '';
+
+
+			// Извлекаем чистый текст вопроса из тегов <b>...</b>
+			$extracted_text = '';
+			if (preg_match('/<b>(.*?)<\/b>/s', $text_info_block, $matches)) {
+				$extracted_text = $matches[1];
+			} else {
+				// Если тегов нет, экранируем исходную строку для безопасности
+				$extracted_text = htmlspecialchars($text_info_block);
+			}		
+
+			// --- 2. ЛОГИКА ОТОБРАЖЕНИЯ ---
+
+			// Инициализируем переменную для CSS-класса строки.
+			$row_class = '';
+			$phone_pattern = '/телефон/iu'; // Проверка на слово "телефон"
+
+			if (preg_match($phone_pattern, $extracted_text)) {
+				// Если совпадение найдено — присваиваем класс для фона строки
+				$row_class = 'table-success'; // Вы просили зеленый фон в последнем коде
+			}
+
+			// Определяем иконку и СТИЛЬ ТЕКСТА в зависимости от балла
+			$scoreEmodji = '';
+			if( is_numeric($score) ) {
+				if( $score < 0){ 
+					// Ставим красный крестик
+					$scoreEmodji = '<i class="bi bi-x-lg text-danger bi-bold"></i>';
+					
+					// === ИЗМЕНЕНИЕ ЗДЕСЬ ===
+					// Оборачиваем текст ответа в тег для жирности и красного цвета
+					$text_answer = '<b class="text-danger">' . $text_answer . '</b>';
+
+				} 
+				if( $score >= 0){ 
+					// Ставим зеленую галочку
+					$scoreEmodji = '<i class="bi bi-check-lg text-success bi-bold"></i>';
+				} 
+			}
+			
+			// --- 3. ВЫВОД СТРОКИ ТАБЛИЦЫ (TR) ---
+			
+			// Выводим HTML-код строки, подставляя переменные
+			echo '	
+				<tr class="' . $row_class . '"> 
+					<td class="px-3">' . $extracted_text . '</td> 
+					<td class="px-3">' . $scoreEmodji . ' ' . $text_answer . ' [Балл ' . $score . '] [Дата ' . $date_time_created . ']</td>
+				</tr>';
+		}
+
+		// Закрываем теги tbody, table и div
+		echo '
+				</tbody>
+			</table>
+		</div>';
+	}
+
+	/**
+	 * Генерирует HTML-код select (выпадающий список) с Bootstrap 5.3
+	 *
+	 */
+	public function ViewUniversalSelect(
+			$form,						//
+			$name, 						//
+			$MassOpinions = [], 		//
+			$selected = null, 			//
+			$label = null,				// 
+			$gridClasses = 'col-12'     // Количество колонок, по умолчанию 12 (вся ширина)
+	)
 		
-        // --- 3. ВЫВОД СТРОКИ ТАБЛИЦЫ (TR) ---
-        
-        // Выводим HTML-код строки, подставляя переменные
-        echo '	
-            <tr class="' . $row_class . '"> 
-				<td class="px-3">' . $extracted_text . '</td> 
-				<td class="px-3">' . $scoreEmodji . ' ' . $text_answer . ' [Балл ' . $score . '] [Дата ' . $date_time_created . ']</td>
-            </tr>';
-    }
+	{
+		// Формируем классы для внешнего div.
+		// htmlspecialchars используется для безопасности, чтобы предотвратить XSS-атаки.
+		$wrapperClasses = htmlspecialchars($gridClasses) . ' mb-3';
 
-    // Закрываем теги tbody, table и div
-    echo '
-            </tbody>
-        </table>
-    </div>';
-}
+		// Начинаем формировать HTML с правильными классами
+		$html = '<div class="' . $wrapperClasses . '">';
 
+		// Добавляем label, если задан
+		if ($label) {
+			$html .= '<label for="' . htmlspecialchars($name) . '" class="form-label fw-bold">'
+				. htmlspecialchars($label)
+				. '</label>';
+		}
 
+		// Начало тега select
+		$html .= '  <select
+					id="' . htmlspecialchars($name) . '"
+					name="' . htmlspecialchars($name) . '"
+					class="form-select"
+					form="' . htmlspecialchars($form) . '"
+					>';
 
-/**
- * Генерирует HTML-код select (выпадающий список) с Bootstrap 5.3
- *
- */
-public function ViewUniversalSelect(
-		$form,						//
-		$name, 						//
-		$MassOpinions = [], 		//
-		$selected = null, 			//
-		$label = null,				// 
-		$gridClasses = 'col-12'     // Количество колонок, по умолчанию 12 (вся ширина)
-)
-	
-{
-    // Формируем классы для внешнего div.
-    // htmlspecialchars используется для безопасности, чтобы предотвратить XSS-атаки.
-    $wrapperClasses = htmlspecialchars($gridClasses) . ' mb-3';
+		// Проверяем, есть ли опции вообще
+		if (empty($MassOpinions)) {
+			// Можно вернуть пустой селект или добавить заглушку
+			$html .= '<option value="">Нет данных</option>';
+		} else {
+			// Добавляем каждую опцию
+			foreach ($MassOpinions as $row) {
+				// Предполагаем, что в массиве есть ключи 'id' для значения и 'Opinion' для текста.
+				// Это исправляет ошибку с неопределенной переменной $id_bot
+				$optionValue = htmlspecialchars($row['id']);
+				$optionText = htmlspecialchars($row['Opinion']);
 
-    // Начинаем формировать HTML с правильными классами
-    $html = '<div class="' . $wrapperClasses . '">';
+				// Проверяем, нужно ли сделать эту опцию выбранной
+				// Теперь параметр $selected используется по назначению!
+				$isSelected = ($optionValue == $selected) ? ' selected' : '';
 
-    // Добавляем label, если задан
-    if ($label) {
-        $html .= '<label for="' . htmlspecialchars($name) . '" class="form-label fw-bold">'
-              . htmlspecialchars($label)
-              . '</label>';
-    }
+				$html .= '<option value="' . $optionValue . '"' . $isSelected . '>
+					' . $optionText . '
+					</option>';
+			}
+		}
 
-    // Начало тега select
-    $html .= '  <select
-                id="' . htmlspecialchars($name) . '"
-                name="' . htmlspecialchars($name) . '"
-                class="form-select"
-                form="' . htmlspecialchars($form) . '"
-                >';
+		// Закрываем select и контейнер
+		$html .= '</select>';
+		$html .= '</div>';
 
-    // Проверяем, есть ли опции вообще
-    if (empty($MassOpinions)) {
-        // Можно вернуть пустой селект или добавить заглушку
-        $html .= '<option value="">Нет данных</option>';
-    } else {
-        // Добавляем каждую опцию
-        foreach ($MassOpinions as $row) {
-            // Предполагаем, что в массиве есть ключи 'id' для значения и 'Opinion' для текста.
-            // Это исправляет ошибку с неопределенной переменной $id_bot
-            $optionValue = htmlspecialchars($row['id']);
-            $optionText = htmlspecialchars($row['Opinion']);
-
-            // Проверяем, нужно ли сделать эту опцию выбранной
-            // Теперь параметр $selected используется по назначению!
-            $isSelected = ($optionValue == $selected) ? ' selected' : '';
-
-            $html .= '<option value="' . $optionValue . '"' . $isSelected . '>
-                  ' . $optionText . '
-                  </option>';
-        }
-    }
-
-    // Закрываем select и контейнер
-    $html .= '</select>';
-    $html .= '</div>';
-
-    return $html;
-
-}
-
-
-
-
-
-
-
-
-
-
-	
-	
-	
-	
-	
-	
-	
+		return $html;
+	}
 }

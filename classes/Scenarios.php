@@ -1,28 +1,18 @@
 <?
 /*
 Scenarios.php
-
 */
  
 class Scenarios extends Base
 {
-	
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
-		
-		// определяем таблицы из конфига 
-		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
-		$this->fsmstates = $this->getFromConfig('tables.fsm_states'); 
-		
-		
-		
-		// определяем редирект на котроллер profile из конфига 
-		$this->URLscenarios = $this->getFromConfig('redirects.scenarios_controller_redirect_url');  
-		 
-    } 
 
+		// определяем таблицы из конфига 
+		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
+    } 
 
 	// получаем доступ к объекту objBots класса Bots
 	public function getObjBots(Bots $objBots)
@@ -55,7 +45,7 @@ function getScenarioById($id_scenario, $id_user) {
     }
 
     // Запрос ищет сценарий по ID и проверяет, что он принадлежит текущему пользователю
-    $query = "SELECT * FROM {$this->tablescenarios} WHERE id_scenario = :id_scenario AND id_user = :id_user LIMIT 1";
+    $query = "SELECT * FROM {$this->tableScenarios} WHERE id_scenario = :id_scenario AND id_user = :id_user LIMIT 1";
     
     $params = [
         'id_scenario' => (int)$id_scenario,
@@ -89,7 +79,7 @@ function getScenarioById($id_scenario, $id_user) {
 					SELECT 
 						* 
 					FROM 
-						{$this->tablescenarios}  
+						{$this->tableScenarios}  
 					WHERE 
 						id_user = :id_user
 					AND 
@@ -124,15 +114,13 @@ public function getAllScenariosForUser($id_user)
         return [];
     }
 
-    // >>>>> ГЛАВНОЕ ИСПРАВЛЕНИЕ ЗДЕСЬ <<<<<
-    // Заменяем `id` на `id_scenario`, чтобы соответствовать твоей таблице.
-    // Также используем переменную $this->tablescenarios из конструктора.
+    // Формируем запрос для получения сценариев пользователя
     $query = "
         SELECT 
             id_scenario as id, -- Выбираем id_scenario, но даем ему псевдоним 'id' для удобства
             name 
         FROM 
-            {$this->tablescenarios}
+            {$this->tableScenarios}
         WHERE 
             id_user = :id_user 
         ORDER BY 
@@ -144,7 +132,6 @@ public function getAllScenariosForUser($id_user)
     return $this->objDatabase->Query($query, $params, 1, 1);
 }
 
-
 	// УСТАНОВИТЬ СТАТУС АКТИВНО ВЫБРАННОГО СЦЕНАРИЯ 
 	public function setActiveScenarioInScenarios(
 			$id_scenario, 
@@ -154,15 +141,10 @@ public function getAllScenariosForUser($id_user)
 		// проверка 
 		if( $id_scenario !='' || $id_user != '' )
 		{  
-			//echo 'id_scenario '.$id_scenario.'<br>';	
-			//echo 'id_user '.$id_user.'<br>';
-  
-  
-
 		// сначала установим по всем сценариям DeActive статус по пользователю 
 		$query = "
 								UPDATE 
-									{$this->tablescenarios}
+									{$this->tableScenarios}
 								SET  		 
 									choice_status = :choice_status  
 								WHERE  
@@ -181,7 +163,7 @@ public function getAllScenariosForUser($id_user)
 		// далее установим статус Active по id сценария и user_id 
 		$query = "
 								UPDATE 
-									{$this->tablescenarios}
+									{$this->tableScenarios}
 								SET  		 
 									choice_status = :choice_status  
 								WHERE
@@ -217,7 +199,7 @@ public function getAllScenariosForUser($id_user)
 		//echo 'id_user: '.$id_user.'<br>';
 		//echo 'status: '.$status.'<br>';
 		//echo 'name: '.$name.'<br>'; 
-		//echo 'name: '.$this->tablescenarios.'<br>'; 
+		//echo 'name: '.$this->tableScenarios.'<br>'; 
 
 		// проверяем переменные id_user id_bot status name, если они пустые, то мы не можем создать сценарий 
 		if( $id_user != '' AND $status != '' AND $name != '' )
@@ -226,7 +208,7 @@ public function getAllScenariosForUser($id_user)
 				// создаем новую запись в БД 
 				$query = "
 						INSERT INTO 
-							{$this->tablescenarios}
+							{$this->tableScenarios}
 								(  
 									id_user, 
 									status, 
@@ -265,31 +247,21 @@ public function getAllScenariosForUser($id_user)
 			$id_scenario			// id_scenario 
 	)
 	{ 
-
 		// проверяем переменные id_user id_scenario , если они пустые, то мы не можем создать сценарий 
 		if( $id_user != '' AND $id_scenario )
-		{ 
-			// echo '<br><br>';
-			// echo 'id_user: '.$id_user.'<br>';
-			// echo 'id_scenario: '.$id_scenario.'<br>';
-
+		{
 		/*
-			ЛОГИКА 
 			создать клон это значит 
 				получить по id клонируемого сценария массив самого сценария 
 				создать новый сценарий
 				положить в его массив скопированный массив из клонируемого сценария 
-			
 		*/
-			 
-
-
 			// запрос в бд
 			$query = "
 					SELECT 
 						* 
 					FROM 
-						{$this->tablescenarios}  
+						{$this->tableScenarios}  
 					WHERE 
 						id_user = :id_user
 					AND 
@@ -315,7 +287,7 @@ public function getAllScenariosForUser($id_user)
 				// создаем новую запись в БД 
 				$query = "
 						INSERT INTO 
-							{$this->tablescenarios}
+							{$this->tableScenarios}
 								(  
 									id_user, 
 									status, 
@@ -350,43 +322,30 @@ public function getAllScenariosForUser($id_user)
 		}		
 	} 
 
-
-
-
-
-
-	
 	// удалить сценарий  
 	public function deleteScenario(
 			$id_scenario	//  id сценария	  
 	)
 	{ 
-		
 		// проверка 
 		if( $id_scenario !='' )
-		{  
-			//echo 'id_scenario '.$id_scenario.'<br>';	
-  
+		{
 			// запрос в бд
 			$query = "
 						DELETE FROM 
-							{$this->tablescenarios} 
+							{$this->tableScenarios} 
 						WHERE
 							id_scenario  = :id_scenario  	
 					";
-											
+
 			// массив с переменными
 			$params = 	[    
 							'id_scenario' => $id_scenario 
 						];
-											 
-			// Выполняем
 			$this -> objDatabase -> Query($query, $params, 0, 0);			
-			
-		}	
-	
+		}
 	}  
-	
+
 	// изменить сценарий 
 	public function editScenario(
 			$id_user,		// пользователя сайта (админ бота) 
@@ -394,7 +353,6 @@ public function getAllScenariosForUser($id_user)
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-	
 	}  
 	
 	// блокировать сценарий 
@@ -404,7 +362,6 @@ public function getAllScenariosForUser($id_user)
 			$chat_id		// chat_id подписчика 	
 	)
 	{ 
-	
 	} 
 	 
 	
@@ -415,23 +372,16 @@ public function getAllScenariosForUser($id_user)
 			$chat_id		// chat_id подписчика 	
 	)
 	{
- 
 	} 
-	 
-	
-	
+
 	// получить боты сценария  
 	public function getStatusScenario(
 			$id_user,	// пользователя сайта (админ бота)
 			$filt_status	// Active чтобы показать после фильтра 
 	)
 	{
-		 		
- 
 	} 
 	 	
-	
-	
 	// установить статус сценария 
 	public function setStatusScenario(
 			$id_user,	// пользователя сайта (админ бота)
@@ -439,10 +389,7 @@ public function getAllScenariosForUser($id_user)
 			$id_bot		// id_bot
 	)
 	{
-  	
 	} 	
-	
-	
 	
 	// получим список всех сценариев у пользователя 
 	public function getAllScenarios(
@@ -452,31 +399,28 @@ public function getAllScenariosForUser($id_user)
 		// проверка id_user 
 		if( $id_user != '' )
 		{ 
-			
 			// запрос в бд
 			$query = "
 					SELECT 
 						* 
 					FROM 
-						{$this->tablescenarios}  
+						{$this->tableScenarios}  
 					WHERE 
 						id_user = :id_user 
 					ORDER BY 
-						{$this->tablescenarios}.date_time_created 
+						{$this->tableScenarios}.date_time_created 
 					DESC	
 					";
 			// массив с переменными
 			$params = 	[ 
 								'id_user' => $id_user 
 							];
-					 
 			// получаем данные о bots
 			$AllScenarios = $this -> objDatabase -> Query($query, $params, 1, 1);
 
 			return 	$AllScenarios;
 		} 			
 	} 	
-	
 	
 	// связать сценарий с ботом 
 	public function linkScenariotoBot(
@@ -487,15 +431,10 @@ public function getAllScenariosForUser($id_user)
 		// проверка 
 		if( $id_bot !='' && $id_scenario !='' )
 		{ 
-			// echo 'id_bot '.$id_bot.'<br>';	
-			// echo 'id_scenario '.$id_scenario.'<br>';	
-
-
-
 			// запрос в бд
 			$query = "
 						UPDATE 
-							{$this->tablescenarios}
+							{$this->tableScenarios}
 						SET 
 											 
 							id_bot = :id_bot, 
@@ -504,30 +443,20 @@ public function getAllScenariosForUser($id_user)
 							id_scenario  = :id_scenario  	
 					";
 											
-			// массив с переменными
 			$params = 	[   
 							'id_bot' => $id_bot,
 							'status' => 'Подключен',
 							'id_scenario' => $id_scenario 
 						];
-											 
-			// Выполняем
 			$this -> objDatabase -> Query($query, $params, 0, 0);			
-			
 		}
 
 		// проверка 
 		if( $id_bot === 'disconnect' && $id_scenario !='' )
 		{ 
-			// echo 'id_bot '.$id_bot.'<br>';	
-			// echo 'id_scenario '.$id_scenario.'<br>';	
-
-
-
-			// запрос в бд
 			$query = "
 						UPDATE 
-							{$this->tablescenarios}
+							{$this->tableScenarios}
 						SET 
 											 
 							id_bot = :id_bot, 
@@ -535,23 +464,15 @@ public function getAllScenariosForUser($id_user)
 						WHERE
 							id_scenario  = :id_scenario  	
 					";
-											
-			// массив с переменными
 			$params = 	[   
 							'id_bot' => $id_bot,
 							'status' => 'Не связан',
 							'id_scenario' => $id_scenario 
 						];
-											 
-			// Выполняем
 			$this -> objDatabase -> Query($query, $params, 0, 0);			
-			
 		}
-		
 	}
-	
-	
-	
+
 	// отредактировать имя и коммент сценария 
 	public function redactNameCommentScenario(
 			$name,			// scenario_name
@@ -562,32 +483,21 @@ public function getAllScenariosForUser($id_user)
 		// проверка 
 		if( $name !='' && $id_scenario !='' )
 		{ 
-			 //echo 'scenario_name '.$scenario_name.'<br>';	
-			 //echo 'id_scenario '.$id_scenario.'<br>';	
-			 //echo 'comment '.$comment.'<br>';	
-			 
-			// запрос в бд
 			$query = "
 						UPDATE 
-							{$this->tablescenarios}
+							{$this->tableScenarios}
 						SET  			 
 							name = :name, 
 							comment = :comment 
 						WHERE
 							id_scenario  = :id_scenario  	
 					";
-											
-			// массив с переменными
 			$params = 	[   
 							'name' => $name,
 							'comment' => $comment,
 							'id_scenario' => $id_scenario 
 						];
-											 
-			// Выполняем
-			$this -> objDatabase -> Query($query, $params, 0, 0);				 
-			 
-			 
+			$this -> objDatabase -> Query($query, $params, 0, 0);	
 		}	
 	}
 
@@ -597,43 +507,34 @@ public function getAllScenariosForUser($id_user)
 		$chat_ids,               // chat_ids
 		$google_credentials,     // google_credentials (JSON text)
 		$google_location,        // google_location
-		$id_scenario             // id_scenario
+		$id_scenario,            // id_scenario
+		$save_all_steps_to_history = 0,    // save_all_history flag (default 0)
 	)
 	{
-		// проверка 
-		if( $id_scenario != '')
-		{ 
-			// echo 'id_scenario '.$id_scenario.'<br>';	
-			// echo 'chat_ids '.$chat_ids.'<br>';	
-			// echo 'group_chat_id '.$group_chat_id.'<br>';	
-			// echo 'google_credentials '.$google_credentials.'<br>';	
-			// echo 'google_location '.$google_location.'<br>';	
-			
-			// запрос в бд
+		// проверка
+		if( $id_scenario != '') {
 			$query = "
-						UPDATE 
-							{$this->tablescenarios}
-						SET  			 
-							chat_ids = :chat_ids, 
+						UPDATE
+							{$this->tableScenarios}
+						SET
+							chat_ids = :chat_ids,
 							group_chat_id = :group_chat_id,
 							google_credentials = :google_credentials,
-							google_location = :google_location
+							google_location = :google_location,
+							save_all_history = :save_all_history
 						WHERE
-							id_scenario  = :id_scenario  	
+							id_scenario  = :id_scenario
 					";
-											
-			// массив с переменными
-			$params = [   
+			$params = [
 							'chat_ids' => $chat_ids,
 							'group_chat_id' => $group_chat_id,
 							'google_credentials' => $google_credentials,
 							'google_location' => $google_location,
-							'id_scenario' => $id_scenario 
+							'save_all_history' => (int)$save_all_steps_to_history,
+							'id_scenario' => $id_scenario
 						];
-											
-			// Выполняем
-			$this -> objDatabase -> Query($query, $params, 0, 0);				 
-		}	
+			$this -> objDatabase -> Query($query, $params, 0, 0);
+		}
 	}
 
 	// получаем какой сценарий связан с ботом, по id_bot для ботиндекса, например
@@ -650,7 +551,7 @@ public function getAllScenariosForUser($id_user)
 					SELECT 
 						* 
 					FROM 
-						{$this->tablescenarios}  
+						{$this->tableScenarios}  
 					WHERE 
 						id_bot = :id_bot 
 					";

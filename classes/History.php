@@ -305,19 +305,81 @@ class History extends Base
     }
 
     /**
-     * Получает всю историю ответов для конкретной попытки.
+     * Gets history entries for a specific try attempt.
+     * Supports tag-based filtering and auto-detection from stepData.
+     *
+     * @param string $chat_id User's chat ID
+     * @param int $id_scenario Scenario ID
+     * @param array|null $stepData Step data for auto-detecting tag (optional)
+     * @param string|null $explicit_tag Explicit tag override (optional)
+     * @param int|null $explicit_attempt Explicit attempt override (optional)
+     * @param bool $include_date Include date_time_created in results (default true)
+     * @param bool $only_answers Only return entries with non-empty answers (default false)
+     * @return array Array of history entries
      */
-    public function getHistoryForTry($chat_id, $id_scenario, $try_number)
-    {
-        if (empty($chat_id) || empty($id_scenario) || empty($try_number)) {
+    public function getHistoryForTry(
+        $chat_id,
+        $id_scenario,
+        $stepData = null,
+        $explicit_tag = null,
+        $explicit_attempt = null,
+        $include_date = true,
+        $only_answers = false
+    ) {
+        if (empty($chat_id) || empty($id_scenario)) {
             return array();
         }
-        
-        $query = "SELECT `text_info_block`, `text_answer` FROM `{$this->fsmStatesHistory}` WHERE `chat_id` = :chat_id AND `id_scenario` = :id_scenario AND `num_try` = :num_try ORDER BY `id` ASC";
-        $params = array('chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'num_try' => $try_number);
+ 
+        // Determine which tag to query
+        $tag = 'default';
+        if ($explicit_tag !== null) {
+            $tag = $explicit_tag;
+        } elseif (!empty($stepData['block_tags'])) {
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array)) {
+                $tag = $block_tags_array[0];
+            }
+        }
+ 
+        // Determine which attempt number to query
+        $attempt = $explicit_attempt;
+ 
+        if ($attempt === null || $attempt === 0) {
+            return array();
+        }
+ 
+        // Build SELECT clause
+        $select_fields = '`text_info_block`, `text_answer`';
+        if ($include_date) {
+            $select_fields .= ', `date_time_created`';
+        }
+ 
+        // Build WHERE clause
+        $where_conditions = '`chat_id` = :chat_id
+            AND `id_scenario` = :id_scenario
+            AND `num_try` = :num_try
+            AND `primary_tag` = :tag';
+ 
+        if ($only_answers) {
+            $where_conditions .= " AND `text_answer` IS NOT NULL AND `text_answer` != '' AND `text_answer` != '...'";
+        }
+ 
+        $query = "SELECT {$select_fields}
+                  FROM `{$this->fsmStatesHistory}`
+                  WHERE {$where_conditions}
+                  ORDER BY `id` ASC";
+ 
+        $params = array(
+            'chat_id' => $chat_id,
+            'id_scenario' => $id_scenario,
+            'num_try' => $attempt,
+            'tag' => $tag
+        );
+ 
         $result = $this->objDatabase->Query($query, $params, 1, 1);
         return !empty($result) ? $result : array();
     }
+
     /* Получает данные AI оценки для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
      * @param int $chat_id ID пользователя в Telegram
      * @param int $id_bot ID бота
@@ -508,4 +570,36 @@ class History extends Base
 			return($res);	
 		}		 
 	 }
+
+     /**
+     * Gets all unique tags with their latest attempt numbers for a user in a scenario.
+     * Only returns tags where the user actually answered questions (is_answer=1).
+     *
+     * @param string $chat_id User's chat ID
+     * @param int $id_scenario Scenario ID
+     * @return array Array of ['primary_tag' => string, 'latest_try' => int] or empty array
+     */
+    public function getTagsWithLatestAttempts($chat_id, $id_scenario)
+    {
+        if (empty($chat_id) || empty($id_scenario)) {
+            return array();
+        }
+ 
+        $query = "
+            SELECT primary_tag, MAX(num_try) as latest_try
+            FROM {$this->fsmStatesHistory}
+            WHERE chat_id = :chat_id
+              AND id_scenario = :id_scenario
+              AND is_answer = 1
+            GROUP BY primary_tag
+            ORDER BY primary_tag ASC
+        ";
+ 
+        $params = array(
+            'chat_id' => $chat_id,
+            'id_scenario' => $id_scenario
+        );
+ 
+        return $this->objDatabase->Query($query, $params, true, true);
+    }
 }

@@ -175,25 +175,17 @@ class ScheduleReporter
                     if($chat_id_user) {
                         if ($report_scenario_id && $report_bot_id) {
                             // Get all unique tags with their last attempt numbers for this user in this scenario
-                            // Only consider tags where user actually answered questions (is_answer=1)
-                            $tags_sql = "SELECT primary_tag, MAX(num_try) as last_try
-                                        FROM fsm_states_history
-                                        WHERE chat_id = :chat_id
-                                        AND id_scenario = :id_scenario
-                                        AND is_answer = 1
-                                        GROUP BY primary_tag
-                                        ORDER BY primary_tag ASC";
-                            $tags_result = $this->objData->Query($tags_sql, [
-                                ':chat_id' => $chat_id_user,
-                                ':id_scenario' => $report_scenario_id
-                            ], true, true);
+                            $tags_result = $this->objHistory->getTagsWithLatestAttempts(
+                                $chat_id_user,
+                                $report_scenario_id
+                            );
  
                             if ($tags_result && !empty($tags_result)) {
                                 // Build scores for each tag
                                 $score_parts = array();
                                 foreach ($tags_result as $tag_data) {
                                     $tag = $tag_data['primary_tag'];
-                                    $try_num = (int)$tag_data['last_try'];
+                                    $try_num = (int)$tag_data['latest_try'];
  
                                     // Get score for this tag's last attempt
                                     $user_score = $this->objHistory->getTotalScoreForTry(

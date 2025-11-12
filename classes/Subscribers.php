@@ -21,7 +21,7 @@ class Subscribers extends Base
 		$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings'); 
 		
 		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
-		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
+		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
 		$this->tablesaiassessments = $this->getFromConfig('tables.ai_assessments'); 
 		$this->tabletriggerqueue = $this->getFromConfig('tables.trigger_queue'); 
 		
@@ -569,7 +569,7 @@ public function createSubscriber(
 			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
 			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>'; 
 			echo 'tableschedules: '.$this->tableschedules.'<br>';
-			echo 'tablescenarios: '.$this->tablescenarios.'<br>'; 	
+			echo 'tableScenarios: '.$this->tableScenarios.'<br>'; 	
 			echo 'tablescheduleslots: '.$this->tablescheduleslots.'<br>'; 
 			echo 'tableschedulebookings: '.$this->tableschedulebookings.'<br>';  */	
 		
@@ -585,7 +585,7 @@ public function createSubscriber(
 			JOIN
 				{$this->tableschedules} AS sch ON sl.id_schedule = sch.id
 			JOIN
-				{$this->tablescenarios} AS sc ON sch.id_scenario = sc.id_scenario
+				{$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
 			WHERE
 				b.chat_id = :chat_id AND sc.id_bot = :id_bot
 		";
@@ -616,7 +616,7 @@ public function createSubscriber(
 				id_slot IN (
 					SELECT sl.id FROM {$this->tablescheduleslots} AS sl
 					JOIN {$this->tableschedules} AS sch ON sl.id_schedule = sch.id
-					JOIN {$this->tablescenarios} AS sc ON sch.id_scenario = sc.id_scenario
+					JOIN {$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
 					WHERE sc.id_bot = :id_bot
 				)
 		";

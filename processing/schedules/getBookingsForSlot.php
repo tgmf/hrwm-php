@@ -1,5 +1,5 @@
 <?php
-// getBookingsForSlot.php - ФИНАЛЬНАЯ ВЕРСИЯ (Статистика, Баллы, Даты, Попытки)
+// getBookingsForSlot.php - Статистика, Баллы, Даты, Попытки
 
 header('Content-Type: text/html; charset=utf-8');
 
@@ -24,14 +24,13 @@ if (empty($slot_id)) {
 $pdo = $objData->getPDO();
 
 try {
-    // ЗАПРОС 1: Добавлены id_scenario и id_schedule для последующих запросов
-    // ИЗМЕНЕНИЕ: Добавлено `sch.id AS id_schedule`
     $query_bookings = "
         SELECT 
             b.id AS booking_id, b.booking_time, b.chat_id,
             s.first_name, s.last_name, s.user_name, s.phone,
             sch.id_scenario,
-            sch.id AS id_schedule
+            sch.id AS id_schedule,
+            sc.id_bot
         FROM 
             schedule_bookings b
         JOIN 
@@ -40,6 +39,8 @@ try {
             schedule_slots sl ON b.id_slot = sl.id
         JOIN 
             schedules sch ON sl.id_schedule = sch.id
+        JOIN
+            scenarios sc ON sch.id_scenario = sc.id_scenario
         WHERE 
             b.id_slot = :slot_id
             AND b.status = 'active'
@@ -124,82 +125,69 @@ try {
         echo '<div class="booking-info-block mb-3"><strong><i class="fa-regular fa-calendar-check me-2"></i>Время записи:</strong> ' . date('d.m.Y в H:i', strtotime($booking['booking_time'])) . '</div>
               <h6 class="mt-4"><i class="fa-solid fa-clipboard-question me-2"></i>Анкета</h6>';
         
-        $latest_num_try = null;
-        $total_score = 0;
-
+        // Get all unique tags with their latest attempts for this user in this scenario
         if (!empty($booking['id_scenario'])) {
-            $query_latest_try = "
-                SELECT MAX(num_try) as max_try 
-                FROM fsm_states_history 
-                WHERE chat_id = :chat_id AND id_scenario = :id_scenario
-            ";
-            $stmt_latest_try = $pdo->prepare($query_latest_try);
-            $stmt_latest_try->execute(array(
-                ':chat_id' => $booking['chat_id'],
-                ':id_scenario' => $booking['id_scenario']
-            ));
-            $latest_try_result = $stmt_latest_try->fetch(PDO::FETCH_ASSOC);
-            if ($latest_try_result && $latest_try_result['max_try'] !== null) {
-                $latest_num_try = $latest_try_result['max_try'];
+            $tags_data = $objHistory->getTagsWithLatestAttempts(
+                $booking['chat_id'],
+                $booking['id_scenario']
+            );
 
-                $query_score = "
-                    SELECT SUM(score) AS total_score
-                    FROM fsm_states_history
-                    WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
-                ";
-                $stmt_score = $pdo->prepare($query_score);
-                $stmt_score->execute(array(
-                    ':chat_id' => $booking['chat_id'],
-                    ':id_scenario' => $booking['id_scenario'],
-                    ':num_try' => $latest_num_try
-                ));
-                $score_result = $stmt_score->fetch(PDO::FETCH_ASSOC);
-                if ($score_result && $score_result['total_score'] !== null) {
-                    $total_score = $score_result['total_score'];
+            if (empty($tags_data)) {
+                echo '<p class="text-muted"><em>Нет данных об ответах для этого сценария.</em></p>';
+            } else {
+                // Display each questionnaire (tag) separately
+                foreach ($tags_data as $tag_info) {
+                    $tag = $tag_info['primary_tag'];
+                    $latest_num_try = (int)$tag_info['latest_try'];
+ 
+                    // Get score for this tag's latest attempt
+                    $total_score = $objHistory->getTotalScoreForTry(
+                        $booking['chat_id'],
+                        $booking['id_scenario'],
+                        $booking['id_bot'],
+                        null,            // no stepData
+                        $tag,            // explicit tag
+                        $latest_num_try  // explicit attempt
+                    );
+
+                    // Get history for this tag's latest attempt
+                     $history_answers = $objHistory->getHistoryForTry(
+                        $booking['chat_id'],
+                        $booking['id_scenario'],
+                        null,            // stepData (not used when explicit params provided)
+                        $tag,            // explicit_tag
+                        $latest_num_try, // explicit_attempt
+                        true,            // include_date
+                        true             // only_answers (filter non-empty answers)
+                    );
+                    // Display tag header with score
+                    echo '<div class="tag-section mb-4 border rounded p-3 bg-light">';
+                    echo '<div class="d-flex justify-content-between text-muted border-bottom mb-3 pb-2">';
+                    echo '<span>Опросник: <strong>' . htmlspecialchars($tag) . '</strong> (попытка #' . $latest_num_try . ')</span>';
+                    echo '<span>Балл: <strong class="text-success">' . htmlspecialchars($total_score) . '</strong></span>';
+                    echo '</div>';
+ 
+                    // Display answers
+                    if (!empty($history_answers)) {
+                        echo '<dl class="dl-horizontal mb-0">';
+                        foreach ($history_answers as $answer) {
+                            $question_only = preg_replace('/(\s*\d+\.\s*.*)/s', '', strip_tags($answer['text_info_block']));
+                            echo '<dt class="text-muted">' . htmlspecialchars(trim($question_only)) . '</dt>';
+                            echo '<dd class="mb-2 ps-3 d-flex justify-content-between align-items-start">
+                                    <strong class="me-3">' . nl2br(htmlspecialchars($answer['text_answer'])) . '</strong>
+                                    <small class="text-muted text-nowrap">' . date('d.m.Y H:i', strtotime($answer['date_time_created'])) . '</small>
+                                  </dd>';
+                        }
+                        echo '</dl>';
+                    } else {
+                        echo '<p class="text-muted mb-0"><em>Нет ответов для этого опросника.</em></p>';
+                    }
+                    echo '</div>'; // tag-section
                 }
             }
-        }
-        
-        $query_history = "
-            SELECT text_info_block, text_answer, date_time_created 
-            FROM fsm_states_history 
-            WHERE 
-                chat_id = :chat_id
-                AND id_scenario = :id_scenario
-                AND num_try = :num_try
-                AND text_answer IS NOT NULL AND text_answer != '' AND text_answer != '...'
-            ORDER BY id ASC
-        ";
-        
-        $stmt_history = $pdo->prepare($query_history);
-        $stmt_history->execute(array(
-            ':chat_id' => $booking['chat_id'],
-            ':id_scenario' => $booking['id_scenario'],
-            ':num_try' => $latest_num_try
-        ));
-        $history_answers = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
-
-        if (empty($history_answers) || $latest_num_try === null) {
-            echo '<p class="text-muted"><em>Нет данных об ответах для этого сценария.</em></p>';
         } else {
-            echo '
-            <div class="d-flex justify-content-between text-muted border-bottom mb-3 pb-2">
-                <span>Попытка прохождения: <strong>#' . htmlspecialchars($latest_num_try) . '</strong></span>
-                <span>Итоговый балл: <strong class="text-success">' . htmlspecialchars($total_score) . '</strong></span>
-            </div>';
-
-            echo '<dl class="dl-horizontal">';
-            foreach ($history_answers as $answer) {
-                $question_only = preg_replace('/(\s*\d+\.\s*.*)/s', '', strip_tags($answer['text_info_block']));
-                echo '<dt class="text-muted">' . htmlspecialchars(trim($question_only)) . '</dt>';
-                echo '<dd class="mb-2 ps-3 d-flex justify-content-between align-items-start">
-                        <strong class="me-3">' . nl2br(htmlspecialchars($answer['text_answer'])) . '</strong>
-                        <small class="text-muted text-nowrap">' . date('d.m.Y H:i', strtotime($answer['date_time_created'])) . '</small>
-                      </dd>';
-            }
-            echo '</dl>';
-        }
-        
+            echo '<p class="text-muted"><em>Сценарий не найден.</em></p>';
+        }        
         echo '</div></div>';
     }
 

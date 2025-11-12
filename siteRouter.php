@@ -314,8 +314,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST')
         // получаем google_credentials
         $google_credentials = $_POST['google_credentials'];
         // получаем google_location
-        $google_location = $_POST['google_location'];		
-		 
+        $google_location = $_POST['google_location'];
+        // получаем save_all_steps_to_history (checkbox returns 1 if checked, null if unchecked)
+        $save_all_steps_to_history = isset($_POST['save_all_steps_to_history']) ? 1 : 0;
+
         // Подключаем обработчик отключения бота
         require_once 'processing/scenarios/scenariosProc.php';
         exit; // Выходим после обработки POST

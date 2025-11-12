@@ -397,6 +397,8 @@ if ($user_input_text === '/start') {
 
     $actions = !empty($currentStepData['actions_json']) ? json_decode($currentStepData['actions_json'], true) : array();
     $validation_passed = true;
+    $target_state_key = null; // Initialize variable
+    
     foreach ($actions as $action) {
         if (isset($action['hook']) && $action['hook'] === 'validate') {
             if (!$actionHandler->{$action['function']}(array('user_text' => $user_input_text, 'chat_id' => $chat_id))) { // Улика: "Неправильный ввод"
@@ -430,7 +432,6 @@ logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---")
  */
 function processStep($state_key, $module_key, $module_id, $initial_context = [])
 {
-
     global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
         $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
         $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots;
@@ -542,18 +543,30 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             $tag_counters = array();
         }
     }
-
-    $attempt_count = isset($fsmStateResult[0]['current_try']) ? (int)$fsmStateResult[0]['current_try'] : 0;
-    if (!isset($runtime_context['attempt_count'])) $runtime_context['attempt_count'] = $attempt_count;
+    
+    // Get tag-specific attempt count for the current block
+    $attempt_count = 0;
+    if (!empty($tag_counters)) {
+        // Determine primary tag from nextStepData
+        $primary_tag = 'default';  // Fallback for untagged blocks
+        if (!empty($nextStepData['block_tags'])) {
+            $block_tags_array = json_decode($nextStepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array)) {
+                $primary_tag = $block_tags_array[0];
+            }
+        }
+        
+        // Get counter for this specific tag
+        $attempt_count = isset($tag_counters[$primary_tag]) ? (int)$tag_counters[$primary_tag] : 0;
+    }
 
     // Add to runtime context
     if (!isset($runtime_context['attempt_count'])) {
         $runtime_context['attempt_count'] = $attempt_count;
     }
+
     // Also add full tag counters for advanced usage
-    if (!isset($runtime_context['tag_counters'])) {
-        $runtime_context['tag_counters'] = $tag_counters;
-    }
+    if (!isset($runtime_context['tag_counters'])) $runtime_context['tag_counters'] = $tag_counters;
 
     // Get AI assessment data if not already in context (using current step's tag)
     if (!isset($runtime_context['ai_overall_score'])) {
@@ -1059,7 +1072,6 @@ function replaceVariables($text, $chat_id, $context = [])
         // Улика: "Подписчик не найден"
         logEvent("replaceVariables: Не удалось загрузить данные подписчика для замены переменных.", [], 'WARNING');
     }
-
 
     // Добавляем переменные из переданного контекста (самый важный шаг!)
     // Это добавит {total_score}, {user_answer} и т.д.

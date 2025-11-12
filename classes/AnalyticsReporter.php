@@ -432,13 +432,13 @@ class AnalyticsReporter
         $sql = "
             SELECT AVG(s.total_score) as final_average_score
             FROM (
-                SELECT SUM(score) AS total_score, chat_id, num_try FROM fsm_states_history
-                WHERE id_bot = ? GROUP BY chat_id, num_try
+                SELECT SUM(score) AS total_score, chat_id, num_try, primary_tag FROM fsm_states_history
+                WHERE id_bot = ? GROUP BY chat_id, num_try, primary_tag
             ) AS s
             WHERE NOT EXISTS (
                 SELECT 1 FROM fsm_states_history AS bad_attempts
                 WHERE bad_attempts.id_bot = ? AND bad_attempts.chat_id = s.chat_id
-                AND bad_attempts.num_try = s.num_try AND bad_attempts.score < 0
+                AND bad_attempts.num_try = s.num_try AND bad_attempts.primary_tag = s.primary_tag AND bad_attempts.score < 0
             )";
         $result = $this->objData->Query($sql, array($id_bot, $id_bot), false, true);
         return ($result && isset($result['final_average_score'])) ? (float)$result['final_average_score'] : 0.0;
@@ -602,7 +602,7 @@ class AnalyticsReporter
             FROM (
                 SELECT TIMESTAMPDIFF(SECOND, MIN(date_time_created), MAX(date_time_created)) AS duration_seconds
                 FROM fsm_states_history WHERE id_bot = ?
-                GROUP BY chat_id, num_try HAVING MIN(score) >= 0
+                GROUP BY chat_id, num_try, primary_tag HAVING MIN(score) >= 0
             ) AS s
             WHERE s.duration_seconds < 1800 AND s.duration_seconds > 0";
         $result = $this->objData->Query($sql, array($id_bot), false, true);
@@ -611,31 +611,31 @@ class AnalyticsReporter
     
     private function getQuestionTimeAnalytics($id_bot) {
         $sql_sessions = "
-            SELECT chat_id, num_try
+            SELECT chat_id, num_try, primary_tag
             FROM fsm_states_history WHERE id_bot = ?
-            GROUP BY chat_id, num_try
-            HAVING MIN(score) >= 0 
+            GROUP BY chat_id, num_try, primary_tag
+            HAVING MIN(score) >= 0
                AND TIMESTAMPDIFF(SECOND, MIN(date_time_created), MAX(date_time_created)) < 1800
                AND TIMESTAMPDIFF(SECOND, MIN(date_time_created), MAX(date_time_created)) > 0";
         $valid_sessions_raw = $this->objData->Query($sql_sessions, array($id_bot), true, true);
         if (empty($valid_sessions_raw)) { return array('overall_average' => 0, 'top_slowest' => array()); }
-
+ 
         $where_clauses = array();
         foreach($valid_sessions_raw as $session) {
-            $where_clauses[] = "(chat_id = '" . addslashes($session['chat_id']) . "' AND num_try = " . (int)$session['num_try'] . ")";
+            $where_clauses[] = "(chat_id = '" . addslashes($session['chat_id']) . "' AND num_try = " . (int)$session['num_try'] . " AND primary_tag = '" . addslashes($session['primary_tag']) . "')";
         }
         $sql_steps = "
-            SELECT chat_id, num_try, text_info_block, date_time_created
+            SELECT chat_id, num_try, primary_tag, text_info_block, date_time_created
             FROM fsm_states_history
             WHERE id_bot = ? AND (" . implode(" OR ", $where_clauses) . ")
-            ORDER BY chat_id, num_try, date_time_created ASC";
+            ORDER BY chat_id, num_try, primary_tag, date_time_created ASC";
         $steps = $this->objData->Query($sql_steps, array($id_bot), true, true);
-
+ 
         $question_times = array();
         $all_times = array();
         $prev_step = null;
         foreach ($steps as $step) {
-            if ($prev_step !== null && $prev_step['chat_id'] == $step['chat_id'] && $prev_step['num_try'] == $step['num_try']) {
+            if ($prev_step !== null && $prev_step['chat_id'] == $step['chat_id'] && $prev_step['num_try'] == $step['num_try'] && $prev_step['primary_tag'] == $step['primary_tag']) {
                 $time_taken = strtotime($step['date_time_created']) - strtotime($prev_step['date_time_created']);
                 if ($time_taken < 300 && $time_taken >= 0) {
                     $all_times[] = $time_taken;
@@ -885,12 +885,21 @@ class AnalyticsReporter
 
     private function getQuestionToxicityAnalysis($id_bot)
     {
-        $sql_all_steps = "SELECT chat_id, num_try, state_key, text_info_block, score FROM fsm_states_history WHERE id_bot = ? AND score IS NOT NULL ORDER BY chat_id, num_try, id ASC";
+        $sql_all_steps = "SELECT 
+            chat_id, 
+            num_try, 
+            state_key, 
+            text_info_block, 
+            score 
+            FROM fsm_states_history WHERE 
+            id_bot = ? AND score IS NOT NULL 
+            ORDER BY chat_id, num_try, primary_tag, id ASC";
+
         $all_steps_raw = $this->objData->Query($sql_all_steps, array($id_bot), true, true);
-        
+ 
         $sessions_data = array();
         foreach ($all_steps_raw as $step) {
-            $session_key = $step['chat_id'] . '_' . $step['num_try'];
+            $session_key = $step['chat_id'] . '_' . $step['num_try'] . '_' . $step['primary_tag'];
             $sessions_data[$session_key][] = $step;
         }
 

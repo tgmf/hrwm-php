@@ -55,29 +55,19 @@ header('Content-Type: text/html; charset=utf-8');
 	// НАСТРОЙКИ СЦЕНАРИЯ
 	if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
 	{
-		//echo 'group_chat_id '.$group_chat_id.'<br>';	
-		//echo 'chat_ids '.$chat_ids.'<br>';
-		//echo 'id_scenario '.$id_scenario.'<br>';
-		//echo 'google_credentials '.$google_credentials.'<br>';
-		//echo 'google_location '.$google_location.'<br>';
-		
 		$objScenarios->setSettingsScenario(
 			$group_chat_id,          // group_chat_id
 			$chat_ids,               // chat_ids
 			$google_credentials,     // google_credentials
 			$google_location,        // google_location
-			$id_scenario             // id_scenario
+			$id_scenario,            // id_scenario
+			$save_all_steps_to_history        // save_all_steps_to_history
 		);			
 	}
 	
 	// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
 	if( $scenario_name != '' and $id_scenario != '' )
 	{
-
-		//echo 'scenario_name '.$scenario_name.'<br>';	
-		//echo 'id_scenario '.$id_scenario.'<br>';
-		//echo 'comment '.$comment.'<br>';
-		
 		// связать сценарий с ботом 
 		$objScenarios->redactNameCommentScenario(
 			$scenario_name,			// scenario_name
@@ -89,9 +79,6 @@ header('Content-Type: text/html; charset=utf-8');
 	//  КЛОНИРОВАТЬ СЦЕНАРИЙ 
 	if( $marker == 'clone_scenario' and $id_scenario != '' )
 	{
-		// echo 'id_scenario '.$id_scenario.'<br>'; 
-
-		// КЛОНИРОВАТЬ СЦЕНАРИЙ 
 		$objScenarios->cloneScenario(
 			$id_user,	//  id_user	 
 			$id_scenario			// id_scenario 
@@ -101,14 +88,11 @@ header('Content-Type: text/html; charset=utf-8');
 	//  УДАЛИТЬ СЦЕНАРИЙ  
 	if( $marker == 'delete_scenario' and $id_scenario != '' )
 	{
-		//echo 'id_scenario '.$id_scenario.'<br>'; 
-		
 		// удалить сценарий 
 		$objScenarios->deleteScenario(
 			$id_scenario	//  id сценария	 
 		);	
-
-		// еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
+		// TODO: еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
 	}
 	// редирект на страницу контроллера
 	$objScenarios->redirect($objScenarios->URLscenarios);	

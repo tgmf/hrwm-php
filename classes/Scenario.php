@@ -13,7 +13,7 @@ class Scenario extends Base
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->tablescenarios = $this->getFromConfig('tables.scenarios'); 
+		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
 		$this->fsmstates = $this->getFromConfig('tables.fsm_states'); 
 		
 		
@@ -65,7 +65,7 @@ function saveScenario($id_user, $json_scenario, $id_scenario)
 
         $query = "
                     UPDATE 
-                        {$this->tablescenarios}
+                        {$this->tableScenarios}
                     SET  		 
                         json_scenario = :json_scenario
                     WHERE
@@ -645,7 +645,7 @@ public function refreshScenarioInDB($DataScenario, $id_user)
 						SELECT 
 							* 
 						FROM 
-							{$this->tablescenarios}  
+							{$this->tableScenarios}  
 						WHERE 
 							id_user = :id_user
 						AND

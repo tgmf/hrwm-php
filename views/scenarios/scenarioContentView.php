@@ -133,17 +133,21 @@ echo '
 
         <!-- Группа для редактирования ТЕКСТА -->
         <div id="textEditorGroup">
-		
-        <div class="mb-2">
-            <label class="form-label">Вставить переменную</label>
-            <div class="input-group">
-                <select class="form-select" id="insertVariableSelect">
-                    <option value="">Выбрать переменную...</option>
-                    <!-- JavaScript заполнит этот список -->
-                </select>
-                <button class="btn btn-outline-secondary" type="button" id="insertVariableButton">Вставить</button>
+            <div class="mb-2">
+                <label class="form-label">Теги</label>
+                <input type="text" class="form-control" id="editBlockTags" placeholder="quiz1, quiz2, section_a">
+                <small class="form-text text-muted">Укажите теги через запятую для группировки вопросов анкеты. Первый тег считается основным.</small>
             </div>
-        </div>		
+            <div class="mb-2">
+                <label class="form-label">Вставить переменную</label>
+                <div class="input-group">
+                    <select class="form-select" id="insertVariableSelect">
+                        <option value="">Выбрать переменную...</option>
+                        <!-- JavaScript заполнит этот список -->
+                    </select>
+                    <button class="btn btn-outline-secondary" type="button" id="insertVariableButton">Вставить</button>
+                </div>
+            </div>		
             <div class="mb-3">
                 <label class="form-label">Текст</label>
                 <textarea class="form-control" id="editBlockText" rows="8"></textarea>
@@ -167,7 +171,6 @@ echo '
         </div>
         
         <!-- Группа для редактирования РОУТЕРА (JS вставит сюда #routerEditorGroup) -->
-
 
         <!-- Группа для редактирования КНОПОК -->
         <div id="buttonEditorGroup">
@@ -959,15 +962,33 @@ function addBlockToDOM(blockData) {
 
 
 document.getElementById('editBlockText').oninput = function () { 
-if (currentEditingBlockId === null) return; 
-const blockData = blocks.find(b => b.id == currentEditingBlockId); 
-const blockEl = document.getElementById(String(currentEditingBlockId)); 
-if (blockData && blockEl) { blockData.text = this.value; blockEl.querySelector('textarea').value = this.value; saveAllBlocks(); } 
+    if (currentEditingBlockId === null) return; 
+    const blockData = blocks.find(b => b.id == currentEditingBlockId); 
+    const blockEl = document.getElementById(String(currentEditingBlockId)); 
+    if (blockData && blockEl) { 
+        blockData.text = this.value; blockEl.querySelector('textarea').value = this.value;
+        saveAllBlocks();
+    }
 };
 
+// Handler for tags field
+
+document.getElementById('editBlockTags').oninput = function () {
+    if (currentEditingBlockId === null) return;
+    const blockData = blocks.find(b => b.id == currentEditingBlockId);
+    if (blockData) {
+        // Convert comma-separated string to array, trim whitespace, filter empty values
+        const tagsString = this.value.trim();
+        if (tagsString) {
+            blockData.block_tags = tagsString.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0);
+        } else {
+            blockData.block_tags = [];
+        }
+        saveAllBlocks();
+    }
+};
 
 /**
- * [ИСПРАВЛЕННАЯ УНИВЕРСАЛЬНАЯ ВЕРСИЯ]
  * Добавляет обычный блок.
  * @param {number} [x] - Координата X. Если не указана, используется значение по умолчанию.
  * @param {number} [y] - Координата Y. Если не указана, используется значение по умолчанию.
@@ -1456,8 +1477,14 @@ function openSidebar(blockId) {
             photoEditor.classList.remove('d-none');
             renderPhotoEditor(blockData.photo);
             document.getElementById('editBlockText').value = blockData.text || '';
+            // Populate tags field (convert from JSON array to comma-separated string)
+            if (blockData.block_tags && Array.isArray(blockData.block_tags)) {
+                document.getElementById('editBlockTags').value = blockData.block_tags.join(', ');
+            } else {
+                document.getElementById('editBlockTags').value = '';
+            }
             renderSidebarButtons();
-            renderActionStack(); 
+            renderActionStack();
             break;
     }
     
