@@ -225,44 +225,82 @@ class History extends Base
     }
 
     /**
-     * Считает сумму баллов для конкретной попытки пользователя.
-     */
-    public function getTotalScoreForTry($chat_id, $id_scenario, $try_number)
+     * Считает сумму баллов для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
+     *
+     * @param int $chat_id Chat ID пользователя
+     * @param int $id_scenario ID сценария
+     * @param int $id_bot ID бота
+     * @param array|null $stepData Данные шага для автоопределения тега (если null, используется 'default')
+     * @param string|null $explicit_tag Явно указанный тег (переопределяет stepData)
+     * @param int|null $explicit_attempt Явно указанная попытка (переопределяет текущий счетчик)
+     * @return int Сумма баллов
+    */
+    public function getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
     {
-        if ($try_number === null) return 0;
-
-/*         $query = "
-            SELECT SUM(score) as total_score 
-            FROM {$this->fsmStatesHistory} 
-            WHERE 
-                chat_id = :chat_id AND 
-                id_scenario = :id_scenario AND 
-                num_try = :num_try
-        "; */
-
-        $query = "		
-        SELECT SUM(score) as total_score 
+        // Determine which tag to query
+        $tag = 'default';
+ 
+        if ($explicit_tag !== null) {
+            // Explicit tag overrides stepData
+            $tag = $explicit_tag;
+        } elseif (!empty($stepData['block_tags'])) {
+            // Auto-detect from stepData
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
+                $tag = $block_tags_array[0]; // First tag is primary
+            }
+        }
+ 
+        // Determine which attempt number to query
+        $try_number = null;
+ 
+        if ($explicit_attempt !== null) {
+            // Explicit attempt overrides tag counter lookup
+            $try_number = (int)$explicit_attempt;
+        } else {
+            // Look up current counter for this tag
+            $pdo = $this->objDatabase->getPDO();
+            $stmt = $pdo->prepare("SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+            $stmt->execute(array($chat_id, $id_bot));
+            $subscriber = $stmt->fetch(PDO::FETCH_ASSOC);
+ 
+            if (!empty($subscriber['current_try_with_tag'])) {
+                $tag_counters = json_decode($subscriber['current_try_with_tag'], true);
+                if (is_array($tag_counters) && isset($tag_counters[$tag])) {
+                    $try_number = (int)$tag_counters[$tag];
+                }
+            }
+        }
+ 
+        if ($try_number === null || $try_number === 0) {
+            return 0;
+        }
+ 
+        // Query history for this tag + attempt
+        $query = "
+        SELECT SUM(score) as total_score
         FROM {$this->fsmStatesHistory}
         WHERE id IN (
-            SELECT MIN(id) 
+            SELECT MIN(id)
             FROM {$this->fsmStatesHistory}
-            WHERE 
-                chat_id = :chat_id AND 
-                id_scenario = :id_scenario AND 
-                num_try = :num_try
+            WHERE
+                chat_id = :chat_id AND
+                id_scenario = :id_scenario AND
+                num_try = :num_try AND
+                primary_tag = :tag
             GROUP BY state_key
-        )		
+        )
         ";
-		 
+ 
         $params = array(
             'chat_id' => $chat_id,
             'id_scenario' => $id_scenario,
-            'num_try' => $try_number
+            'num_try' => $try_number,
+            'tag' => $tag
         );
-        
+ 
         $result = $this->objDatabase->Query($query, $params, 1, 1);
-        
-        // ИСПРАВЛЕНИЕ: isset() для старых версий
+
         return isset($result[0]['total_score']) ? (int)$result[0]['total_score'] : 0;
     }
 
@@ -280,29 +318,70 @@ class History extends Base
         $result = $this->objDatabase->Query($query, $params, 1, 1);
         return !empty($result) ? $result : array();
     }
-
-    /**
-     * Получает данные AI оценки для конкретной попытки пользователя.
-     * 
+    /* Получает данные AI оценки для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
      * @param int $chat_id ID пользователя в Telegram
      * @param int $id_bot ID бота
      * @param int $id_scenario ID сценария
-     * @param int $try_number Номер попытки
-    * @param bool $flat Если true, возвращает уплощенные данные для замены переменных. Если false, возвращает структурированные данные с массивом вопросов.
+     * @param array|null $stepData Данные шага для автоопределения тега (если null, используется 'default')
+     * @param bool $flat Если true, возвращает уплощенные данные для замены переменных. Если false, возвращает структурированные данные с массивом вопросов.
+     * @param string|null $explicit_tag Явно указанный тег (переопределяет stepData)
+     * @param int|null $explicit_attempt Явно указанная попытка (переопределяет текущий счетчик)
      * @return array Массив с данными AI оценки или значения по умолчанию
      */
-    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $try_number, $flat = true)
+    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $stepData = null, $flat = true, $explicit_tag = null, $explicit_attempt = null)
     {
-        if (empty($chat_id) || empty($id_bot) || empty($id_scenario) || empty($try_number)) {
-            return array(
-                'ai_overall_score' => 0,
-                'ai_verdict' => '',
-                'ai_strengths' => '',
-                'ai_weaknesses' => '',
-                'ai_assessment' => ''
-            );
+        $default_response = array(
+            'ai_overall_score' => 0,
+            'ai_verdict' => '',
+            'ai_strengths' => '',
+            'ai_weaknesses' => '',
+            'ai_assessment' => ''
+        );
+ 
+        if (empty($chat_id) || empty($id_bot) || empty($id_scenario)) {
+            return $default_response;
         }
-        
+ 
+        // Determine which tag to query
+        $tag = 'default';
+ 
+        if ($explicit_tag !== null) {
+            // Explicit tag overrides stepData
+            $tag = $explicit_tag;
+        } elseif (!empty($stepData['block_tags'])) {
+            // Auto-detect from stepData
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
+                $tag = $block_tags_array[0]; // First tag is primary
+            }
+        }
+ 
+        // Determine which attempt number to query
+        $try_number = null;
+ 
+        if ($explicit_attempt !== null) {
+            // Explicit attempt overrides tag counter lookup
+            $try_number = (int)$explicit_attempt;
+        } else {
+            // Look up current counter for this tag
+            $pdo = $this->objDatabase->getPDO();
+            $stmt = $pdo->prepare("SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
+            $stmt->execute(array($chat_id, $id_bot));
+            $subscriber = $stmt->fetch(PDO::FETCH_ASSOC);
+ 
+            if (!empty($subscriber['current_try_with_tag'])) {
+                $tag_counters = json_decode($subscriber['current_try_with_tag'], true);
+                if (is_array($tag_counters) && isset($tag_counters[$tag])) {
+                    $try_number = (int)$tag_counters[$tag];
+                }
+            }
+        }
+ 
+        if ($try_number === null || $try_number === 0) {
+            return $default_response;
+        }
+ 
+        // Query ai_assessments for this attempt
         $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try LIMIT 1";
         $params = array(
             'chat_id' => $chat_id,
@@ -310,9 +389,9 @@ class History extends Base
             'id_scenario' => $id_scenario,
             'num_try' => $try_number
         );
-        
+ 
         $result = $this->objDatabase->Query($query, $params, false, true);
-        
+ 
         if ($result && !empty($result)) {
             // Prepare assessment data in expected format for the centralized method
             $assessmentData = array(
@@ -321,7 +400,7 @@ class History extends Base
                 'strengths' => $result['strengths'] ?? '',
                 'weaknesses' => $result['weaknesses'] ?? ''
             );
-            
+ 
             // Add questions data if it exists
             if (!empty($result['questions'])) {
                 $questions = json_decode($result['questions'], true);
@@ -329,7 +408,7 @@ class History extends Base
                     $assessmentData['questions'] = $questions;
                 }
             }
-        
+ 
             // Return flattened or structured based on parameter
             if ($flat) {
                 return $this->flattenAssessmentData($assessmentData);
@@ -338,15 +417,8 @@ class History extends Base
                 return $assessmentData;
             }
         }
-        
-        // Возвращаем значения по умолчанию если данных нет
-        return array(
-            'ai_overall_score' => 0,
-            'ai_verdict' => '',
-            'ai_strengths' => '',
-            'ai_weaknesses' => '',
-            'ai_assessment' => ''
-        );
+ 
+        return $default_response;
     }
 
     /**
@@ -436,95 +508,4 @@ class History extends Base
 			return($res);	
 		}		 
 	 }
-		
-    /**
-     * Считает сумму баллов для ПОСЛЕДНЕЙ попытки.
-     */
-    public function getTotalScoreForScenario($chat_id, $id_scenario) {
-        if (empty($chat_id) || empty($id_scenario)) {
-            return 0;
-        }
-
-        $last_try_number = $this->getLastTryNumber($chat_id, $id_scenario);
-
-        if ($last_try_number === 0) {
-            return 0;
-        }
-
-        $query = "SELECT SUM(score) as total_score FROM `{$this->fsmStatesHistory}` WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try";
-        $params = array(
-            'chat_id' => $chat_id, 
-            'id_scenario' => $id_scenario,
-            'num_try' => $last_try_number
-        );
-        $result = $this->objDatabase->Query($query, $params, 1, 1);
-        
-        if (!empty($result) && isset($result[0]['total_score'])) {
-            return (int)$result[0]['total_score'];
-        }
-        return 0;
-    }
-
-    /**
-     * Получает номер последней попытки.
-     */
-    public function getLastTryNumber($chat_id, $id_scenario) {
-        if (empty($chat_id) || empty($id_scenario)) {
-            return 0;
-        }
-
-        $query = "SELECT MAX(num_try) as max_try FROM `{$this->fsmStatesHistory}` WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
-        $params = array('chat_id' => $chat_id, 'id_scenario' => $id_scenario);
-        $result = $this->objDatabase->Query($query, $params, 1, 1);
-
-        if (!empty($result) && isset($result[0]['max_try'])) {
-            return (int)$result[0]['max_try'];
-        }
-        
-        return 0;
-    }	
-	
-    /**
-     * [НОВЫЙ МЕТОД] Находит самый последний балл пользователя по всем его анкетам.
-     * @param int $chat_id
-     * @return int Итоговый балл.
-     */
-    public function getLastTotalScore($chat_id)
-    {
-        if (empty($chat_id)) {
-            return 0;
-        }
-
-        // Находим id_scenario и num_try для самой последней записи этого пользователя
-        $query = "
-            SELECT id_scenario, num_try 
-            FROM `{$this->fsmStatesHistory}` 
-            WHERE chat_id = :chat_id 
-            ORDER BY id DESC 
-            LIMIT 1
-        ";
-        $params = array('chat_id' => $chat_id);
-        $last_attempt_info = $this->objDatabase->Query($query, $params, false, true);
-
-        if (empty($last_attempt_info)) {
-            return 0; // У пользователя нет истории
-        }
-        
-        // Теперь, зная сценарий и попытку, вызываем уже существующий метод
-        return $this->getTotalScoreForTry(
-            $chat_id, 
-            $last_attempt_info['id_scenario'], 
-            $last_attempt_info['num_try']
-        );
-    }	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
 }

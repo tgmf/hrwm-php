@@ -50,9 +50,17 @@ class ScheduleReporter
     private function generateScheduleText($period = 'day', $schedule_id, $schedule_name)
     {
         // Получаем ID сценария для отображения баллов
-        $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id LIMIT 1';
+         $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id LIMIT 1';
         $scenario_info = $this->objData->Query($sql_get_scenario, [':schedule_id' => $schedule_id], false, true);
         $report_scenario_id = (is_array($scenario_info) && isset($scenario_info['id_scenario'])) ? $scenario_info['id_scenario'] : null;
+ 
+        // Get id_bot from scenarios table (schedules table doesn't have id_bot column)
+        $report_bot_id = null;
+        if ($report_scenario_id) {
+            $sql_get_bot = 'SELECT id_bot FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
+            $bot_info = $this->objData->Query($sql_get_bot, [':id_scenario' => $report_scenario_id], false, true);
+            $report_bot_id = (is_array($bot_info) && isset($bot_info['id_bot'])) ? $bot_info['id_bot'] : null;
+        }
 
         // CRITICAL: Get bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
@@ -165,12 +173,47 @@ class ScheduleReporter
                     $first_name = (isset($parts[2]) && !empty($parts[2])) ? $parts[2] : 'Имя не указано';
 
                     if($chat_id_user) {
-                        if ($report_scenario_id) {
-                            $last_try_number = $this->objHistory->getLastTryNumber($chat_id_user, $report_scenario_id);
-                            $user_score = $this->objHistory->getTotalScoreForTry($chat_id_user, $report_scenario_id, $last_try_number);
-                            $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")|<b>" . $user_score . "</b>";
-                        } else {
-                            $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                        if ($report_scenario_id && $report_bot_id) {
+                            // Get all unique tags with their last attempt numbers for this user in this scenario
+                            // Only consider tags where user actually answered questions (is_answer=1)
+                            $tags_sql = "SELECT primary_tag, MAX(num_try) as last_try
+                                        FROM fsm_states_history
+                                        WHERE chat_id = :chat_id
+                                        AND id_scenario = :id_scenario
+                                        AND is_answer = 1
+                                        GROUP BY primary_tag
+                                        ORDER BY primary_tag ASC";
+                            $tags_result = $this->objData->Query($tags_sql, [
+                                ':chat_id' => $chat_id_user,
+                                ':id_scenario' => $report_scenario_id
+                            ], true, true);
+ 
+                            if ($tags_result && !empty($tags_result)) {
+                                // Build scores for each tag
+                                $score_parts = array();
+                                foreach ($tags_result as $tag_data) {
+                                    $tag = $tag_data['primary_tag'];
+                                    $try_num = (int)$tag_data['last_try'];
+ 
+                                    // Get score for this tag's last attempt
+                                    $user_score = $this->objHistory->getTotalScoreForTry(
+                                        $chat_id_user,
+                                        $report_scenario_id,
+                                        $report_bot_id,
+                                        null, // no stepData
+                                        $tag, // explicit tag
+                                        $try_num // explicit attempt
+                                    );
+ 
+                                    $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
+                                }
+ 
+                                $scores_text = implode(' | ', $score_parts);
+                                $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ") | " . $scores_text;
+                            } else {
+                                // No history found for this user in this scenario
+                                $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                            }
                         }
                     }
                 }

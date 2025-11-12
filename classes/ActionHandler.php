@@ -188,16 +188,59 @@ class ActionHandler
     {
         $chat_id = $params['chat_id'];
         $id_bot = $params['id_bot'];
-
+        $stepData = isset($params['stepData']) ? $params['stepData'] : null;
+ 
         if (empty($chat_id) || empty($id_bot)) {
             return false;
         }
-
+ 
+        // Determine which tag to increment based on block_tags
+        $tag_to_increment = 'default'; // Fallback for backward compatibility
+ 
+        if (!empty($stepData['block_tags'])) {
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
+                $tag_to_increment = $block_tags_array[0]; // First tag is primary
+            }
+        }
+ 
+        // Get current tag counters from database
         $stmt = $this->objData->getPDO()->prepare(
-            "UPDATE fsm_subscribers SET current_try = IFNULL(current_try, 0) + 1 WHERE chat_id = ? AND id_bot = ?"
+            "SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ?"
         );
         $stmt->execute(array($chat_id, $id_bot));
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+ 
+        $tag_counters = array();
+        if (!empty($result['current_try_with_tag'])) {
+            $tag_counters = json_decode($result['current_try_with_tag'], true);
+            if (!is_array($tag_counters)) {
+                $tag_counters = array();
+            }
+        }
+ 
+        // Increment the counter for this tag
+        if (!isset($tag_counters[$tag_to_increment])) {
+            $tag_counters[$tag_to_increment] = 1;
+        } else {
+            $tag_counters[$tag_to_increment] = (int)$tag_counters[$tag_to_increment] + 1;
+        }
 
+        // Update both current_try (for backward compatibility) and current_try_with_tag
+        $stmt = $this->objData->getPDO()->prepare(
+            "UPDATE fsm_subscribers
+             SET current_try = IFNULL(current_try, 0) + 1,
+                 current_try_with_tag = ?
+             WHERE chat_id = ? AND id_bot = ?"
+        );
+
+        $stmt->execute(array(
+            json_encode($tag_counters, JSON_UNESCAPED_UNICODE),
+            $chat_id,
+            $id_bot
+        ));
+
+        log_to_file("[incrementAttemptCounter] Incremented tag '{$tag_to_increment}' to {$tag_counters[$tag_to_increment]} for chat_id={$chat_id}");
         return true;
     }
     
@@ -240,13 +283,8 @@ class ActionHandler
         if (!$bot_info) { return array('text' => 'Ошибка: бот не найден', 'score' => 0); }
         $id_bot = $bot_info['id_bot'];
 
-        $stmt_try = $this->objData->getPDO()->prepare("SELECT current_try FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
-        $stmt_try->execute(array($chat_id, $id_bot));
-        $user_fsm_data = $stmt_try->fetch(PDO::FETCH_ASSOC);
-        if (!$user_fsm_data) { return array('text' => 'Ошибка: пользователь не найден', 'score' => 0); }
-        $current_try_number = (int)$user_fsm_data['current_try'];
-
-        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $current_try_number);
+        // Get total score for current step's tag
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData);
 
         $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : array();
         $verdicts = array();
@@ -286,6 +324,7 @@ class ActionHandler
         $chat_id = $params['chat_id'];
         $id_scenario = $params['id_scenario'];
         $id_bot = $params['id_bot'];
+        $stepData = isset($params['stepData']) ? $params['stepData'] : null;
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
         
         // Extract action params from nested structure (same as notifyAdmins)
@@ -332,7 +371,7 @@ class ActionHandler
         $ai_questions_data = array();
         
         if ($save_to_sheets) {
-            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $last_try_number, false);
+            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $stepData, false);
             
             $ai_overall_score = $ai_assessment_data['overall_score'] ?? 0;
             $ai_verdict = $ai_assessment_data['verdict'] ?? '';
@@ -384,7 +423,7 @@ class ActionHandler
         $questionnaire_parts = array();
         $questions_and_answers = array();
         $special_fields = array();
-        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $last_try_number);
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData);
 
         // Spreadsheet data structure (only build if needed)
         $spreadsheet_data = null;

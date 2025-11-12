@@ -364,7 +364,7 @@ if (empty($stuck_users)) {
                             $user['id_scenario']
                         );
                         $objHistory->saveFsmStep($historyData);
-                        logEvent("Сохранена нотификация в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
+                        logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
                     }
 
                     $sql_update = "UPDATE fsm_subscribers SET

@@ -554,14 +554,17 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     if (!isset($runtime_context['tag_counters'])) {
         $runtime_context['tag_counters'] = $tag_counters;
     }
-    
-    // Get AI assessment data if not already in context
+
+    // Get AI assessment data if not already in context (using current step's tag)
     if (!isset($runtime_context['ai_overall_score'])) {
-        $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $attempt_count);
+        $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $nextStepData);
         $runtime_context = array_merge($runtime_context, $ai_assessment);
     }
-
-    if (!isset($runtime_context['total_score'])) $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $attempt_count);
+ 
+    // Get total score for current step's tag
+    if (!isset($runtime_context['total_score'])) {
+        $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot_from_webhook, $nextStepData);
+    }
 
     $runtime_context['chat_id'] = $chat_id;
 
