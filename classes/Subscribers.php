@@ -13,24 +13,21 @@ class Subscribers extends Base
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->tablesubscribers = $this->getFromConfig('tables.subscribers'); 
-		$this->tablefsmsubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
-		$this->tablefsmstateshistory = $this->getFromConfig('tables.fsm_states_history'); 
-		$this->tableuserschedulestats = $this->getFromConfig('tables.user_schedule_stats'); 
+		$this->tableSubscribers = $this->getFromConfig('tables.subscribers'); 
+		$this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
+		$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
+		$this->tableUserScheduleStats = $this->getFromConfig('tables.user_schedule_stats'); 
 		$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
 		$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings'); 
 		
 		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
 		$this->tablesaiassessments = $this->getFromConfig('tables.ai_assessments'); 
-		$this->tabletriggerqueue = $this->getFromConfig('tables.trigger_queue'); 
-		
+		$this->tableTriggerQueue = $this->getFromConfig('tables.trigger_queue'); 
 		
 		// определяем редирект на котроллер profile из конфига 
 		$this->URLSubscribers = $this->getFromConfig('redirects.subscribers_controller_redirect_url');  
-		 
     } 
-
 
 	// получаем доступ к объекту objBots класса Bots
 	public function getObjBots(Bots $objBots)
@@ -43,32 +40,30 @@ class Subscribers extends Base
 		} 
 		else 
 		{
-			// если нет, то определяем объект 
-			//echo 'Передан объект Bots в Subscribers<br>'; // для отладки
+			// если нет, то определяем объект
 			$this->objBots = $objBots;
 		}
 	}
 
-
  /**
- * [ФИНАЛЬНАЯ РАБОЧАЯ ВЕРСИЯ v3] Создает/обновляет подписчика, включая id_scenario.
+ * Создает/обновляет подписчика, включая id_scenario.
  */
 public function createSubscriber(
         $id_user,
         $id_bot,
-        $id_scenario, // <<<< 1. ДОБАВЛЕН ПАРАМЕТР
+        $id_scenario,
         $chat_id,
         $first_name,
         $last_name,
         $user_name
 ) {
-    // 1. Проверка входных данных
+    // Проверка входных данных
     if (empty($id_user) || empty($id_bot) || empty($chat_id)) {
         log_to_file("[createSubscriber] ERROR: Missing required IDs.");
         return false;
     }
     
-    // 2. Получаем объект PDO
+    // Получаем объект PDO
     $pdo = null;
     if (isset($this->objDatabase) && method_exists($this->objDatabase, 'getPDO')) {
         $pdo = $this->objDatabase->getPDO();
@@ -81,9 +76,9 @@ public function createSubscriber(
     try {
         $pdo->beginTransaction();
 
-        // 2. ИЗМЕНЕН SQL-ЗАПРОС
+        // ИЗМЕНЕН SQL-ЗАПРОС
         $sql = "
-            INSERT INTO {$this->tablesubscribers}
+            INSERT INTO {$this->tableSubscribers}
                 (id_user, id_bot, id_scenario, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
             VALUES
                 (:id_user, :id_bot, :id_scenario, :chat_id, :first_name, :last_name, :user_name, :date_time_created, :date_last_visit, 0)
@@ -132,28 +127,25 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		 
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{	
 			echo 'id_user: '.$id_user.'<br>'; 
 			echo 'id_bot: '.$id_bot.'<br>'; 
 			echo 'chat_id: '.$chat_id.'<br>'; 	
-			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 	
+			echo 'tableSubscribers: '.$this->tableSubscribers.'<br>'; 	
 			
 			var_dump($this -> objDatabase);
 
-
 				$query = "
 						DELETE FROM
-							{$this->tablesubscribers}    
+							{$this->tableSubscribers}    
 						WHERE 
 							id_bot = :id_bot 
 						AND
 							chat_id = :chat_id 
 						AND
 							id_user = :id_user 
-								
 						";
 				// массив с переменными
 				$params = 	[ 
@@ -174,21 +166,9 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-/* 		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		echo 'first_name: '.$first_name.'<br>';
-		echo 'last_name: '.$last_name.'<br>';
-		echo 'user_name: '.$user_name.'<br>';
-		
-		echo 'user_name: '.$this->tablesubscribers.'<br>'; */
-		
-		
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
-	
 		}		
 	}  
 	
@@ -203,8 +183,7 @@ public function createSubscriber(
 		echo 'id_user: '.$id_user.'<br>';
 		echo 'id_bot: '.$id_bot.'<br>';
 		echo 'chat_id: '.$chat_id.'<br>';
-		
-		echo 'user_name: '.$this->tablesubscribers.'<br>';
+		echo 'user_name: '.$this->tableSubscribers.'<br>';
 		
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
@@ -215,7 +194,7 @@ public function createSubscriber(
 					SELECT 
 						* 
 					FROM 
-						{$this->tablesubscribers}  
+						{$this->tableSubscribers}  
 					WHERE 
 						id_user = :id_user 
 					AND
@@ -243,7 +222,7 @@ public function createSubscriber(
 				// запрос в бд
 				$query = "
 						UPDATE 
-							{$this->tablesubscribers}
+							{$this->tableSubscribers}
 						SET 
 							is_banned = :is_banned   
 						WHERE 
@@ -275,7 +254,7 @@ public function createSubscriber(
 				// запрос в бд
 				$query = "
 						UPDATE 
-							{$this->tablesubscribers}
+							{$this->tableSubscribers}
 						SET 
 							is_banned = :is_banned   
 						WHERE 
@@ -301,7 +280,6 @@ public function createSubscriber(
 			}
 			
 			//print_r($res);			
-			
 		}		
 	} 
 	
@@ -312,17 +290,6 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-/* 		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		echo 'first_name: '.$first_name.'<br>';
-		echo 'last_name: '.$last_name.'<br>';
-		echo 'user_name: '.$user_name.'<br>';
-		
-		echo 'user_name: '.$this->tablesubscribers.'<br>'; */
-		
-		
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
@@ -337,17 +304,6 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-/* 		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		echo 'first_name: '.$first_name.'<br>';
-		echo 'last_name: '.$last_name.'<br>';
-		echo 'user_name: '.$user_name.'<br>';
-		
-		echo 'user_name: '.$this->tablesubscribers.'<br>'; */
-		
-		
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
@@ -362,13 +318,6 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		/* 		
-		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		*/
-		
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
@@ -377,7 +326,7 @@ public function createSubscriber(
 					SELECT 
 						* 
 					FROM 
-						{$this->tablesubscribers}  
+						{$this->tableSubscribers}  
 					WHERE 
 						id_user = :id_user 
 					AND
@@ -418,10 +367,6 @@ public function createSubscriber(
 			$filt_status	// Active чтобы показать после фильтра 
 	)
 	{
-		 		
-		//echo '<br><br>';
-		//echo 'id_user: '.$id_user.'<br>'; 
-		
 		// проверяем переменные id_user filt_status, если они пусты, то мы не можем получить всех подписчиков 
 		if( $id_user != '' and $filt_status === 'Active')
 		{		
@@ -430,13 +375,13 @@ public function createSubscriber(
 					SELECT 
 						* 
 					FROM 
-						{$this->tablesubscribers}  
+						{$this->tableSubscribers}  
 					WHERE 
 						id_user = :id_user 
 					AND 
 						filt_status = :filt_status 
 					ORDER BY 
-						{$this->tablesubscribers}.date_time_created
+						{$this->tableSubscribers}.date_time_created
 					DESC	
 					";
 					
@@ -463,8 +408,7 @@ public function createSubscriber(
 		}  	
 	} 
 
-	
-	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tablefsmsubscribers
+	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmSubscribers
 	private function deleteFsmSubscriber(
 			$id_bot,		// бота 
 			$chat_id		// chat_id подписчика 	
@@ -472,7 +416,7 @@ public function createSubscriber(
 	{
 			$query = "
 						DELETE FROM
-							{$this->tablefsmsubscribers}    
+							{$this->tableFsmSubscribers}    
 						WHERE 
 							id_bot = :id_bot 
 						AND
@@ -490,8 +434,7 @@ public function createSubscriber(
 				$this -> objDatabase -> Query($query, $params, 0, 0);
 	}
 		
-	
-	// УДАЛЯЕМ FSM_STATES_HISTORY ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tablefsmstateshistory fsm_states_history
+	// УДАЛЯЕМ FSM_STATES_HISTORY ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmStatesHistory fsm_states_history
 	private function deleteFsmStatesHistorySubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
 			$id_bot,		// бота 
@@ -500,7 +443,7 @@ public function createSubscriber(
 	{
 				$query = "
 						DELETE FROM
-							{$this->tablefsmstateshistory}    
+							{$this->tableFsmStatesHistory}    
 						WHERE 
 							id_bot = :id_bot 
 						AND
@@ -520,9 +463,7 @@ public function createSubscriber(
 				$this -> objDatabase -> Query($query, $params, 0, 0);
 	}
 						
-		
-	
-	// УДАЛЯЕМ USERSCHEDULESTATS ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableuserschedulestats user_schedule_stats
+	// УДАЛЯЕМ USERSCHEDULESTATS ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableUserScheduleStats user_schedule_stats
 	private function deleteScheduleStatsSubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
 			$id_bot,		// бота 
@@ -531,7 +472,7 @@ public function createSubscriber(
 	{
 				$query = "
 						DELETE FROM
-							{$this->tableuserschedulestats}    
+							{$this->tableUserScheduleStats}    
 						WHERE 
 							id_bot = :id_bot 
 						AND
@@ -551,29 +492,12 @@ public function createSubscriber(
 				$this -> objDatabase -> Query($query, $params, 0, 0);
 	}
 
-
-
 	/**
 	 * Находит все бронирования для указанного chat_id, которые связаны с конкретным id_bot.
 	 * @return array Массив с записями бронирований (нам нужен только id_slot).
 	 */
 	private function findSubscriberBookingsByBot($id_bot, $chat_id)
 	{
-		
-/* 	
-			echo 'id_bot: '.$id_bot.'<br>'; 
-			echo 'chat_id: '.$chat_id.'<br>'; 
-		
-			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 
-			echo 'tablefsmsubscribers: '.$this->tablefsmsubscribers.'<br>'; 
-			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
-			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>'; 
-			echo 'tableschedules: '.$this->tableschedules.'<br>';
-			echo 'tableScenarios: '.$this->tableScenarios.'<br>'; 	
-			echo 'tablescheduleslots: '.$this->tablescheduleslots.'<br>'; 
-			echo 'tableschedulebookings: '.$this->tableschedulebookings.'<br>';  */	
-		
-		
 		// Этот сложный запрос объединяет все таблицы, чтобы найти нужные брони
 		$query = "
 			SELECT
@@ -589,14 +513,12 @@ public function createSubscriber(
 			WHERE
 				b.chat_id = :chat_id AND sc.id_bot = :id_bot
 		";
-		
-		// массив с переменными
+
 		$params = [
 			'chat_id' => $chat_id,
 			'id_bot' => $id_bot
 		];
 				 
-		// получаем данные и возвращаем все найденные строки
 		return $this->objDatabase->Query($query, $params, 1, 1);
 	}
 
@@ -659,7 +581,6 @@ public function createSubscriber(
 		}
 	}
 
-
 	/**
 	 * Уменьшает счетчик current_bookings и ОБНОВЛЯЕТ СТАТУС слота.
 	 * Этот метод теперь полностью корректен для вашей структуры БД.
@@ -694,8 +615,6 @@ public function createSubscriber(
 		$this->objDatabase->Query($query, $params, 0, 0);
 	}
 
-
-
 	/**
 	 *  метод для удаления оценки ИИ
 	 */
@@ -725,7 +644,7 @@ public function createSubscriber(
 	}
 
 
-	// удаляем записи об абсолютных триггерах в $this->tabletriggerqueue по id_bot chat_id
+	// удаляем записи об абсолютных триггерах в $this->tableTriggerQueue по id_bot chat_id
 	private function deleteTriggerQueue(
 		$id_bot,			// ID бота 
 		$chat_id			// chat_id подписчика 	 
@@ -734,7 +653,7 @@ public function createSubscriber(
 		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
 		$query = "
 			DELETE FROM
-				{$this->tabletriggerqueue}
+				{$this->tableTriggerQueue}
 			WHERE 
 				chat_id = :chat_id 
 			AND
@@ -751,12 +670,6 @@ public function createSubscriber(
 		$this->objDatabase->Query($query, $params, 0, 0); 
 	}
 
-
-
-
-
-						
-	
 	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
 	public function deleteHistoryTGSubscriber(
 			$id_user,		// id_user 
@@ -764,57 +677,40 @@ public function createSubscriber(
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		 		
-		//echo '<br><br>';
-		
 		// проверяем переменные id_user id_bot chat_id, если они пусты, то мы не можем получить всех подписчиков 
 		if( $chat_id != '' && $id_bot != '' && $id_user != '')
 		{	
-	
-/* 			echo 'id_user: '.$id_user.'<br>'; 
-			echo 'id_bot: '.$id_bot.'<br>'; 
-			echo 'chat_id: '.$chat_id.'<br>';  */
-			
-/* 			echo 'tablesubscribers: '.$this->tablesubscribers.'<br>'; 
-			echo 'tablefsmsubscribers: '.$this->tablefsmsubscribers.'<br>'; 
-			echo 'tablefsmstateshistory: '.$this->tablefsmstateshistory.'<br>'; 
-			echo 'tableuserschedulestats: '.$this->tableuserschedulestats.'<br>';   
-
-			echo 'tabletriggerqueue: '.$this->tabletriggerqueue.'<br>'; 	 
-			*/
 			/*
 				УДАЛИТЬ ИСТОРИЮ ВСЕХ ОТВЕТОВ ПОПЫТОК В ТАБЛИЦАХ 
-				
-				$this->tablesubscribers = $this->getFromConfig('tables.subscribers'); 
-				$this->tablefsmsubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
-				$this->tablefsmstateshistory = $this->getFromConfig('tables.fsm_states_history'); 
-				$this->tableuserschedulestats = $this->getFromConfig('tables.user_schedule_stats'); 
+				$this->tableSubscribers = $this->getFromConfig('tables.subscribers'); 
+				$this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
+				$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
+				$this->tableUserScheduleStats = $this->getFromConfig('tables.user_schedule_stats'); 
 				$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
 				$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings');  
-				
 			*/
 			
-			// УДАЛЯЕМ ПОДПИСЧИКА ИЗ ТАБЛИЦЫ ПОДПИСЧИКОВ tablesubscribers
+			// УДАЛЯЕМ ПОДПИСЧИКА ИЗ ТАБЛИЦЫ ПОДПИСЧИКОВ tableSubscribers
 			$this -> deleteSubscriber(
 				$id_user,		// пользователя сайта (админ бота) 
 				$id_bot,		// бота 
 				$chat_id		// chat_id подписчика 	
 			);
 			
-			// удаляем fsm подписчика из таблицы tablefsmsubscribers
+			// удаляем fsm подписчика из таблицы tableFsmSubscribers
 			$this -> deletefsmsubscriber(
 				$id_bot,		// бота 
 				$chat_id		// chat_id подписчика 	
 			);
 			
-			// удаляем fsm_states_history подписчика из таблицы tablefsmstateshistory fsm_states_history
+			// удаляем fsm_states_history подписчика из таблицы tableFsmStatesHistory fsm_states_history
 			$this -> deletefsmstateshistorysubscriber(
 					$id_user,		// пользователя сайта (админ бота) 
 					$id_bot,		// бота 
 					$chat_id		// chat_id подписчика 	
 			);	 
 			
-			// удаляем userschedulestats подписчика из таблицы tableuserschedulestats user_schedule_stats
+			// удаляем userschedulestats подписчика из таблицы tableUserScheduleStats user_schedule_stats
 			$this ->  deleteschedulestatssubscriber(
 					$id_user,		// пользователя сайта (админ бота) 
 					$id_bot,		// бота 
@@ -833,7 +729,7 @@ public function createSubscriber(
 					$chat_id		// chat_id подписчика 	
 			);		
 
-			// удаляем записи об абсолютных триггерах в $this->tabletriggerqueue по id_scenario	id_bot chat_id
+			// удаляем записи об абсолютных триггерах в $this->tableTriggerQueue по id_scenario	id_bot chat_id
 			$this->deleteTriggerQueue(
 								$id_bot,			// ID бота 
 								$chat_id			// chat_id подписчика 		
@@ -842,9 +738,6 @@ public function createSubscriber(
 		}  	
 	} 		
 	
-	
-	
-	
 	// установить статус подписчиков бота по фильтру Active  
 	public function setAtatusIdUserIdFilterSubscribers(
 			$id_user,	// пользователя сайта (админ бота)
@@ -852,17 +745,13 @@ public function createSubscriber(
 			$id_bot		// id_bot
 	)
 	{
-		 		
-		//echo '<br><br>';
-		//echo 'id_user: '.$id_user.'<br>'; 
-		
 		// проверяем переменные id_user filt_status, если они пусты, то мы не можем получить всех подписчиков 
 		if( $id_user != '' and $filt_status != '' and $id_bot != '')
 		{	
 			// запрос в бд
 			$query = "
 					UPDATE 
-						{$this->tablesubscribers}   
+						{$this->tableSubscribers}   
 					SET 
 						filt_status = :filt_status 
 					WHERE 
@@ -875,14 +764,11 @@ public function createSubscriber(
 					'id_user' => $id_user
 			];
 					 
-			// получаем данные 
 			$this -> objDatabase -> Query($query, $params, 0, 0);
 
-	
-			// запрос в бд
 			$query = "
 					UPDATE 
-						{$this->tablesubscribers}   
+						{$this->tableSubscribers}   
 					SET 
 						filt_status = :filt_status 
 					WHERE 
@@ -890,23 +776,18 @@ public function createSubscriber(
 					AND 
 						id_bot = :id_bot 
 					";
-					
-			// массив с переменными
+
 			$params = 	[ 
 					'filt_status' => $filt_status,
 					'id_user' => $id_user,
 					'id_bot' => $id_bot
 			];
 					 
-			// получаем данные 
 			$this -> objDatabase -> Query($query, $params, 0, 0);
 		}  	
 	} 	
-	
-// Внутри класса Subscribers
 
     /**
-     * [НОВЫЙ, ПРАВИЛЬНЫЙ МЕТОД]
      * Получает всю информацию о подписчике для конкретного бота.
      *
      * @param int $chat_id ID чата пользователя.
@@ -924,7 +805,7 @@ public function createSubscriber(
             SELECT 
                 * 
             FROM 
-                {$this->tablesubscribers}  
+                {$this->tableSubscribers}  
             WHERE 
                 chat_id = :chat_id AND 
                 id_bot = :id_bot
@@ -936,7 +817,6 @@ public function createSubscriber(
             'id_bot' => $id_bot
         ];
         
-        // Ваш метод Query, судя по всему, умеет работать с именованными плейсхолдерами
         $res = $this->objDatabase->Query($query, $params, 1, 1);
         
         return empty($res) ? '' : $res;
@@ -959,7 +839,7 @@ public function createSubscriber(
             SELECT 
                 * 
             FROM 
-                {$this->tablesubscribers}  
+                {$this->tableSubscribers}  
             WHERE 
                 chat_id = :chat_id 
             LIMIT 1
@@ -1007,7 +887,7 @@ public function createSubscriber(
 
         $query = "
             UPDATE 
-                {$this->tablesubscribers}   
+                {$this->tableSubscribers}   
             SET 
                 custom_variables = :custom_variables 
             WHERE 
@@ -1021,7 +901,6 @@ public function createSubscriber(
 
         $this->objDatabase->Query($query, $params, 0, 0);
     }
-
 
     /**
      * Получает количество подписчиков у бота 
@@ -1041,13 +920,11 @@ public function createSubscriber(
             SELECT 
                 COUNT(*) as Count
             FROM 
-                {$this->tablesubscribers}  
+                {$this->tableSubscribers}  
             WHERE 
                 filt_status = :filt_status 
 			AND
                 id_user = :id_user 
-				
-					
         ";
         
         $params = [
@@ -1059,12 +936,5 @@ public function createSubscriber(
         
         return empty($Count) ? '' : $Count;
     }
-
-
-
-
-
-
-	
 }	
 	
