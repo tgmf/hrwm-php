@@ -63,16 +63,22 @@ class FSM extends Base
 
         // Если состояние "сломано" (есть запись, но поля пустые), исправляем
         if ($current_state == '' && $module_key == '') {
-            // Обновляем запись
+            // Обновляем запись и инициализируем счетчики если они NULL
+            $default_try_with_tag = json_encode(array('default' => 0), JSON_UNESCAPED_UNICODE);
+ 
             $updateQuery = "
                 UPDATE {$this->tableFSMsubscribers}
-                SET current_state = :current_state, module_key = :module_key
+                SET current_state = :current_state,
+                    module_key = :module_key,
+                    current_try = COALESCE(current_try, 0),
+                    current_try_with_tag = COALESCE(current_try_with_tag, :current_try_with_tag)
                 WHERE chat_id = :chat_id AND id_bot = :id_bot";
             $updateParams = array(
                 'chat_id'       => $chat_id,
                 'id_bot'        => $id_bot,
                 'current_state' => 'start',
-                'module_key'    => 'scenario'
+                'module_key'    => 'scenario',
+                'current_try_with_tag' => $default_try_with_tag
             );
             $this->objDatabase->Query($updateQuery, $updateParams, 0, 0);
 
