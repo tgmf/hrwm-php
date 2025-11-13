@@ -234,48 +234,18 @@ class History extends Base
      * @param string|null $explicit_tag Явно указанный тег (переопределяет stepData)
      * @param int|null $explicit_attempt Явно указанная попытка (переопределяет текущий счетчик)
      * @return int Сумма баллов
-    */
+     */
     public function getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
     {
-        // Determine which tag to query
-        $tag = 'default';
- 
-        if ($explicit_tag !== null) {
-            // Explicit tag overrides stepData
-            $tag = $explicit_tag;
-        } elseif (!empty($stepData['block_tags'])) {
-            // Auto-detect from stepData
-            $block_tags_array = json_decode($stepData['block_tags'], true);
-            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
-                $tag = $block_tags_array[0]; // First tag is primary
-            }
-        }
- 
-        // Determine which attempt number to query
-        $try_number = null;
- 
-        if ($explicit_attempt !== null) {
-            // Explicit attempt overrides tag counter lookup
-            $try_number = (int)$explicit_attempt;
-        } else {
-            // Look up current counter for this tag
-            $pdo = $this->objDatabase->getPDO();
-            $stmt = $pdo->prepare("SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
-            $stmt->execute(array($chat_id, $id_bot));
-            $subscriber = $stmt->fetch(PDO::FETCH_ASSOC);
- 
-            if (!empty($subscriber['current_try_with_tag'])) {
-                $tag_counters = json_decode($subscriber['current_try_with_tag'], true);
-                if (is_array($tag_counters) && isset($tag_counters[$tag])) {
-                    $try_number = (int)$tag_counters[$tag];
-                }
-            }
-        }
- 
+        // Use helper to resolve tag and attempt from history
+        $resolved = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
+        $tag = $resolved['tag'];
+        $try_number = $resolved['attempt'];
+
         if ($try_number === null || $try_number === 0) {
             return 0;
         }
- 
+
         // Query history for this tag + attempt
         $query = "
         SELECT SUM(score) as total_score
@@ -291,14 +261,14 @@ class History extends Base
             GROUP BY state_key
         )
         ";
- 
+
         $params = array(
             'chat_id' => $chat_id,
             'id_scenario' => $id_scenario,
             'num_try' => $try_number,
             'tag' => $tag
         );
- 
+
         $result = $this->objDatabase->Query($query, $params, 1, 1);
 
         return isset($result[0]['total_score']) ? (int)$result[0]['total_score'] : 0;
@@ -307,6 +277,7 @@ class History extends Base
     /**
      * Gets history entries for a specific try attempt.
      * Supports tag-based filtering and auto-detection from stepData.
+     * Follows same pattern as getTotalScoreForTry() and getAIAssessmentForTry().
      *
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
@@ -329,58 +300,51 @@ class History extends Base
         if (empty($chat_id) || empty($id_scenario)) {
             return array();
         }
- 
-        // Determine which tag to query
-        $tag = 'default';
-        if ($explicit_tag !== null) {
-            $tag = $explicit_tag;
-        } elseif (!empty($stepData['block_tags'])) {
-            $block_tags_array = json_decode($stepData['block_tags'], true);
-            if (!empty($block_tags_array) && is_array($block_tags_array)) {
-                $tag = $block_tags_array[0];
-            }
-        }
- 
-        // Determine which attempt number to query
-        $attempt = $explicit_attempt;
- 
+
+        // Use helper to resolve tag and attempt from history
+        $resolved = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
+        $tag = $resolved['tag'];
+        $attempt = $resolved['attempt'];
+
         if ($attempt === null || $attempt === 0) {
             return array();
         }
- 
+
         // Build SELECT clause
         $select_fields = '`text_info_block`, `text_answer`';
         if ($include_date) {
             $select_fields .= ', `date_time_created`';
         }
- 
+
         // Build WHERE clause
         $where_conditions = '`chat_id` = :chat_id
             AND `id_scenario` = :id_scenario
             AND `num_try` = :num_try
             AND `primary_tag` = :tag';
- 
+
         if ($only_answers) {
             $where_conditions .= " AND `text_answer` IS NOT NULL AND `text_answer` != '' AND `text_answer` != '...'";
         }
- 
+
         $query = "SELECT {$select_fields}
-                  FROM `{$this->fsmStatesHistory}`
-                  WHERE {$where_conditions}
-                  ORDER BY `id` ASC";
- 
+                FROM `{$this->fsmStatesHistory}`
+                WHERE {$where_conditions}
+                ORDER BY `id` ASC";
+
         $params = array(
             'chat_id' => $chat_id,
             'id_scenario' => $id_scenario,
             'num_try' => $attempt,
             'tag' => $tag
         );
- 
+
         $result = $this->objDatabase->Query($query, $params, 1, 1);
         return !empty($result) ? $result : array();
     }
 
-    /* Получает данные AI оценки для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
+    /**
+     * Получает данные AI оценки для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
+     *
      * @param int $chat_id ID пользователя в Telegram
      * @param int $id_bot ID бота
      * @param int $id_scenario ID сценария
@@ -399,61 +363,32 @@ class History extends Base
             'ai_weaknesses' => '',
             'ai_assessment' => ''
         );
- 
+
         if (empty($chat_id) || empty($id_bot) || empty($id_scenario)) {
             return $default_response;
         }
- 
-        // Determine which tag to query
-        $tag = 'default';
- 
-        if ($explicit_tag !== null) {
-            // Explicit tag overrides stepData
-            $tag = $explicit_tag;
-        } elseif (!empty($stepData['block_tags'])) {
-            // Auto-detect from stepData
-            $block_tags_array = json_decode($stepData['block_tags'], true);
-            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
-                $tag = $block_tags_array[0]; // First tag is primary
-            }
-        }
- 
-        // Determine which attempt number to query
-        $try_number = null;
- 
-        if ($explicit_attempt !== null) {
-            // Explicit attempt overrides tag counter lookup
-            $try_number = (int)$explicit_attempt;
-        } else {
-            // Look up current counter for this tag
-            $pdo = $this->objDatabase->getPDO();
-            $stmt = $pdo->prepare("SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1");
-            $stmt->execute(array($chat_id, $id_bot));
-            $subscriber = $stmt->fetch(PDO::FETCH_ASSOC);
- 
-            if (!empty($subscriber['current_try_with_tag'])) {
-                $tag_counters = json_decode($subscriber['current_try_with_tag'], true);
-                if (is_array($tag_counters) && isset($tag_counters[$tag])) {
-                    $try_number = (int)$tag_counters[$tag];
-                }
-            }
-        }
- 
+
+        // Use helper to resolve tag and attempt from history
+        $resolved = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
+        $tag = $resolved['tag'];
+        $try_number = $resolved['attempt'];
+
         if ($try_number === null || $try_number === 0) {
             return $default_response;
         }
- 
+
         // Query ai_assessments for this attempt
-        $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try LIMIT 1";
+        $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag LIMIT 1";
         $params = array(
             'chat_id' => $chat_id,
             'id_bot' => $id_bot,
             'id_scenario' => $id_scenario,
-            'num_try' => $try_number
+            'num_try' => $try_number,
+            'primary_tag' => $tag
         );
- 
+
         $result = $this->objDatabase->Query($query, $params, false, true);
- 
+
         if ($result && !empty($result)) {
             // Prepare assessment data in expected format for the centralized method
             $assessmentData = array(
@@ -462,7 +397,7 @@ class History extends Base
                 'strengths' => $result['strengths'] ?? '',
                 'weaknesses' => $result['weaknesses'] ?? ''
             );
- 
+
             // Add questions data if it exists
             if (!empty($result['questions'])) {
                 $questions = json_decode($result['questions'], true);
@@ -470,7 +405,7 @@ class History extends Base
                     $assessmentData['questions'] = $questions;
                 }
             }
- 
+
             // Return flattened or structured based on parameter
             if ($flat) {
                 return $this->flattenAssessmentData($assessmentData);
@@ -479,7 +414,7 @@ class History extends Base
                 return $assessmentData;
             }
         }
- 
+
         return $default_response;
     }
 
@@ -602,4 +537,78 @@ class History extends Base
  
         return $this->objDatabase->Query($query, $params, true, true);
     }
+
+    /**
+     * Helper method to resolve tag from stepData or explicit parameter.
+     * Centralizes the logic for determining which tag to query.
+     *
+     * @param array|null $stepData Step data for auto-detecting tag (optional)
+     * @param string|null $explicit_tag Explicit tag override (optional)
+     * @return string The resolved tag ('default' if not found)
+     */
+    public function resolveTag($stepData = null, $explicit_tag = null)
+    {
+        $tag = 'default';
+
+        if ($explicit_tag !== null) {
+            // Explicit tag overrides stepData
+            $tag = $explicit_tag;
+        } elseif (!empty($stepData['block_tags'])) {
+            // Auto-detect from stepData
+            $block_tags_array = json_decode($stepData['block_tags'], true);
+            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
+                $tag = $block_tags_array[0]; // First tag is primary
+            }
+        }
+
+        return $tag;
+    }
+
+    /**
+     * Helper method to resolve tag and attempt number from history.
+     * Always uses MAX(num_try) from actual history data (not subscriber counter).
+     *
+     * This ensures we only query attempts that have actual data:
+     * - If user abandons attempt (no answers) → no history records → returns null
+     * - If user completes attempt → history exists → returns that attempt number
+     *
+     * @param int $chat_id Chat ID
+     * @param int $id_scenario Scenario ID
+     * @param array|null $stepData Step data for auto-detecting tag (optional)
+     * @param string|null $explicit_tag Explicit tag override (optional)
+     * @param int|null $explicit_attempt Explicit attempt override (optional)
+     * @return array ['tag' => string, 'attempt' => int|null] Returns null attempt if no history found
+     */
+    public function resolveTagAndAttempt($chat_id, $id_scenario, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
+    {
+        // Determine tag
+        $tag = $this->resolveTag($stepData, $explicit_tag);
+
+        // --- DETERMINE ATTEMPT FROM HISTORY ---
+        $attempt = null;
+
+        if ($explicit_attempt !== null) {
+            // Explicit attempt overrides lookup
+            $attempt = (int)$explicit_attempt;
+        } else {
+            // Look up MAX(num_try) for this tag from history (actual data)
+            $pdo = $this->objDatabase->getPDO();
+            $stmt = $pdo->prepare(
+                "SELECT MAX(num_try) as last_try FROM {$this->fsmStatesHistory} WHERE chat_id = ? AND id_scenario = ? AND primary_tag = ?"
+            );
+            $stmt->execute(array($chat_id, $id_scenario, $tag));
+            $result = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!empty($result) && $result['last_try'] !== null) {
+                $attempt = (int)$result['last_try'];
+            }
+        }
+
+        return array(
+            'tag' => $tag,
+            'attempt' => $attempt
+        );
+    }
+
+
 }

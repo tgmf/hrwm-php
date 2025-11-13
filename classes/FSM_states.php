@@ -30,7 +30,7 @@ class FSM_states extends Base
      * @param int|null $module_id (Игнорируется) Текущий ID модуля пользователя.
      * @return array|null Массив с данными шага или null.
      */
-    public function getCurrentStep($id_scenario, $state_key, $module_key, $module_id)
+    public function getCurrentStep($id_scenario, $state_key)
     {
         // Проверяем наличие обязательных параметров
         if (empty($id_scenario) || $state_key === null || $state_key === '') {

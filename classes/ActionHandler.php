@@ -145,9 +145,7 @@ class ActionHandler
         return false;
     }
 
-
-
-/**
+    /**
      * Отменяет бронь для переноса и увеличивает счетчик.
      */
     public function rescheduleBookingAction($context)
@@ -184,33 +182,52 @@ class ActionHandler
     // --- УПРАВЛЯЮЩИЕ ДЕЙСТВИЯ (Управляют состоянием попытки) ---
     // ===================================================================
 
+    /**
+     * Increments the attempt counter for a specific tag associated with a chat session.
+     * 
+     * This method tracks user attempts per tag by maintaining both a global attempt counter
+     * (current_try) for backward compatibility and a tag-specific counter system 
+     * (current_try_with_tag) stored as JSON in the database.
+     * 
+     * @param array $params An associative array containing:
+     *                     - 'chat_id' (string|int): The unique identifier for the chat session
+     *                     - 'id_bot' (string|int): The unique identifier for the bot
+     *                     - 'stepData' (mixed, optional): Data used to resolve which tag to increment
+     * 
+     * @return bool Returns true on successful counter increment, false if required parameters are missing
+     * 
+     * @throws PDOException If database operations fail
+     * 
+     * @example
+     * $params = [
+     *     'chat_id' => '12345',
+     *     'id_bot' => '67890',
+     *     'stepData' => ['step' => 'login', 'action' => 'validate']
+     * ];
+     * $result = $actionHandler->incrementAttemptCounter($params);
+     * 
+     * @since 1.0.0
+     */
     public function incrementAttemptCounter($params)
     {
         $chat_id = $params['chat_id'];
         $id_bot = $params['id_bot'];
         $stepData = isset($params['stepData']) ? $params['stepData'] : null;
- 
+
         if (empty($chat_id) || empty($id_bot)) {
             return false;
         }
- 
-        // Determine which tag to increment based on block_tags
-        $tag_to_increment = 'default'; // Fallback for backward compatibility
- 
-        if (!empty($stepData['block_tags'])) {
-            $block_tags_array = json_decode($stepData['block_tags'], true);
-            if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
-                $tag_to_increment = $block_tags_array[0]; // First tag is primary
-            }
-        }
- 
+
+        // Use helper to determine which tag to increment
+        $tag_to_increment = $this->objHistory->resolveTag($stepData);
+
         // Get current tag counters from database
         $stmt = $this->objData->getPDO()->prepare(
             "SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ?"
         );
         $stmt->execute(array($chat_id, $id_bot));
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
- 
+
         $tag_counters = array();
         if (!empty($result['current_try_with_tag'])) {
             $tag_counters = json_decode($result['current_try_with_tag'], true);
@@ -218,7 +235,7 @@ class ActionHandler
                 $tag_counters = array();
             }
         }
- 
+
         // Increment the counter for this tag
         if (!isset($tag_counters[$tag_to_increment])) {
             $tag_counters[$tag_to_increment] = 1;
@@ -229,11 +246,10 @@ class ActionHandler
         // Update both current_try (for backward compatibility) and current_try_with_tag
         $stmt = $this->objData->getPDO()->prepare(
             "UPDATE fsm_subscribers
-             SET current_try = IFNULL(current_try, 0) + 1,
-                 current_try_with_tag = ?
-             WHERE chat_id = ? AND id_bot = ?"
+            SET current_try = IFNULL(current_try, 0) + 1,
+                current_try_with_tag = ?
+            WHERE chat_id = ? AND id_bot = ?"
         );
-
         $stmt->execute(array(
             json_encode($tag_counters, JSON_UNESCAPED_UNICODE),
             $chat_id,
@@ -241,6 +257,7 @@ class ActionHandler
         ));
 
         log_to_file("[incrementAttemptCounter] Incremented tag '{$tag_to_increment}' to {$tag_counters[$tag_to_increment]} for chat_id={$chat_id}");
+
         return true;
     }
     
@@ -350,18 +367,14 @@ class ActionHandler
             }
         }
 
-        // --- ПОИСК ПОСЛЕДНЕЙ ПОПЫТКИ ---
-        $stmt_last_try = $this->objData->getPDO()->prepare(
-            "SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?"
-        );
-        $stmt_last_try->execute(array($chat_id, $id_scenario));
-        $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
+        $resolved = $this->objHistory->resolveTagAndAttempt($chat_id, $id_scenario, $stepData);
+        $primary_tag = $resolved['tag'];
+        $last_try_number = $resolved['attempt'];
 
-        if (empty($last_try_data) || $last_try_data['last_try'] === null) {
-            log_to_file("[generateAndShowQuestionnaire] EXIT - No tries found for this user in this scenario.");
+        if ($last_try_number === null || $last_try_number === 0) {
+            log_to_file("[generateAndShowQuestionnaire] EXIT - No tries found for this user in this scenario with tag '{$primary_tag}'.");
             return array('questionnaire' => 'Анкета еще не заполнена.');
         }
-        $last_try_number = (int)$last_try_data['last_try'];
 
         // --- ПОЛУЧЕНИЕ AI ASSESSMENT DATA (only if saving to sheets) ---
         $ai_overall_score = 0;
@@ -385,20 +398,21 @@ class ActionHandler
         $sql = "
             SELECT t1.*
             FROM fsm_states_history t1
-            INNER JOIN ( 
-                SELECT state_key, MIN(id) as min_id 
+            INNER JOIN (
+                SELECT state_key, MIN(id) as min_id
                 FROM fsm_states_history
-                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try
-                GROUP BY state_key 
-            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
+                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag
+                GROUP BY state_key
+            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id
             ORDER BY t1.id ASC
-        ";	
-        
+        ";
+ 
         $stmt_history = $this->objData->getPDO()->prepare($sql);
         $stmt_history->execute(array(
             ':chat_id' => $chat_id,
             ':id_scenario' => $id_scenario,
-            ':num_try' => $last_try_number
+            ':num_try' => $last_try_number,
+            ':primary_tag' => $primary_tag
         ));
         $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
 
@@ -711,12 +725,13 @@ class ActionHandler
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
         $id_scenario = $context['id_scenario'];
+        $stepData = isset($params['stepData']) ? $params['stepData'] : null;
         
         try {
             // TODO: Step 1: Send typing action to Telegram
             
             // Get user's answers from history
-            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true);
+            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true, $stepData);
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
                 return ['ai_assessment_error' => 'No answers to assess'];
@@ -724,6 +739,7 @@ class ActionHandler
             
             // Get num_try from the first answer record
             $num_try = isset($userAnswers[0]['num_try']) ? (int)$userAnswers[0]['num_try'] : null;
+            $primary_tag = isset($userAnswers[0]['primary_tag']) ? $userAnswers[0]['primary_tag'] : 'default';
             
             // Build prompt with user answers
             $completePrompt = $this->buildAIPrompt($userAnswers);
@@ -751,7 +767,7 @@ class ActionHandler
             }
             
             // Save assessment to database
-            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData);
+            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $primary_tag, $assessmentData);
             
             // Update history records with AI scores
             $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
@@ -1006,22 +1022,29 @@ class ActionHandler
 
     /**
      * Get user's answers from history
+     * Follows same pattern as getTotalScoreForTry(), getHistoryForTry(), and getAIAssessmentForTry()
+     *
+     * @param string $chat_id User's chat ID
+     * @param int $id_scenario Scenario ID
+     * @param bool $getOnlyMarkedForAssessment Only return answers marked with ai_assess_flag=1
+     * @param array|null $stepData Step data for auto-detecting tag (optional)
+     * @param string|null $explicit_tag Explicit tag override (optional)
+     * @param int|null $explicit_attempt Explicit attempt override (optional)
+     * @return array Array of history records
      */
-    private function getUserAnswers($chat_id, $id_scenario, $getOnlyMarkedForAssessment = false)
+    private function getUserAnswers($chat_id, $id_scenario, $getOnlyMarkedForAssessment = false, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
     {
-        $stmt_last_try = $this->objData->getPDO()->prepare(
-            'SELECT MAX(num_try) as last_try FROM fsm_states_history WHERE chat_id = ? AND id_scenario = ?'
-        );
-        $stmt_last_try->execute(array($chat_id, $id_scenario));
-        $last_try_data = $stmt_last_try->fetch(PDO::FETCH_ASSOC);
+        // Use helper to resolve tag and attempt from history
+        $resolved = $this->objHistory->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
+        $primary_tag = $resolved['tag'];
+        $last_try_number = $resolved['attempt'];
 
-        if (empty($last_try_data) || $last_try_data['last_try'] === null) {
-            return array('questionnaire' => 'Анкета еще не заполнена.');
+        if ($last_try_number === null || $last_try_number === 0) {
+            return array();
         }
-        $last_try_number = (int)$last_try_data['last_try'];
 
         // Build WHERE clause based on filter parameter
-        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try';
+        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag';
         if ($getOnlyMarkedForAssessment) {
             $whereClause .= ' AND ai_assess_flag = 1';
         }
@@ -1029,20 +1052,21 @@ class ActionHandler
         $sql = "
             SELECT t1.*
             FROM fsm_states_history t1
-            INNER JOIN ( 
-                SELECT state_key, MIN(id) as min_id 
+            INNER JOIN (
+                SELECT state_key, MIN(id) as min_id
                 FROM fsm_states_history
                 {$whereClause}
-                GROUP BY state_key 
-            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id 
+                GROUP BY state_key
+            ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id
             ORDER BY t1.id ASC
-        ";	
-        
+        ";
+
         $stmt_history = $this->objData->getPDO()->prepare($sql);
         $stmt_history->execute(array(
             ':chat_id' => $chat_id,
             ':id_scenario' => $id_scenario,
-            ':num_try' => $last_try_number
+            ':num_try' => $last_try_number,
+            ':primary_tag' => $primary_tag
         ));
         $history_records = $stmt_history->fetchAll(PDO::FETCH_ASSOC);
 
@@ -1200,7 +1224,7 @@ class ActionHandler
     /**
      * Save AI assessment to database
      */
-    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $assessmentData)
+    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $primary_tag, $assessmentData)
     {
         //TODO: forbid rewriting after adding table to cleaning scripts
 
@@ -1215,9 +1239,9 @@ class ActionHandler
         
         $sql = '
             INSERT INTO ai_assessments 
-            (chat_id, id_bot, id_scenario, num_try, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
+            (chat_id, id_bot, id_scenario, num_try, primary_tag, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
             VALUES 
-            (:chat_id, :id_bot, :id_scenario, :num_try, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
+            (:chat_id, :id_bot, :id_scenario, :num_try, :primary_tag, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
             ON DUPLICATE KEY UPDATE
             assessment_data = VALUES(assessment_data),
             overall_score = VALUES(overall_score),
@@ -1238,6 +1262,7 @@ class ActionHandler
                 ':id_bot' => $id_bot,
                 ':id_scenario' => $id_scenario,
                 ':num_try' => $num_try,
+                ':primary_tag' => $primary_tag,
                 ':assessment_data' => json_encode($assessmentData, JSON_UNESCAPED_UNICODE),
                 ':overall_score' => $overall_score,
                 ':verdict' => $verdict,
