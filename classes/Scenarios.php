@@ -508,7 +508,7 @@ public function getAllScenariosForUser($id_user)
 		$google_credentials,     // google_credentials (JSON text)
 		$google_location,        // google_location
 		$id_scenario,            // id_scenario
-		$save_all_steps_to_history = 0,    // save_all_history flag (default 0)
+		$save_all_steps_to_history = 0,    // save_all_steps_to_history flag (default 0)
 	)
 	{
 		// проверка
@@ -521,7 +521,7 @@ public function getAllScenariosForUser($id_user)
 							group_chat_id = :group_chat_id,
 							google_credentials = :google_credentials,
 							google_location = :google_location,
-							save_all_history = :save_all_history
+							save_all_steps_to_history = :save_all_steps_to_history
 						WHERE
 							id_scenario  = :id_scenario
 					";
@@ -530,7 +530,7 @@ public function getAllScenariosForUser($id_user)
 							'group_chat_id' => $group_chat_id,
 							'google_credentials' => $google_credentials,
 							'google_location' => $google_location,
-							'save_all_history' => (int)$save_all_steps_to_history,
+							'save_all_steps_to_history' => (int)$save_all_steps_to_history,
 							'id_scenario' => $id_scenario
 						];
 			$this -> objDatabase -> Query($query, $params, 0, 0);

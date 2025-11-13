@@ -310,8 +310,14 @@ function saveAllBlocks() {
         };
 
         // 2. Теперь проходимся по блокам ВНУТРИ нашего нового объекта dataToSend
-        // и подготавливаем их к отправке (ваш существующий код).
+        // и подготавливаем их к отправке.
         dataToSend.blocks.forEach(block => {
+            // Transform block_tags from comma-separated string to array
+            if (block.block_tags && typeof block.block_tags === 'string') {
+                block.block_tags = block.block_tags.split(',')
+                    .map(tag => tag.trim())
+                    .filter(tag => tag);
+            }
             if (block.actions) {
                 block.actions.forEach(action => {
                     if (action.function === 'notifyAdmins' && typeof action.params.chat_ids === 'string') {
@@ -972,18 +978,12 @@ document.getElementById('editBlockText').oninput = function () {
 };
 
 // Handler for tags field
-
 document.getElementById('editBlockTags').oninput = function () {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (blockData) {
-        // Convert comma-separated string to array, trim whitespace, filter empty values
-        const tagsString = this.value.trim();
-        if (tagsString) {
-            blockData.block_tags = tagsString.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0);
-        } else {
-            blockData.block_tags = [];
-        }
+        // Store as comma-separated string (transformation to array happens in saveAllBlocks)
+        blockData.block_tags = this.value;
         saveAllBlocks();
     }
 };
@@ -1477,12 +1477,7 @@ function openSidebar(blockId) {
             photoEditor.classList.remove('d-none');
             renderPhotoEditor(blockData.photo);
             document.getElementById('editBlockText').value = blockData.text || '';
-            // Populate tags field (convert from JSON array to comma-separated string)
-            if (blockData.block_tags && Array.isArray(blockData.block_tags)) {
-                document.getElementById('editBlockTags').value = blockData.block_tags.join(', ');
-            } else {
-                document.getElementById('editBlockTags').value = '';
-            }
+            document.getElementById('editBlockTags').value = blockData.block_tags || '';
             renderSidebarButtons();
             renderActionStack();
             break;
