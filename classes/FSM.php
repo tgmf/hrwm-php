@@ -2,12 +2,9 @@
 //	FSM.php
 //
 //
-//
-//
 
 class FSM extends Base
 { 
-
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса
@@ -18,10 +15,7 @@ class FSM extends Base
 		
 		// определяем редирект на котроллер profile из конфига 
 		// $this->URLbots = $this->getFromConfig('redirects.bots_controller_redirect_url');  
-		 
     } 
-
-
 
      // ВОЗВРАЩАЕТ МАССИВ ТЕКУЩЕГО СОСТОЯНИЯ из users_fsm по chat_id и id_bot
     public function getCurrentState($chat_id, $id_bot)
@@ -40,13 +34,20 @@ class FSM extends Base
 
         // --- Шаг 2: Если пользователь НЕ НАЙДЕН, создаем его ---
         if (empty($resFSM)) {
-            // Создаем новую запись
+             // Создаем новую запись с инициализацией счетчиков попыток
+            $default_try_with_tag = json_encode(array('default' => 0), JSON_UNESCAPED_UNICODE);
+ 
             $createQuery = "
                 INSERT INTO {$this->tableFSMsubscribers}
-                    (chat_id, id_bot, current_state, module_key, date_last_visit) 
-                VALUES 
-                    (:chat_id, :id_bot, 'start', 'scenario', :date_last_visit)";
-            $createParams = array('chat_id' => $chat_id, 'id_bot' => $id_bot, 'date_last_visit' => date('Y-m-d H:i:s'));
+                    (chat_id, id_bot, current_state, module_key, date_last_visit, current_try, current_try_with_tag)
+                VALUES
+                    (:chat_id, :id_bot, 'start', 'scenario', :date_last_visit, 0, :current_try_with_tag)";
+            $createParams = array(
+                'chat_id' => $chat_id,
+                'id_bot' => $id_bot,
+                'date_last_visit' => date('Y-m-d H:i:s'),
+                'current_try_with_tag' => $default_try_with_tag
+            );
             $this->objDatabase->Query($createQuery, $createParams, 0, 0);
 
             // После создания, снова делаем SELECT, чтобы вернуть свежие данные
@@ -98,14 +99,7 @@ class FSM extends Base
 		// проверим есть ли вообще chat_id и id_bot
 		if( $chat_id != '' && $id_bot != '')
 		{
-			//echo 'chat_id '.$chat_id.'<br>';
-			//echo 'id_bot '.$id_bot.'<br>';
-			//echo 'current_state '.$current_state.'<br>';
-			//echo 'module_key '.$module_key.'<br>';
-			//echo 'next_module_id '.$next_module_id.'<br>';
-			//echo 'tableFSMsubscribers '.$this->tableFSMsubscribers.'<br>';
 
-			// запрос в бд 
 			$query = "
 						UPDATE 
 							{$this->tableFSMsubscribers}
@@ -120,8 +114,7 @@ class FSM extends Base
 						AND	
 							id_bot  = :id_bot  	
 					";
-											
-			// массив с переменными
+
 			$params = 	[   
 							'current_state' => $current_state,
 							'module_key' => $module_key,
@@ -132,7 +125,6 @@ class FSM extends Base
 							'id_bot' => $id_bot
 						];
 											 
-			// Выполняем
 			$this -> objDatabase -> Query($query, $params, 0, 0);	
 		}	
     }
