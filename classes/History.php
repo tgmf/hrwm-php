@@ -89,7 +89,7 @@ class History extends Base
             'module_id', 'chat_id', 'state_key', 'id_info_block',
             'text_info_block', 'text_answer', 'answer', 'score',
             'ai_assess_flag', 'ai_assess_prompt', 'ai_score',
-            'num_try', 'block_tags', 'is_answer', 'date_time_created'
+            'num_try', 'block_tags', 'primary_tag', 'is_answer', 'date_time_created'
         );
 
         $columns_for_sql = array();
@@ -161,6 +161,9 @@ class History extends Base
             }
         }
         // else: block_tags stays NULL, primary_tag stays 'default'
+        
+        // Save primary_tag to history record
+        $history['primary_tag'] = $primary_tag;
         
         // Populate num_try based on primary_tag counter
         if (!empty($userState['current_try_with_tag'])) {
@@ -247,6 +250,7 @@ class History extends Base
         }
 
         // Query history for this tag + attempt
+        // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
         $query = "
         SELECT SUM(score) as total_score
         FROM {$this->fsmStatesHistory}
@@ -257,7 +261,10 @@ class History extends Base
                 chat_id = :chat_id AND
                 id_scenario = :id_scenario AND
                 num_try = :num_try AND
-                primary_tag = :tag
+                (
+                    (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = :tag)
+                    OR (block_tags IS NULL AND :tag = 'default')
+                )
             GROUP BY state_key
         )
         ";
@@ -317,10 +324,14 @@ class History extends Base
         }
 
         // Build WHERE clause
+        // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
         $where_conditions = '`chat_id` = :chat_id
             AND `id_scenario` = :id_scenario
             AND `num_try` = :num_try
-            AND `primary_tag` = :tag';
+            AND (
+                (`block_tags` IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(`block_tags`, \'$[0]\')) = :tag)
+                OR (`block_tags` IS NULL AND :tag = \'default\')
+            )';
 
         if ($only_answers) {
             $where_conditions .= " AND `text_answer` IS NOT NULL AND `text_answer` != '' AND `text_answer` != '...'";
@@ -378,6 +389,7 @@ class History extends Base
         }
 
         // Query ai_assessments for this attempt
+        // NOTE: ai_assessments table has actual primary_tag column (not virtual)
         $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag LIMIT 1";
         $params = array(
             'chat_id' => $chat_id,
@@ -521,7 +533,9 @@ class History extends Base
         }
  
         $query = "
-            SELECT primary_tag, MAX(num_try) as latest_try
+            SELECT 
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')), 'default') as primary_tag,
+                MAX(num_try) as latest_try
             FROM {$this->fsmStatesHistory}
             WHERE chat_id = :chat_id
               AND id_scenario = :id_scenario
@@ -592,11 +606,21 @@ class History extends Base
             $attempt = (int)$explicit_attempt;
         } else {
             // Look up MAX(num_try) for this tag from history (actual data)
+            // NOTE: primary_tag is virtual - we extract it from block_tags JSON or use 'default'
             $pdo = $this->objDatabase->getPDO();
-            $stmt = $pdo->prepare(
-                "SELECT MAX(num_try) as last_try FROM {$this->fsmStatesHistory} WHERE chat_id = ? AND id_scenario = ? AND primary_tag = ?"
-            );
-            $stmt->execute(array($chat_id, $id_scenario, $tag));
+            $query = "
+                SELECT MAX(num_try) as last_try 
+                FROM {$this->fsmStatesHistory} 
+                WHERE chat_id = ? 
+                AND id_scenario = ? 
+                AND (
+                    (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = ?)
+                    OR (block_tags IS NULL AND ? = 'default')
+                )
+            ";
+            
+            $stmt = $pdo->prepare($query);
+            $stmt->execute(array($chat_id, $id_scenario, $tag, $tag));
             $result = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!empty($result) && $result['last_try'] !== null) {
