@@ -19,7 +19,7 @@ require_once 'classes/requireClasses.php';
 $id_bot_from_webhook = isset($_GET['id']) ? (int)$_GET['id'] : null;
 
 // Самый первый лог - сразу после получения ID бота
-logEvent("--- [СТАРТ] Вебхук получил новый запрос ---", ['bot_id' => $id_bot_from_webhook, 'get_params' => $_GET]);
+logEvent("[СТАРТ] Вебхук получил новый запрос", ['bot_id' => $id_bot_from_webhook, 'get_params' => $_GET]);
 
 if (empty($id_bot_from_webhook)) {
     logEvent("Критическая ошибка: отсутствует ID бота в GET-параметре.", $_GET, 'ERROR');
@@ -102,13 +102,6 @@ if (isset($update['message'])) {
     $objTGbot->answerCallbackQuery($token, $update['callback_query']['id']);
 
     list($prefix) = explode(':', $callback_data . ':');
-    // if ($prefix !== 'Sch') {
-    // $sent_notifications_key = "/tmp/sent_notifications_{$chat_id}_{$id_scenario}";
-    // if (file_exists($sent_notifications_key)) {
-    // unlink($sent_notifications_key);
-    // logEvent("Файл отложенных уведомлений удален из-за нажатия на обычную кнопку.");
-    // }
-    // }
 } else {
     logEvent(
         "Получен необрабатываемый тип запроса от Telegram.",
@@ -261,17 +254,10 @@ if ($user_input_text === '/start') {
             // ==========================================================
             default:
                 $slot_id = (int)$action_or_slot_id;
-
-                logEvent("Попытка забронировать слот", ['slot_id' => $slot_id]);
-
-
                 $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id);
 
                 if ($booking_result === true) {
                     // --- СЦЕНАРИЙ А: Успешное бронирование ---
-
-                    logEvent("Слот успешно забронирован", ['slot_id' => $slot_id], 'INFO');
-
                     $slot_data_query = "SELECT slot_time_start, slot_time_end FROM schedule_slots WHERE id = :slot_id";
                     $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
                     if (empty($slot_info)) {
@@ -355,28 +341,21 @@ if ($user_input_text === '/start') {
     $target_state_key = $target_info[0];
 
     if ($target_state_key) {
-        // Улика: "Маршрут построен"
-        // Что логируем: Успешно определили, на какой шаг вести пользователя после нажатия кнопки.
-        logEvent("Обычная кнопка: маршрут определен.", ['target_step' => $target_state_key]);
-
         $target_module_key = $target_info[1];
         $target_module_id = $target_info[2];
         processStep($target_state_key, $target_module_key, $target_module_id);
         exit();
     } else {
-        // Улика: "Сломанный указатель" (Очень важная ошибка!)
-        // Что логируем: Нажата кнопка, но мы не смогли понять, куда она должна вести.
+        // Нажата кнопка, но мы не смогли понять, куда она должна вести.
         logEvent(
             "Не удалось определить целевой шаг из callback-данных обычной кнопки!",
             ['callback' => $callback_data],
             'ERROR'
         );
-        // Здесь можно даже отправить пользователю сообщение "Извините, эта кнопка временно не работает"
         exit('Извините, эта кнопка временно не работает.');
     }
 } else {
     // --- БЛОК ОБРАБОТКА ТЕКСТОВОГО ВВОДА ПОЛЬЗОВАТЕЛЯ ---
-
     $userStateData = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
     if (empty($userStateData)) {
         // Улика: "Пользователь-призрак"
@@ -389,7 +368,7 @@ if ($user_input_text === '/start') {
 
     $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $userState['current_state'], 'scenario', null);
     if (empty($currentStepDataArray)) {
-        // Улика: "Состояние есть, а шага нет" (ошибка в логике сценария)
+        // Состояние есть, а шага нет (ошибка в логике сценария)
         logEvent("Критическая ошибка: Не найден шаг в базе для существующего состояния '{$userState['current_state']}'!", [], 'ERROR');
         exit('Error: Step not found for state ' . $userState['current_state']);
     }
@@ -421,9 +400,7 @@ if (!$target_state_key) {
 }
 
 processStep($target_state_key, $target_module_key, $target_module_id);
-
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
-
 
 /**
  * Обрабатывает логику перехода по шагам.
@@ -438,10 +415,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
     // =========================================================================
-    // >>>>> НОВЫЙ СОВМЕСТИМЫЙ БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
+    // >>>>> БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
     // =========================================================================
     // При любом действии пользователя очищаем поле с отправленными "дожимами"
-    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
+    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
     $objData->Query($sql_reset_triggers, [
         'chat_id' => $chat_id,
         'id_bot'  => $id_bot_from_webhook
@@ -460,7 +437,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         logEvent("Действие от заблокированного пользователя было отклонено.", [], 'WARNING');
         exit();
     }
-
 
     // --- Блок "При уходе" ---
     if ($user_input_text !== '/start') {
@@ -569,9 +545,13 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     if (!isset($runtime_context['tag_counters'])) $runtime_context['tag_counters'] = $tag_counters;
 
     // Get AI assessment data if not already in context (using current step's tag)
-    if (!isset($runtime_context['ai_overall_score'])) {
+    // Check if ai_assessment is already populated (e.g., from assessQuestionnaireWithAi action)
+    if (!isset($runtime_context['ai_assessment']) || empty($runtime_context['ai_assessment'])) {
         $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $nextStepData);
-        $runtime_context = array_merge($runtime_context, $ai_assessment);
+        // Only merge if we got actual data (not empty default response)
+        if (!empty($ai_assessment['ai_assessment'])) {
+            $runtime_context = array_merge($runtime_context, $ai_assessment);
+        }
     }
  
     // Get total score for current step's tag
@@ -691,7 +671,11 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     if ($step_type === 'router') {
         $real_next_state = handleRouterLogic($nextStepData, $runtime_context);
         if ($real_next_state) {
-            logEvent("Роутер определил следующий шаг: '{$real_next_state}'", ['router_step_key' => $state_key]);
+            logEvent("Роутер определил следующий шаг: '{$real_next_state}'", [
+                'router_step_key' => $state_key,
+                'context_has_ai_assessment' => isset($runtime_context['ai_assessment']),
+                'context_ai_assessment_length' => isset($runtime_context['ai_assessment']) ? strlen($runtime_context['ai_assessment']) : 0
+            ]);
             processStep($real_next_state, 'scenario', null, $runtime_context);
         } else {
             logEvent("Роутер не определил следующий шаг. Выполнение остановлено.", ['router_step_key' => $state_key], 'WARNING');
@@ -841,18 +825,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                     $duration = microtime(true) - $startTime; // Calculate duration
                     $longestActionDuration = max($longestActionDuration, $duration); // Update longest
                     
-                    if ($duration > 5) { // NEW: Log slow actions
-                        logEvent(
-                            "Действие 'after_send' '{$functionName}' выполнялось долго: {$duration} секунд",
-                            ['duration' => $duration],
-                            'WARNING'
-                        );
-                    }
-                    
                     if (is_array($resultFromAction)) {
                         logEvent(
                             "Действие 'after_send' '{$functionName}' вернуло результат. Обновляем контекст.",
-                            ['returned_data' => $resultFromAction]
+                            ['has_ai_assessment' => isset($resultFromAction['ai_assessment']), 'ai_assessment_length' => isset($resultFromAction['ai_assessment']) ? strlen($resultFromAction['ai_assessment']) : 0]
                         );
                         $runtime_context = array_merge($runtime_context, $resultFromAction);
                     }
@@ -898,8 +874,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     // TODO: DOESNT WORK IF THE NEXT STEP IS ROUTER (check triggers too)!!!
     // 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
     if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($nextStepData['next_state'])) {
-        logEvent("Автопереход: Текущий шаг '{$state_key}' является проходным. Переходим дальше.", ['next_step' => $nextStepData['next_state']]);
-
         // ...то немедленно запускаем обработку следующего шага.
         processStep($nextStepData['next_state'], 'scenario', null, $runtime_context);
     } else {
@@ -1078,7 +1052,12 @@ function replaceVariables($text, $chat_id, $context = [])
     if (!empty($context)) {
         foreach ($context as $key => $value) {
             // Ключ уже без скобок, добавляем их
-            $replacements['{' . $key . '}'] = $value;
+            // Проверяем, что значение не массив (иначе будет "Array to string conversion")
+            if (is_array($value)) {
+                $replacements['{' . $key . '}'] = json_encode($value, JSON_UNESCAPED_UNICODE);
+            } else {
+                $replacements['{' . $key . '}'] = $value;
+            }
         }
     }
 
