@@ -121,9 +121,26 @@ private function apiRequest($method, $token, $data = array())
             'show_alert' => $show_alert
         ));
     }
+
+    /**
+     * Отправляет действие в чат (например, "typing").
+     * Используется для индикации активности бота.
+     *
+     * @param string $token - Токен бота.
+     * @param int|string $chat_id - ID чата.
+     * @param string $action - Тип действия: 'typing', 'upload_photo', 'record_video', и т.д.
+     * @return array - Ответ от Telegram API.
+     */
+    public function sendChatAction($token, $chat_id, $action = 'typing')
+    {
+        return $this->apiRequest('sendChatAction', $token, array(
+            'chat_id' => $chat_id,
+            'action' => $action
+        ));
+    }
 	
 	/**
-     * [НОВЫЙ МЕТОД] Удаляет сообщение в чате.
+     * Удаляет сообщение в чате.
      * Использует универсальный метод apiRequest.
      *
      * @param string $token - Токен бота.
@@ -163,10 +180,8 @@ private function apiRequest($method, $token, $data = array())
         return $this->apiRequest('sendSticker', $token, $data);
     }	
 	
-	
-	
     /**
-     * [НОВЫЙ МЕТОД] Отправляет фотографию.
+     * Отправляет фотографию.
      *
      * @param string $token Токен бота.
      * @param int|string $chat_id ID чата для отправки.
@@ -201,25 +216,29 @@ private function apiRequest($method, $token, $data = array())
         return $this->apiRequest('sendPhoto', $token, $data);
     }	
 	
-// В вашем классе для работы с Telegram API (например, TGbot.php)
-
-public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_markup = null)
-{
-    $params = [
-        'chat_id' => $chat_id,
-        'message_id' => $message_id,
-        'media' => json_encode($media), // Медиа должно быть в JSON
-    ];
-    if ($reply_markup) {
-        $params['reply_markup'] = json_encode($reply_markup);
-    }
-    return $this->sendRequest($token, 'editMessageMedia', $params);
-}	
-
-
+    /**
+     * Изменяет медиа сообщение (например, фото, видео) в существующем сообщении.
+     * @param mixed $token
+     * @param mixed $chat_id
+     * @param mixed $message_id
+     * @param mixed $media
+     * @param mixed $reply_markup
+     */
+    public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_markup = null)
+    {
+        $params = [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'media' => json_encode($media), // Медиа должно быть в JSON
+        ];
+        if ($reply_markup) {
+            $params['reply_markup'] = json_encode($reply_markup);
+        }
+        return $this->sendRequest($token, 'editMessageMedia', $params);
+    }	
 
     /**
-     * [НОВЫЙ МЕТОД] Получает базовую информацию о самом боте.
+     * Получает базовую информацию о самом боте.
      * Используется для проверки валидности токена и получения username/first_name бота.
      *
      * @param string $token - Токен бота.
@@ -231,8 +250,6 @@ public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_m
         $response = $this->apiRequest('getMe', $token);
 
         // Telegram в случае успеха возвращает { "ok": true, "result": { ... } }
-        // В вашем коде (в классе Bots) вы ожидаете получить именно содержимое ключа "result"
-        // Поэтому мы его и вернем для удобства.
         if (isset($response['ok']) && $response['ok'] === true && isset($response['result'])) {
             return $response['result'];
         }
@@ -243,9 +260,8 @@ public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_m
         return null;
     }
 
-
     /**
-     * [НОВЫЙ МЕТОД] Получает текущую информацию о вебхуке бота.
+     * Получает текущую информацию о вебхуке бота.
      * Используется для проверки, установлен ли вебхук, и для сохранения его данных.
      *
      * @param string $token - Токен бота.
@@ -265,9 +281,4 @@ public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_m
         log_to_file("[TGbot] getWebhookInfo failed or received invalid response. Response: " . json_encode($response));
         return null;
     }
-
-
-	
-	
-	
 }

@@ -728,7 +728,8 @@ class ActionHandler
         $stepData = isset($context['stepData']) ? $context['stepData'] : null;
         
         try {
-            // TODO: Step 1: Send typing action to Telegram
+            // Send typing action to Telegram to indicate processing
+            $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
             
             // Get user's answers from history
             $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true, $stepData);
