@@ -395,13 +395,20 @@ class ActionHandler
 
         // --- ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
         // получаем первые ответы нажатия без повторов даже если такие были
+        // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
         $sql = "
             SELECT t1.*
             FROM fsm_states_history t1
             INNER JOIN (
                 SELECT state_key, MIN(id) as min_id
                 FROM fsm_states_history
-                WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag
+                WHERE chat_id = :chat_id 
+                  AND id_scenario = :id_scenario 
+                  AND num_try = :num_try 
+                  AND (
+                    (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = :primary_tag)
+                    OR (block_tags IS NULL AND :primary_tag = 'default')
+                  )
                 GROUP BY state_key
             ) t2 ON t1.state_key = t2.state_key AND t1.id = t2.min_id
             ORDER BY t1.id ASC
@@ -607,11 +614,7 @@ class ActionHandler
             }
         }
 
-        // --- ВОЗВРАТ РЕЗУЛЬТАТА ---
-        $result_to_return = array('questionnaire' => $final_text);
-        log_to_file("[generateAndShowQuestionnaire] FINISHED.");
-
-        return $result_to_return;
+        return array('questionnaire' => $final_text);
     }
  
     public function notifyAdmins($params)
@@ -705,9 +708,6 @@ class ActionHandler
                         usleep(500000); // 0.5 секунды
                     }
                 }
-
-            } else {
-                log_to_file("[notifyAdmins] SKIPPING invalid recipient entry: '{$processed_recipient_id}'");
             }
         }
         
@@ -725,7 +725,7 @@ class ActionHandler
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
         $id_scenario = $context['id_scenario'];
-        $stepData = isset($params['stepData']) ? $params['stepData'] : null;
+        $stepData = isset($context['stepData']) ? $context['stepData'] : null;
         
         try {
             // TODO: Step 1: Send typing action to Telegram
@@ -1044,7 +1044,8 @@ class ActionHandler
         }
 
         // Build WHERE clause based on filter parameter
-        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag';
+        // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
+        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND ((block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, \'$[0]\')) = :primary_tag) OR (block_tags IS NULL AND :primary_tag = \'default\'))';
         if ($getOnlyMarkedForAssessment) {
             $whereClause .= ' AND ai_assess_flag = 1';
         }
