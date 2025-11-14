@@ -1798,9 +1798,10 @@ function viewScenariosTable(
 		// google_location
 		$value_google_location = htmlspecialchars($row['google_location']);
 
-		// save_all_steps_to_history
-		$value_save_all_steps_to_history = isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0;
+	// save_all_steps_to_history
+	$value_save_all_steps_to_history = isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0;
 
+	if (!empty($AllGetBots) && is_array($AllGetBots)) {
 		foreach( $AllGetBots as $row)
 		{
 			$bot_name_user_by_bots = htmlspecialchars($row['bot_name_user']); 
@@ -1820,8 +1821,7 @@ function viewScenariosTable(
 				$t = '';
 			}			
 		}
-		  
-        // Выводим одну строку таблицы с данными бота 
+	}        // Выводим одну строку таблицы с данными бота 
         echo '	
             <tr>';
 				if($t == 1)
@@ -2043,24 +2043,22 @@ function viewScenariosTable(
 				$save_all_steps_to_history_checkbox
 			);
 		
-			// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
-			$this->view_modal_icon_button(
-						'fa fa-cog',           // Иконка
-						'success',                // Цвет
-						'settings_scenario.'.$id_scenario,           // ID модалки
-						'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
-						$chat_ids.$group_chat_id.$google_credentials.$google_location_input.$save_all_steps_to_history_checkbox  // Содержимое
-						
-						'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
-							<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
-							<input type="hidden" name="id_bot" value="'.$id_bot.'">
-							<button type="submit" class="btn btn-success" name = "settings_scenario" form = "settings_scenario'.$id_scenario.'">Выполнить</button>
-						</form>',
-						'Настройки сценария',           // Подсказка при наведении 
-						$disabled
-			);				
-			
-			// модальное окно Редактировать сценарий
+		// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
+		$this->view_modal_icon_button(
+					'fa fa-cog',           // Иконка
+					'success',                // Цвет
+					'settings_scenario.'.$id_scenario,           // ID модалки
+					'Настройки сценария ['.$id_scenario.'] '.$name,          // Заголовок
+					$chat_ids.$group_chat_id.$google_credentials.$google_location_input.$save_all_steps_to_history_checkbox,  // Содержимое
+					
+					'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario'.$id_scenario.'">
+						<input type="hidden" name="id_scenario" value="'.$id_scenario.'">
+						<input type="hidden" name="id_bot" value="'.$id_bot.'">
+						<button type="submit" class="btn btn-success" name = "settings_scenario" form = "settings_scenario'.$id_scenario.'">Выполнить</button>
+					</form>',
+					'Настройки сценария',           // Подсказка при наведении 
+					$disabled
+		);			// модальное окно Редактировать сценарий
 			$this->view_modal_icon_button(
 						'bi bi-pencil-square',           // Иконка
 						'success',                // Цвет

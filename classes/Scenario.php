@@ -119,9 +119,9 @@ public function refreshScenarioInDB($DataScenario, $id_user)
     // --- 2. ПЕРВЫЙ ПРОХОД: ВСТАВЛЯЕМ ВСЕ ШАГИ ---
     $query_insert = "
         INSERT INTO {$this->fsmstates}
-        (id_scenario, state_key, message_text, photo, next_state, actions_json, type_text, conditions_json, module_key, next_module_id)
+        (id_scenario, state_key, message_text, photo, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
         VALUES
-        (:id_scenario, :state_key, :message_text, :photo, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id)";
+        (:id_scenario, :state_key, :message_text, :photo, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
 
     foreach ($data['blocks'] as $block) {
         
@@ -135,7 +135,8 @@ public function refreshScenarioInDB($DataScenario, $id_user)
             'type_text'       => null,
             'conditions_json' => null,
             'module_key'      => null,
-            'next_module_id'  => null
+            'next_module_id'  => null,
+            'block_tags'      => isset($block['block_tags']) && !empty($block['block_tags']) ? json_encode($block['block_tags'], JSON_UNESCAPED_UNICODE) : null
         );
         
         switch ($block['type']) {

@@ -508,7 +508,7 @@ public function getAllScenariosForUser($id_user)
 		$google_credentials,     // google_credentials (JSON text)
 		$google_location,        // google_location
 		$id_scenario,            // id_scenario
-		$save_all_steps_to_history = 0,    // save_all_steps_to_history flag (default 0)
+		$save_all_steps_to_history = 0    // save_all_steps_to_history flag (default 0)
 	)
 	{
 		// проверка
