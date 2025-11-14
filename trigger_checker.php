@@ -37,6 +37,7 @@ $config = require(__DIR__ . '/config.php');
 require_once 'classes/requireClasses.php';
 
 // Инициализируем все нужные объекты с доступом к БД
+$objFSM->getObjDatabase($objData);
 $objFSMstates->getObjDatabase($objData);
 $objSubscribers->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
