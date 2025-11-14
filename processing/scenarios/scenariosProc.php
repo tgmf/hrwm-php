@@ -95,6 +95,6 @@ header('Content-Type: text/html; charset=utf-8');
 		// TODO: еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
 	}
 	// редирект на страницу контроллера
-	$objScenarios->redirect($objScenarios->URLscenarios);	
+	$objScenarios->redirect($objScenarios->URLscenarios);
 ?>
 

@@ -9,9 +9,10 @@ class Scenarios extends Base
     {
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
-
 		// определяем таблицы из конфига 
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
+		// определяем редирект на контроллер сценариев из конфига
+		$this->URLscenarios = $this->getFromConfig('redirects.scenarios_controller_redirect_url');
     } 
 
 	// получаем доступ к объекту objBots класса Bots
