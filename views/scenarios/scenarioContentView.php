@@ -131,13 +131,16 @@ echo '
     <!-- ========================================================= -->
     <div class="col-md-4 border-end" id="sidebar-content-column">
 
+    <!-- ОБЩЕЕ ПОЛЕ ДЛЯ ТЕГОВ (вне textEditorGroup) -->
+        <div class="mb-3" id="commonTagsField">
+            <label class="form-label">Теги</label>
+            <input type="text" class="form-control" id="editBlockTags" placeholder="quiz1, section_a, screening">
+            <small class="form-text text-muted">Укажите теги через запятую. Первый тег используется для фильтрации данных попытки.</small>
+        </div>
+        <hr>
+
         <!-- Группа для редактирования ТЕКСТА -->
         <div id="textEditorGroup">
-            <div class="mb-2">
-                <label class="form-label">Теги</label>
-                <input type="text" class="form-control" id="editBlockTags" placeholder="quiz1, quiz2, section_a">
-                <small class="form-text text-muted">Укажите теги через запятую для группировки вопросов анкеты. Первый тег считается основным.</small>
-            </div>
             <div class="mb-2">
                 <label class="form-label">Вставить переменную</label>
                 <div class="input-group">
@@ -171,6 +174,7 @@ echo '
         </div>
         
         <!-- Группа для редактирования РОУТЕРА (JS вставит сюда #routerEditorGroup) -->
+        <div id="routerEditorPlaceholder"></div>
 
         <!-- Группа для редактирования КНОПОК -->
         <div id="buttonEditorGroup">
@@ -424,15 +428,14 @@ document.addEventListener("DOMContentLoaded", () => {
     // =================================================================================
     const routerEditorHtml = `
         <div id="routerEditorGroup" class="d-none">
-            <div id="routerTagEditorContainer"></div>
             <h6></h6> <!-- Заголовок -->
             <small class="form-text text-muted mb-2 d-block"></small> <!-- Подсказка -->
             <div id="editBlockConditions" class="mb-3"></div>
             <button class="btn btn-sm btn-success" id="addSidebarCondition">+ Добавить условие</button>
         </div>
     `;
-    document.getElementById('sidebar-content-column').insertAdjacentHTML('afterbegin', routerEditorHtml);
-
+    document.getElementById('routerEditorPlaceholder').innerHTML = routerEditorHtml;
+    
     // =================================================================================
     // ПРИВЯЗЫВАЕМ ОБРАБОТЧИК К КНОПКЕ
     // =================================================================================
@@ -453,35 +456,7 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
     };
 
-    // Handler for router tag input changes
-    document.getElementById('sidebar-content-column').addEventListener('input', function(event) {
-        if (event.target.id === 'editRouterBlockTags') {
-            const currentBlock = blocks.find(b => b.id == currentEditingBlockId);
-            if (!currentBlock || currentBlock.type !== 'router') return;
-            
-            const tagValue = event.target.value.trim();
-            
-            if (tagValue !== '') {
-                try {
-                    // Validate JSON format
-                    const parsed = JSON.parse(tagValue);
-                    if (Array.isArray(parsed)) {
-                        currentBlock.block_tags = tagValue;
-                    } else {
-                        console.warn('block_tags must be an array');
-                    }
-                } catch (e) {
-                    // If not valid JSON, assume it's being typed
-                    // Store as-is for now, will validate on blur
-                }
-            } else {
-                currentBlock.block_tags = null;
-            }
-            
-            saveAllBlocks();
-        }
-    });
-
+    // Дальше идет ваш существующий код загрузки (без изменений)
     const urlParams = new URLSearchParams(window.location.search);
     const scenarioIdFromUrl = urlParams.get('id_scenario');
     if (!scenarioIdFromUrl) {
@@ -1396,6 +1371,8 @@ function openSidebar(blockId) {
         group.style.display = hasVisibleOptions ? 'block' : 'none';
     });
     
+    document.getElementById('editBlockTags').value = blockData.block_tags || '';
+    
     // Включаем нужные секции в зависимости от типа блока
     switch (blockData.type) {
         
@@ -1482,7 +1459,6 @@ function openSidebar(blockId) {
             photoEditor.classList.remove('d-none');
             renderPhotoEditor(blockData.photo);
             document.getElementById('editBlockText').value = blockData.text || '';
-            document.getElementById('editBlockTags').value = blockData.block_tags || '';
             renderSidebarButtons();
             renderActionStack();
             break;
@@ -1502,11 +1478,6 @@ function renderSidebarRouter() {
 
     const container = document.getElementById('editBlockConditions');
     container.innerHTML = ''; 
-
-    const tagContainer = document.getElementById('routerTagEditorContainer');
-    if (tagContainer) {
-        renderRouterTagEditor(tagContainer, currentBlock);
-    }
 
     if (!blockData.conditions) blockData.conditions = [];
 
@@ -2054,36 +2025,6 @@ function renderVerdictEditorForAction(container, action) {
     `;
 
     container.innerHTML = verdictsHtml;
-}
-
-/**
- * Отрисовывает редактор тегов для роутера.
- * @param {HTMLElement} container - Контейнер, куда вставлять редактор.
- * @param {object} blockData - Объект блока роутера.
- */
-function renderRouterTagEditor(container, blockData) {
-    const tagValue = blockData.block_tags || '';
-    
-    const html = `
-        <div class="mb-3">
-            <label class="form-label">
-                Тег опросника
-                <i class="fa-solid fa-circle-question" 
-                   title="Укажите тег опросника для проверки условий. Если не указан, будет использоваться тег 'default'"></i>
-            </label>
-            <input type="text" 
-                   class="form-control form-control-sm" 
-                   id="editRouterBlockTags"
-                   placeholder='["questionnaire_1"]'
-                   value='${tagValue}'>
-            <small class="form-text text-muted">
-                Первый тег используется для получения данных попытки (балл, AI оценка и т.д.)
-            </small>
-        </div>
-        <hr>
-    `;
-    
-    container.innerHTML = html;
 }
 
 function deleteBlock(id) {
