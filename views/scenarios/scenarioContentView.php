@@ -400,9 +400,8 @@ function publishScenario() {
 
 
 // ===================================================================
-// БЛОК 3: ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
+// ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
 // ===================================================================
-// ▼▼▼ НАЙДИТЕ ВЕСЬ БЛОК document.addEventListener("DOMContentLoaded", ...) И ЗАМЕНИТЕ ЕГО НА ЭТОТ ▼▼▼
 
 document.addEventListener("DOMContentLoaded", () => {
     // --- Инициализация jsPlumb (без изменений) ---
@@ -425,6 +424,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // =================================================================================
     const routerEditorHtml = `
         <div id="routerEditorGroup" class="d-none">
+            <div id="routerTagEditorContainer"></div>
             <h6></h6> <!-- Заголовок -->
             <small class="form-text text-muted mb-2 d-block"></small> <!-- Подсказка -->
             <div id="editBlockConditions" class="mb-3"></div>
@@ -453,7 +453,35 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
     };
 
-    // Дальше идет ваш существующий код загрузки (без изменений)
+    // Handler for router tag input changes
+    document.getElementById('sidebar-content-column').addEventListener('input', function(event) {
+        if (event.target.id === 'editRouterBlockTags') {
+            const currentBlock = blocks.find(b => b.id == currentEditingBlockId);
+            if (!currentBlock || currentBlock.type !== 'router') return;
+            
+            const tagValue = event.target.value.trim();
+            
+            if (tagValue !== '') {
+                try {
+                    // Validate JSON format
+                    const parsed = JSON.parse(tagValue);
+                    if (Array.isArray(parsed)) {
+                        currentBlock.block_tags = tagValue;
+                    } else {
+                        console.warn('block_tags must be an array');
+                    }
+                } catch (e) {
+                    // If not valid JSON, assume it's being typed
+                    // Store as-is for now, will validate on blur
+                }
+            } else {
+                currentBlock.block_tags = null;
+            }
+            
+            saveAllBlocks();
+        }
+    });
+
     const urlParams = new URLSearchParams(window.location.search);
     const scenarioIdFromUrl = urlParams.get('id_scenario');
     if (!scenarioIdFromUrl) {
@@ -963,8 +991,6 @@ function addBlockToDOM(blockData) {
     updateBlockOutputs(blockEl, blockData);
 }
 
-
-
 document.getElementById('editBlockText').oninput = function () { 
     if (currentEditingBlockId === null) return; 
     const blockData = blocks.find(b => b.id == currentEditingBlockId); 
@@ -1022,7 +1048,6 @@ function addBlock(x, y) {
 
 
 /**
- * [ИСПРАВЛЕННАЯ УНИВЕРСАЛЬНАЯ ВЕРСИЯ]
  * Добавляет на холст новый блок-роутер.
  * @param {number} [x] - Координата X. Если не указана, используется значение по умолчанию.
  * @param {number} [y] - Координата Y. Если не указана, используется значение по умолчанию.
@@ -1053,11 +1078,7 @@ function addRouterBlock(x, y) {
     saveAllBlocks();
 }
 
-
-
-
 /**
- * [ИСПРАВЛЕННАЯ УНИВЕРСАЛЬНАЯ ВЕРСИЯ]
  * Добавляет на холст новый блок-модуль.
  * @param {number} [x] - Координата X. Если не указана, используется значение по умолчанию.
  * @param {number} [y] - Координата Y. Если не указана, используется значение по умолчанию.
@@ -1095,10 +1116,9 @@ function addModuleBlock(x, y) {
     addBlockToDOM(newBlockData);
     saveAllBlocks();
 }
-
  
 /**
- * [ФИНАЛЬНАЯ РАБОЧАЯ ВЕРСИЯ] Обновляет выходы для всех типов блоков.
+ * Обновляет выходы для всех типов блоков.
  */
 function updateBlockOutputs(blockEl, blockData) {
     const buttonsContainer = blockEl.querySelector('.buttons-container');
@@ -1112,7 +1132,7 @@ function updateBlockOutputs(blockEl, blockData) {
         if (buttonsContainer) buttonsContainer.innerHTML = '';
         if (portsContainer) portsContainer.innerHTML = '';
         
-        // 2. Отрисовка новых элементов в зависимости от типа блока
+        // Отрисовка новых элементов в зависимости от типа блока
         
         if (blockData.type === 'router') {
             // ===============================================
@@ -1140,7 +1160,6 @@ function updateBlockOutputs(blockEl, blockData) {
                         }
                     }
                     if (varType === 'number') {
-                        // !!! ВОТ ГЛАВНОЕ ИСПРАВЛЕНИЕ: Добавлена проверка на 'undefined' !!!
                         const from = (cond.from !== null && cond.from !== undefined && cond.from !== '') ? cond.from : '-∞';
                         const to = (cond.to !== null && cond.to !== undefined && cond.to !== '') ? cond.to : '+∞';
                         label = `${varLabel}: [${from} .. ${to}]`;
@@ -1177,7 +1196,6 @@ function updateBlockOutputs(blockEl, blockData) {
             (blockData.conditions || []).forEach(cond => {
                 let label = 'Ошибка правила';
 
-                // !!! ВОТ ГЛАВНОЕ ИСПРАВЛЕНИЕ !!!
                 // Проверяем тип правила, чтобы правильно сгенерировать подпись
                 if (cond.rule_type === 'absolute') {
                     // --- Логика для "абсолютного" правила ---
@@ -1326,25 +1344,15 @@ function restoreConnectionsForBlock(blockData) {
     });
 }
 
-
- 
- 
 /**
- * [ФИНАЛЬНАЯ, ПОЛНАЯ И РАБОЧАЯ ВЕРСИЯ] Открывает сайдбар.
- * - Исправлена ошибка с дублированием кнопок Триггера.
- * - Включен недостающий код для фильтрации действий.
- * - ИСПРАВЛЕНА ОТРИСОВКА ПОРТОВ ПРИ ДОБАВЛЕНИИ УСЛОВИЯ.
- */
-/**
- * [ФИНАЛЬНАЯ, ОЧИЩЕННАЯ ВЕРСЯ] Открывает сайдбар.
- * - Без логики для несуществующего переключателя.
+ * Открывает сайдбар.
  */
 function openSidebar(blockId) {
     currentEditingBlockId = blockId;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (!blockData) return;
 
-    // --- Шаг 1: Находим все DOM-элементы ---
+    // Шаг 1: Находим все DOM-элементы ---
     const textEditor = document.getElementById('textEditorGroup');
     const moduleEditor = document.getElementById('moduleEditorGroup');
     const buttonEditor = document.getElementById('buttonEditorGroup');
@@ -1352,7 +1360,7 @@ function openSidebar(blockId) {
     const photoEditor = document.getElementById('photoEditorGroup');
     const routerEditor = document.getElementById('routerEditorGroup');
     
-    // --- Шаг 2: Сбрасываем состояние сайдбара ---
+    // Сбрасываем состояние сайдбара
     document.getElementById('sidebarTitle').textContent = `Редактирование блока (ID: ${blockData.id})`;
     textEditor.classList.add('d-none');
     moduleEditor.classList.add('d-none');
@@ -1369,7 +1377,7 @@ function openSidebar(blockId) {
         oldButtonGroup.remove();
     }
 
-    // --- Шаг 3: Фильтруем список действий ---
+    // Фильтруем список действий
     const select = document.getElementById('selectNewAction');
     const allOptions = select.querySelectorAll('option');
     const allOptgroups = select.querySelectorAll('optgroup');
@@ -1388,7 +1396,7 @@ function openSidebar(blockId) {
         group.style.display = hasVisibleOptions ? 'block' : 'none';
     });
     
-    // --- Шаг 4: Включаем нужные секции в зависимости от типа блока ---
+    // Включаем нужные секции в зависимости от типа блока
     switch (blockData.type) {
         
         case 'trigger':
@@ -1423,12 +1431,11 @@ function openSidebar(blockId) {
                 if (!currentBlock) return;
                 if (!currentBlock.conditions) currentBlock.conditions = [];
                 
-                // !!! ГЛАВНОЕ ИСПРАВЛЕНИЕ ЗДЕСЬ !!!
                 currentBlock.conditions.push({
                     uuid: 'cond_' + Date.now() + Math.random(),
                     rule_type: 'absolute',
                     offset_value: 1,
-                    offset_unit: 'hours', // !!! ДОБАВЛЕНО ЗНАЧЕНИЕ ПО УМОЛЧАНИЮ !!!
+                    offset_unit: 'hours',
                     offset_direction: 'before',
                     date_variable: '{booking_datetime}',
                     target: null
@@ -1481,14 +1488,12 @@ function openSidebar(blockId) {
             break;
     }
     
-    // --- Шаг 5: Показываем сайдбар ---
+    // Показываем сайдбар ---
     new bootstrap.Offcanvas(document.getElementById('blockSidebar')).show();
 }
 
-
 /**
- * [ОЧИЩЕННАЯ ВЕРСЯ] Рендерит интерфейс Роутера.
- * НЕ содержит полей для времени и переключателя.
+ * Рендерит интерфейс Роутера.
  */
 function renderSidebarRouter() {
     if (currentEditingBlockId === null) return;
@@ -1497,6 +1502,11 @@ function renderSidebarRouter() {
 
     const container = document.getElementById('editBlockConditions');
     container.innerHTML = ''; 
+
+    const tagContainer = document.getElementById('routerTagEditorContainer');
+    if (tagContainer) {
+        renderRouterTagEditor(tagContainer, currentBlock);
+    }
 
     if (!blockData.conditions) blockData.conditions = [];
 
@@ -1548,7 +1558,6 @@ function renderSidebarRouter() {
             `;
         }
 
-        // Теперь HTML содержит ТОЛЬКО поля для данных, без времени
         group.innerHTML = `
             <div class="mb-2">
                 <select class="form-select form-select-sm variable-select">${variableOptionsHtml}</select>
@@ -1561,7 +1570,7 @@ function renderSidebarRouter() {
 
         container.appendChild(group);
 
-        // --- Привязка событий (только для данных) ---
+        // Привязка событий (только для данных)
         group.querySelector('.variable-select').onchange = function() {
             condition.variable = this.value;
             delete condition.from; delete condition.to; delete condition.operator; delete condition.value;
@@ -1587,10 +1596,8 @@ function renderSidebarRouter() {
     });
 }
 
-
 /**
- * [ФИНАЛЬНАЯ, РАБОЧАЯ ВЕРСИЯ] Отрисовывает интерфейс для ДВУХ типов правил Триггера.
- * ИСПРАВЛЕНО МГНОВЕННОЕ ОБНОВЛЕНИЕ ПОРТОВ НА БЛОКЕ.
+ * Отрисовывает интерфейс для ДВУХ типов правил Триггера.
  */
 function renderSidebarTrigger() {
     if (currentEditingBlockId === null) return;
@@ -1609,7 +1616,7 @@ function renderSidebarTrigger() {
         let conditionHtml = '';
 
         if (condition.rule_type === 'absolute') {
-            // --- РИСУЕМ "АБСОЛЮТНОЕ" ПРАВИЛО ---
+            // РИСУЕМ "АБСОЛЮТНОЕ" ПРАВИЛО
             let variableOptions = '';
             for (const groupName in triggerAvailableDateVariables) {
                 variableOptions += `<optgroup label="${groupName}">`;
@@ -1640,7 +1647,7 @@ function renderSidebarTrigger() {
                 </div>
             `;
         } else {
-            // --- РИСУЕМ "ОТНОСИТЕЛЬНОЕ" ПРАВИЛО ---
+            // РИСУЕМ "ОТНОСИТЕЛЬНОЕ" ПРАВИЛО
             const timeValue = condition.time_value || 0;
             const timeOperator = condition.time_operator || '>='; 
             const timeUnit = condition.time_unit || 'hours';
@@ -1667,7 +1674,6 @@ function renderSidebarTrigger() {
         container.appendChild(group);
 
         // --- Привязка событий ---
-        
         group.querySelector('.delete-condition-btn').onclick = function() {
             const currentBlock = blocks.find(b => b.id == currentEditingBlockId);
             if (currentBlock && currentBlock.conditions) {
@@ -1679,7 +1685,6 @@ function renderSidebarTrigger() {
         };
         
         if (condition.rule_type === 'absolute') {
-            // !!! ВОТ ГДЕ БЫЛА ОШИБКА - ДОБАВЛЕНА НЕДОСТАЮЩАЯ СТРОКА В КАЖДЫЙ ОБРАБОТЧИК !!!
             group.querySelector('.offset-value').oninput = function() {
                 condition.offset_value = parseInt(this.value, 10);
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
@@ -1701,22 +1706,12 @@ function renderSidebarTrigger() {
                 saveAllBlocks();
             };
         } else {
-            // В старых условиях всё было правильно
             group.querySelector('.time-value').oninput = function() { condition.time_value = parseInt(this.value, 10) || 0; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
             group.querySelector('.time-operator').onchange = function() { condition.time_operator = this.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
             group.querySelector('.time-unit').onchange = function() { condition.time_unit = this.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
         }
     });
 }
-
-
-
-
-
-
-// =========================================================
-// >>>>>>>>>> НАЧАЛО НОВЫХ ФУНКЦИЙ ДЛЯ ФОТО <<<<<<<<<<<
-// =========================================================
 
 // Функция для обновления интерфейса редактора фото
 function renderPhotoEditor(photoUrl) {
@@ -1768,8 +1763,6 @@ document.getElementById('uploadPhotoInput').addEventListener('change', function(
 
     const formData = new FormData();
     formData.append('photoFile', file);
-    // Добавим ID пользователя и бота для безопасности на сервере
-    // formData.append('id_user', id_user); // если у вас есть такие переменные глобально
 
     fetch('../../processing/scenarios/uploadPhoto.php', {
         method: 'POST',
@@ -1798,19 +1791,12 @@ document.getElementById('uploadPhotoInput').addEventListener('change', function(
         event.target.value = ''; 
     });
 });
-// =========================================================
-// >>>>>>>>>> КОНЕЦ НОВЫХ ФУНКЦИЙ ДЛЯ ФОТО <<<<<<<<<<<<
-// =========================================================
-
-
 
 // --- Управление кнопками в сайдбаре ---
 function renderSidebarButtons() { if (currentEditingBlockId === null) return; const blockData = blocks.find(b => b.id == currentEditingBlockId); if (!blockData) return; const container = document.getElementById('editBlockButtons'); container.innerHTML = ''; if (!blockData.buttons) blockData.buttons = []; const isAdaptive = blockData.buttons.length > 0 && blockData.buttons[0].length > 1; document.getElementById('layoutAdaptive').checked = isAdaptive; document.getElementById('layoutStack').checked = !isAdaptive; const flatButtons = blockData.buttons.flat(); flatButtons.forEach(btnData => { const group = document.createElement('div'); group.className = 'input-group mb-2'; const textInput = document.createElement('input'); textInput.type = 'text'; textInput.className = 'form-control'; textInput.placeholder = 'Текст ответа'; textInput.value = btnData.text || ''; textInput.oninput = () => { btnData.text = textInput.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); }; const pointsLabel = document.createElement('span'); pointsLabel.className = 'input-group-text points-label'; pointsLabel.textContent = 'Балл'; const pointsInput = document.createElement('input'); pointsInput.type = 'number'; pointsInput.className = 'form-control points-input'; pointsInput.value = btnData.points || 0; pointsInput.oninput = () => { btnData.points = parseInt(pointsInput.value, 10) || 0; saveAllBlocks(); }; const deleteBtn = document.createElement('button'); deleteBtn.className = 'btn btn-outline-danger'; deleteBtn.innerHTML = '×'; deleteBtn.title = 'Удалить кнопку'; deleteBtn.onclick = () => { const allButtons = blockData.buttons.flat(); const indexToRemove = allButtons.findIndex(btn => btn.uuid === btnData.uuid); if (indexToRemove > -1) { allButtons.splice(indexToRemove, 1); handleLayoutChange(blockData, allButtons, true); } }; group.appendChild(textInput); group.appendChild(pointsLabel); group.appendChild(pointsInput); group.appendChild(deleteBtn); container.appendChild(group); }); }
 function renumberButtons(flatButtons) { flatButtons.forEach((btn, index) => { btn.callback_data = String(index + 1); }); }
 
-
 // --- Полностью переписанная логика управления раскладкой ---
-// НОВАЯ, ИСПРАВЛЕННАЯ ВЕРСИЯ
 function handleLayoutChange(blockData, flatButtons, needsRenumbering = false) {
     if (needsRenumbering) {
         renumberButtons(flatButtons);
@@ -1822,12 +1808,10 @@ function handleLayoutChange(blockData, flatButtons, needsRenumbering = false) {
         blockData.buttons = flatButtons.map(btn => [btn]);
     }
 
-    // Эта часть остается твоей, она работает
     renderSidebarButtons();
     updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
     saveAllBlocks();
 
-    // >>> ВОТ ЕДИНСТВЕННОЕ ДОБАВЛЕНИЕ <<<
     // После того, как все изменения в данных и DOM сделаны,
     // мы с небольшой задержкой просим jsPlumb перерисовать всё с нуля.
     setTimeout(() => {
@@ -1837,12 +1821,7 @@ function handleLayoutChange(blockData, flatButtons, needsRenumbering = false) {
 
 document.getElementById('addSidebarButton').onclick = function () { if (currentEditingBlockId === null) return; const blockData = blocks.find(b => b.id == currentEditingBlockId); if (!blockData) return; const flatButtons = blockData.buttons.flat(); const newBtn = { uuid: 'btn_' + Date.now() + Math.random(), text: 'Новый ответ', callback_data: '', target: null, points: 0 }; flatButtons.push(newBtn); handleLayoutChange(blockData, flatButtons, true); };
 
-
 document.querySelectorAll('input[name="buttonLayoutOptions"]').forEach(radio => { radio.addEventListener('change', () => { if (currentEditingBlockId === null) return; const blockData = blocks.find(b => b.id == currentEditingBlockId); if (!blockData) return; const flatButtons = blockData.buttons.flat(); handleLayoutChange(blockData, flatButtons, false); }); });
-
-
-
-
 
 /**
  * Отрисовывает стек действий и поля для их параметров.
@@ -2038,8 +2017,6 @@ function renderActionStack() {
     });
 }
 
-
-
 /**
  * Отрисовывает редактор вердиктов внутри карточки действия.
  * @param {HTMLElement} container - Контейнер, куда вставлять редактор.
@@ -2079,7 +2056,35 @@ function renderVerdictEditorForAction(container, action) {
     container.innerHTML = verdictsHtml;
 }
 
-
+/**
+ * Отрисовывает редактор тегов для роутера.
+ * @param {HTMLElement} container - Контейнер, куда вставлять редактор.
+ * @param {object} blockData - Объект блока роутера.
+ */
+function renderRouterTagEditor(container, blockData) {
+    const tagValue = blockData.block_tags || '';
+    
+    const html = `
+        <div class="mb-3">
+            <label class="form-label">
+                Тег опросника
+                <i class="fa-solid fa-circle-question" 
+                   title="Укажите тег опросника для проверки условий. Если не указан, будет использоваться тег 'default'"></i>
+            </label>
+            <input type="text" 
+                   class="form-control form-control-sm" 
+                   id="editRouterBlockTags"
+                   placeholder='["questionnaire_1"]'
+                   value='${tagValue}'>
+            <small class="form-text text-muted">
+                Первый тег используется для получения данных попытки (балл, AI оценка и т.д.)
+            </small>
+        </div>
+        <hr>
+    `;
+    
+    container.innerHTML = html;
+}
 
 function deleteBlock(id) {
     if (id === 'start') {
@@ -2148,12 +2153,6 @@ function redrawEntireCanvas() {
     jsp.setSuspendDrawing(false, true);
 }
 
-
-
-
-
-// Передаем PHP-массив в JS
-
 // Функция для заполнения выпадающего списка переменных
 function populateVariableSelector() {
     const select = document.getElementById('insertVariableSelect');
@@ -2195,9 +2194,6 @@ function insertVariableIntoText() {
     select.selectedIndex = 0;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
 }
-
-
-
 
 // --- Управление модулями и Emodji (без изменений) ---
 function renderSidebarModuleEditor(blockData) { const typeSelect = document.getElementById('selectModuleType'); const instanceSelect = document.getElementById('selectModuleInstance'); const blockEl = document.getElementById(String(blockData.id)); typeSelect.innerHTML = ''; for (const typeKey in availableModules) { const option = document.createElement('option'); option.value = typeKey; option.textContent = availableModules[typeKey].name; if (typeKey === blockData.moduleType) option.selected = true; typeSelect.appendChild(option); } function populateInstances(selectedType) { instanceSelect.innerHTML = ''; const instances = availableModules[selectedType]?.items || {}; for (const instanceId in instances) { const option = document.createElement('option'); option.value = instanceId; option.textContent = instances[instanceId]; if (instanceId == blockData.moduleId) option.selected = true; instanceSelect.appendChild(option); } } populateInstances(blockData.moduleType); typeSelect.onchange = function() { const newType = this.value; blockData.moduleType = newType; blockData.moduleId = Object.keys(availableModules[newType].items)[0]; populateInstances(newType); updateModuleBlockVisuals(blockEl, blockData); saveAllBlocks(); }; instanceSelect.onchange = function() { blockData.moduleId = this.value; updateModuleBlockVisuals(blockEl, blockData); saveAllBlocks(); }; }

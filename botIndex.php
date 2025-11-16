@@ -547,34 +547,28 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     // Get AI assessment data if not already in context (using current step's tag)
     // Check if ai_assessment is already populated (e.g., from assessQuestionnaireWithAi action)
     if (!isset($runtime_context['ai_assessment']) || empty($runtime_context['ai_assessment'])) {
-        $ai_assessment = $objHistory->getAIAssessmentForTry($chat_id, $id_bot_from_webhook, $id_scenario, $nextStepData);
-        // Only merge if we got actual data (not empty default response)
+        // Always pass $nextStepData - it will use router's tag if present, or fall back to 'default'
+        $ai_assessment = $objHistory->getAIAssessmentForTry(
+            $chat_id, 
+            $id_bot_from_webhook, 
+            $id_scenario, 
+            $nextStepData  // Router with tag will use it; router without tag uses 'default'
+        );
+        
         if (!empty($ai_assessment['ai_assessment'])) {
             $runtime_context = array_merge($runtime_context, $ai_assessment);
         }
     }
  
     // Get total score for current step's tag
-    // For routers/triggers without tags, use the most recent tag from history
     if (!isset($runtime_context['total_score'])) {
-        // Check if current step has a tag
-        $step_has_tag = !empty($nextStepData['block_tags']) && $nextStepData['block_tags'] !== 'null';
-        
-        if ($step_has_tag) {
-            // Use current step's tag
-            $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot_from_webhook, $nextStepData);
-        } else {
-            // Router/trigger without tag - get most recent tag and attempt from history
-            $recent = $objHistory->getMostRecentTagAndAttempt($chat_id, $id_scenario);
-            $runtime_context['total_score'] = $objHistory->getTotalScoreForTry(
-                $chat_id, 
-                $id_scenario, 
-                $id_bot_from_webhook, 
-                null, 
-                $recent['tag'],
-                $recent['attempt']
-            );
-        }
+        // Always pass $nextStepData - it will use router's tag if present, or fall back to 'default'
+        $runtime_context['total_score'] = $objHistory->getTotalScoreForTry(
+            $chat_id, 
+            $id_scenario, 
+            $id_bot_from_webhook, 
+            $nextStepData  // Router with tag will use it; router without tag uses 'default'
+        );
     }
 
     $runtime_context['chat_id'] = $chat_id;
