@@ -421,7 +421,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderEmojiPanel();
 
     // =================================================================================
-    // ШАГ 1: СОЗДАЕМ РЕДАКТОР. ПЕРЕКЛЮЧАТЕЛЬ УДАЛЁН.
+    // СОЗДАЕМ РЕДАКТОР. ПЕРЕКЛЮЧАТЕЛЬ УДАЛЁН.
     // =================================================================================
     const routerEditorHtml = `
         <div id="routerEditorGroup" class="d-none">
@@ -434,7 +434,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById('sidebar-content-column').insertAdjacentHTML('afterbegin', routerEditorHtml);
 
     // =================================================================================
-    // ШАГ 2: ПРИВЯЗЫВАЕМ ОБРАБОТЧИК К КНОПКЕ
+    // ПРИВЯЗЫВАЕМ ОБРАБОТЧИК К КНОПКЕ
     // =================================================================================
     document.getElementById('addSidebarCondition').onclick = function() {
         if (currentEditingBlockId === null) return;
@@ -453,7 +453,7 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
     };
 
-    // --- Дальше идет ваш существующий код загрузки (без изменений) ---
+    // Дальше идет ваш существующий код загрузки (без изменений)
     const urlParams = new URLSearchParams(window.location.search);
     const scenarioIdFromUrl = urlParams.get('id_scenario');
     if (!scenarioIdFromUrl) {
@@ -643,8 +643,6 @@ document.addEventListener("DOMContentLoaded", () => {
         select.selectedIndex = 0;
     });
 });
-
-
 
 /**
  * Добавляет на холст новый блок-триггер.

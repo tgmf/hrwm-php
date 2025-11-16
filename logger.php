@@ -2,7 +2,7 @@
 require_once __DIR__ . '/log_rotation.php';
 /**
  * =========================================================================
- *  ГЛАВНАЯ ФУНКЦИЯ ЛОГИРОВАНИЯ (ФИНАЛЬНАЯ ВЕРСИЯ С МЕСТОПОЛОЖЕНИЕМ)
+ *  ГЛАВНАЯ ФУНКЦИЯ ЛОГИРОВАНИЯ
  * =========================================================================
  */
 function logEvent($message, $context = [], $level = 'INFO')
@@ -13,7 +13,7 @@ function logEvent($message, $context = [], $level = 'INFO')
     // Rotate log if needed (1MB max, keep 10 files)
     rotateLogIfNeeded($logFilePath, 1, 10);
 
-    // --- НОВОЕ: АВТОМАТИЧЕСКИ ОПРЕДЕЛЯЕМ, ОТКУДА ВЫЗВАНА ФУНКЦИЯ ---
+    // АВТОМАТИЧЕСКИ ОПРЕДЕЛЯЕМ, ОТКУДА ВЫЗВАНА ФУНКЦИЯ ---
     $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 1);
     $caller = isset($backtrace[0]) ? $backtrace[0] : null;
     $location = 'unknown';
@@ -30,7 +30,7 @@ function logEvent($message, $context = [], $level = 'INFO')
 
     $contextString = !empty($context) ? json_encode($context, JSON_UNESCAPED_UNICODE) : '';
 
-    // --- НОВОЕ: ДОБАВЛЯЕМ $location В ЗАПИСЬ ---
+    // ДОБАВЛЯЕМ $location В ЛОГ
     $logEntry = sprintf(
         "[%s] [%s] [%s] %s %s %s\r\n", // Добавили новый %s
         date('Y-m-d H:i:s'),

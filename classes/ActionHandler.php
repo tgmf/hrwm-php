@@ -583,7 +583,7 @@ class ActionHandler
 
         $final_text = implode("\n", $questionnaire_parts);
 
-        // --- BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets) ---
+        // BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets)
         if ($save_to_sheets && $spreadsheet_data !== null) {
             $spreadsheet_data['fixed_fields'] = array(
                 'submission_date' => $now->format('d.m.Y H:i:s'),
@@ -629,11 +629,11 @@ class ActionHandler
         $template = !empty($params['params']['message_template']) ? $params['params']['message_template'] : '';
         $context = $params['context'];
         
-        // --- ПОДГОТОВКА ПЕРЕМЕННЫХ ДЛЯ ЗАМЕНЫ ---
+        // ПОДГОТОВКА ПЕРЕМЕННЫХ ДЛЯ ЗАМЕНЫ
         $placeholders = [];
         $values = [];
 
-        // --- ШАГ 1: СПЕЦИАЛЬНАЯ ОБРАБОТКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ ---
+        // СПЕЦИАЛЬНАЯ ОБРАБОТКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ
         // Извлекаем вложенный массив с данными пользователя, если он есть
         $user_info = isset($params['user_info']) && is_array($params['user_info']) ? $params['user_info'] : [];
         
@@ -650,7 +650,7 @@ class ActionHandler
         $placeholders[] = '{user_id}';
         $values[] = isset($user_info['id']) ? $user_info['id'] : 'N/A';
 
-        // --- ШАГ 2: ДИНАМИЧЕСКАЯ ОБРАБОТКА ВСЕХ ОСТАЛЬНЫХ ПЕРЕМЕННЫХ ---
+        // ДИНАМИЧЕСКАЯ ОБРАБОТКА ВСЕХ ОСТАЛЬНЫХ ПЕРЕМЕННЫХ
         // Автоматически собираем все, что лежит в "рюкзаке" (results, total_score, chat_id, questionnaire и т.д.)
         foreach ($context as $key => $value) {
             // Пропускаем массивы (например, сам user_info) и уже обработанные ключи
@@ -660,16 +660,16 @@ class ActionHandler
             }
         }
         
-        // --- ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ ---
+        // ПОДГОТОВКА ТЕКСТА СООБЩЕНИЯ
         $message_to_send = str_replace($placeholders, $values, $template);
 
-        // --- РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ ---
+        // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
         $reserved_space = 150; // ~100 символов на заголовок + ~50 на индикатор продолжения
         $effective_chunk_size = 3900 - $reserved_space;
         $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
 
-        // --- ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА ---
+        // ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА
         $chat_ids_from_constructor = $params['params']['chat_ids'];
 
         foreach ($chat_ids_from_constructor as $recipient_entry) {
@@ -710,7 +710,6 @@ class ActionHandler
                 }
             }
         }
-        
         return true;
     }
 
@@ -788,7 +787,7 @@ class ActionHandler
     }
 
     // ===================================================================
-    // --- ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя) ---
+    // ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя)
     // ===================================================================
     public function validate_none($params) { return true; }
     public function validate_email($params) {
@@ -1046,7 +1045,7 @@ class ActionHandler
 
         // Build WHERE clause based on filter parameter
         // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
-        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND num_try = :num_try AND ((block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, \'$[0]\')) = :primary_tag) OR (block_tags IS NULL AND :primary_tag = \'default\'))';
+        $whereClause = 'WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND is_answer=1 AND num_try = :num_try AND ((block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, \'$[0]\')) = :primary_tag) OR (block_tags IS NULL AND :primary_tag = \'default\'))';
         if ($getOnlyMarkedForAssessment) {
             $whereClause .= ' AND ai_assess_flag = 1';
         }
