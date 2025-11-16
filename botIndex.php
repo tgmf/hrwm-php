@@ -438,7 +438,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         exit();
     }
 
-    // --- Блок "При уходе" ---
+    // Блок "При уходе"
     if ($user_input_text !== '/start') {
         $userStateBeforeResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
         $userStateBefore = isset($userStateBeforeResult[0]) ? $userStateBeforeResult[0] : null;
@@ -480,7 +480,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         }
     }
 
-    // --- Получение данных нового шага ---
+    // Получение данных нового шага
     $nextStepResult = $objFSMstates->getCurrentStep($id_scenario, $state_key, $module_key, $module_id);
     if (!isset($nextStepResult[0])) {
         logEvent(
@@ -492,10 +492,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
     $nextStepData = $nextStepResult[0];
 
-    // --- Обновляем состояние пользователя ДО обработки ---
+    // Обновляем состояние пользователя ДО обработки
     $objFSM->setCurrentState($chat_id, $id_bot_from_webhook, $state_key, $module_key, $module_id, null, $id_scenario);
 
-    // --- ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ) ---
+    // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
     $runtime_context = $initial_context;
 
     $subscriberResult = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
@@ -555,8 +555,26 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
  
     // Get total score for current step's tag
+    // For routers/triggers without tags, use the most recent tag from history
     if (!isset($runtime_context['total_score'])) {
-        $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot_from_webhook, $nextStepData);
+        // Check if current step has a tag
+        $step_has_tag = !empty($nextStepData['block_tags']) && $nextStepData['block_tags'] !== 'null';
+        
+        if ($step_has_tag) {
+            // Use current step's tag
+            $runtime_context['total_score'] = $objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot_from_webhook, $nextStepData);
+        } else {
+            // Router/trigger without tag - get most recent tag and attempt from history
+            $recent = $objHistory->getMostRecentTagAndAttempt($chat_id, $id_scenario);
+            $runtime_context['total_score'] = $objHistory->getTotalScoreForTry(
+                $chat_id, 
+                $id_scenario, 
+                $id_bot_from_webhook, 
+                null, 
+                $recent['tag'],
+                $recent['attempt']
+            );
+        }
     }
 
     $runtime_context['chat_id'] = $chat_id;
@@ -585,7 +603,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         $runtime_context['google_credentials'] = $scenario_data['google_credentials'] ?? null;
     }
 
-    // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ ---
+    // ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ
     $actionsOnEnter = !empty($nextStepData['actions_json']) ? json_decode($nextStepData['actions_json'], true) : [];
     if (!empty($actionsOnEnter)) {
         logEvent("Начинаем выполнение действий шага", ['actions_count' => count($actionsOnEnter)]);
@@ -596,7 +614,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     foreach ($actionsOnEnter as $action) {
         $hook = isset($action['hook']) ? $action['hook'] : 'process'; // По умолчанию считаем 'process'
 
-        // >>>>> ГЛАВНОЕ И ЕДИНСТВЕННОЕ ПРАВИЛО <<<<<
         // Выполняем любое действие, КРОМЕ валидации.
         // Валидация — это единственное, что ждет реального ввода текста в webhook.php.
         // TODO: universal switcher
@@ -664,8 +681,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         }
     }
 
-    // --- МАРШРУТИЗАЦИЯ И ОТПРАВКА ОТВЕТА ---
-
+    // МАРШРУТИЗАЦИЯ И ОТПРАВКА ОТВЕТА
     $step_type = isset($nextStepData['type_text']) ? $nextStepData['type_text'] : null;
 
     if ($step_type === 'router') {

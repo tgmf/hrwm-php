@@ -634,5 +634,43 @@ class History extends Base
         );
     }
 
+    /**
+     * Gets the most recent tag and attempt from history regardless of tag.
+     * Useful for routers/triggers that don't have their own tag.
+     * 
+     * @param int $chat_id Chat ID
+     * @param int $id_scenario Scenario ID
+     * @return array ['tag' => string, 'attempt' => int|null] Most recent tag and attempt, or null if no history
+     */
+    public function getMostRecentTagAndAttempt($chat_id, $id_scenario)
+    {
+        $pdo = $this->objDatabase->getPDO();
+        $query = "
+            SELECT 
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')), 'default') as tag,
+                MAX(num_try) as max_try
+            FROM {$this->fsmStatesHistory}
+            WHERE chat_id = ? AND id_scenario = ?
+            GROUP BY tag
+            ORDER BY max_try DESC
+            LIMIT 1
+        ";
+        
+        $stmt = $pdo->prepare($query);
+        $stmt->execute(array($chat_id, $id_scenario));
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($result) {
+            return array(
+                'tag' => $result['tag'],
+                'attempt' => (int)$result['max_try']
+            );
+        }
+        
+        return array(
+            'tag' => 'default',
+            'attempt' => null
+        );
+    }
 
 }
