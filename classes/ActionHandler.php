@@ -492,6 +492,7 @@ class ActionHandler
                 $ai_score = null;
                 $ai_comment = null;
                 
+                // TODO: use create column headers for questions in spreadsheet and use them robustly when questions are deleted or reordered 
                 if ($save_to_sheets) {
                     $state_key = $record['state_key'];
                     if (isset($ai_questions_data[$state_key])) {
