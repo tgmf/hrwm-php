@@ -67,8 +67,6 @@ try {
             continue;
         }
 
-        cron_log("Обработка задачи: Группа={$group_id}, Бот={$id_bot}.");
-
         // 5. Вызываем наш главный метод из ScheduleReporter, который сделает всю работу
         $reporter->generateReportForGroup($token, $group_id, 'week');
         

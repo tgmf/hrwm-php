@@ -28,6 +28,10 @@ register_shutdown_function(function () {
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
+require_once __DIR__ . '/../../log_rotation.php';
+
+// Ротация лога перед началом работы
+rotateLogIfNeeded(__DIR__ . '/analytics_cron_log.txt', 1, 10);
 
 // Функция для логирования
 function analytics_cron_log($message) {
@@ -83,8 +87,6 @@ try {
             analytics_cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи для группы {$group_id}.");
             continue;
         }
-
-        analytics_cron_log("Обработка задачи: Группа={$group_id}, Бот={$id_bot}, Владелец={$id_user}.");
 
         // 5. Вызываем главный метод из AnalyticsReporter
 
