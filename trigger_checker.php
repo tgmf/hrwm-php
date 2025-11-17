@@ -361,17 +361,52 @@ if (empty($stuck_users)) {
                         $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
                         if ($save_all_steps_to_history) {
+                            // Prepare trigger block data with formatted conditions for history
+                            $trigger_step_data = $trigger_data_array[0];
+                            
+                            // Format conditions into human-readable text
+                            $conditions_text = '';
+                            if (!empty($next_trigger_in_queue)) {
+                                $time_value = $next_trigger_in_queue['time_value'];
+                                $time_unit = $next_trigger_in_queue['time_unit'];
+                                $unit_labels = [
+                                    'seconds' => ['секунду', 'секунды', 'секунд'],
+                                    'minutes' => ['минуту', 'минуты', 'минут'],
+                                    'hours' => ['час', 'часа', 'часов'],
+                                    'days' => ['день', 'дня', 'дней']
+                                ];
+                                
+                                if (isset($unit_labels[$time_unit])) {
+                                    $labels = $unit_labels[$time_unit];
+                                    $unit_word = $labels[2]; // plural by default
+                                    if ($time_value % 10 == 1 && $time_value % 100 != 11) {
+                                        $unit_word = $labels[0];
+                                    } elseif ($time_value % 10 >= 2 && $time_value % 10 <= 4 && ($time_value % 100 < 10 || $time_value % 100 >= 20)) {
+                                        $unit_word = $labels[1];
+                                    }
+                                    $conditions_text = "ждать не менее {$time_value} {$unit_word}";
+                                }
+                            }
+                            
+                            // Create modified trigger step data with conditions text
+                            $trigger_step_for_history = $trigger_step_data;
+                            $trigger_step_for_history['message_text'] = $conditions_text;
+                            
+                            // Create custom user state with trigger's state_key
+                            $customUserState = $userStateCron[0];
+                            $customUserState['current_state'] = $trigger_state_key;
+                            
                             $historyData = $objHistory->buildHistoryData(
                                 null, // no callback_data for cron notification
                                 null, // no user_input_text
-                                $notification_step_data, // the notification step
-                                $userStateCron[0], // user state
+                                $trigger_step_for_history, // trigger block with formatted conditions
+                                $customUserState, // user state with trigger's state_key
                                 $user['id_user'], // from bots table join
                                 $user['id_bot'],
                                 $user['id_scenario']
                             );
                             $objHistory->saveFsmStep($historyData);
-                            logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
+                            logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'trigger_step' => $trigger_state_key]);
                         }
                     }
 
@@ -526,17 +561,60 @@ if (empty($tasks)) {
                             // Get user's current FSM state
                             $userStateCron = $objFSM->getCurrentState($task['chat_id'], $task['id_bot']);
                             if (!empty($userStateCron[0])) {
+                                // Prepare trigger block data with formatted conditions for history
+                                $trigger_step_data = $trigger_data_array[0];
+                                
+                                // Format conditions into human-readable text for absolute triggers
+                                $conditions_text = '';
+                                if (isset($condition['offset_value']) && isset($condition['offset_unit']) && isset($condition['offset_direction'])) {
+                                    $offset_value = $condition['offset_value'];
+                                    $offset_unit = $condition['offset_unit'];
+                                    $offset_direction = $condition['offset_direction'];
+                                    
+                                    $unit_labels = [
+                                        'minutes' => ['минуту', 'минуты', 'минут'],
+                                        'hours' => ['час', 'часа', 'часов'],
+                                        'days' => ['день', 'дня', 'дней']
+                                    ];
+                                    
+                                    $direction_labels = [
+                                        'before' => 'до',
+                                        'after' => 'после'
+                                    ];
+                                    
+                                    if (isset($unit_labels[$offset_unit])) {
+                                        $labels = $unit_labels[$offset_unit];
+                                        $unit_word = $labels[2]; // plural by default
+                                        if ($offset_value % 10 == 1 && $offset_value % 100 != 11) {
+                                            $unit_word = $labels[0];
+                                        } elseif ($offset_value % 10 >= 2 && $offset_value % 10 <= 4 && ($offset_value % 100 < 10 || $offset_value % 100 >= 20)) {
+                                            $unit_word = $labels[1];
+                                        }
+                                        
+                                        $direction_word = isset($direction_labels[$offset_direction]) ? $direction_labels[$offset_direction] : $offset_direction;
+                                        $conditions_text = "за {$offset_value} {$unit_word} {$direction_word} события";
+                                    }
+                                }
+                                
+                                // Create modified trigger step data with conditions text
+                                $trigger_step_for_history = $trigger_step_data;
+                                $trigger_step_for_history['message_text'] = $conditions_text;
+                                
+                                // Create custom user state with trigger's state_key
+                                $customUserState = $userStateCron[0];
+                                $customUserState['current_state'] = $task['trigger_block_key'];
+                                
                                 $historyData = $objHistory->buildHistoryData(
                                     null, // no callback_data
                                     null, // no user_input_text  
-                                    $step, // notification step data (already loaded above)
-                                    $userStateCron[0], // user state
+                                    $trigger_step_for_history, // trigger block with formatted conditions
+                                    $customUserState, // user state with trigger's state_key
                                     $task['id_user'], // from JOIN
                                     $task['id_bot'],
                                     $task['id_scenario']
                                 );
                                 $objHistory->saveFsmStep($historyData);
-                                logEvent("Сохранена нотификация в историю", ['chat_id' => $task['chat_id'], 'step' => $target_step_key]);
+                                logEvent("Сохранена нотификация в историю", ['chat_id' => $task['chat_id'], 'trigger_step' => $task['trigger_block_key']]);
                             }
 
                             // 1. Записываем ID нового уведомления в last_notification_message_id

@@ -112,8 +112,7 @@ class History extends Base
         $columns_string = implode(", ", $columns_for_sql);
         $placeholders_string = implode(", ", $placeholders_for_sql);
         
-        $tableName = $this->fsmStatesHistory;
-        $query = "INSERT INTO `{$tableName}` ($columns_string) VALUES ($placeholders_string)";
+        $query = "INSERT INTO `{$this->fsmStatesHistory}` ($columns_string) VALUES ($placeholders_string)";
         
         $result = $this->objDatabase->Query($query, $params_for_execute, 0, 0);
 
@@ -263,16 +262,14 @@ class History extends Base
             return 0;
         }
 
-        $tableName = $this->fsmStatesHistory;
-
         // Query history for this tag + attempt
         // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
         $query = "
         SELECT SUM(score) as total_score
-        FROM {$tableName}
+        FROM {$this->fsmStatesHistory}
         WHERE id IN (
             SELECT MIN(id)
-            FROM {$tableName}
+            FROM {$this->fsmStatesHistory}
             WHERE
                 chat_id = :chat_id AND
                 id_scenario = :id_scenario AND
@@ -354,9 +351,8 @@ class History extends Base
             $where_conditions .= ' AND `is_answer` = 1';
         }
 
-        $tableName = $this->fsmStatesHistory;
         $query = "SELECT {$select_fields}
-                FROM `{$tableName}`
+                FROM `{$this->fsmStatesHistory}`
                 WHERE {$where_conditions}
                 ORDER BY `id` ASC";
 
@@ -550,12 +546,11 @@ class History extends Base
             return array();
         }
         
-        $tableName = $this->fsmStatesHistory;
         $query = "
             SELECT 
                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')), 'default') as primary_tag,
                 MAX(num_try) as latest_try
-            FROM {$tableName}
+            FROM {$this->fsmStatesHistory}
             WHERE chat_id = :chat_id
               AND id_scenario = :id_scenario
               AND is_answer = 1
@@ -586,7 +581,7 @@ class History extends Base
         if ($explicit_tag !== null) {
             // Explicit tag overrides stepData
             $tag = $explicit_tag;
-        } elseif (!empty($stepData['block_tags'])) {
+        } elseif (is_array($stepData) && !empty($stepData['block_tags'])) {
             // Auto-detect from stepData
             $block_tags_array = json_decode($stepData['block_tags'], true);
             if (!empty($block_tags_array) && is_array($block_tags_array) && !empty($block_tags_array[0])) {
@@ -626,22 +621,22 @@ class History extends Base
         } else {
             // Look up MAX(num_try) for this tag from history (actual data)
             // NOTE: primary_tag is virtual - we extract it from block_tags JSON or use 'default'
-            $tableName = $this->fsmStatesHistory;
             $query = "
                 SELECT MAX(num_try) as last_try 
-                FROM {$tableName} 
+                FROM {$this->fsmStatesHistory} 
                 WHERE chat_id = :chat_id 
                 AND id_scenario = :id_scenario 
                 AND (
                     (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '\$[0]')) = :tag)
-                    OR (block_tags IS NULL AND :tag = 'default')
+                    OR (block_tags IS NULL AND :tag2 = 'default')
                 )
             ";
             
             $params = array(
                 'chat_id' => $chat_id,
                 'id_scenario' => $id_scenario,
-                'tag' => $tag
+                'tag' => $tag,
+                'tag2' => $tag
             );
             
             $result = $this->objDatabase->Query($query, $params, false, true);
@@ -667,14 +662,13 @@ class History extends Base
      */
     public function getMostRecentTagAndAttempt($chat_id, $id_scenario)
     {
-        $tableName = $this->fsmStatesHistory;
         $query = "
             SELECT 
                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '\$[0]')), 'default') as tag,
                 MAX(num_try) as max_try
-            FROM {$tableName}
+            FROM {$this->fsmStatesHistory}
             WHERE chat_id = :chat_id AND id_scenario = :id_scenario
-            GROUP BY tag
+            GROUP BY COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '\$[0]')), 'default')
             ORDER BY max_try DESC
             LIMIT 1
         ";
