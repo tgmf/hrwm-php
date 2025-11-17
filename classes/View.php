@@ -2038,7 +2038,7 @@ function viewScenariosTable(
 			);
 			// Добавляем helptext после checkbox
 			$save_all_steps_to_history_checkbox = str_replace(
-				'</div>',
+				'</div></div>',
 				'<small class="form-text text-muted d-block mt-1">Если включено, все шаги будут сохраняться в историю. Если выключено, сохраняются только шаги с действием "Сохранить ответ пользователя".</small></div></div>',
 				$save_all_steps_to_history_checkbox
 			);
