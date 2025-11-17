@@ -357,7 +357,7 @@ if (empty($stuck_users)) {
                     if (!empty($userStateCron[0])) {
                         // Check if scenario has save_all_steps_to_history enabled
                         $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
-                        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $task['id_scenario']], false, true);
+                        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $user['id_scenario']], false, true);
                         $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
                         if ($save_all_steps_to_history) {

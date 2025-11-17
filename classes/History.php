@@ -86,7 +86,7 @@ class History extends Base
         
         $allowed_fields = array(
             'id_user', 'id_bot', 'id_scenario', 'module_key',
-            'module_id', 'chat_id', 'state_key', 'id_info_block',
+            'module_id', 'chat_id', 'type_text', 'state_key', 'id_info_block',
             'text_info_block', 'text_answer', 'answer', 'score',
             'ai_assess_flag', 'ai_assess_prompt', 'ai_score',
             'num_try', 'block_tags', 'primary_tag', 'is_answer', 'date_time_created'
@@ -112,7 +112,8 @@ class History extends Base
         $columns_string = implode(", ", $columns_for_sql);
         $placeholders_string = implode(", ", $placeholders_for_sql);
         
-        $query = "INSERT INTO `{$this->fsmStatesHistory}` ($columns_string) VALUES ($placeholders_string)";
+        $tableName = $this->fsmStatesHistory;
+        $query = "INSERT INTO `{$tableName}` ($columns_string) VALUES ($placeholders_string)";
         
         $result = $this->objDatabase->Query($query, $params_for_execute, 0, 0);
 
@@ -133,6 +134,19 @@ class History extends Base
      */
     public function buildHistoryData($callback_data, $user_input_text, $stepData, $userState, $id_user, $id_bot, $id_scenario)
     {
+        // Validate type_text field
+        $type_text = isset($stepData['type_text']) ? $stepData['type_text'] : '';
+        
+        // Log if type_text is missing to help investigate
+        if (empty($type_text)) {
+            logEvent('buildHistoryData: type_text is missing or empty', [
+                'state_key' => isset($stepData['state_key']) ? $stepData['state_key'] : 'unknown',
+                'id_state' => isset($stepData['id_state']) ? $stepData['id_state'] : 'unknown',
+                'stepData_keys' => array_keys($stepData)
+            ], 'WARNING');
+        }
+
+        logEvent('buildHistoryData called', $type_text);
         $history = array(
             'id_user' => $id_user,
             'id_bot' => $id_bot,
@@ -140,7 +154,7 @@ class History extends Base
             'module_key' => $userState['module_key'],
             'module_id' => $userState['module_id'],
             'chat_id' => $userState['chat_id'],
-            'type_text' => $userState['type_text'] ? $userState['type_text'] : '',
+            'type_text' => $type_text,
             'state_key' => $userState['current_state'],
             'id_info_block' => $stepData['id_state'],
             'text_info_block' => $stepData['message_text'],
@@ -249,14 +263,16 @@ class History extends Base
             return 0;
         }
 
+        $tableName = $this->fsmStatesHistory;
+
         // Query history for this tag + attempt
         // NOTE: primary_tag is virtual - extract from block_tags JSON or use 'default'
         $query = "
         SELECT SUM(score) as total_score
-        FROM {$this->fsmStatesHistory}
+        FROM {$tableName}
         WHERE id IN (
             SELECT MIN(id)
-            FROM {$this->fsmStatesHistory}
+            FROM {$tableName}
             WHERE
                 chat_id = :chat_id AND
                 id_scenario = :id_scenario AND
@@ -338,8 +354,9 @@ class History extends Base
             $where_conditions .= ' AND `is_answer` = 1';
         }
 
+        $tableName = $this->fsmStatesHistory;
         $query = "SELECT {$select_fields}
-                FROM `{$this->fsmStatesHistory}`
+                FROM `{$tableName}`
                 WHERE {$where_conditions}
                 ORDER BY `id` ASC";
 
@@ -532,12 +549,13 @@ class History extends Base
         if (empty($chat_id) || empty($id_scenario)) {
             return array();
         }
- 
+        
+        $tableName = $this->fsmStatesHistory;
         $query = "
             SELECT 
                 COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')), 'default') as primary_tag,
                 MAX(num_try) as latest_try
-            FROM {$this->fsmStatesHistory}
+            FROM {$tableName}
             WHERE chat_id = :chat_id
               AND id_scenario = :id_scenario
               AND is_answer = 1
@@ -608,23 +626,27 @@ class History extends Base
         } else {
             // Look up MAX(num_try) for this tag from history (actual data)
             // NOTE: primary_tag is virtual - we extract it from block_tags JSON or use 'default'
-            $pdo = $this->objDatabase->getPDO();
+            $tableName = $this->fsmStatesHistory;
             $query = "
                 SELECT MAX(num_try) as last_try 
-                FROM {$this->fsmStatesHistory} 
-                WHERE chat_id = ? 
-                AND id_scenario = ? 
+                FROM {$tableName} 
+                WHERE chat_id = :chat_id 
+                AND id_scenario = :id_scenario 
                 AND (
-                    (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = ?)
-                    OR (block_tags IS NULL AND ? = 'default')
+                    (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '\$[0]')) = :tag)
+                    OR (block_tags IS NULL AND :tag = 'default')
                 )
             ";
             
-            $stmt = $pdo->prepare($query);
-            $stmt->execute(array($chat_id, $id_scenario, $tag, $tag));
-            $result = $stmt->fetch(PDO::FETCH_ASSOC);
+            $params = array(
+                'chat_id' => $chat_id,
+                'id_scenario' => $id_scenario,
+                'tag' => $tag
+            );
+            
+            $result = $this->objDatabase->Query($query, $params, false, true);
 
-            if (!empty($result) && $result['last_try'] !== null) {
+            if (!empty($result) && isset($result['last_try']) && $result['last_try'] !== null) {
                 $attempt = (int)$result['last_try'];
             }
         }
@@ -645,23 +667,26 @@ class History extends Base
      */
     public function getMostRecentTagAndAttempt($chat_id, $id_scenario)
     {
-        $pdo = $this->objDatabase->getPDO();
+        $tableName = $this->fsmStatesHistory;
         $query = "
             SELECT 
-                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')), 'default') as tag,
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(block_tags, '\$[0]')), 'default') as tag,
                 MAX(num_try) as max_try
-            FROM {$this->fsmStatesHistory}
-            WHERE chat_id = ? AND id_scenario = ?
+            FROM {$tableName}
+            WHERE chat_id = :chat_id AND id_scenario = :id_scenario
             GROUP BY tag
             ORDER BY max_try DESC
             LIMIT 1
         ";
         
-        $stmt = $pdo->prepare($query);
-        $stmt->execute(array($chat_id, $id_scenario));
-        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        $params = array(
+            'chat_id' => $chat_id,
+            'id_scenario' => $id_scenario
+        );
         
-        if ($result) {
+        $result = $this->objDatabase->Query($query, $params, false, true);
+        
+        if ($result && !empty($result)) {
             return array(
                 'tag' => $result['tag'],
                 'attempt' => (int)$result['max_try']
