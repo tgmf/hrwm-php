@@ -144,7 +144,6 @@ try {
                     $total_score = $objHistory->getTotalScoreForTry(
                         $booking['chat_id'],
                         $booking['id_scenario'],
-                        $booking['id_bot'],
                         null,            // no stepData
                         $tag,            // explicit tag
                         $latest_num_try  // explicit attempt

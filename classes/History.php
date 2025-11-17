@@ -233,13 +233,12 @@ class History extends Base
      *
      * @param int $chat_id Chat ID пользователя
      * @param int $id_scenario ID сценария
-     * @param int $id_bot ID бота
      * @param array|null $stepData Данные шага для автоопределения тега (если null, используется 'default')
      * @param string|null $explicit_tag Явно указанный тег (переопределяет stepData)
      * @param int|null $explicit_attempt Явно указанная попытка (переопределяет текущий счетчик)
      * @return int Сумма баллов
      */
-    public function getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
+    public function getTotalScoreForTry($chat_id, $id_scenario, $stepData = null, $explicit_tag = null, $explicit_attempt = null)
     {
         // Use helper to resolve tag and attempt from history
         $resolved = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
@@ -262,6 +261,7 @@ class History extends Base
                 chat_id = :chat_id AND
                 id_scenario = :id_scenario AND
                 num_try = :num_try AND
+                is_answer = 1 AND
                 (
                     (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = :tag)
                     OR (block_tags IS NULL AND :tag = 'default')
@@ -335,7 +335,7 @@ class History extends Base
             )';
 
         if ($only_answers) {
-            $where_conditions .= " AND `text_answer` IS NOT NULL AND `text_answer` != '' AND `text_answer` != '...'";
+            $where_conditions .= ' AND `is_answer` = 1';
         }
 
         $query = "SELECT {$select_fields}

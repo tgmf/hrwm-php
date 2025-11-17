@@ -191,7 +191,6 @@ class ScheduleReporter
                                     $user_score = $this->objHistory->getTotalScoreForTry(
                                         $chat_id_user,
                                         $report_scenario_id,
-                                        $report_bot_id,
                                         null, // no stepData
                                         $tag, // explicit tag
                                         $try_num // explicit attempt

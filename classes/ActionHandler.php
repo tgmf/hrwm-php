@@ -301,7 +301,7 @@ class ActionHandler
         $id_bot = $bot_info['id_bot'];
 
         // Get total score for current step's tag
-        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData);
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $stepData);
 
         $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : array();
         $verdicts = array();
@@ -404,7 +404,8 @@ class ActionHandler
                 FROM fsm_states_history
                 WHERE chat_id = :chat_id 
                   AND id_scenario = :id_scenario 
-                  AND num_try = :num_try 
+                  AND num_try = :num_try
+                  AND is_answer = 1
                   AND (
                     (block_tags IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(block_tags, '$[0]')) = :primary_tag)
                     OR (block_tags IS NULL AND :primary_tag = 'default')
@@ -444,7 +445,7 @@ class ActionHandler
         $questionnaire_parts = array();
         $questions_and_answers = array();
         $special_fields = array();
-        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $id_bot, $stepData);
+        $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $stepData);
 
         // Spreadsheet data structure (only build if needed)
         $spreadsheet_data = null;
@@ -1027,7 +1028,6 @@ class ActionHandler
 
     /**
      * Get user's answers from history
-     * Follows same pattern as getTotalScoreForTry(), getHistoryForTry(), and getAIAssessmentForTry()
      *
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
