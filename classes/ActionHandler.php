@@ -666,8 +666,13 @@ class ActionHandler
         // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
         $reserved_space = 150; // ~100 символов на заголовок + ~50 на индикатор продолжения
-        $effective_chunk_size = 3900 - $reserved_space;
-        $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
+        $telegram_limit = 4000; // Real limit (with some safety margin from 4096)
+        $effective_chunk_size = $telegram_limit - $reserved_space;
+        if (strlen($message_to_send) <= $telegram_limit) {
+            $message_chunks = [$message_to_send]; // No splitting needed
+        } else {
+            $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
+        }
 
         // ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА
         $chat_ids_from_constructor = $params['params']['chat_ids'];
