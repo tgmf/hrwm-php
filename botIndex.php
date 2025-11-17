@@ -566,7 +566,6 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         $runtime_context['total_score'] = $objHistory->getTotalScoreForTry(
             $chat_id, 
             $id_scenario, 
-            $id_bot_from_webhook, 
             $nextStepData  // Router with tag will use it; router without tag uses 'default'
         );
     }
