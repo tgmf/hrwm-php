@@ -453,7 +453,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                     // Check if scenario has save_all_steps_to_history enabled
                     $sql_scenario_setting = "SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
                     $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], false, true);
-                    $save_all_steps_to_history = !empty($scenario_settings['save_all_steps_to_history']) ? (int)$scenario_settings['save_all_steps_to_history'] : 0;
+                    $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
                     // Check if previous step has saveUserAnswer action
                     $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();

@@ -355,17 +355,24 @@ if (empty($stuck_users)) {
                     // Get user's current FSM state for building history
                     $userStateCron = $objFSM->getCurrentState($user['chat_id'], $user['id_bot']);
                     if (!empty($userStateCron[0])) {
-                        $historyData = $objHistory->buildHistoryData(
-                            null, // no callback_data for cron notification
-                            null, // no user_input_text
-                            $notification_step_data, // the notification step
-                            $userStateCron[0], // user state
-                            $user['id_user'], // from bots table join
-                            $user['id_bot'],
-                            $user['id_scenario']
-                        );
-                        $objHistory->saveFsmStep($historyData);
-                        logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
+                        // Check if scenario has save_all_steps_to_history enabled
+                        $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
+                        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $task['id_scenario']], false, true);
+                        $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
+
+                        if ($save_all_steps_to_history) {
+                            $historyData = $objHistory->buildHistoryData(
+                                null, // no callback_data for cron notification
+                                null, // no user_input_text
+                                $notification_step_data, // the notification step
+                                $userStateCron[0], // user state
+                                $user['id_user'], // from bots table join
+                                $user['id_bot'],
+                                $user['id_scenario']
+                            );
+                            $objHistory->saveFsmStep($historyData);
+                            logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'step' => $best_notification_target]);
+                        }
                     }
 
                     $sql_update = "UPDATE fsm_subscribers SET

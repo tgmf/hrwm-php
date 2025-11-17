@@ -140,6 +140,7 @@ class History extends Base
             'module_key' => $userState['module_key'],
             'module_id' => $userState['module_id'],
             'chat_id' => $userState['chat_id'],
+            'type_text' => $userState['type_text'] ? $userState['type_text'] : '',
             'state_key' => $userState['current_state'],
             'id_info_block' => $stepData['id_state'],
             'text_info_block' => $stepData['message_text'],
