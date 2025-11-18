@@ -93,10 +93,8 @@ class Analytics extends Base
 		
 	}	
 
-
-
 	/**
-	 * 1. Получить количество уникальных подписчиков бота.
+	 * Получить количество уникальных подписчиков бота.
 	 * Считает уникальных пользователей, которые когда-либо запускали бота.
 	 *
 	 * @param int $id_user ID владельца бота.
@@ -134,7 +132,7 @@ class Analytics extends Base
 	}	
 
 	/**
-	 * 2. Получить количество пользователей, начавших анкету.
+	 * Получить количество пользователей, начавших анкету.
 	 * Считает уникальных пользователей, у которых есть хотя бы один ответ в истории сценария.
 	 *
 	 * @param int $id_bot ID бота.
@@ -171,7 +169,7 @@ class Analytics extends Base
 	}
 
 	/**
-	 * 3. Получить итоговое количество записанных на собеседование.
+	 * Получить итоговое количество записанных на собеседование.
 	 * Считает уникальных пользователей с активной бронью, связанной с конкретным ботом.
 	 *
 	 * @param int $id_bot ID бота.
@@ -207,7 +205,7 @@ class Analytics extends Base
 	}
 
 	/**
-	 * 4. Получить количество пользователей, отменивших бронь.
+	 * Получить количество пользователей, отменивших бронь.
 	 * Считает уникальных пользователей, которые отменили бронь хотя бы 1 раз.
 	 *
 	 * @param int $id_bot ID бота.
@@ -279,8 +277,7 @@ class Analytics extends Base
 		}
 		
 		return 0; 
-	}	
-	
+	}
 	
 	/**
 	 * Получить количество пользователей, переносивших собеседование.
@@ -316,324 +313,304 @@ class Analytics extends Base
 		}
 		
 		return 0; 
-	}	
-	
+	}
 	
 	/*
 		получить все анкеты по id боту по сценарию и по id_user  id_scenario
 	
 	*/
+	function getAllAnketsByIdBot(
+			$id_user
+	)
+	{
+		
+		if (empty($id_user)) {
+			return false;
+		}
 
-function getAllAnketsByIdBot(
-        $id_user
-)
-{
-    // echo 'fsm_history '.$this->fsm_history.'<br>';
-    // echo 'id_user '.$id_user.'<br>';
-    // echo 'id_bot '.$id_bot.'<br>';
-    // echo 'id_scenario '.$id_scenario.'<br>';
-    
-    if (empty($id_user)) {
-        return false;
-    }
+		// получаем параметры фильтрации     $filt_param
+			$query = "
+				SELECT 
+					*
+				FROM 
+					{$this->users}
+				WHERE 
+					id_user = :id_user
+			";
 
-	// получаем параметры фильтрации     $filt_param
+			$params = [
+				'id_user' => $id_user
+			];
 
+			$res = $this->objDatabase->Query($query, $params, 1, 1);
+
+			if (empty($res[0]['filt_param'])) {
+				return false;
+			}
+
+			// {"id_bot":"114","statusFiltAncets":"Failed"}
+			$filt_param_json	 = $res[0]['filt_param'];
+			
+			$filt_param = json_decode($filt_param_json);
+			
+			if ($filt_param === null) {
+				return false;
+			}
+
+			$id_bot = isset($filt_param->id_bot) ? $filt_param->id_bot : null;
+			$statusFiltAncets = isset($filt_param->statusFiltAncets) ? $filt_param->statusFiltAncets : null;
+			
+			if (empty($id_bot) || empty($statusFiltAncets)) {  
+				return false;				
+			}		
+
+			/* 
+				если статус $statusFiltAncets = Failed, то выбираем все анкеты у которых 
+					есть ответ на вопрос о телефоне
+					хотя бы 1 ответ в истории ответов имеет score < 0
+			*/
+			
+			/* 
+				если статус $statusFiltAncets = Done, то выбираем все анкеты у которых 				
+					есть ответ на вопрос о телефоне
+					все ответы в истории ответов имеет score >0
+			*/
+			
+			$sql = null;
+
+			if ($statusFiltAncets == 'Failed') {
+				// Этот запрос быстрый и работает правильно
+				$sql = "
+					SELECT 
+						h.* 
+					FROM 
+						{$this->fsm_history} h
+					JOIN (
+						SELECT chat_id, MAX(date_time_created) AS max_date_for_chat FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot GROUP BY chat_id
+					) AS max_dates ON h.chat_id = max_dates.chat_id
+					WHERE 
+						h.id_user = :id_user AND h.id_bot = :id_bot
+					AND
+						h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != '')
+					AND 
+						h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0)
+				";
+			}
+			elseif ($statusFiltAncets == 'Done') {
+				// БЫСТРАЯ ВЕРСИЯ ЗАПРОСА ДЛЯ "ПРОШЕЛ" С ИСПОЛЬЗОВАНИЕМ LEFT JOIN
+				$sql = "
+					SELECT 
+						h.* 
+					FROM 
+						{$this->fsm_history} h
+					
+					JOIN (
+						SELECT chat_id, MAX(date_time_created) AS max_date_for_chat FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot GROUP BY chat_id
+					) AS max_dates ON h.chat_id = max_dates.chat_id
+
+					LEFT JOIN (
+						SELECT DISTINCT chat_id
+						FROM {$this->fsm_history}
+						WHERE 
+							id_user = :id_user
+						AND  
+							id_bot = :id_bot
+						AND 
+							score < 0
+					) AS failed_chats ON h.chat_id = failed_chats.chat_id
+
+					WHERE 
+						h.id_user = :id_user
+					AND 
+						h.id_bot = :id_bot
+					AND
+						h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != '')
+					AND 
+						failed_chats.chat_id IS NULL 
+				";
+			}
+
+			if ($sql) {
+				$sql .= " ORDER BY max_dates.max_date_for_chat DESC, h.chat_id, h.date_time_created ASC";
+				$params = ['id_user' => $id_user, 'id_bot' => $id_bot];
+				$res_ankets = $this->objDatabase->Query($sql, $params, 1, 1);
+				if (!empty($res_ankets)) {
+					return $res_ankets;
+				}
+			}
+
+			return false;
+
+	/* 
+		// Запрос выбирает все поля для пользователей, у которых есть ответ на вопрос о телефоне
 		$query = "
 			SELECT 
-				*
+				h.* 
 			FROM 
-				{$this->users}
+				{$this->fsm_history} h
+			
+			-- Соединяем таблицу саму с собой через подзапрос, чтобы найти дату последнего ответа для каждого пользователя
+			JOIN (
+				SELECT 
+					chat_id, 
+					MAX(date_time_created) AS max_date_for_chat
+				FROM 
+					{$this->fsm_history}
+				WHERE
+					id_user = :id_user
+				AND  
+					id_bot = :id_bot
+				GROUP BY 
+					chat_id
+			) AS max_dates ON h.chat_id = max_dates.chat_id
+
 			WHERE 
-				id_user = :id_user
+				h.id_user = :id_user
+			AND  
+				h.id_bot = :id_bot
+			AND
+				-- Основное условие: chat_id должен быть в списке тех, кто оставил телефон
+				h.chat_id IN (
+					SELECT DISTINCT chat_id
+					FROM {$this->fsm_history}
+					WHERE 
+						id_user = :id_user
+					AND  
+						id_bot = :id_bot
+					-- Находим запись с вопросом о телефоне
+					AND text_info_block LIKE '%телефон%'
+					AND text_answer IS NOT NULL AND text_answer != ''
+				)
+			ORDER BY 
+				-- 1. Сначала сортируем по максимальной дате группы (самые свежие анкеты вверху)
+				max_dates.max_date_for_chat DESC,
+				
+				-- 2. Затем по ID чата, чтобы сгруппировать ответы одного пользователя
+				h.chat_id,
+				
+				-- 3. Внутри группы пользователя сортируем ответы по времени их создания
+				h.date_time_created ASC
 		";
 
 		$params = [
-			'id_user' => $id_user
+			'id_user' => $id_user,
+			'id_bot' => $id_bot
 		];
 
-		$res = $this->objDatabase->Query($query, $params, 1, 1);
-
-        if (empty($res[0]['filt_param'])) {
-            return false;
-        }
-
-		// {"id_bot":"114","statusFiltAncets":"Failed"}
-		$filt_param_json	 = $res[0]['filt_param'];
+		$res = $this->objDatabase->Query($query, $params, 1, 1);	
 		
-		$filt_param = json_decode($filt_param_json);
-		
-        if ($filt_param === null) {
-            return false;
-        }
+		if ( !empty($res) ) {  
+			return $res;				
+		} */
+				
+	}
 
-		$id_bot = isset($filt_param->id_bot) ? $filt_param->id_bot : null;
-		$statusFiltAncets = isset($filt_param->statusFiltAncets) ? $filt_param->statusFiltAncets : null;
-		
-		if (empty($id_bot) || empty($statusFiltAncets)) {  
-			return false;				
+
+	/**
+	 * Считает количество уникальных анкет со статусом "Провален".
+	 * (есть телефон и хотя бы один ответ с score < 0)
+	 *
+	 * @param int $id_user
+	 * @param int $id_bot
+	 * @return int Количество анкет.
+	 */
+	public function countFailedAnkets($id_user, $id_bot)
+	{
+		if (empty($id_user) || empty($id_bot)) {
+			return 0;
 		}
- 
-		//echo 'Селект статуса анкеты: '.$statusFiltAncets.'<br>';    
-		//echo 'Bot: '.$id_bot.'<br>';  		
 
-		/* 
-			если статус $statusFiltAncets = Failed, то выбираем все анкеты у которых 
-				есть ответ на вопрос о телефоне
-				хотя бы 1 ответ в истории ответов имеет score < 0
-		*/
-		
-		/* 
-			если статус $statusFiltAncets = Done, то выбираем все анкеты у которых 				
-				есть ответ на вопрос о телефоне
-				все ответы в истории ответов имеет score >0
-		*/
-		
-        $sql = null;
+		// Запрос почти такой же, но считает COUNT(DISTINCT h.chat_id) и не требует сложной сортировки
+		$sql = "
+			SELECT 
+				COUNT(DISTINCT h.chat_id) as total
+			FROM 
+				{$this->fsm_history} h
+			WHERE 
+				h.id_user = :id_user AND h.id_bot = :id_bot
+			-- Условие 1: У пользователя должен быть телефон
+			AND
+				h.chat_id IN (
+					SELECT DISTINCT chat_id 
+					FROM {$this->fsm_history} 
+					WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != ''
+				)
+			-- Условие 2: У пользователя должен быть хотя бы один ответ с score < 0
+			AND 
+				h.chat_id IN (
+					SELECT DISTINCT chat_id 
+					FROM {$this->fsm_history} 
+					WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0
+				)
+		";
 
-        if ($statusFiltAncets == 'Failed') {
-            // Этот запрос быстрый и работает правильно
-            $sql = "
-                SELECT 
-                    h.* 
-                FROM 
-                    {$this->fsm_history} h
-                JOIN (
-                    SELECT chat_id, MAX(date_time_created) AS max_date_for_chat FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot GROUP BY chat_id
-                ) AS max_dates ON h.chat_id = max_dates.chat_id
-                WHERE 
-                    h.id_user = :id_user AND h.id_bot = :id_bot
-                AND
-                    h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != '')
-                AND 
-                    h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0)
-            ";
-        }
-        elseif ($statusFiltAncets == 'Done') {
-            // БЫСТРАЯ ВЕРСИЯ ЗАПРОСА ДЛЯ "ПРОШЕЛ" С ИСПОЛЬЗОВАНИЕМ LEFT JOIN
-            $sql = "
-                SELECT 
-                    h.* 
-                FROM 
-                    {$this->fsm_history} h
-                
-                JOIN (
-                    SELECT chat_id, MAX(date_time_created) AS max_date_for_chat FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot GROUP BY chat_id
-                ) AS max_dates ON h.chat_id = max_dates.chat_id
+		$params = [
+			'id_user' => $id_user,
+			'id_bot' => $id_bot
+		];
 
-                LEFT JOIN (
-                    SELECT DISTINCT chat_id
-                    FROM {$this->fsm_history}
-                    WHERE 
-                        id_user = :id_user
-                    AND  
-                        id_bot = :id_bot
-                    AND 
-                        score < 0
-                ) AS failed_chats ON h.chat_id = failed_chats.chat_id
+		$res = $this->objDatabase->Query($sql, $params, 1, 1);
 
-                WHERE 
-                    h.id_user = :id_user
-                AND 
-                    h.id_bot = :id_bot
-                AND
-                    h.chat_id IN (SELECT DISTINCT chat_id FROM {$this->fsm_history} WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != '')
-                AND 
-                    failed_chats.chat_id IS NULL 
-            ";
-        }
+		if (!empty($res[0]['total'])) {
+			return (int)$res[0]['total'];
+		}
 
-        if ($sql) {
-            $sql .= " ORDER BY max_dates.max_date_for_chat DESC, h.chat_id, h.date_time_created ASC";
-            $params = ['id_user' => $id_user, 'id_bot' => $id_bot];
-            $res_ankets = $this->objDatabase->Query($sql, $params, 1, 1);
-            if (!empty($res_ankets)) {
-                return $res_ankets;
-            }
-        }
+		return 0;
+	}
 
-        return false;
+	/**
+	 * Считает количество уникальных анкет со статусом "Пройден".
+	 * (есть телефон и НЕТ ни одного ответа с score < 0)
+	 *
+	 * @param int $id_user
+	 * @param int $id_bot
+	 * @return int Количество анкет.
+	 */
+	public function countDoneAnkets($id_user, $id_bot)
+	{
+		if (empty($id_user) || empty($id_bot)) {
+			return 0;
+		}
 
-/* 
-    // Запрос выбирает все поля для пользователей, у которых есть ответ на вопрос о телефоне
-    $query = "
-        SELECT 
-            h.* 
-        FROM 
-            {$this->fsm_history} h
-        
-        -- Соединяем таблицу саму с собой через подзапрос, чтобы найти дату последнего ответа для каждого пользователя
-        JOIN (
-            SELECT 
-                chat_id, 
-                MAX(date_time_created) AS max_date_for_chat
-            FROM 
-                {$this->fsm_history}
-            WHERE
-                id_user = :id_user
-            AND  
-                id_bot = :id_bot
-            GROUP BY 
-                chat_id
-        ) AS max_dates ON h.chat_id = max_dates.chat_id
+		// Используем быструю версию с LEFT JOIN
+		$sql = "
+			SELECT 
+				COUNT(DISTINCT h.chat_id) as total
+			FROM 
+				{$this->fsm_history} h
+			
+			-- Присоединяем список проваленных чатов
+			LEFT JOIN (
+				SELECT DISTINCT chat_id
+				FROM {$this->fsm_history}
+				WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0
+			) AS failed_chats ON h.chat_id = failed_chats.chat_id
 
-        WHERE 
-            h.id_user = :id_user
-        AND  
-            h.id_bot = :id_bot
-        AND
-            -- Основное условие: chat_id должен быть в списке тех, кто оставил телефон
-            h.chat_id IN (
-                SELECT DISTINCT chat_id
-                FROM {$this->fsm_history}
-                WHERE 
-                    id_user = :id_user
-                AND  
-                    id_bot = :id_bot
-                -- Находим запись с вопросом о телефоне
-                AND text_info_block LIKE '%телефон%'
-                AND text_answer IS NOT NULL AND text_answer != ''
-            )
-        ORDER BY 
-            -- 1. Сначала сортируем по максимальной дате группы (самые свежие анкеты вверху)
-            max_dates.max_date_for_chat DESC,
-            
-            -- 2. Затем по ID чата, чтобы сгруппировать ответы одного пользователя
-            h.chat_id,
-            
-            -- 3. Внутри группы пользователя сортируем ответы по времени их создания
-            h.date_time_created ASC
-    ";
+			WHERE 
+				h.id_user = :id_user AND h.id_bot = :id_bot
+			-- Условие 1: У пользователя должен быть телефон
+			AND
+				h.chat_id IN (
+					SELECT DISTINCT chat_id 
+					FROM {$this->fsm_history} 
+					WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != ''
+				)
+			-- Условие 2: Берем только те, где НЕ нашлось соответствия в 
+			AND 
+				failed_chats.chat_id IS NULL 
+		";
 
-    $params = [
-        'id_user' => $id_user,
-        'id_bot' => $id_bot
-    ];
+		$params = [
+			'id_user' => $id_user,
+			'id_bot' => $id_bot
+		];
 
-    $res = $this->objDatabase->Query($query, $params, 1, 1);	
-    
-    if ( !empty($res) ) {  
-        return $res;				
-    } */
-            
-}
+		$res = $this->objDatabase->Query($sql, $params, 1, 1);
 
+		if (!empty($res[0]['total'])) {
+			return (int)$res[0]['total'];
+		}
 
-/**
- * Считает количество уникальных анкет со статусом "Провален".
- * (есть телефон и хотя бы один ответ с score < 0)
- *
- * @param int $id_user
- * @param int $id_bot
- * @return int Количество анкет.
- */
-public function countFailedAnkets($id_user, $id_bot)
-{
-    if (empty($id_user) || empty($id_bot)) {
-        return 0;
-    }
-
-    // Запрос почти такой же, но считает COUNT(DISTINCT h.chat_id) и не требует сложной сортировки
-    $sql = "
-        SELECT 
-            COUNT(DISTINCT h.chat_id) as total
-        FROM 
-            {$this->fsm_history} h
-        WHERE 
-            h.id_user = :id_user AND h.id_bot = :id_bot
-        -- Условие 1: У пользователя должен быть телефон
-        AND
-            h.chat_id IN (
-                SELECT DISTINCT chat_id 
-                FROM {$this->fsm_history} 
-                WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != ''
-            )
-        -- Условие 2: У пользователя должен быть хотя бы один ответ с score < 0
-        AND 
-            h.chat_id IN (
-                SELECT DISTINCT chat_id 
-                FROM {$this->fsm_history} 
-                WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0
-            )
-    ";
-
-    $params = [
-        'id_user' => $id_user,
-        'id_bot' => $id_bot
-    ];
-
-    $res = $this->objDatabase->Query($sql, $params, 1, 1);
-
-    if (!empty($res[0]['total'])) {
-        return (int)$res[0]['total'];
-    }
-
-    return 0;
-}
-
-/**
- * Считает количество уникальных анкет со статусом "Пройден".
- * (есть телефон и НЕТ ни одного ответа с score < 0)
- *
- * @param int $id_user
- * @param int $id_bot
- * @return int Количество анкет.
- */
-public function countDoneAnkets($id_user, $id_bot)
-{
-    if (empty($id_user) || empty($id_bot)) {
-        return 0;
-    }
-
-    // Используем быструю версию с LEFT JOIN
-    $sql = "
-        SELECT 
-            COUNT(DISTINCT h.chat_id) as total
-        FROM 
-            {$this->fsm_history} h
-        
-        -- Присоединяем список проваленных чатов
-        LEFT JOIN (
-            SELECT DISTINCT chat_id
-            FROM {$this->fsm_history}
-            WHERE id_user = :id_user AND id_bot = :id_bot AND score < 0
-        ) AS failed_chats ON h.chat_id = failed_chats.chat_id
-
-        WHERE 
-            h.id_user = :id_user AND h.id_bot = :id_bot
-        -- Условие 1: У пользователя должен быть телефон
-        AND
-            h.chat_id IN (
-                SELECT DISTINCT chat_id 
-                FROM {$this->fsm_history} 
-                WHERE id_user = :id_user AND id_bot = :id_bot AND text_info_block LIKE '%телефон%' AND text_answer IS NOT NULL AND text_answer != ''
-            )
-        -- Условие 2: Берем только те, где НЕ нашлось соответствия в 
-        AND 
-            failed_chats.chat_id IS NULL 
-    ";
-
-    $params = [
-        'id_user' => $id_user,
-        'id_bot' => $id_bot
-    ];
-
-    $res = $this->objDatabase->Query($sql, $params, 1, 1);
-
-    if (!empty($res[0]['total'])) {
-        return (int)$res[0]['total'];
-    }
-
-    return 0;
-}
-
-
-
-
-
-
-
-
-	
-	
+		return 0;
+	}
 }
