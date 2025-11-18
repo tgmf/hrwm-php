@@ -38,13 +38,12 @@ class ActionHandler
     // --- ДЕЙСТВИЯ, СПЕЦИФИЧНЫЕ ДЛЯ РОУТЕРОВ (Обогащают "рюкзак") ---
     // ===================================================================
 
-/**
+    /**
      * Проверяет статус записи для конкретного расписания.
      * ID расписания должен быть передан в параметрах действия.
-     */
+    */
     public function injectBookingStatus($context)
     {
-        log_to_file("[ActionHandler] Executing injectBookingStatus...");
         $chat_id = $context['chat_id'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
@@ -112,7 +111,6 @@ class ActionHandler
      */
     public function injectUserCounters($context)
     {
-        log_to_file("[ActionHandler] Executing injectUserCounters...");
         $chat_id = $context['chat_id'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
 
@@ -185,7 +183,6 @@ class ActionHandler
      */
     public function rescheduleBookingAction($context)
     {
-        log_to_file("[ActionHandler] Executing rescheduleBookingAction v4...");
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
         $schedule_id = isset($context['params']['schedule_id']) ? (int)$context['params']['schedule_id'] : null;
@@ -196,7 +193,7 @@ class ActionHandler
         $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
 
         if (empty($chat_id) || empty($id_bot) || empty($schedule_id) || empty($id_user)) {
-            log_to_file("[rescheduleBookingAction v4] EXITING: Missing one of required IDs.");
+            log_to_file("[rescheduleBookingAction] EXITING: Missing one of required IDs.");
             return false;
         }
         
@@ -291,8 +288,6 @@ class ActionHandler
             $id_bot
         ));
 
-        log_to_file("[incrementAttemptCounter] Incremented tag '{$tag_to_increment}' to {$tag_counters[$tag_to_increment]} for chat_id={$chat_id}");
-        
         // Save attempt count to scenario_variables (tag-specific)
         global $objFSM;
         if (isset($objFSM)) {
@@ -382,7 +377,6 @@ class ActionHandler
     public function generateAndShowQuestionnaire($params)
     {
         // --- ПРОВЕРКА И ИНИЦИАЛИЗАЦИЯ ---
-        log_to_file("[generateAndShowQuestionnaire] ENTERED");
         
         if (empty($params['chat_id']) || empty($params['id_scenario']) || empty($params['id_bot'])) {
             log_to_file("[generateAndShowQuestionnaire] EXIT - Missing required IDs.");
@@ -693,8 +687,6 @@ class ActionHandler
  
     public function notifyAdmins($params)
     {
-        log_to_file("[notifyAdmins] ENTERED");
-
         if (empty($params['params']['chat_ids']) || !is_array($params['params']['chat_ids']) || empty($params['context'])) {
             log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
             return false;
@@ -798,8 +790,6 @@ class ActionHandler
      */
     public function assessQuestionnaireWithAi($context)
     {
-        log_to_file('[assessQuestionnaireWithAi] : ENTERED');
-        
         $chat_id = $context['chat_id'];
         $id_bot = $context['id_bot'];
         $id_scenario = $context['id_scenario'];
@@ -1374,7 +1364,7 @@ class ActionHandler
         try {
             // Get fresh connection after long AI call
             $pdo = $this->objHistory->objDatabase->getFreshConnection();
-            
+
             foreach ($userAnswers as $answer) {
                 // Use state_key as the question identifier
                 $questionKey = (string)$answer['state_key'];

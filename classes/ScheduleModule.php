@@ -298,7 +298,6 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
  * Возвращает true/false.
  */
 public function createBooking($slot_id, $chat_id) {
-    log_to_file("[createBooking v5] Attempting for slot_id: {$slot_id}");
     
     $this->objDatabase->beginTransaction();
     try {
@@ -326,19 +325,13 @@ public function createBooking($slot_id, $chat_id) {
     }
 }
 
-
-
-	
-	
 /**
- * [ФИНАЛЬНАЯ БАЗОВАЯ ВЕРСИЯ] Просто отменяет бронь по ее ID.
+ * Просто отменяет бронь по ее ID.
  * @param int $booking_id ID бронирования.
  * @return bool True в случае успеха, false в случае ошибки.
  */
 public function cancelBooking($booking_id)
-{
-    log_to_file("[cancelBooking v4] Attempting to cancel booking_id: {$booking_id}");
-    
+{    
     $this->objDatabase->beginTransaction();
     try {
         $booking_info = $this->objDatabase->Query("SELECT id_slot FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, true);
