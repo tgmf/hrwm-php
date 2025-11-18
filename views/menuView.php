@@ -44,19 +44,19 @@ $objView ->  view_universal_menu(
         ''
     ],
     [                               // Массив ссылок
-        ['https://helpseller.ru/__HR/siteRouter.php?page=bots_connection'], 
-        ['https://helpseller.ru/__HR/siteRouter.php?page=scenarios'], 
+        ['https://tgbot.tech/siteRouter.php?page=bots_connection'], 
+        ['https://tgbot.tech/siteRouter.php?page=scenarios'], 
         [
 			'#',
-			'https://helpseller.ru/__HR/siteRouter.php?page=tests',
-			'https://helpseller.ru/__HR/controllers/modules/schedules/schedulesListController.php'
+			'https://tgbot.tech/siteRouter.php?page=tests',
+			'https://tgbot.tech/controllers/modules/schedules/schedulesListController.php'
 		
 		], 
-        ['https://helpseller.ru/__HR/siteRouter.php?page=subscribers'],
-        ['https://helpseller.ru/__HR/siteRouter.php?page=analytics'],
-        ['https://helpseller.ru/__HR/siteRouter.php?page=profile'],
-        ['https://helpseller.ru/__HR/siteRouter.php?page=user_settings'],
-        ['https://helpseller.ru/__HR/siteRouter.php?page=logout']
+        ['https://tgbot.tech/siteRouter.php?page=subscribers'],
+        ['https://tgbot.tech/siteRouter.php?page=analytics'],
+        ['https://tgbot.tech/siteRouter.php?page=profile'],
+        ['https://tgbot.tech/siteRouter.php?page=user_settings'],
+        ['https://tgbot.tech/siteRouter.php?page=logout']
     ],
 	
     'navbar navbar-expand-lg navbar-dark bg-success' // Класс навбара

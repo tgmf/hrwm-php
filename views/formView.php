@@ -103,7 +103,7 @@ $objView -> veiw_one_button(
 							'submit',					// сабмит или буттон
 							'view', 					// показывать или возвращать
 							'login',					// id формы
-							'https://helpseller.ru/__HR/processing/loginProc.php',	// ссылка на обработчик
+							'https://tgbot.tech/processing/loginProc.php',	// ссылка на обработчик
 							'login',					// форма к которой привязана кнопка
 							'btnLogin', 					// имя для предеачи по POST
 							1 					// имя для предеачи по POST
