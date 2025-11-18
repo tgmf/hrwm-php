@@ -21,26 +21,37 @@ class ScheduleReporter
      */
     public function generateReportForGroup($bot_token, $group_chat_id, $period = 'day')
     {
-        // 1. Находим все расписания, которые привязаны к этой группе
-        $schedules = $this->getSchedulesByGroupId($group_chat_id);
+        try {
+            // 1. Находим все расписания, которые привязаны к этой группе
+            $schedules = $this->getSchedulesByGroupId($group_chat_id);
 
-        if (empty($schedules)) {
-            // Если для этой группы нет настроенных отчетов, можно уведомить администратора.
-            // $this->objTGbot->sendMessage($bot_token, $group_chat_id, "Для этой группы не настроено ни одного отчета по расписаниям.");
-            return;
-        }
+            if (empty($schedules)) {
+                // Если для этой группы нет настроенных отчетов, можно уведомить администратора.
+                // $this->objTGbot->sendMessage($bot_token, $group_chat_id, "Для этой группы не настроено ни одного отчета по расписаниям.");
+                return;
+            }
 
-        // 2. Для КАЖДОГО найденного расписания генерируем и публикуем свой отчет.
-        foreach ($schedules as $schedule) {
-            $schedule_id = $schedule['id'];
-            $schedule_name = $schedule['name'];
-            $message_type = 'schedule_report_' . $schedule_id;
+            // 2. Для КАЖДОГО найденного расписания генерируем и публикуем свой отчет.
+            foreach ($schedules as $schedule) {
+                $schedule_id = $schedule['id'];
+                $schedule_name = $schedule['name'];
+                $message_type = 'schedule_report_' . $schedule_id;
+                
+                try {
+                    // 3. Генерируем текст отчета
+                    $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name);
 
-            // 3. Генерируем текст отчета
-            $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name);
-
-            // 4. Публикуем или обновляем отчет
-            $this->postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $report_text);
+                    // 4. Публикуем или обновляем отчет
+                    $this->postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $report_text);
+                } catch (Exception $e) {
+                    // Log error but continue with other schedules
+                    error_log("Error generating report for schedule {$schedule_id}: " . $e->getMessage());
+                    throw $e; // Re-throw to be caught by outer handler
+                }
+            }
+        } catch (Exception $e) {
+            error_log("Error in generateReportForGroup for group {$group_chat_id}: " . $e->getMessage());
+            throw $e;
         }
     }
     
@@ -50,7 +61,7 @@ class ScheduleReporter
     private function generateScheduleText($period = 'day', $schedule_id, $schedule_name)
     {
         // Получаем ID сценария для отображения баллов
-         $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id LIMIT 1';
+        $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id LIMIT 1';
         $scenario_info = $this->objData->Query($sql_get_scenario, [':schedule_id' => $schedule_id], false, true);
         $report_scenario_id = (is_array($scenario_info) && isset($scenario_info['id_scenario'])) ? $scenario_info['id_scenario'] : null;
  
@@ -64,6 +75,11 @@ class ScheduleReporter
 
         // CRITICAL: Get bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
+        $current_time_in_bot_tz = TimezoneHelper::formatForDisplay(
+            date('Y-m-d H:i:s'), 
+            $bot_timezone, 
+            'd.m.Y H:i'
+        );
 
         $date_from = date('Y-m-d');
         $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+6 days'));
@@ -112,6 +128,7 @@ class ScheduleReporter
 
         $period_text = ($period === 'day') ? 'на сегодня' : 'на неделю';
         $header = "<b>{$schedule_name}: расписание {$period_text}</b>";
+        $header .= "\n<i>Отчет обновлен: " . $current_time_in_bot_tz . "</i>";
 
         if (empty($slots)) {
             return $header . "\n\nНа выбранный период нет слотов.";
@@ -174,37 +191,60 @@ class ScheduleReporter
 
                     if($chat_id_user) {
                         if ($report_scenario_id && $report_bot_id) {
-                            // Get all unique tags with their last attempt numbers for this user in this scenario
-                            $tags_result = $this->objHistory->getTagsWithLatestAttempts(
-                                $chat_id_user,
-                                $report_scenario_id
-                            );
- 
-                            if ($tags_result && !empty($tags_result)) {
-                                // Build scores for each tag
-                                $score_parts = array();
-                                foreach ($tags_result as $tag_data) {
-                                    $tag = $tag_data['primary_tag'];
-                                    $try_num = (int)$tag_data['latest_try'];
- 
-                                    // Get score for this tag's last attempt
-                                    $user_score = $this->objHistory->getTotalScoreForTry(
-                                        $chat_id_user,
-                                        $report_scenario_id,
-                                        null, // no stepData
-                                        $tag, // explicit tag
-                                        $try_num // explicit attempt
-                                    );
- 
-                                    $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
+                            try {
+                                // Get all unique tags with their last attempt numbers for this user in this scenario
+                                $tags_result = $this->objHistory->getTagsWithLatestAttempts(
+                                    $chat_id_user,
+                                    $report_scenario_id
+                                );
+     
+                                if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
+                                    // Build scores for each tag
+                                    $score_parts = array();
+                                    foreach ($tags_result as $tag_data) {
+                                        if (!is_array($tag_data) || !isset($tag_data['primary_tag'])) {
+                                            continue;
+                                        }
+                                        
+                                        $tag = $tag_data['primary_tag'];
+                                        $try_num = (int)$tag_data['latest_try'];
+     
+                                        // Get score for this tag's last attempt
+                                        $user_score = $this->objHistory->getTotalScoreForTry(
+                                            $chat_id_user,
+                                            $report_scenario_id,
+                                            null, // no stepData
+                                            $tag, // explicit tag
+                                            $try_num // explicit attempt
+                                        );
+     
+                                        // Skip tag name for 'default' tag, show all others
+                                        if ($tag === 'default') {
+                                            $score_parts[] = "<b>" . $user_score . "</b>";
+                                        } else {
+                                            $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
+                                        }
+                                    }
+     
+                                    if (!empty($score_parts)) {
+                                        $scores_text = implode(' | ', $score_parts);
+                                        $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ") | " . $scores_text;
+                                    } else {
+                                        // No scores calculated
+                                        $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                                    }
+                                } else {
+                                    // No history found for this user in this scenario
+                                    $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
                                 }
- 
-                                $scores_text = implode(' | ', $score_parts);
-                                $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ") | " . $scores_text;
-                            } else {
-                                // No history found for this user in this scenario
+                            } catch (Exception $e) {
+                                // If score fetching fails, just show user without score
                                 $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                                error_log("Error fetching scores for user {$chat_id_user}: " . $e->getMessage());
                             }
+                        } else {
+                            // No scenario/bot configured, show user without score
+                            $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
                         }
                     }
                 }
