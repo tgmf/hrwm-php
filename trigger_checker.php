@@ -182,6 +182,14 @@ if (empty($stuck_users)) {
 
             // Перенумеровываем массив после фильтрации
             $conditions = array_values($conditions);
+            
+            // Generate UUIDs for conditions that don't have them (for backwards compatibility)
+            foreach ($conditions as $index => $condition) {
+                if (!isset($condition['uuid'])) {
+                    // Generate a deterministic UUID based on condition properties
+                    $conditions[$index]['uuid'] = md5(json_encode($condition) . $index);
+                }
+            }
 
             // Сначала отсортируем условия по времени, от меньшего к большему
             // чтобы гарантировать правильный порядок
@@ -230,11 +238,11 @@ if (empty($stuck_users)) {
             // =======================================================================
             // >>>>> НАЧАЛО ЛОГИКИ ОЧЕРЕДИ <<<<<
             // =======================================================================
-            // 1. Находим СЛЕДУЮЩИЙ по списку неотправленный триггер
+            // 1. Находим СЛЕДУЮЩИЙ по списку неотправленное условие (по UUID)
             $next_trigger_in_queue = null;
             foreach ($conditions as $condition) {
-                // Это наш кандидат? Он еще не в списке отправленных?
-                if (!in_array($condition['target'], $sent_notifications)) {
+                // Это наш кандидат? Его UUID еще не в списке отправленных?
+                if (!in_array($condition['uuid'], $sent_notifications)) {
                     // Да. Это он. Хватаем его и выходим из поиска. Нам нужен только первый.
                     $next_trigger_in_queue = $condition;
                     break;
@@ -290,6 +298,8 @@ if (empty($stuck_users)) {
                 $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
                 if (!empty($subscriberInfo)) $context = $subscriberInfo[0];
                 $context['chat_id'] = $user['chat_id'];
+                $context['id_bot'] = $user['id_bot']; // Explicitly set id_bot for replaceVariables
+                $context['id_scenario'] = $user['id_scenario']; // Add id_scenario for AI variables
 
                 $step = $notification_step_data_array[0];
 
@@ -337,8 +347,16 @@ if (empty($stuck_users)) {
                 // =======================================================================
                 // >>>>> НАЧАЛО ФИНАЛЬНОГО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
                 // =======================================================================
-                $message_text = replaceVariables($step['message_text'], $user['chat_id'], $context);
+                $message_text = VariableReplacer::replace($step, $user['chat_id'], $context, $user['id_bot'], $user['id_scenario']);
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
+
+                logEvent("Отправляем relative trigger уведомление", [
+                    'chat_id' => $user['chat_id'],
+                    'trigger_uuid' => $next_trigger_in_queue['uuid'],
+                    'target_block' => $next_trigger_in_queue['target'],
+                    'original_text' => $step['message_text'],
+                    'replaced_text' => $message_text
+                ]);
 
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
 
@@ -346,8 +364,8 @@ if (empty($stuck_users)) {
                     $new_notification_id = $sent_message['result']['message_id'];
                     logEvent("Уведомление для 'залипшего' успешно отправлено", ['chat_id' => $user['chat_id'], 'message_id' => $new_notification_id]);
 
-                    // Добавляем ID сработавшего триггера в массив
-                    $sent_notifications[] = $best_notification_target;
+                    // Добавляем UUID сработавшего условия в массив
+                    $sent_notifications[] = $next_trigger_in_queue['uuid'];
                     
                     // Save to fsm_states_history
                     $notification_step_data = $notification_step_data_array[0];
@@ -546,11 +564,20 @@ if (empty($tasks)) {
 
                         // Format booking datetime in user-friendly bot timezone format
                         $booking_formatted = $booking_dt->format('d.m.Y в H:i');
-                        $context = array_merge($user_data, ['booking_datetime' => $booking_formatted]);
-                        $message_text = replaceVariables($step['message_text'], $task['chat_id'], $context);
+                        $context = array_merge($user_data, [
+                            'booking_datetime' => $booking_formatted, 
+                            'id_bot' => $task['id_bot'],
+                            'id_scenario' => $task['id_scenario']
+                        ]);
+                        $message_text = VariableReplacer::replace($step, $task['chat_id'], $context, $task['id_bot'], $task['id_scenario']);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
-                        logEvent('Отправляем напоминание. ', ['chat_id' => $task['chat_id'], 'target_step' => $condition['target'], 'step' => $step]);
+                        logEvent('Отправляем absolute trigger напоминание', [
+                            'chat_id' => $task['chat_id'], 
+                            'target_step' => $condition['target'], 
+                            'original_text' => $step['message_text'],
+                            'replaced_text' => $message_text
+                        ]);
                         $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
 
                         if ($sent_message && isset($sent_message['result']['message_id'])) {
@@ -667,51 +694,3 @@ if (empty($tasks)) {
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';
 // logEvent("--- [CRON END] Работа скрипта завершена. ---");
-/**
- * ===================================================================
- *  БЛОК 4: ВСПОМОГАТЕЛЬНАЯ ФУНКЦИЯ
- * ===================================================================
- */
-function replaceVariables($text, $chat_id, $context = [])
-{
-    if (strpos($text, '{') === false) {
-        return $text;
-    }
-
-    global $objSubscribers, $id_bot_from_webhook;
-
-    $id_bot = isset($context['id_bot']) ? $context['id_bot'] : null;
-
-    $replacements = [];
-
-    if ($id_bot) {
-        $subscriber_data = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot);
-        if (!empty($subscriber_data)) {
-            $subscriber_data = $subscriber_data[0];
-
-            $replacements['{first_name}'] = isset($subscriber_data['first_name']) ? $subscriber_data['first_name'] : '';
-            $replacements['{last_name}']  = isset($subscriber_data['last_name']) ? $subscriber_data['last_name'] : '';
-            $replacements['{username}']   = isset($subscriber_data['user_name']) ? $subscriber_data['user_name'] : '';
-            $replacements['{chat_id}']    = $chat_id;
-
-            if (!empty($subscriber_data['custom_variables'])) {
-                $custom_vars = json_decode($subscriber_data['custom_variables'], true);
-                if (is_array($custom_vars)) {
-                    foreach ($custom_vars as $key => $value) {
-                        $replacements['{' . $key . '}'] = $value;
-                    }
-                }
-            }
-        }
-    }
-
-    if (!empty($context)) {
-        foreach ($context as $key => $value) {
-            if (!isset($replacements['{' . $key . '}'])) {
-                $replacements['{' . $key . '}'] = $value;
-            }
-        }
-    }
-
-    return str_replace(array_keys($replacements), array_values($replacements), $text);
-}

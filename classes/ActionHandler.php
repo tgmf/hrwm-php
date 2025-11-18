@@ -78,8 +78,30 @@ class ActionHandler
                 $contextToInject['booking_time_start'] = date('H:i', $startTime);
                 $contextToInject['booking_time_end'] = date('H:i', $endTime);
             }
+            
+            // Save booking variables to scenario_variables (tag-ready for future scheduling tag support)
+            global $objFSM, $objHistory;
+            if (isset($objFSM) && isset($objHistory)) {
+                $stepData = isset($context['stepData']) ? $context['stepData'] : null;
+                $tag = $objHistory->resolveTag($stepData);
+                $objFSM->saveScenarioVariable($chat_id, $context['id_bot'], [
+                    'booking_status' => 'active',
+                    'booking_time_formatted' => $contextToInject['booking_time_formatted'],
+                    'booking_date' => $contextToInject['booking_date'],
+                    'booking_time_start' => $contextToInject['booking_time_start'],
+                    'booking_time_end' => $contextToInject['booking_time_end']
+                ], null, $tag);
+            }
         } else {
             $contextToInject['booking_status'] = 'none';
+            
+            // Save booking status to scenario_variables (tag-ready)
+            global $objFSM, $objHistory;
+            if (isset($objFSM) && isset($objHistory)) {
+                $stepData = isset($context['stepData']) ? $context['stepData'] : null;
+                $tag = $objHistory->resolveTag($stepData);
+                $objFSM->saveScenarioVariable($chat_id, $context['id_bot'], 'booking_status', 'none', $tag);
+            }
         }
         return $contextToInject;
     }
@@ -103,7 +125,20 @@ class ActionHandler
         $counts = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($counts) {
-            return ['cancellation_count' => (int)$counts['cancellation_count'], 'reschedule_count' => (int)$counts['reschedule_count']];
+            $contextToInject = ['cancellation_count' => (int)$counts['cancellation_count'], 'reschedule_count' => (int)$counts['reschedule_count']];
+            
+            // Save counters to scenario_variables (tag-ready for future scheduling tag support)
+            global $objFSM, $objHistory;
+            if (isset($objFSM) && isset($objHistory)) {
+                $stepData = isset($context['stepData']) ? $context['stepData'] : null;
+                $tag = $objHistory->resolveTag($stepData);
+                $objFSM->saveScenarioVariable($chat_id, $context['id_bot'], [
+                    'cancellation_count' => $contextToInject['cancellation_count'],
+                    'reschedule_count' => $contextToInject['reschedule_count']
+                ], null, $tag);
+            }
+            
+            return $contextToInject;
         }
         return ['cancellation_count' => 0, 'reschedule_count' => 0];
     }
@@ -257,6 +292,12 @@ class ActionHandler
         ));
 
         log_to_file("[incrementAttemptCounter] Incremented tag '{$tag_to_increment}' to {$tag_counters[$tag_to_increment]} for chat_id={$chat_id}");
+        
+        // Save attempt count to scenario_variables (tag-specific)
+        global $objFSM;
+        if (isset($objFSM)) {
+            $objFSM->saveScenarioVariable($chat_id, $id_bot, 'attempt_count', $tag_counters[$tag_to_increment], $tag_to_increment);
+        }
 
         return true;
     }
@@ -320,6 +361,16 @@ class ActionHandler
                     $final_text = $verdict['text']; break; 
                 }
             }
+        }
+        
+        // Save results to scenario_variables (tag-specific)
+        global $objFSM;
+        if (isset($objFSM)) {
+            $tag = $this->objHistory->resolveTag($stepData);
+            $objFSM->saveScenarioVariable($chat_id, $id_bot, [
+                'total_score' => $totalScore,
+                'results' => trim($final_text)
+            ], null, $tag);
         }
         
         return array(
@@ -391,6 +442,17 @@ class ActionHandler
             $ai_strengths = $ai_assessment_data['strengths'] ?? '';
             $ai_weaknesses = $ai_assessment_data['weaknesses'] ?? '';
             $ai_questions_data = $ai_assessment_data['questions'] ?? array();
+            
+            // Save AI assessment to scenario_variables (tag-specific: primary_tag)
+            global $objFSM;
+            if (isset($objFSM)) {
+                $objFSM->saveScenarioVariable($chat_id, $id_bot, [
+                    'ai_overall_score' => $ai_overall_score,
+                    'ai_verdict' => $ai_verdict,
+                    'ai_strengths' => $ai_strengths,
+                    'ai_weaknesses' => $ai_weaknesses
+                ], null, $primary_tag);
+            }
         }
 
         // --- ПОЛУЧЕНИЕ ИСТОРИИ ОТВЕТОВ ---
@@ -584,6 +646,16 @@ class ActionHandler
         }
 
         $final_text = implode("\n", $questionnaire_parts);
+        
+        // Save questionnaire and total_score to scenario_variables (tag-specific)
+        global $objFSM;
+        if (isset($objFSM)) {
+            $tag = $this->objHistory->resolveTag($stepData);
+            $objFSM->saveScenarioVariable($chat_id, $id_bot, [
+                'questionnaire' => $final_text,
+                'total_score' => $totalScore
+            ], null, $tag);
+        }
 
         // BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets)
         if ($save_to_sheets && $spreadsheet_data !== null) {
@@ -1303,8 +1375,6 @@ class ActionHandler
             // Get fresh connection after long AI call
             $pdo = $this->objHistory->objDatabase->getFreshConnection();
             
-            $updatedCount = 0;
-            
             foreach ($userAnswers as $answer) {
                 // Use state_key as the question identifier
                 $questionKey = (string)$answer['state_key'];
@@ -1324,9 +1394,7 @@ class ActionHandler
                     $checkStmt->execute([':id' => $answer['id']]);
                     $existingRecord = $checkStmt->fetch(PDO::FETCH_ASSOC);
                     
-                    if ($existingRecord) {
-                        log_to_file("[ActionHandler] Record EXISTS before update: id={$existingRecord['id']}, current ai_score={$existingRecord['ai_score']}, current ai_comment=" . (empty($existingRecord['ai_comment']) ? 'NULL' : 'has value'));
-                    } else {
+                    if (!$existingRecord) {
                         log_to_file("[ActionHandler] ⚠️ WARNING: Record with id={$answer['id']} does NOT exist in fsm_states_history!");
                         continue; // Skip this one
                     }
@@ -1341,14 +1409,6 @@ class ActionHandler
                         ':id' => $answer['id']
                     ]);
                     
-                    $rowCount = $stmt->rowCount();
-                    
-                    if ($rowCount > 0) {
-                        $updatedCount++;
-                        log_to_file("[ActionHandler] ✅ Successfully updated history ID {$answer['id']} with AI score: {$aiScore}");
-                    } else {
-                        log_to_file("[ActionHandler] ⚠️ UPDATE returned 0 rows for ID {$answer['id']} - values may already be the same");
-                    }
                 } else {
                     log_to_file("[ActionHandler] ⚠️ No AI assessment found for state_key '{$questionKey}'");
                 }

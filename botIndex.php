@@ -749,7 +749,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     // Если это ОБЫЧНЫЙ ШАГ
-    $message_text = replaceVariables($nextStepData['message_text'], $chat_id, $runtime_context);
+    $message_text = VariableReplacer::replace($nextStepData, $chat_id, $runtime_context, $id_bot_from_webhook, $id_scenario);
     $keyboard = !empty($nextStepData['keyboard_json']) ? json_decode($nextStepData['keyboard_json'], true) : null;
 
     $sent_message = null;
@@ -1003,75 +1003,3 @@ function getTargetFromCallback($data)
     return array($target_state_key, 'scenario', null);
 }
 
-/**
- * Находит переменные и заменяет их на реальные значения.
- * Теперь умеет работать с любыми переменными, переданными в контексте.
- *
- * @param string $text Текст для обработки.
- * @param int    $chat_id ID пользователя в Telegram.
- * @param array  $context Массив с дополнительными данными ['variable_key' => 'value'].
- * @return string Обработанный текст.
- */
-function replaceVariables($text, $chat_id, $context = [])
-{
-    // Если в тексте нет фигурных скобок, ничего не делаем для экономии ресурсов
-    if (strpos($text, '{') === false) {
-        return $text;
-    }
-
-    global $objSubscribers, $id_bot_from_webhook;
-
-    // Начинаем с пустого массива для всех замен
-    $replacements = [];
-
-    // Загружаем данные подписчика (имя, фамилия и т.д.)
-    $subscriber_data = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
-    if (!empty($subscriber_data)) {
-        $subscriber_data = $subscriber_data[0];
-        $replacements['{first_name}'] = isset($subscriber_data['first_name']) ? $subscriber_data['first_name'] : '';
-        $replacements['{last_name}']  = isset($subscriber_data['last_name']) ? $subscriber_data['last_name'] : '';
-        $replacements['{username}']   = isset($subscriber_data['user_name']) ? $subscriber_data['user_name'] : '';
-        $replacements['{chat_id}']    = $chat_id;
-
-        // Добавляем кастомные переменные из JSON, если они есть
-        // --- Логируем обработку кастомных переменных ---
-        if (!empty($subscriber_data['custom_variables'])) {
-            // json_decode возвращает null в случае ошибки
-            $custom_vars = json_decode($subscriber_data['custom_variables'], true);
-            if (is_array($custom_vars)) {
-                foreach ($custom_vars as $key => $value) {
-                    $replacements['{' . $key . '}'] = $value;
-                }
-            } else {
-                // Улика: "Битый JSON в базе"
-                logEvent(
-                    "replaceVariables: Не удалось распарсить JSON кастомных переменных из базы!",
-                    ['raw_json' => $subscriber_data['custom_variables']],
-                    'WARNING' // WARNING, т.к. это проблема с данными, а не с кодом
-                );
-            }
-        }
-    } else {
-        // Улика: "Подписчик не найден"
-        logEvent("replaceVariables: Не удалось загрузить данные подписчика для замены переменных.", [], 'WARNING');
-    }
-
-    // Добавляем переменные из переданного контекста (самый важный шаг!)
-    // Это добавит {total_score}, {user_answer} и т.д.
-    if (!empty($context)) {
-        foreach ($context as $key => $value) {
-            // Ключ уже без скобок, добавляем их
-            // Проверяем, что значение не массив (иначе будет "Array to string conversion")
-            if (is_array($value)) {
-                $replacements['{' . $key . '}'] = json_encode($value, JSON_UNESCAPED_UNICODE);
-            } else {
-                $replacements['{' . $key . '}'] = $value;
-            }
-        }
-    }
-
-    // Выполняем все замены за один раз
-    $final_text = str_replace(array_keys($replacements), array_values($replacements), $text);
-
-    return $final_text;
-}
