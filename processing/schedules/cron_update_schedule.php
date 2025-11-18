@@ -2,6 +2,10 @@
 // Файл: /.../processing/schedules/cron_update_schedule.php
 // Этот файл запускается по расписанию (крон)
 
+// Set execution limits to prevent timeout
+set_time_limit(300); // 5 minutes max
+ini_set('memory_limit', '256M'); // Increase memory limit
+
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
@@ -10,6 +14,9 @@ require_once __DIR__ . '/../../log_rotation.php';
 
 // Определяем путь к файлу лога
 $log_file_path = __DIR__ . '/cron_log.txt';
+
+// Redirect error_log to our cron log file
+ini_set('error_log', $log_file_path);
 
 // Функция для логирования с автоматической ротацией
 function cron_log($message) {
@@ -67,8 +74,12 @@ try {
             continue;
         }
 
-        // 5. Вызываем наш главный метод из ScheduleReporter, который сделает всю работу
-        $reporter->generateReportForGroup($token, $group_id, 'week');
+        try {
+            // 5. Вызываем наш главный метод из ScheduleReporter, который сделает всю работу
+            $reporter->generateReportForGroup($token, $group_id, 'week');
+        } catch (Exception $e) {
+            cron_log("ОШИБКА при генерации отчета для группы {$group_id}: " . $e->getMessage());
+        }
         
         // Добавим небольшую паузу между отправками, чтобы не превышать лимиты Telegram
         sleep(1); 
