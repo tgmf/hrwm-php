@@ -345,18 +345,10 @@ if (empty($stuck_users)) {
                 }
 
                 // =======================================================================
-                // >>>>> НАЧАЛО ФИНАЛЬНОГО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
+                // >>>>> НАЧАЛО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
                 // =======================================================================
                 $message_text = VariableReplacer::replace($step, $user['chat_id'], $context, $user['id_bot'], $user['id_scenario']);
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
-
-                logEvent("Отправляем relative trigger уведомление", [
-                    'chat_id' => $user['chat_id'],
-                    'trigger_uuid' => $next_trigger_in_queue['uuid'],
-                    'target_block' => $next_trigger_in_queue['target'],
-                    'original_text' => $step['message_text'],
-                    'replaced_text' => $message_text
-                ]);
 
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
 
