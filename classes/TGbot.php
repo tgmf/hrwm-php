@@ -234,7 +234,7 @@ private function apiRequest($method, $token, $data = array())
         if ($reply_markup) {
             $params['reply_markup'] = json_encode($reply_markup);
         }
-        return $this->sendRequest($token, 'editMessageMedia', $params);
+        return $this->apiRequest('editMessageMedia', $token, $params);
     }	
 
     /**
