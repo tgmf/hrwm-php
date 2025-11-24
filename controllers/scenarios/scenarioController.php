@@ -1,4 +1,5 @@
 <?php
+// scenarioController.php
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 if (!function_exists('array_column')) {
@@ -28,8 +29,6 @@ if (!function_exists('array_column')) {
 }
 
 header('Content-Type: text/html; charset=utf-8');
-
-// scenarioController.php
 
 // переменная для включения отладочного режима
 $ViewAll = 0; // ← включай/выключай отладку тут 

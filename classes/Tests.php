@@ -16,7 +16,7 @@ class Tests extends Base
 		
 		// определяем таблицы из конфига 
 		$this->tabletests = $this->getFromConfig('tables.tests'); 
-		$this->tablebots = $this->getFromConfig('tables.bots');
+		$this->tableBots = $this->getFromConfig('tables.bots');
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios');
 		$this->tableTest = $this->getFromConfig('tables.test');
 		
@@ -44,13 +44,7 @@ class Tests extends Base
             $this->objDatabase->Query($query, $params, 0, 0);
         }
     }
-
-
-
   
-    // ===================================================================
-    // ИСПРАВЛЕННЫЙ МЕТОД: uploadTest, который принимает массив $vars.
-    // ===================================================================
     public function uploadTest(
         $choice_status, $include_status, $id_test, $id_user, $id_scenario, $id_bot,
         $text, $message_text, $keyboard_json, $state_key, $next_state,
@@ -1062,7 +1056,7 @@ public function setViewStatusByFilterInTests(
             $query_bot_info = "
                 SELECT b.id_bot, b.bot_name_user, b.bot_name_tg
                 FROM {$this->tableScenarios} s
-                JOIN {$this->tablebots} b ON s.id_bot = b.id_bot
+                JOIN {$this->tableBots} b ON s.id_bot = b.id_bot
                 WHERE s.id_scenario = :id_scenario LIMIT 1
             ";
             $params_bot = ['id_scenario' => $scenario_id];
