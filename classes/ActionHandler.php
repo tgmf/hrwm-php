@@ -65,7 +65,7 @@ class ActionHandler
             $contextToInject['booking_status'] = 'active';
         
             // Get bot timezone for this schedule
-            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objBots);
+            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
 
             // Convert UTC times from DB to bot timezone for display
             $startTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_start'], $bot_timezone);
@@ -77,13 +77,43 @@ class ActionHandler
                 $contextToInject['booking_time_start'] = $startTime_dt->format('H:i');
                 $contextToInject['booking_time_end'] = $endTime_dt->format('H:i');
             } else {
-                // Fallback if timezone conversion fails
-                $startTime = strtotime($current_booking['slot_time_start']);
-                $endTime = strtotime($current_booking['slot_time_end']);
-                $contextToInject['booking_time_formatted'] = date('d.m.Y в H:i', $startTime);
-                $contextToInject['booking_date'] = date('Y-m-d', $startTime);
-                $contextToInject['booking_time_start'] = date('H:i', $startTime);
-                $contextToInject['booking_time_end'] = date('H:i', $endTime);
+                // Fallback if timezone conversion fails - use bot timezone if available, otherwise UTC
+                logEvent('Timezone conversion failed, using fallback', [
+                    'bot_timezone' => $bot_timezone ?? 'UTC',
+                    'startTime_dt' => $startTime_dt,
+                    'endTime_dt' => $endTime_dt
+                ], 'WARNING');
+                
+                if (!empty($bot_timezone)) {
+                    try {
+                        $tz = new DateTimeZone($bot_timezone);
+                        $start_dt = new DateTime($current_booking['slot_time_start'], new DateTimeZone('UTC'));
+                        $end_dt = new DateTime($current_booking['slot_time_end'], new DateTimeZone('UTC'));
+                        $start_dt->setTimezone($tz);
+                        $end_dt->setTimezone($tz);
+                        
+                        $contextToInject['booking_time_formatted'] = $start_dt->format('d.m.Y в H:i');
+                        $contextToInject['booking_date'] = $start_dt->format('Y-m-d');
+                        $contextToInject['booking_time_start'] = $start_dt->format('H:i');
+                        $contextToInject['booking_time_end'] = $end_dt->format('H:i');
+                    } catch (Exception $e) {
+                        // If all else fails, use UTC
+                        $startTime = strtotime($current_booking['slot_time_start']);
+                        $endTime = strtotime($current_booking['slot_time_end']);
+                        $contextToInject['booking_time_formatted'] = gmdate('d.m.Y в H:i', $startTime);
+                        $contextToInject['booking_date'] = gmdate('Y-m-d', $startTime);
+                        $contextToInject['booking_time_start'] = gmdate('H:i', $startTime);
+                        $contextToInject['booking_time_end'] = gmdate('H:i', $endTime);
+                    }
+                } else {
+                    // No timezone available, use UTC
+                    $startTime = strtotime($current_booking['slot_time_start']);
+                    $endTime = strtotime($current_booking['slot_time_end']);
+                    $contextToInject['booking_time_formatted'] = gmdate('d.m.Y в H:i', $startTime);
+                    $contextToInject['booking_date'] = gmdate('Y-m-d', $startTime);
+                    $contextToInject['booking_time_start'] = gmdate('H:i', $startTime);
+                    $contextToInject['booking_time_end'] = gmdate('H:i', $endTime);
+                }
             }
         
             logEvent('Booking status injected', [
@@ -133,15 +163,23 @@ class ActionHandler
             false
         );
 
+        // Prepare counter values (from DB or defaults)
         if ($counts) {
-            $contextToInject = ['cancellation_count' => (int)$counts['cancellation_count'], 'reschedule_count' => (int)$counts['reschedule_count']];
-            
-            // Save counters to scenario_variables
-            $contextToInject = $this->objVariableManager->set($contextToInject, $chat_id, $id_bot, $tag);
-            
-            return $contextToInject;
+            $contextToInject = [
+                'cancellation_count' => (int)$counts['cancellation_count'], 
+                'reschedule_count' => (int)$counts['reschedule_count']
+            ];
+        } else {
+            $contextToInject = [
+                'cancellation_count' => 0, 
+                'reschedule_count' => 0
+            ];
         }
-        return ['cancellation_count' => 0, 'reschedule_count' => 0];
+        
+        // Save counters to scenario_variables (whether from DB or defaults)
+        $contextToInject = $this->objVariableManager->set($contextToInject, $chat_id, $id_bot, $tag);
+        
+        return $contextToInject;
     }
 
     // ===================================================================
@@ -467,17 +505,16 @@ class ActionHandler
 
         // --- ПОЛУЧЕНИЕ AI ASSESSMENT DATA (only if saving to sheets) ---
         $ai_assessment_data = [];
-        $ai_vars = ['ai_overall_score' => 0, 'ai_verdict' => '', 'ai_strengths' => '', 'ai_weaknesses' => ''];
         
         if ($save_to_sheets) {
             $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $stepData, false);
             
             // Prepare AI vars for later merging (don't save yet - will save together with questionnaire)
             $ai_vars = [
-                'ai_overall_score' => $ai_assessment_data['ai_overall_score'],
-                'ai_verdict' => $ai_assessment_data['ai_verdict'],
-                'ai_strengths' => $ai_assessment_data['ai_strengths'],
-                'ai_weaknesses' => $ai_assessment_data['ai_weaknesses']
+                'ai_overall_score' => $ai_assessment_data['ai_overall_score'] ?? 0,
+                'ai_verdict' => $ai_assessment_data['ai_verdict'] ?? '',
+                'ai_strengths' => $ai_assessment_data['ai_strengths'] ?? '',
+                'ai_weaknesses' => $ai_assessment_data['ai_weaknesses'] ?? ''
             ];
         }
 
@@ -653,10 +690,10 @@ class ActionHandler
         if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
             $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
             $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
-            $questionnaire_parts[] = "📌<b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
+            $questionnaire_parts[] = "📌 <b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
         } else {
             // ✅ Show failure status in questionnaire text too
-            $questionnaire_parts[] = "📌<b>Статус:</b> Не прошел отбор";
+            $questionnaire_parts[] = "📌 <b>Статус:</b> Не прошел отбор";
         }
 
         if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
@@ -680,8 +717,10 @@ class ActionHandler
             'total_score' => $totalScore
         ];
         
-        // Merge AI variables if they were loaded
-        $vars_to_set = array_merge($vars_to_set, $ai_vars);
+        // Merge AI variables ONLY if they were actually loaded (save_to_sheets enabled)
+        if ($save_to_sheets && !empty($ai_assessment_data)) {
+            $vars_to_set = array_merge($vars_to_set, $ai_vars);
+        }
         
         // Save all variables together to scenario_variables
         $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
@@ -720,45 +759,6 @@ class ActionHandler
         // IMPORTANT: Return the variables so botIndex can merge into context
         return $saved_vars;
     }
- 
-    /**
-     * Process action params through VariableManager to replace variables and tags.
-     * Ensures consistent variable/tag replacement across message templates AND action parameters.
-     * 
-     * @param array $params Raw action params that may contain {variables} and {tag:step} references
-     * @param array $context Full context with user data, scenario settings, etc.
-     * @return array Processed params with all variables/tags replaced
-     */
-    private function processActionParams($params, $context)
-    {
-        if (empty($params) || !is_array($params)) {
-            return $params;
-        }
-
-        $processed = [];
-        foreach ($params as $key => $value) {
-            if (is_string($value)) {
-                // Replace variables and tags in string params
-                $temp_step = ['message_text' => $value];
-                $processed[$key] = $this->objVariableManager->replaceVarsInText(
-                    $temp_step,
-                    $context['chat_id'] ?? null,
-                    $context,
-                    null, // objSubscribers not available in actions, but context has user data
-                    $this->objHistory,
-                    $context['id_bot'] ?? null
-                );
-            } elseif (is_array($value)) {
-                // Recursively process nested arrays
-                $processed[$key] = $this->processActionParams($value, $context);
-            } else {
-                // Keep non-string values as-is (booleans, integers, etc.)
-                $processed[$key] = $value;
-            }
-        }
-
-        return $processed;
-    }
 
     public function notifyAdmins($params_for_action)
     {
@@ -768,22 +768,32 @@ class ActionHandler
         }
 
         $context = $params_for_action['context'];
+        $stepData = $params_for_action['stepData'] ?? null;
         
         // Process ALL action params through VariableManager (replaces variables AND tags)
-        $processed_params = $this->processActionParams($params_for_action['params'], $context);
+        $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
         
         $template = !empty($processed_params['message_template']) ? $processed_params['message_template'] : '';
         
+        // Use stepData for proper tag resolution
+        $step_for_replacement = $stepData ?? ['message_text' => $template];
+        $original_message_text = $step_for_replacement['message_text'] ?? null;
+        $step_for_replacement['message_text'] = $template;
+        
         // Replace variables in message template
-        $stepData = ['message_text' => $template];
         $message_to_send = $this->objVariableManager->replaceVarsInText(
-            $stepData,
+            $step_for_replacement,
             $context['chat_id'] ?? null,
             $context,
             null, // objSubscribers not available here, but context has user data
             $this->objHistory,
             $context['id_bot'] ?? null
         );
+        
+        // Restore original message_text
+        if ($original_message_text !== null) {
+            $step_for_replacement['message_text'] = $original_message_text;
+        }
 
         // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
@@ -855,10 +865,14 @@ class ActionHandler
             // Send typing action to Telegram to indicate processing
             $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
             
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: START for chat_id=' . $chat_id . ', id_scenario=' . $id_scenario);
+            
             // Get user's answers from history
             $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true, $stepData);
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: getUserAnswers returned ' . count($userAnswers) . ' answers');
+            
             if (empty($userAnswers)) {
-                log_to_file('[ActionHandler] assessQuestionnaireWithAi: No user answers found.');
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - No user answers found.');
                 return ['ai_assessment_error' => 'No answers to assess'];
             }
             
@@ -870,24 +884,29 @@ class ActionHandler
             $completePrompt = $this->buildAIPrompt($userAnswers);
             
             // Call AI based on model selection
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Calling AI model...');
             $aiResult = $this->callAIModel($params_for_action, $completePrompt);
             
             if (!$aiResult['success']) {
-                log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call failed - ' . $aiResult['error']);
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - AI call failed: ' . $aiResult['error']);
                 return ['ai_assessment_error' => $aiResult['error']];
             }
+            
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call successful, response length=' . strlen($aiResult['response'] ?? ''));
             
             // Parse JSON response with validation
             $assessmentData = $this->parseAIResponse($aiResult['response']);
             
             if ($assessmentData === null) {
-                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Failed to parse AI response as JSON.');
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - Failed to parse AI response as JSON.');
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Raw response (first 500 chars): ' . substr($aiResult['response'] ?? '', 0, 500));
                 return ['ai_assessment_error' => 'Invalid AI response format'];
             }
         
             // Validate JSON structure
             if (!isset($assessmentData['overall_score']) || !isset($assessmentData['questions'])) {
-                log_to_file('[ActionHandler] assessQuestionnaireWithAi: JSON missing required fields.');
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - JSON missing required fields.');
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Available keys: ' . implode(', ', array_keys($assessmentData)));
                 return ['ai_assessment_error' => 'AI response missing required data'];
             }
             
@@ -900,6 +919,8 @@ class ActionHandler
             // Flatten data for easy variable access in scenarios
             $flattenedData = $this->objHistory->flattenAssessmentData($assessmentData);
             
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: flattenedData keys=' . implode(', ', array_keys($flattenedData)));
+            
             // Save flattened AI assessment data to scenario_variables
             $tag = $this->objHistory->resolveTag($stepData);
             
@@ -908,13 +929,18 @@ class ActionHandler
                 $flattenedData
             );
             
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: About to save vars_to_set with keys=' . implode(', ', array_keys($vars_to_set)) . ' for tag=' . $tag);
+            
             $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+            
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: VariableManager returned keys=' . implode(', ', array_keys($saved_vars ?: [])));
             
             // IMPORTANT: Return the variables so botIndex can merge into context
             return $saved_vars;
             
         } catch (Exception $e) {
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Exception - ' . $e->getMessage());
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: EXCEPTION CAUGHT - ' . $e->getMessage());
+            log_to_file('[ActionHandler] assessQuestionnaireWithAi: Exception trace: ' . $e->getTraceAsString());
             return ['ai_assessment_error' => 'System error: ' . $e->getMessage()];
         }
     }
@@ -1294,11 +1320,7 @@ class ActionHandler
         $context = $params_for_action['context'] ?? [];
         $google_credentials = $context['google_credentials'] ?? null;
         $google_location = $context['google_location'] ?? null;
-        
-        // Debug log to verify credentials are loaded
-        log_to_file('[ActionHandler] callAIModel: google_credentials present: ' . (!empty($google_credentials) ? 'YES' : 'NO (will fallback to credentials.json)'));
-        log_to_file('[ActionHandler] callAIModel: google_location: ' . ($google_location ?? 'NOT SET (will use default us-central1)'));
-        
+
         switch ($model) {
             case 'gemini-2.5-pro':
                 require_once(__DIR__ . '/ai_models/GeminiConnector.php');
@@ -1655,5 +1677,53 @@ class ActionHandler
         }
         
         return true;
+    }
+ 
+    /**
+     * Process action params through VariableManager to replace variables and tags.
+     * Ensures consistent variable/tag replacement across message templates AND action parameters.
+     * 
+     * @param array $params Raw action params that may contain {variables} and {tag:step} references
+     * @param array $context Full context with user data, scenario settings, etc.
+     * @param array $stepData Step data for proper tag resolution
+     * @return array Processed params with all variables/tags replaced
+     */
+    private function processActionParams($params, $context, $stepData = null)
+    {
+        if (empty($params) || !is_array($params)) {
+            return $params;
+        }
+
+        $processed = [];
+        foreach ($params as $key => $value) {
+            if (is_string($value)) {
+                // Replace variables and tags in string params
+                $temp_step = $stepData ?? ['message_text' => $value];
+                $original_text = $temp_step['message_text'] ?? null;
+                $temp_step['message_text'] = $value;
+                
+                $processed[$key] = $this->objVariableManager->replaceVarsInText(
+                    $temp_step,
+                    $context['chat_id'] ?? null,
+                    $context,
+                    null, // objSubscribers not available in actions, but context has user data
+                    $this->objHistory,
+                    $context['id_bot'] ?? null
+                );
+                
+                // Restore original message_text if stepData was provided
+                if ($stepData && $original_text !== null) {
+                    $temp_step['message_text'] = $original_text;
+                }
+            } elseif (is_array($value)) {
+                // Recursively process nested arrays
+                $processed[$key] = $this->processActionParams($value, $context, $stepData);
+            } else {
+                // Keep non-string values as-is (booleans, integers, etc.)
+                $processed[$key] = $value;
+            }
+        }
+
+        return $processed;
     }
 }

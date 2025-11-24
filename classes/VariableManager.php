@@ -61,6 +61,11 @@ class VariableManager extends Base
         // Write back to DB
         $this->writeVarsToDB($chat_id, $id_bot, $all_vars);
         
+        // Debug: Check what's in all_vars after write
+        if (isset($all_vars[$tag]['ai_assessment'])) {
+            logEvent('[VariableManager] set: ai_assessment WAS WRITTEN to tag=' . $tag . ', length=' . strlen($all_vars[$tag]['ai_assessment']));
+        }
+        
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
             'count' => count($variables),
@@ -147,7 +152,8 @@ class VariableManager extends Base
         }
 
         // Replace all variables in one pass
-        return str_replace(array_keys($replacements), array_values($replacements), $text);
+        // Use strtr() instead of str_replace() to preserve UTF-8 multibyte characters (emojis)
+        return strtr($text, $replacements);
     }
 
     /**
@@ -222,12 +228,26 @@ class VariableManager extends Base
         ], false, true);
         
         if (empty($result) || empty($result['scenario_variables'])) {
+            logEvent('[VariableManager] readVarsFromDB: No data found for chat_id=' . $chat_id);
             return [];
         }
         
         $all_vars = json_decode($result['scenario_variables'], true);
         if (!is_array($all_vars)) {
             return [];
+        }
+        
+        // Debug: Check if ai_assessment exists in what we read
+        $has_ai = false;
+        foreach ($all_vars as $tagName => $tagVars) {
+            if (isset($tagVars['ai_assessment'])) {
+                $has_ai = true;
+                logEvent('[VariableManager] readVarsFromDB: Found ai_assessment in tag=' . $tagName . ', length=' . strlen($tagVars['ai_assessment']));
+                break;
+            }
+        }
+        if (!$has_ai) {
+            logEvent('[VariableManager] readVarsFromDB: NO ai_assessment found in any tag, tags=' . implode(',', array_keys($all_vars)));
         }
         
         // Return only specific tag's variables if tag provided
@@ -254,6 +274,11 @@ class VariableManager extends Base
         }
         
         $json = json_encode($all_vars, JSON_UNESCAPED_UNICODE);
+        
+        // Debug: Verify JSON encoding
+        if (strpos($json, 'ai_assessment') !== false) {
+            logEvent('[VariableManager] writeVarsToDB: JSON contains ai_assessment, json_length=' . strlen($json) . ', error=' . json_last_error_msg());
+        }
         
         $query = "UPDATE {$this->tableFsmSubscribers} 
                   SET scenario_variables = :vars 
@@ -340,8 +365,7 @@ class VariableManager extends Base
         if ($need_db && $objHistory) {
             $tag = $objHistory->resolveTag($stepData);
             $db_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
-            // DB values should take precedence over stale context values
-            $context = array_merge($context, $db_vars);
+            $context = array_merge($db_vars, $context);
         }
         
         return $context;

@@ -335,7 +335,12 @@ if (empty($stuck_users)) {
                                 'context' => $context
                             ];
 
-                            $actionHandler->{$functionName}($params_for_action);
+                            $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                            
+                            // Merge action results into context (e.g., booking status, AI scores)
+                            if (is_array($resultFromAction)) {
+                                $context = array_merge($context, $resultFromAction);
+                            }
 
                             if ($functionName === 'cancelBookingAction') {
                                 $sql_find_task = "SELECT id FROM trigger_queue WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending' LIMIT 1";
@@ -581,6 +586,33 @@ if (empty($tasks)) {
                             $context['chat_ids'] = $scenario_settings['chat_ids'] ?? null;
                             $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
                             $context['google_location'] = $scenario_settings['google_location'] ?? null;
+                        }
+                        
+                        // Execute actions on the target step (e.g., injectBookingStatus, notifyAdmins)
+                        $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
+                        if (!empty($actions_to_execute)) {
+                            $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule);
+                            
+                            foreach ($actions_to_execute as $action) {
+                                $functionName = isset($action['function']) ? $action['function'] : null;
+                                if ($functionName && method_exists($actionHandler, $functionName)) {
+                                    $params_for_action = [
+                                        'chat_id' => $task['chat_id'],
+                                        'id_bot' => $task['id_bot'],
+                                        'id_scenario' => $task['id_scenario'],
+                                        'stepData' => $step,
+                                        'params' => isset($action['params']) ? $action['params'] : [],
+                                        'context' => $context
+                                    ];
+                                    
+                                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                                    
+                                    // Merge action results into context
+                                    if (is_array($resultFromAction)) {
+                                        $context = array_merge($context, $resultFromAction);
+                                    }
+                                }
+                            }
                         }
                         
                         $message_text = $objVariableManager->replaceVarsInText($step, $task['chat_id'], $context, $objSubscribers, $objHistory, $task['id_bot']);

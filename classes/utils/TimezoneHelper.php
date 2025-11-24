@@ -10,6 +10,8 @@
  * - Input: Converts bot timezone to server timezone before saving to database
  */
 
+require_once __DIR__ . '/../../logger.php';
+
 class TimezoneHelper
 {
     /**
@@ -74,10 +76,16 @@ class TimezoneHelper
         }
         
         try {
-            $dt = new DateTime($server_datetime, new DateTimeZone(self::getServerTimezone()));
+            $server_tz = self::getServerTimezone();
+            $dt = new DateTime($server_datetime, new DateTimeZone($server_tz));
             $dt->setTimezone(new DateTimeZone($bot_timezone));
             return $dt;
         } catch (Exception $e) {
+            logEvent('TimezoneHelper: Conversion failed', [
+                'input' => $server_datetime,
+                'bot_tz' => $bot_timezone,
+                'error' => $e->getMessage()
+            ], 'ERROR');
             return null;
         }
     }
@@ -238,6 +246,7 @@ class TimezoneHelper
     {
         try {
             $pdo = self::getPDOFromObject($objDataOrPDO);
+            
             if ($pdo) {
                 $stmt = $pdo->prepare('SELECT b.timezone 
                                     FROM schedules s
@@ -247,12 +256,16 @@ class TimezoneHelper
                                     LIMIT 1');
                 $stmt->execute(['schedule_id' => $schedule_id]);
                 $result = $stmt->fetch(PDO::FETCH_ASSOC);
+                
                 if (!empty($result['timezone'])) {
                     return $result['timezone'];
                 }
             }
         } catch (Exception $e) {
-            // Fallback to server timezone
+            logEvent('getBotTimezoneFromScheduleId: Exception', [
+                'schedule_id' => $schedule_id,
+                'error' => $e->getMessage()
+            ], 'ERROR');
         }
         return self::getServerTimezone();
     }

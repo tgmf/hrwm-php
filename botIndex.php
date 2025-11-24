@@ -16,15 +16,6 @@ logEvent('[НАЧАЛО] Запуск вебхука');
 $raw_data = file_get_contents('php://input');
 $update = json_decode($raw_data, true);
 
-// Log the complete webhook data to see what Telegram sends
-logEvent('[DEBUG] Полные данные вебхука', [
-    'GET' => $_GET,
-    'POST' => $_POST,
-    'raw_input' => $raw_data,
-    'parsed_update' => $update,
-    'headers' => getallheaders()
-], 'INFO');
-
 if (empty($update)) {
     logEvent('Пришли пустые данные в webhook!', ['raw_data' => $raw_data], 'WARNING');
     exit('No data received.');
@@ -324,15 +315,17 @@ if ($user_input_text === '/start') {
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
-                    // Prepare context data for the next step
+                    // Prepare booking variables to add to context
                     $context = [
                         'booking_slot_id' => $slot_id,
                         'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
                     ];
-                    $primary_tag = $objHistory->resolveTag($context);
-                    $objVariableManager->set($context, $chat_id, $id_bot_from_webhook, $primary_tag);
+                    
+                    // Use tag from parent step (the schedule block that initiated this booking)
+                    $booking_tag = $objHistory->resolveTag($parentStepData);
+                    $objVariableManager->set($context, $chat_id, $id_bot_from_webhook, $booking_tag);
 
                     if ($next_state_key) {
                         processStep($next_state_key, 'scenario', null, $context);
@@ -493,9 +486,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     
                     // Save if: (1) has saveUserAnswer action, OR (2) save_all_steps_to_history is enabled
                     if ($hasSaveUserAnswer || $save_all_steps_to_history) {
-                        logEvent("Действие 'При уходе': Сохраняем шаг в историю.", [
-                            'reason' => $hasSaveUserAnswer ? 'saveUserAnswer action' : 'save_all_steps_to_history enabled'
-                        ]);
                         $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $userLeavingState, $id_user, $id_bot_from_webhook, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
                     }
@@ -520,78 +510,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     $objFSM->setCurrentState($chat_id, $id_bot_from_webhook, $state_key, $module_key, $module_id, null, $id_scenario);
 
     // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
-    // $subscriberResult = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
-    // if (!empty($subscriberResult)) {
-    //     $d = $subscriberResult[0];
-    //     if (!isset($context['first_name'])) $context['first_name'] = $d['first_name'];
-    // }
-
-    // $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-
-    // Get current_try_with_tag for context
-    // $current_try_with_tag = isset($fsmStateResult[0]['current_try_with_tag']) 
-    //     ? $fsmStateResult[0]['current_try_with_tag'] 
-    //     : null;
-
-    // Parse tag counters
-    // $tag_counters = [];
-    // if ($current_try_with_tag) {
-    //     $tag_counters = json_decode($current_try_with_tag, true);
-    //     if (!is_array($tag_counters)) {
-    //         $tag_counters = [];
-    //     }
-    // }
-    
-    // Get tag-specific attempt count for the current block
-    // $attempt_count = 0;
-    // if (!empty($tag_counters)) {
-    //     // Determine primary tag from newStep
-    //     $primary_tag = 'default';  // Fallback for untagged blocks
-    //     if (!empty($newStep['block_tags'])) {
-    //         $block_tags_array = json_decode($newStep['block_tags'], true);
-    //         if (!empty($block_tags_array) && is_array($block_tags_array)) {
-    //             $primary_tag = $block_tags_array[0];
-    //         }
-    //     }
-        
-    //     // Get counter for this specific tag
-    //     $attempt_count = isset($tag_counters[$primary_tag]) ? (int)$tag_counters[$primary_tag] : 0;
-    // }
-
-    // // Add to runtime context
-    // if (!isset($context['attempt_count'])) {
-    //     $context['attempt_count'] = $attempt_count;
-    // }
-
-    // Also add full tag counters for advanced usage
-    // if (!isset($context['tag_counters'])) $context['tag_counters'] = $tag_counters;
-
-    // Get AI assessment data if not already in context (using current step's tag)
-    // Check if ai_assessment is already populated (e.g., from assessQuestionnaireWithAi action)
-    // if (!isset($context['ai_assessment']) || empty($context['ai_assessment'])) {
-    //     // Always pass $newStep - it will use router's tag if present, or fall back to 'default'
-    //     $ai_assessment = $objHistory->getAIAssessmentForTry(
-    //         $chat_id, 
-    //         $id_bot_from_webhook, 
-    //         $id_scenario, 
-    //         $newStep  // Router with tag will use it; router without tag uses 'default'
-    //     );
-        
-    //     if (!empty($ai_assessment['ai_assessment'])) {
-    //         $context = array_merge($context, $ai_assessment);
-    //     }
-    // }
- 
-    // // Get total score for current step's tag
-    // if (!isset($context['total_score'])) {
-    //     // Always pass $newStep - it will use router's tag if present, or fall back to 'default'
-    //     $context['total_score'] = $objHistory->getTotalScoreForTry(
-    //         $chat_id, 
-    //         $id_scenario, 
-    //         $newStep  // Router with tag will use it; router without tag uses 'default'
-    //     );
-    // }
-
     $context['chat_id'] = $chat_id;
     $context['id_bot'] = $id_bot_from_webhook;
 
@@ -631,17 +549,12 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 
     // ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ
     $actionsOnEnter = !empty($newStep['actions_json']) ? json_decode($newStep['actions_json'], true) : [];
-    if (!empty($actionsOnEnter)) {
-        logEvent("Начинаем выполнение действий шага", ['actions_count' => count($actionsOnEnter)]);
-    }
-
     $longestActionDuration = 0; // NEW: Track longest action execution time
 
     foreach ($actionsOnEnter as $action) {
         $hook = $action['hook'] ?? 'process'; // По умолчанию считаем 'process'
 
         // Выполняем действия, КРОМЕ валидации и действий 'after_send'.
-        // TODO: universal switcher?
         if ($hook !== 'validate' && $hook !== 'after_send') {
 
             $functionName = $action['function'] ?? null;
@@ -676,8 +589,13 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                 if (is_array($resultFromAction)) {
                     logEvent(
                         "Действие '{$functionName}' вернуло результат. Обновляем контекст.",
+                        ['returned_keys' => array_keys($resultFromAction), 'returned_count' => count($resultFromAction)]
                     );
                     $context = array_merge($context, $resultFromAction);
+                    logEvent(
+                        "Контекст после merge содержит ключи: " . implode(', ', array_keys($context)),
+                        ['context_count' => count($context)]
+                    );
                 }
             }
         } else {

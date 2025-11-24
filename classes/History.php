@@ -152,7 +152,6 @@ class History extends Base
             ], 'WARNING');
         }
 
-        logEvent('buildHistoryData called', $type_text);
         $history = array(
             'id_user' => $id_user,
             'id_bot' => $id_bot,
@@ -457,10 +456,10 @@ class History extends Base
     public function flattenAssessmentData($assessmentData)
     {
         $flattened = [
-            'ai_overall_score' => $assessmentData['ai_overall_score'] ?? 0,
-            'ai_verdict' => $assessmentData['ai_verdict'] ?? '',
-            'ai_strengths' => $assessmentData['ai_strengths'] ?? '',
-            'ai_weaknesses' => $assessmentData['ai_weaknesses'] ?? ''
+            'ai_overall_score' => $assessmentData['overall_score'] ?? 0,
+            'ai_verdict' => $assessmentData['verdict'] ?? '',
+            'ai_strengths' => $assessmentData['strengths'] ?? '',
+            'ai_weaknesses' => $assessmentData['weaknesses'] ?? ''
         ];
         
         // Flatten per-question scores
