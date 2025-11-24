@@ -78,7 +78,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // получаем скрытое поле в котором есть bot_name_tg для удаления 
         $delete_bot_name_tg_hidden = $_POST['delete_bot_name_tg_hidden'];
 
-
         // Подключаем обработчик удалить бота
         require_once 'processing/bots/botsProc.php';
         exit; // Выходим после обработки POST
@@ -90,7 +89,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id_bot_restore = $_POST['restore_bot_hidden'];
         // получаем скрытое поле в котором есть bot_name_tg для восстановления 
         $restore_bot_name_tg_hidden = $_POST['restore_bot_name_tg_hidden'];
-
 
         // Подключаем обработчик восстановить бота
         require_once 'processing/bots/botsDeleteProc.php';
