@@ -57,8 +57,8 @@ if (!$schedule_data) {
 }
 
 // Теперь этот блок должен работать без ошибок, т.к. $schedule_data - это ассоциативный массив
-$schedule_name = $schedule_data['name'];
-$settings_json = $schedule_data['settings_json'];
+// $schedule_name = $schedule_data['name'];
+// $settings_json = $schedule_data['settings_json'];
  
 // подключаем вид modules
 require_once '../../../views/modules/schedules/schedulesView.php';

@@ -6,6 +6,9 @@ header('Content-Type: text/html; charset=utf-8');
 $config = require(__DIR__ . '/../../config.php');
 require_once '../../classes/requireClasses.php';
 
+// Inject database dependencies
+$objHistory->getObjDatabase($objData);
+
 $objSession->startSession();
 if (!isset($_SESSION['login'])) {
     http_response_code(403);
