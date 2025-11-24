@@ -86,11 +86,11 @@ class Errors extends Base
 		//var_dump($res); echo '<br><br>'; 
 
 		// получаем из массива данных айпи
-		$Login = $res[0]['login'];
+		$Login = (!empty($res) && isset($res[0]['login'])) ? $res[0]['login'] : '';
 		//echo 'Login: '.$Login.'<br>';	
 			
 		// получаем из массива данных айпи
-		$Password = $res[0]['Password'];
+		$Password = (!empty($res) && isset($res[0]['password'])) ? $res[0]['password'] : '';
 		//echo 'Password: '.$Password.'<br>';	
 			
 		// кладем данные в массив 
@@ -133,6 +133,11 @@ class Errors extends Base
 			//var_dump($res); echo '<br><br>'; 
 
 				// получаем из массива данных айпи
+			if (empty($res) || !isset($res[0]['type_error'])) {
+				// Запись не найдена - это нормально если нет ошибок входа
+				error_log("Errors::getTypeError - No error record found for IP {$ip} (this is normal if no login errors)");
+				return '';
+			}
 			$TypeError = $res[0]['type_error'];
 			//echo 'TypeError: '.$TypeError.'<br>';		
 
@@ -148,6 +153,7 @@ class Errors extends Base
 	)
 	{
 			// определяем переменную типа ошибки
+			$TypeError = '';
 			// если ошибка валидации логина
 		if( $Error == "errorValidationLogin" )
 		{

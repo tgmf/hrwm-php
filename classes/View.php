@@ -2,7 +2,6 @@
 class View extends Base
 {
 	private $siteKey;
-	private $objBots;
 
 	public function __construct(array $config)
 	{
@@ -1389,7 +1388,7 @@ class View extends Base
 		}
 
 		// Начало тега select
-		$html .= '	<select 
+		$html .= '<select 
 				id="' . htmlspecialchars($name) . '" 
 				name="' . htmlspecialchars($name) . '" 
 				class="form-select"
@@ -1403,34 +1402,14 @@ class View extends Base
 
 		// Добавляем каждую опцию
 		foreach ($AllGetBots as $row) {
-			// id_user   
-			$id_user = htmlspecialchars($row['id_user']);
 			// id_bot   
-			$id_bot = htmlspecialchars($row['id_bot']);
-			// chat_id   
-			$chat_id = htmlspecialchars($row['chat_id']);
-			// first_name   
-			$first_name = htmlspecialchars($row['first_name']);
-			// last_name   
-			$last_name = htmlspecialchars($row['last_name']);
-			// user_name   
-			$user_name = htmlspecialchars($row['user_name']);
-			// date_time_created   
-			$date_time_created = htmlspecialchars($row['date_time_created']);
-			// phone   
-			$phone = htmlspecialchars($row['phone']);
-
-			// получим имя бота из $AllGetBots по id_bot 	
-			foreach ($AllGetBots as $row) {
-				$id_bot_from_bots = $row['id_bot'];
-
-				if ($id_bot === $id_bot_from_bots) {
-					$bot_name_user = $row['bot_name_user'];
-					$bot_name_tg = $row['bot_name_tg'];
-					$status = $row['status'];
-					$id_bot = $id_bot_from_bots;
-				}
-			}
+			$id_bot = isset($row['id_bot']) ? htmlspecialchars($row['id_bot']) : '';
+			// bot_name_user   
+			$bot_name_user = isset($row['bot_name_user']) ? htmlspecialchars($row['bot_name_user']) : '';
+			// bot_name_tg   
+			$bot_name_tg = isset($row['bot_name_tg']) ? htmlspecialchars($row['bot_name_tg']) : '';
+			// status   
+			$status = isset($row['status']) ? htmlspecialchars($row['status']) : '';
 
 			$html .= '<option value="' . $id_bot . '">'
 				. '[' . $id_bot . '] ' . $bot_name_user . ' (@' . $bot_name_tg . ', ' . $status . ')'

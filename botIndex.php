@@ -1,31 +1,43 @@
 <?php
 require_once 'logger.php';
-require_once 'config.php';
+require_once 'log_rotation.php';
+$config = require_once 'config.php';
 require_once 'classes/requireClasses.php';
 
+// Rotate php_error.log if needed before setting it up
+rotateLogIfNeeded(__DIR__ . '/php_error.log', 1, 10);
+
+ini_set('log_errors', 1);
+ini_set('error_log', __DIR__ . '/php_error.log');
+error_reporting(E_ALL);
 logEvent('[НАЧАЛО] Запуск вебхука');
 
 // Parse webhook data
 $raw_data = file_get_contents('php://input');
 $update = json_decode($raw_data, true);
 
+// Log the complete webhook data to see what Telegram sends
+logEvent('[DEBUG] Полные данные вебхука', [
+    'GET' => $_GET,
+    'POST' => $_POST,
+    'raw_input' => $raw_data,
+    'parsed_update' => $update,
+    'headers' => getallheaders()
+], 'INFO');
+
 if (empty($update)) {
     logEvent('Пришли пустые данные в webhook!', ['raw_data' => $raw_data], 'WARNING');
     exit('No data received.');
 }
 
-// Получение ID и токен бота из GET-параметра
+// Получение ID бота из GET-параметра
 $id_bot_from_webhook = isset($_GET['id']) ? (int)$_GET['id'] : null;
-$token = isset($_GET['token']) ? $_GET['token'] : null;
 
 logEvent("[СТАРТ] Вебхук получил новый запрос", ['bot_id' => $id_bot_from_webhook, 'get_params' => $_GET]);
 
 if (empty($id_bot_from_webhook)) {
     logEvent("Критическая ошибка: отсутствует ID бота в GET-параметре.", $_GET, 'ERROR');
     exit('Error: Bot ID is missing.');
-} elseif (empty($token)) {
-    logEvent("Критическая ошибка: отсутствует токен бота в GET-параметре.", $_GET, 'ERROR');
-    exit('Error: Bot token is missing.');
 }
 
 // Инициализация объектов

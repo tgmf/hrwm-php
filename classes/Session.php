@@ -46,7 +46,9 @@ class Session
 	// открываем сессию
 	function startSession()
 	{
-		session_start();
+		if (session_status() === PHP_SESSION_NONE) {
+			session_start();
+		}
 	}	
 		 
 	// ложим в сессию логин

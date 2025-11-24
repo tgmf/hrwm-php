@@ -1391,7 +1391,7 @@ class ActionHandler
         
         try {
             // Get fresh connection after long AI call
-            $pdo = $this->objHistory->objDatabase->getFreshConnection();
+            $pdo = $this->objData->getFreshConnection();
             
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
@@ -1431,7 +1431,7 @@ class ActionHandler
         
         try {
             // Get fresh connection after long AI call
-            $pdo = $this->objHistory->objDatabase->getFreshConnection();
+            $pdo = $this->objData->getFreshConnection();
 
             foreach ($userAnswers as $answer) {
                 // Use state_key as the question identifier

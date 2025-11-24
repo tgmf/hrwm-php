@@ -36,13 +36,6 @@ class Block extends Base
 		";
 
 		$params = [ 'ip' => $ip ];
-	 
-/* 		echo "<pre>";
-		echo "IP: $ip\n";
-		echo "Minutes: $minutes\n";
-		echo "QUERY:\n$query\n";
-		print_r($params);
-		echo "</pre>"; */
  
 			// проверяем пользователя в базе данных по логину
 		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
@@ -55,14 +48,12 @@ class Block extends Base
 			// возвращаем количество неверных попыток по айпи за указанный период времени в минутах
 		return $CountIncorrectAttempts;
 	}
-	
 
 		// проверяем статус ip на блокировку в таблице {$blokcedIpTable}
     public function checkStatusBlockUserIP(
 			$ip 			// айпи адрес пользователя
 	)
 	{
-		
 		// запрос в бд
 		$query = "
 				SELECT 
@@ -80,6 +71,10 @@ class Block extends Base
 		//var_dump($resCheckStatusBlockUserIP); echo '<br><br>'; 
 
 		// получаем из массива данных айпи
+		if (empty($resCheckStatusBlockUserIP) || !isset($resCheckStatusBlockUserIP[0]['status'])) {
+			error_log("Block::checkStatusBlockUserIP - IP {$ip} not found in blocked table (this is normal if IP is not blocked)");
+			return '';
+		}
 		$status = $resCheckStatusBlockUserIP[0]['status'];
 		//echo 'статус status блокировки в таблице {$blokcedIpTable}: '.$status.'<br>';		
 
@@ -111,6 +106,11 @@ class Block extends Base
 			//var_dump($resCheckStatusBlockUserIP); echo '<br><br>'; 
 
 				// получаем из массива данных айпи
+			if (empty($resCheckStatusBlockUserIP) || !isset($resCheckStatusBlockUserIP[0]['ip'])) {
+				// Запись не найдена - это нормально, IP не заблокирован
+				error_log("Block::checkUserIP - IP {$ip} not found in blocked table (this is normal if IP is not blocked)");
+				return '';
+			}
 			$ip = $resCheckStatusBlockUserIP[0]['ip'];
 			//echo 'ip '.$ip.'<br>';		
 
@@ -118,8 +118,6 @@ class Block extends Base
 			return $ip;
 	}	
 			
-
-		
 		// блокируем пользователя по ip адресу на нужное количество минут
     public function lockUserIP(
 				$ip, 				// айпи адрес пользователя
@@ -201,10 +199,7 @@ class Block extends Base
 			// прекращаем выполнение скрипта
 			//exit();			
 		}
- 
-
 	}
-
 
 	// разблокируем пользователей через нужное количество минут, удаляя все записи по условию
 	public function unlockUsers(
@@ -239,13 +234,11 @@ class Block extends Base
 		
 	}
 
-
 	// получаем статус блокировки вида кнопки для входа на сайт
     public function getStatusViewBtnLogin(
 			$ip 			// айпи адрес пользователя
 	)
 	{
-
 				// запрос в бд
 			$query = "
 				SELECT 
@@ -265,16 +258,10 @@ class Block extends Base
 			//var_dump($resCheckStatusBlockUserIP); echo '<br><br>'; 
 
 				// получаем из массива данных айпи
-			$StatusViewBtnLogin = $resStatusViewBtnLogin[0]['status_view'];
+			$StatusViewBtnLogin = (!empty($resStatusViewBtnLogin) && isset($resStatusViewBtnLogin[0]['status_view'])) ? $resStatusViewBtnLogin[0]['status_view'] : '';
 			//echo 'StatusViewBtnLogin '.$StatusViewBtnLogin.'<br>';		
 
 				// возвращаем результат
 			return $StatusViewBtnLogin;
 	}
-
-
-
-
-
-
 }

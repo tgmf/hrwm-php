@@ -899,7 +899,8 @@ class AnalyticsReporter
  
         $sessions_data = array();
         foreach ($all_steps_raw as $step) {
-            $session_key = $step['chat_id'] . '_' . $step['num_try'] . '_' . $step['primary_tag'];
+            $primary_tag = isset($step['primary_tag']) ? $step['primary_tag'] : 'default';
+            $session_key = $step['chat_id'] . '_' . $step['num_try'] . '_' . $primary_tag;
             $sessions_data[$session_key][] = $step;
         }
 

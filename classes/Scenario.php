@@ -94,9 +94,7 @@ class Scenario extends Base
         }
     }
 
-
     /**
-     * [ФИНАЛЬНАЯ, РАБОЧАЯ ВЕРСИЯ]
      * Сохраняет ВСЕ типы блоков, включая Триггер.
      */
     public function refreshScenarioInDB($DataScenario, $id_user)
@@ -159,9 +157,6 @@ class Scenario extends Base
                     $params['actions_json'] = json_encode($actions_array_router, JSON_UNESCAPED_UNICODE);
                     break;
 
-                // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-                // !!! ВОТ ГЛАВНОЕ ИСПРАВЛЕНИЕ: ДОБАВЛЕН БЛОК ДЛЯ ТРИГГЕРА !!!
-                // !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
                 case 'trigger':
                     $params['type_text'] = 'trigger'; // Указываем правильный тип
                     $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null; // Выход по умолчанию
@@ -301,7 +296,6 @@ class Scenario extends Base
         }
     }
 
-
     // получить id активно выбранного сценария в редакторе на странице сценариев 
     public function getActiveScenario(
         $id_user        // пользователя сайта (админ бота) 
@@ -334,14 +328,12 @@ class Scenario extends Base
         }
     }
 
-
     // блокировать сценарий 
     public function blockScenario(
         $id_user,        // пользователя сайта (админ бота) 
         $id_bot,        // бота 
         $chat_id        // chat_id подписчика 	
     ) {}
-
 
     // проверить сценарий 
     public function checkScenario(
@@ -350,15 +342,11 @@ class Scenario extends Base
         $chat_id        // chat_id подписчика 	
     ) {}
 
-
-
     // получить боты сценария  
     public function getStatusScenario(
         $id_user,    // пользователя сайта (админ бота)
         $filt_status    // Active чтобы показать после фильтра 
     ) {}
-
-
 
     // установить статус сценария 
     public function setStatusScenario(
@@ -366,8 +354,6 @@ class Scenario extends Base
         $filt_status,    // Active чтобы показать после фильтра
         $id_bot        // id_bot
     ) {}
-
-
 
     // получим список всех сценариев у пользователя 
     public function getAllScenarios(

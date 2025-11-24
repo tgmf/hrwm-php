@@ -55,6 +55,12 @@ class Subscribers extends Base
 		}
 	}
 
+	// редирект на страницу subscribers
+	public function redirectToSubscribers()
+	{
+		$this->redirect($this->urlSubscribers);
+	}
+
  /**
  * Создает подписчика или обновляет существующего (если есть UNIQUE constraint).
  * Без UNIQUE constraint будет создаваться новая запись при каждом /start.

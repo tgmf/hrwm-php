@@ -2,15 +2,15 @@
 
 class Login extends Base
 {
+	protected $table;
 	
-    public function __construct(array $config)
-    {
+	public function __construct(array $config)
+	{
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
 		$this->table = $this->getFromConfig('tables.users');
-		
     }	
 	
 		// проверяем на валидность пароль
@@ -122,7 +122,7 @@ class Login extends Base
 					password = :password
 				";
 		$params = 	[ 
-						password => $pass
+						'password' => $pass
 					];
 			
 			// проверяем пользователя в базе данных по паролю
@@ -181,7 +181,7 @@ class Login extends Base
 					login = :login 
 				";
 		$params = 	[ 
-						login => $log 
+						'login' => $log 
 					];
 			 
 			// проверяем пользователя в базе данных по логину
@@ -237,15 +237,13 @@ class Login extends Base
 					{$this->table}
 				SET 
 					ip  = :ip 
-				WHERE 
-					login = :login 
-				";
+			WHERE 
+				login = :login 
+			";
 		$params = 	[ 
-						ip => $ip,
-						login => $log 
-					];
-			 
-			// проверяем пользователя в базе данных по логину
+						'ip' => $ip,
+						'login' => $log 
+					];			// проверяем пользователя в базе данных по логину
 		$this -> objDatabase -> Query($query, $params, 0, 0);			
 	}	
 	
@@ -264,9 +262,18 @@ class Login extends Base
 					
 				$response = $_POST['g-recaptcha-response'];
 
-				// Делаем запрос к Google
-				$verify = file_get_contents("https://www.google.com/recaptcha/api/siteverify?secret={$secret}&response={$response}&remoteip=" . $_SERVER['REMOTE_ADDR']);
-				$captcha_success = json_decode($verify);
+				// Делаем запрос к Google с настройками SSL
+				$context = stream_context_create([
+					'ssl' => [
+						'verify_peer' => false,
+						'verify_peer_name' => false,
+					],
+					'http' => [
+						'timeout' => 10
+					]
+				]);
+				$verify = @file_get_contents("https://www.google.com/recaptcha/api/siteverify?secret={$secret}&response={$response}&remoteip=" . $_SERVER['REMOTE_ADDR'], false, $context);
+				$captcha_success = $verify ? json_decode($verify) : null;
 
 				if ($captcha_success && $captcha_success->success) 
 				{
@@ -291,13 +298,11 @@ class Login extends Base
 		return false;
 	}
 
-	
 		// проверяем права у логина
 	public function checkRights(
 			$log			// логин
 	)
 	{
-	
 			// делаем запрос в БД по логину что ввел пользователь
 		$query = "
 				SELECT * 
@@ -307,7 +312,7 @@ class Login extends Base
 					login = :login 
 				";
 		$params = 	[ 
-						login => $log 
+						'login' => $log 
 					];
 			 
 			// проверяем пользователя в базе данных по логину
@@ -334,17 +339,15 @@ class Login extends Base
 				// делаем запрос в БД по логину что ввел пользователь
 			$query = "
 					SELECT 
-						* 
-					FROM 
-						{$this->table}
-					WHERE 
-						login = :login 
-					";
+				* 
+				FROM 
+					{$this->table}
+				WHERE 
+					login = :login 
+				";
 			$params = 	[ 
-							login => $log 
-						];
-				 
-				// проверяем пользователя в базе данных по логину
+							'login' => $log 
+						];				// проверяем пользователя в базе данных по логину
 			$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
 			
 			

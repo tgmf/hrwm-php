@@ -4,6 +4,14 @@
 	// 
 //echo 'Это вид страницы входа!'.'<br>';
 
+// Инициализация переменных
+$id_input = '';
+$placeholder = '';
+$position = '';
+$disabled = '';
+$type = 'text';
+$id = '';
+
 // если не disabled 
 if( $StatusViewBtnLogin != "disabled" )
 {

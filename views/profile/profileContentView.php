@@ -2,25 +2,15 @@
 
 //	profileContentView.php
 //	вид профайла 
-//
-//
-
-
-// echo 'id_user: ' . $id_user . '<br>';
-// echo 'login: ' . $login . '<br>';
-// echo 'password: ' . $password . '<br>';
-// echo 'ip: ' . $ip . '<br>';
-// echo 'rights: ' . $rights . '<br>';
-// echo 'id_user_tg: ' . $id_user_tg . '<br>';
 
 // print_r($MassUserProfile);
 
-/*****************************************************************************************************************
- *
- *  Форма профиля клиента через методы viewInput, viewTextarea и veiw_one_button
- *
- *****************************************************************************************************************/
+// Инициализация переменных
+$col = '12';
+$position = '';
+$offset = '0';
 
+// Форма профиля клиента через методы viewInput, viewTextarea и veiw_one_button
 
 echo '<form id="profileForm" name="profileForm" method="POST" action="../../siteRouter.php?page=save_profile">';
 
@@ -52,7 +42,6 @@ echo '<div class="container mt-4">';
 
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
-	
 	
 	// Строка 
 	echo '<div class="row">';
@@ -158,7 +147,6 @@ echo '<div class="container mt-4">';
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 	
-	
 	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
@@ -186,8 +174,6 @@ echo '<div class="container mt-4">';
 
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">';
-		
-
 
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
@@ -223,32 +209,9 @@ echo '<div class="container mt-4">';
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 
-
 	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
-
-/* 			// Поле "user_tg_chat_id" 
-			$objView->viewInput(
-				'user_tg_chat_id',   // id_input
-				12,              // col (на половину строки)
-				'',             // offset
-				'',     // required
-				'ЛС chat_ids',          // label
-				'',             // small
-				'Введите ваши ЛС chat_id для уведомлений через ,',  // placeholder
-				'',             // position
-				'',             // class
-				'',             // disabled
-				$MassUserProfile[0]['user_tg_chat_id'],             // value (можно сюда подставить данные из БД)
-				'text',         // type
-				'',             // text
-				'view',         // view_or_return
-				'profileForm',  // form
-				'user_tg_chat_id',   // name
-				100             // maxlength
-			); */
-			
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">';
 		
@@ -259,30 +222,8 @@ echo '<div class="container mt-4">';
 	// Строка с полями 
 	echo '<div class="row">';
 		echo '<div class="col-md-6">';
-/* 
-			// Поле "group_tg_chat_id" 
-			$objView->viewInput(
-				'group_tg_chat_id',   // id_input
-				12,              // col (на половину строки)
-				'',             // offset
-				'',     // required
-				'Групповой chat_id',          // label
-				'',             // small
-				'Введите ваш групповой chat_id для уведомлений',  // placeholder
-				'',             // position
-				'',             // class
-				'',             // disabled
-				$MassUserProfile[0]['group_tg_chat_id'],             // value (можно сюда подставить данные из БД)
-				'text',         // type
-				'',             // text
-				'view',         // view_or_return
-				'profileForm',  // form
-				'group_tg_chat_id',   // name
-				100             // maxlength
-			); */
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">';
-
 		echo '</div>'; // Конец строки 
 	echo '</div>'; // Конец строки 
 
@@ -305,7 +246,4 @@ $objView->veiw_one_button(
 
 echo '</div>'; // Закрытие контейнера
 echo '</form>';
-
 ?>
-
-

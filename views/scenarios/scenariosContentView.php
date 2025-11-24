@@ -4,6 +4,10 @@
 /* echo '<pre>';
 print_r($AllScenarios); 
 echo '<pre>'; */
+
+// Инициализация переменных
+$typeTable = '';
+
 // Контейнер всей формы
 echo '<div class="container mt-4">'; 
 	

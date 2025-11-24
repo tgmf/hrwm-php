@@ -340,7 +340,8 @@ class VariableManager extends Base
         if ($need_db && $objHistory) {
             $tag = $objHistory->resolveTag($stepData);
             $db_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
-            $context = array_merge($db_vars, $context);
+            // DB values should take precedence over stale context values
+            $context = array_merge($context, $db_vars);
         }
         
         return $context;
