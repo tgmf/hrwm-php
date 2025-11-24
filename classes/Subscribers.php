@@ -1,13 +1,23 @@
 <?
 /*
-Subscribers.php
-
+classes/Subscribers.php
 */
  
 class Subscribers extends Base
 {
+	protected $tableSubscribers;
+	protected $tableFsmSubscribers;
+	protected $tableFsmStatesHistory;
+	protected $tableUserScheduleStats;
+	protected $tableScheduleSlots;
+	protected $tableScheduleBookings;
+	protected $tableSchedules;
+	protected $tableScenarios;
+	protected $tableAiAssessments;
+	protected $tableTriggerQueue;
+	protected $urlSubscribers;
 	
-    public function __construct(array $config)
+	public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
@@ -17,16 +27,16 @@ class Subscribers extends Base
 		$this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
 		$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
 		$this->tableUserScheduleStats = $this->getFromConfig('tables.user_schedule_stats'); 
-		$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
-		$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings'); 
+		$this->tableScheduleSlots = $this->getFromConfig('tables.schedule_slots'); 
+		$this->tableScheduleBookings = $this->getFromConfig('tables.schedule_bookings'); 
 		
-		$this->tableschedules = $this->getFromConfig('tables.schedules'); 
+		$this->tableSchedules = $this->getFromConfig('tables.schedules'); 
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
-		$this->tablesaiassessments = $this->getFromConfig('tables.ai_assessments'); 
+		$this->tableAiAssessments = $this->getFromConfig('tables.ai_assessments'); 
 		$this->tableTriggerQueue = $this->getFromConfig('tables.trigger_queue'); 
 		
 		// определяем редирект на котроллер profile из конфига 
-		$this->URLSubscribers = $this->getFromConfig('redirects.subscribers_controller_redirect_url');  
+		$this->urlSubscribers = $this->getFromConfig('redirects.subscribers_controller_redirect_url');  
     } 
 
 	// получаем доступ к объекту objBots класса Bots
@@ -46,7 +56,8 @@ class Subscribers extends Base
 	}
 
  /**
- * Создает/обновляет подписчика, включая id_scenario.
+ * Создает подписчика или обновляет существующего (если есть UNIQUE constraint).
+ * Без UNIQUE constraint будет создаваться новая запись при каждом /start.
  */
 public function createSubscriber(
         $id_user,
@@ -76,7 +87,8 @@ public function createSubscriber(
     try {
         $pdo->beginTransaction();
 
-        // ИЗМЕНЕН SQL-ЗАПРОС
+        // NOTE: ON DUPLICATE KEY UPDATE works only if there's a UNIQUE constraint
+        // Without it, this creates a NEW entry each time user types /start
         $sql = "
             INSERT INTO {$this->tableSubscribers}
                 (id_user, id_bot, id_scenario, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
@@ -86,7 +98,6 @@ public function createSubscriber(
                 first_name = VALUES(first_name),
                 last_name = VALUES(last_name),
                 user_name = VALUES(user_name),
-                id_scenario = VALUES(id_scenario), -- Обновляем id_scenario, если пользователь запустил бота по новой ссылке
                 date_last_visit = VALUES(date_last_visit)
         ";
         
@@ -243,7 +254,7 @@ public function createSubscriber(
 						 
 				// получаем данные 
 				$this -> objDatabase -> Query($query, $params, 0, 0); 
-				$this->redirect($this->URLSubscribers); 
+				$this->redirect($this->urlSubscribers); 
 				exit();
 			}
 			
@@ -275,11 +286,11 @@ public function createSubscriber(
 						 
 				// получаем данные 
 				$this -> objDatabase -> Query($query, $params, 0, 0); 
-				$this->redirect($this->URLSubscribers); 
+				$this->redirect($this->urlSubscribers); 
 				exit();
 			}
 			
-			//print_r($res);			
+			//print_r($res);
 		}		
 	} 
 	
@@ -503,11 +514,11 @@ public function createSubscriber(
 			SELECT
 				b.id_slot
 			FROM
-				{$this->tableschedulebookings} AS b
+				{$this->tableScheduleBookings} AS b
 			JOIN
-				{$this->tablescheduleslots} AS sl ON b.id_slot = sl.id
+				{$this->tableScheduleSlots} AS sl ON b.id_slot = sl.id
 			JOIN
-				{$this->tableschedules} AS sch ON sl.id_schedule = sch.id
+				{$this->tableSchedules} AS sch ON sl.id_schedule = sch.id
 			JOIN
 				{$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
 			WHERE
@@ -531,13 +542,13 @@ public function createSubscriber(
 		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
 		$query = "
 			DELETE FROM
-				{$this->tableschedulebookings}
+				{$this->tableScheduleBookings}
 			WHERE 
 				chat_id = :chat_id 
 			AND
 				id_slot IN (
-					SELECT sl.id FROM {$this->tablescheduleslots} AS sl
-					JOIN {$this->tableschedules} AS sch ON sl.id_schedule = sch.id
+					SELECT sl.id FROM {$this->tableScheduleSlots} AS sl
+					JOIN {$this->tableSchedules} AS sch ON sl.id_schedule = sch.id
 					JOIN {$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
 					WHERE sc.id_bot = :id_bot
 				)
@@ -597,7 +608,7 @@ public function createSubscriber(
 		 */
 		$query = "
 			UPDATE
-				{$this->tablescheduleslots}    
+				{$this->tableScheduleSlots}    
 			SET
 				current_bookings = current_bookings - 1,
 				-- TODO: remove available
@@ -626,7 +637,7 @@ public function createSubscriber(
 		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
 		$query = "
 			DELETE FROM
-				{$this->tablesaiassessments}
+				{$this->tableAiAssessments}
 			WHERE 
 				chat_id = :chat_id 
 			AND
@@ -698,20 +709,20 @@ public function createSubscriber(
 			);
 			
 			// удаляем fsm подписчика из таблицы tableFsmSubscribers
-			$this -> deletefsmsubscriber(
+			$this -> deleteFsmSubscriber(
 				$id_bot,		// бота 
 				$chat_id		// chat_id подписчика 	
 			);
 			
 			// удаляем fsm_states_history подписчика из таблицы tableFsmStatesHistory fsm_states_history
-			$this -> deletefsmstateshistorysubscriber(
+			$this -> deleteFsmStatesHistorySubscriber(
 					$id_user,		// пользователя сайта (админ бота) 
 					$id_bot,		// бота 
 					$chat_id		// chat_id подписчика 	
 			);	 
 			
 			// удаляем userschedulestats подписчика из таблицы tableUserScheduleStats user_schedule_stats
-			$this ->  deleteschedulestatssubscriber(
+			$this ->  deleteScheduleStatsSubscriber(
 					$id_user,		// пользователя сайта (админ бота) 
 					$id_bot,		// бота 
 					$chat_id		// chat_id подписчика 	

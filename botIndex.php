@@ -1,29 +1,31 @@
 <?php
-require_once __DIR__ . '/logger.php'; // Подключаем наш универсальный логгер
-
-// =========================================================
-// НАСТРОЙКИ
-// =========================================================
-ini_set('log_errors', 1);
-ini_set('error_log', __DIR__ . '/php_error.log');
-error_reporting(E_ALL);
-
-header('Content-Type: text/html; charset=utf-8');
-
-// =========================================================
-// ИНИЦИАЛИЗАЦИЯ
-// =========================================================
-$config = require(__DIR__ . '/config.php');
+require_once 'logger.php';
+require_once 'config.php';
 require_once 'classes/requireClasses.php';
 
-$id_bot_from_webhook = isset($_GET['id']) ? (int)$_GET['id'] : null;
+logEvent('[НАЧАЛО] Запуск вебхука');
 
-// Самый первый лог - сразу после получения ID бота
+// Parse webhook data
+$raw_data = file_get_contents('php://input');
+$update = json_decode($raw_data, true);
+
+if (empty($update)) {
+    logEvent('Пришли пустые данные в webhook!', ['raw_data' => $raw_data], 'WARNING');
+    exit('No data received.');
+}
+
+// Получение ID и токен бота из GET-параметра
+$id_bot_from_webhook = isset($_GET['id']) ? (int)$_GET['id'] : null;
+$token = isset($_GET['token']) ? $_GET['token'] : null;
+
 logEvent("[СТАРТ] Вебхук получил новый запрос", ['bot_id' => $id_bot_from_webhook, 'get_params' => $_GET]);
 
 if (empty($id_bot_from_webhook)) {
     logEvent("Критическая ошибка: отсутствует ID бота в GET-параметре.", $_GET, 'ERROR');
     exit('Error: Bot ID is missing.');
+} elseif (empty($token)) {
+    logEvent("Критическая ошибка: отсутствует токен бота в GET-параметре.", $_GET, 'ERROR');
+    exit('Error: Bot token is missing.');
 }
 
 // Инициализация объектов
@@ -33,8 +35,10 @@ $objFSM->getObjDatabase($objData);
 $objFSMstates->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
+$objVariableManager->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 
+// Получение информации о боте из базы данных
 $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
 if (empty($botInfo)) {
     logEvent("Не удалось найти бота в базе данных. Работа остановлена.", ['bot_id' => $id_bot_from_webhook], 'ERROR');
@@ -42,13 +46,14 @@ if (empty($botInfo)) {
 }
 
 $token = $botInfo[0]['token'];
-$id_user = $botInfo[0]['id_user']; // Определяем глобальную переменную
+$id_user = $botInfo[0]['id_user'];
 
 $id_scenario = $objScenarios->getIdScenarioByIdBot($id_bot_from_webhook);
 if (empty($id_scenario)) {
     logEvent("Критическая ошибка: Боту не назначен сценарий. Работа остановлена.", ['bot_id' => $id_bot_from_webhook], 'ERROR');
     exit('Error: Scenario not assigned.');
 }
+
 logEvent(
     "Инициализация успешно завершена. Бот и сценарий найдены.",
     [
@@ -56,65 +61,44 @@ logEvent(
         'owner_id' => $id_user,
         'scenario_id' => $id_scenario
     ],
-    'INFO' // Уровень INFO, потому что это не ошибка, а констатация факта.
+    'INFO'
 );
 
-$actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $token, $objScheduleModule, $objBots);
-
-// =========================================================
-// ПАРСИНГ ЗАПРОСА
-// =========================================================
-$update = json_decode(file_get_contents("php://input"), true);
-if (empty($update)) {
-    $raw_input = file_get_contents("php://input");
-    logEvent("Получен пустой или некорректный JSON от Telegram.", ['raw_input' => $raw_input], 'WARNING');
-    exit();
-}
-
-$chat_id = null; // Определяем глобальную переменную
+// Извлекаем данные из обновления
+$chat_id = null;
 $user_input_text = null;
-$callback_data = null;
 $message_id = null;
-$is_callback = false;
+$is_callback = isset($update['callback_query']);
+$callback_data = null;
 
 if (isset($update['message'])) {
-    $chat_id = $update['message']['chat']['id'];
-    $user_input_text = $update['message']['text'];
-    logEvent("Получено текстовое сообщение", ['text' => $user_input_text]);
-
-    if ($user_input_text === '002') { // Команда для генерации отчета
-        logEvent("Получена команда '002' для генерации отчета.");
-        try {
-            $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot);
-            // $reporter->generateAndSendReportForGroup($token, $chat_id);
-        } catch (Exception $e) {
-            logEvent("Критическая ошибка при генерации отчета", ['error' => $e->getMessage()], 'ERROR');
-        }
-        exit('Report command processed.');
-    }
-} elseif (isset($update['callback_query'])) {
+    $chat_id = $update['message']['from']['id'];
+    $user_input_text = isset($update['message']['text']) ? $update['message']['text'] : null;
+    $message_id = $update['message']['message_id'];
+} elseif ($is_callback) {
     $chat_id = $update['callback_query']['from']['id'];
     $callback_data = $update['callback_query']['data'];
-    $message_id = $update['callback_query']['message']['message_id'];
-    $is_callback = true;
-    logEvent("Нажата inline-кнопка", ['callback' => $callback_data]);
-
-    $objTGbot->answerCallbackQuery($token, $update['callback_query']['id']);
-
-    list($prefix) = explode(':', $callback_data . ':');
+    $message_id = isset($update['callback_query']['message']['message_id']) ? $update['callback_query']['message']['message_id'] : null;
 } else {
     logEvent(
         "Получен необрабатываемый тип запроса от Telegram.",
-        ['full_update' => $update],
+        ['update' => $update],
         'WARNING'
     );
     exit('Unhandled update type.');
 }
 
-if (!$chat_id) {
-    logEvent("Не удалось извлечь chat_id из запроса. Работа остановлена.", ['full_update' => $update], 'ERROR');
-    exit();
+if (empty($chat_id)) {
+    logEvent("Не удалось извлечь chat_id из запроса. Работа остановлена.", ['update' => $update], 'ERROR');
+    exit('Error: No chat_id found.');
 }
+
+logEvent("Запрос обработан", [
+    'chat_id' => $chat_id,
+    'is_callback' => $is_callback,
+    'text' => $user_input_text,
+    'callback' => $callback_data
+]);
 
 // =========================================================
 // СБРОС ИММУНИТЕТА
@@ -131,20 +115,26 @@ $objData->Query($sql_reset_immunity, [
     'id_bot' => $id_bot_from_webhook
 ]);
 
+// Initialize ActionHandler
+$actionHandler = new ActionHandler(
+    $objData,
+    $objHistory,
+    $objTGbot, 
+    $token, 
+    $objBots, 
+    $objVariableManager, 
+    $objScheduleModule
+);
+
+// =========================================================
+// ГЛАВНЫЙ РОУТЕР
 // =========================================================
 
-
-
-
-// =========================================================
-// ГЛАВНЫЙ РОУТЕР (без изменений)
-// =========================================================
-// $target_state_key = null;
 $target_module_key = 'scenario';
 $target_module_id = null;
+$target_state_key = null;
 
 if ($user_input_text === '/start') {
-
     logEvent("Команда /start: Запускаем создание/обновление подписчика. id_scenario = '{$id_scenario}'");
 
     $objSubscribers->createSubscriber(
@@ -160,29 +150,30 @@ if ($user_input_text === '/start') {
     $target_state_key = 'start';
 } elseif ($is_callback) {
 
-
-    // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
     list($event_str, $params_str, $nav_str) = explode('|', $callback_data . '||');
     list($prefix, $state_id_from_cb, $action_or_slot_id) = explode(':', $event_str . '::');
 
-    if ($prefix === 'Sch') {
+    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
+    $tag = $objHistory->resolveTag($parentStepData);
 
+    if ($prefix === 'Sch') {
+        // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
         logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
 
         // Set bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
+
+        // Определение расписания
         $objScheduleModule->setBotTimezone($bot_timezone);
+        $schedule_id = $parentStepData['next_module_id'] ?? null;
 
         parse_str($params_str, $params);
 
         switch ($action_or_slot_id) {
-
             // ==========================================================
             // КЕЙС 1: Пользователь листает дни в календаре
             // ==========================================================
             case 'show_day':
-                $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-                $schedule_id = $parentStepData['next_module_id'];
                 $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date']);
                 $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
                 break;
@@ -192,16 +183,13 @@ if ($user_input_text === '/start') {
             // Логика: отменить старую бронь -> показать календарь заново
             // ==========================================================
             case 'reschedule':
-
-                $schedule_id = $parentStepData['next_module_id'];
                 // 1. Находим текущую активную бронь пользователя
-                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
+                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
 
                 if (empty($current_booking)) {
                     // На случай, если пользователь нажал кнопку, а брони уже нет
                     $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для переноса. Пожалуйста, выберите новый слот.", null);
                     // И сразу показываем календарь для новой записи
-                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
                     $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
                     break;
@@ -209,9 +197,18 @@ if ($user_input_text === '/start') {
 
                 // 2. Отменяем найденную бронь. Метод cancelBooking освободит слот.
                 if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                    // 3. Если отмена прошла успешно, показываем календарь заново
-                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-                    $schedule_id = $parentStepData['next_module_id'];
+                    // Update reschedule stats
+                    $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, reschedule_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE reschedule_count = reschedule_count + 1";
+                    $objData->Query($sql, [$id_user, $id_bot_from_webhook, $chat_id, $schedule_id]);
+
+                    // Cleanup booking variables
+                    $cleanup_vars = [
+                        'booking_status' => 'none',
+                        // Keep old times in variables for reference/comparison
+                        // They will be overwritten when user books new slot
+                    ];
+                    $objVariableManager->set($cleanup_vars, $chat_id, $id_bot_from_webhook, $tag);
+
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
 
                     // Формируем сообщение, что старая бронь отменена и просим выбрать новую
@@ -229,9 +226,7 @@ if ($user_input_text === '/start') {
             // Логика: отменить бронь -> показать сообщение об успехе
             // ==========================================================
             case 'cancel':
-
-                $schedule_id = $parentStepData['next_module_id'];
-                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id);
+                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
 
                 if (empty($current_booking)) {
                     $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для отмены.", null);
@@ -239,6 +234,19 @@ if ($user_input_text === '/start') {
                 }
 
                 if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
+                    // Update cancellation stats
+                    $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, cancellation_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE cancellation_count = cancellation_count + 1";
+                    $objData->Query($sql, [$id_user, $id_bot_from_webhook, $chat_id, $schedule_id]);
+
+                    // Cleanup booking variables
+                    $cleanup_vars = [
+                        'booking_status' => 'none',
+                        'booking_time_formatted' => '',
+                        'booking_date' => '',
+                        'booking_time_start' => '',
+                        'booking_time_end' => ''
+                    ];
+                    $objVariableManager->set($cleanup_vars, $chat_id, $id_bot_from_webhook, $tag);
 
                     $sql_cancel_tasks = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
                     $objData->Query($sql_cancel_tasks, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
@@ -254,7 +262,8 @@ if ($user_input_text === '/start') {
             // ==========================================================
             default:
                 $slot_id = (int)$action_or_slot_id;
-                $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id);
+                $block_tags = isset($parentStepData['block_tags']) ? $parentStepData['block_tags'] : null;
+                $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id, $block_tags);
 
                 if ($booking_result === true) {
                     // --- СЦЕНАРИЙ А: Успешное бронирование ---
@@ -265,7 +274,6 @@ if ($user_input_text === '/start') {
                         exit;
                     }
 
-                    // --- УЧЕТ ЧАСОВОЙ ПОЯСЫ БОТА ДЛЯ ТРИГГЕРОВ ---
                     // Get bot timezone with proper fallback
                     $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
@@ -276,11 +284,11 @@ if ($user_input_text === '/start') {
                     $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
                     $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
 
-                    // Ищет только те триггеры, у которых в условиях есть строка "rule_type":"absolute"
+                    // Ищет только те триггеры, у которых в условиях есть rule_type: absolute
                     $sql_find_triggers = "SELECT state_key FROM fsm_states 
                                         WHERE id_scenario = :id_scenario 
                                         AND type_text = 'trigger'
-                                        AND conditions_json LIKE '%\"rule_type\":\"absolute\"%'";
+                                        AND rule_type = 'absolute'";
 
                     $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario], true, true);
 
@@ -298,21 +306,24 @@ if ($user_input_text === '/start') {
                             $objData->Query($sql_insert_task, $params);
                         }
                     } else {
+                        logEvent("Нет абсолютных триггеров для планирования после бронирования.", ['scenario_id' => $id_scenario], 'INFO');
                     }
 
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
                     // Prepare context data for the next step
-                    $context_for_next_step = [
+                    $context = [
                         'booking_slot_id' => $slot_id,
                         'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
                     ];
+                    $primary_tag = $objHistory->resolveTag($context);
+                    $objVariableManager->set($context, $chat_id, $id_bot_from_webhook, $primary_tag);
 
                     if ($next_state_key) {
-                        processStep($next_state_key, 'scenario', null, $context_for_next_step);
+                        processStep($next_state_key, 'scenario', null, $context);
                     } else {
                         logEvent("Бронь прошла успешно, но не найден следующий шаг для перехода!", ['nav_string' => $nav_str], 'ERROR');
                         $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null);
@@ -326,7 +337,7 @@ if ($user_input_text === '/start') {
                     $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                     $schedule_id = $parentStepData['next_module_id'];
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-
+                    //TODO: test the doublebooking 
                     $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
                     $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет.";
                     $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
@@ -337,6 +348,7 @@ if ($user_input_text === '/start') {
         exit; // Важно завершить выполнение скрипта после обработки колбэка модуля
     }
 
+    // --- БЛОК ОБРАБОТКА ОБЫЧНЫХ КОЛБЭКОВ ---
     $target_info = getTargetFromCallback($callback_data);
     $target_state_key = $target_info[0];
 
@@ -356,17 +368,17 @@ if ($user_input_text === '/start') {
     }
 } else {
     // --- БЛОК ОБРАБОТКА ТЕКСТОВОГО ВВОДА ПОЛЬЗОВАТЕЛЯ ---
-    $userStateData = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-    if (empty($userStateData)) {
+    $userStateArr = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+    if (empty($userStateArr)) {
         // Улика: "Пользователь-призрак"
         logEvent("Попытка обработать текст от пользователя без сохраненного состояния (FSM).", [], 'WARNING');
         exit();
     }
 
-    $userState = $userStateData[0];
+    $userState = $userStateArr[0];
     logEvent("Текущее состояние пользователя: '{$userState['current_state']}'. Обрабатываем текстовый ввод.");
 
-    $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $userState['current_state'], 'scenario', null);
+    $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $userState['current_state']);
     if (empty($currentStepDataArray)) {
         // Состояние есть, а шага нет (ошибка в логике сценария)
         logEvent("Критическая ошибка: Не найден шаг в базе для существующего состояния '{$userState['current_state']}'!", [], 'ERROR');
@@ -376,26 +388,26 @@ if ($user_input_text === '/start') {
 
     $actions = !empty($currentStepData['actions_json']) ? json_decode($currentStepData['actions_json'], true) : array();
     $validation_passed = true;
-    $target_state_key = null; // Initialize variable
     
     foreach ($actions as $action) {
         if (isset($action['hook']) && $action['hook'] === 'validate') {
-            if (!$actionHandler->{$action['function']}(array('user_text' => $user_input_text, 'chat_id' => $chat_id))) { // Улика: "Неправильный ввод"
+            if (!$actionHandler->{$action['function']}(array('user_text' => $user_input_text, 'chat_id' => $chat_id))) {
                 logEvent("Валидация текста не пройдена.", ['validator' => $action['function'], 'text' => $user_input_text], 'WARNING');
                 $validation_passed = false;
                 break;
             }
         }
     }
+
     if ($validation_passed) {
-        logEvent("Валидация текста прошла успешно. Определяем следующий шаг.");
         $target_state_key = isset($currentStepData['next_state']) ? $currentStepData['next_state'] : null;
+        logEvent("Валидация прошла успешно.", ['next_state' => $target_state_key], 'INFO');
     }
 }
 
-// ЭТОТ БЛОК ТЕПЕРЬ ПОКРЫВАЕТ ВСЕ СЛУЧАИ
+// Если не удалось определить следующий шаг, логируем и завершаем
 if (!$target_state_key) {
-    logEvent("Не удалось определить следующий шаг после обработки. Работа остановлена.", ['last_known_state' => isset($userState) ? $userState['current_state'] : null], 'WARNING');
+    logEvent("Не удалось определить следующий шаг. Работа остановлена.", ['last_known_state' => isset($userState) ? $userState['current_state'] : null], 'WARNING');
     exit('No target state found.');
 }
 
@@ -407,11 +419,11 @@ logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---")
  * - Исправлена логика мгновенного прохода через Триггер.
  * - Вся остальная ваша логика сохранена.
  */
-function processStep($state_key, $module_key, $module_id, $initial_context = [])
+function processStep($state_key, $module_key, $module_id, $context = [])
 {
     global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
         $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
-        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots;
+        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
     // =========================================================================
@@ -440,14 +452,14 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
     // Блок "При уходе"
     if ($user_input_text !== '/start') {
-        $userStateBeforeResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-        $userStateBefore = isset($userStateBeforeResult[0]) ? $userStateBeforeResult[0] : null;
-        if ($userStateBefore) {
-            $prevStepResult = $objFSMstates->getCurrentStep($id_scenario, $userStateBefore['current_state'], 'scenario', null);
-            if (isset($prevStepResult[0])) {
-                $prevStepData = $prevStepResult[0];
-                $prevStepType = isset($prevStepData['type_text']) ? $prevStepData['type_text'] : null;
-                if ($prevStepType === 'trigger') {
+        $userLeavingStateArr = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+        $userLeavingState = $userLeavingStateArr[0] ?? null;
+        if ($userLeavingState) {
+            $lastStepArr = $objFSMstates->getCurrentStep($id_scenario, $userLeavingState['current_state']);
+            if (isset($lastStepArr[0])) {
+                $lastStepData = $lastStepArr[0];
+                $lastStepType = $lastStepData['type_text'] ?? null;
+                if ($lastStepType === 'trigger') {
                     logEvent("Пропускаем действия 'При уходе' для триггерного шага.");
                 } else {
                     // Check if scenario has save_all_steps_to_history enabled
@@ -456,7 +468,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                     $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
                     // Check if previous step has saveUserAnswer action
-                    $actionsOnExit = !empty($prevStepData['actions_json']) ? json_decode($prevStepData['actions_json'], true) : array();
+                    $actionsOnExit = !empty($lastStepData['actions_json']) ? json_decode($lastStepData['actions_json'], true) : array();
                     $hasSaveUserAnswer = false;
                     
                     foreach ($actionsOnExit as $action) {
@@ -472,7 +484,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                         logEvent("Действие 'При уходе': Сохраняем шаг в историю.", [
                             'reason' => $hasSaveUserAnswer ? 'saveUserAnswer action' : 'save_all_steps_to_history enabled'
                         ]);
-                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $prevStepData, $userStateBefore, $id_user, $id_bot_from_webhook, $id_scenario);
+                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $userLeavingState, $id_user, $id_bot_from_webhook, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
                     }
                 }
@@ -481,8 +493,8 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     // Получение данных нового шага
-    $nextStepResult = $objFSMstates->getCurrentStep($id_scenario, $state_key, $module_key, $module_id);
-    if (!isset($nextStepResult[0])) {
+    $newStepArr = $objFSMstates->getCurrentStep($id_scenario, $state_key);
+    if (!isset($newStepArr[0])) {
         logEvent(
             "КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные для шага из базы данных!",
             ['scenario_id' => $id_scenario, 'state_key' => $state_key],
@@ -490,87 +502,86 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
         );
         return;
     }
-    $nextStepData = $nextStepResult[0];
+    $newStep = $newStepArr[0];
 
     // Обновляем состояние пользователя ДО обработки
     $objFSM->setCurrentState($chat_id, $id_bot_from_webhook, $state_key, $module_key, $module_id, null, $id_scenario);
 
     // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
-    $runtime_context = $initial_context;
+    // $subscriberResult = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
+    // if (!empty($subscriberResult)) {
+    //     $d = $subscriberResult[0];
+    //     if (!isset($context['first_name'])) $context['first_name'] = $d['first_name'];
+    // }
 
-    $subscriberResult = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
-    if (!empty($subscriberResult)) {
-        $d = $subscriberResult[0];
-        if (!isset($runtime_context['first_name'])) $runtime_context['first_name'] = $d['first_name'];
-    }
-
-    $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+    // $fsmStateResult = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
 
     // Get current_try_with_tag for context
-    $current_try_with_tag = isset($fsmStateResult[0]['current_try_with_tag']) 
-        ? $fsmStateResult[0]['current_try_with_tag'] 
-        : null;
+    // $current_try_with_tag = isset($fsmStateResult[0]['current_try_with_tag']) 
+    //     ? $fsmStateResult[0]['current_try_with_tag'] 
+    //     : null;
 
     // Parse tag counters
-    $tag_counters = array();
-    if ($current_try_with_tag) {
-        $tag_counters = json_decode($current_try_with_tag, true);
-        if (!is_array($tag_counters)) {
-            $tag_counters = array();
-        }
-    }
+    // $tag_counters = [];
+    // if ($current_try_with_tag) {
+    //     $tag_counters = json_decode($current_try_with_tag, true);
+    //     if (!is_array($tag_counters)) {
+    //         $tag_counters = [];
+    //     }
+    // }
     
     // Get tag-specific attempt count for the current block
-    $attempt_count = 0;
-    if (!empty($tag_counters)) {
-        // Determine primary tag from nextStepData
-        $primary_tag = 'default';  // Fallback for untagged blocks
-        if (!empty($nextStepData['block_tags'])) {
-            $block_tags_array = json_decode($nextStepData['block_tags'], true);
-            if (!empty($block_tags_array) && is_array($block_tags_array)) {
-                $primary_tag = $block_tags_array[0];
-            }
-        }
+    // $attempt_count = 0;
+    // if (!empty($tag_counters)) {
+    //     // Determine primary tag from newStep
+    //     $primary_tag = 'default';  // Fallback for untagged blocks
+    //     if (!empty($newStep['block_tags'])) {
+    //         $block_tags_array = json_decode($newStep['block_tags'], true);
+    //         if (!empty($block_tags_array) && is_array($block_tags_array)) {
+    //             $primary_tag = $block_tags_array[0];
+    //         }
+    //     }
         
-        // Get counter for this specific tag
-        $attempt_count = isset($tag_counters[$primary_tag]) ? (int)$tag_counters[$primary_tag] : 0;
-    }
+    //     // Get counter for this specific tag
+    //     $attempt_count = isset($tag_counters[$primary_tag]) ? (int)$tag_counters[$primary_tag] : 0;
+    // }
 
-    // Add to runtime context
-    if (!isset($runtime_context['attempt_count'])) {
-        $runtime_context['attempt_count'] = $attempt_count;
-    }
+    // // Add to runtime context
+    // if (!isset($context['attempt_count'])) {
+    //     $context['attempt_count'] = $attempt_count;
+    // }
 
     // Also add full tag counters for advanced usage
-    if (!isset($runtime_context['tag_counters'])) $runtime_context['tag_counters'] = $tag_counters;
+    // if (!isset($context['tag_counters'])) $context['tag_counters'] = $tag_counters;
 
     // Get AI assessment data if not already in context (using current step's tag)
     // Check if ai_assessment is already populated (e.g., from assessQuestionnaireWithAi action)
-    if (!isset($runtime_context['ai_assessment']) || empty($runtime_context['ai_assessment'])) {
-        // Always pass $nextStepData - it will use router's tag if present, or fall back to 'default'
-        $ai_assessment = $objHistory->getAIAssessmentForTry(
-            $chat_id, 
-            $id_bot_from_webhook, 
-            $id_scenario, 
-            $nextStepData  // Router with tag will use it; router without tag uses 'default'
-        );
+    // if (!isset($context['ai_assessment']) || empty($context['ai_assessment'])) {
+    //     // Always pass $newStep - it will use router's tag if present, or fall back to 'default'
+    //     $ai_assessment = $objHistory->getAIAssessmentForTry(
+    //         $chat_id, 
+    //         $id_bot_from_webhook, 
+    //         $id_scenario, 
+    //         $newStep  // Router with tag will use it; router without tag uses 'default'
+    //     );
         
-        if (!empty($ai_assessment['ai_assessment'])) {
-            $runtime_context = array_merge($runtime_context, $ai_assessment);
-        }
-    }
+    //     if (!empty($ai_assessment['ai_assessment'])) {
+    //         $context = array_merge($context, $ai_assessment);
+    //     }
+    // }
  
-    // Get total score for current step's tag
-    if (!isset($runtime_context['total_score'])) {
-        // Always pass $nextStepData - it will use router's tag if present, or fall back to 'default'
-        $runtime_context['total_score'] = $objHistory->getTotalScoreForTry(
-            $chat_id, 
-            $id_scenario, 
-            $nextStepData  // Router with tag will use it; router without tag uses 'default'
-        );
-    }
+    // // Get total score for current step's tag
+    // if (!isset($context['total_score'])) {
+    //     // Always pass $newStep - it will use router's tag if present, or fall back to 'default'
+    //     $context['total_score'] = $objHistory->getTotalScoreForTry(
+    //         $chat_id, 
+    //         $id_scenario, 
+    //         $newStep  // Router with tag will use it; router without tag uses 'default'
+    //     );
+    // }
 
-    $runtime_context['chat_id'] = $chat_id;
+    $context['chat_id'] = $chat_id;
+    $context['id_bot'] = $id_bot_from_webhook;
 
     // Добавляем переменные из самого сценария ({group_chat_id}, {chat_ids}, Google credentials)
     $sql_scenario_vars = "
@@ -592,12 +603,22 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             'chat_ids' => $scenario_data['chat_ids'] ?? null,
             'google_location' => $scenario_data['google_location'] ?? null
         ]);
-        $runtime_context = array_merge($runtime_context, $basic_scenario_data);
-        $runtime_context['google_credentials'] = $scenario_data['google_credentials'] ?? null;
+        $context = array_merge($context, $basic_scenario_data);
+        $context['google_credentials'] = $scenario_data['google_credentials'] ?? null;
+    }
+    
+    // Pre-populate system variables from webhook to avoid DB query in VariableManager
+    // In cron/triggered contexts, VariableManager will still query DB via objSubscribers
+    $user_info = $update['callback_query']['from'] ?? ($update['message']['from'] ?? []);
+    if (!empty($user_info)) {
+        $context['first_name'] = $user_info['first_name'] ?? '';
+        $context['last_name'] = $user_info['last_name'] ?? '';
+        $context['username'] = $user_info['username'] ?? '';
+        $context['chat_id'] = $chat_id; // Already extracted earlier
     }
 
     // ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ
-    $actionsOnEnter = !empty($nextStepData['actions_json']) ? json_decode($nextStepData['actions_json'], true) : [];
+    $actionsOnEnter = !empty($newStep['actions_json']) ? json_decode($newStep['actions_json'], true) : [];
     if (!empty($actionsOnEnter)) {
         logEvent("Начинаем выполнение действий шага", ['actions_count' => count($actionsOnEnter)]);
     }
@@ -605,36 +626,35 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     $longestActionDuration = 0; // NEW: Track longest action execution time
 
     foreach ($actionsOnEnter as $action) {
-        $hook = isset($action['hook']) ? $action['hook'] : 'process'; // По умолчанию считаем 'process'
+        $hook = $action['hook'] ?? 'process'; // По умолчанию считаем 'process'
 
-        // Выполняем любое действие, КРОМЕ валидации.
-        // Валидация — это единственное, что ждет реального ввода текста в webhook.php.
-        // TODO: universal switcher
+        // Выполняем действия, КРОМЕ валидации и действий 'after_send'.
+        // TODO: universal switcher?
         if ($hook !== 'validate' && $hook !== 'after_send') {
 
-            $functionName = isset($action['function']) ? $action['function'] : null;
+            $functionName = $action['function'] ?? null;
             if ($functionName && method_exists($actionHandler, $functionName)) {
                 $startTime = microtime(true); 
                 logEvent(
                     "Выполняем немедленное действие '{$functionName}' с хуком '{$hook}'",
-                    ['params' => isset($action['params']) ? $action['params'] : []]
+                    ['params' => $action['params'] ?? 'Нет параметров']
                 );
 
                 $params_for_action = [
                     'chat_id' => $chat_id,
                     'id_bot' => $id_bot_from_webhook,
                     'id_scenario' => $id_scenario,
-                    'stepData' => $nextStepData,
-                    'params' => isset($action['params']) ? $action['params'] : [],
-                    'user_info' => isset($update['callback_query']['from']) ? $update['callback_query']['from'] : (isset($update['message']['from']) ? $update['message']['from'] : []),
-                    'context' => $runtime_context
+                    'stepData' => $newStep,
+                    'params' => $action['params'] ?? [],
+                    'user_info' => $update['callback_query']['from'] ?? ($update['message']['from'] ?? []),
+                    'context' => $context
                 ];
                 $resultFromAction = $actionHandler->{$functionName}($params_for_action);
                             
                 $duration = microtime(true) - $startTime; // Calculate duration
                 $longestActionDuration = max($longestActionDuration, $duration); // Track longest
                 
-                if ($duration > 5) { // Log slow actions
+                if ($duration > 10) { // Log slow actions
                     logEvent(
                         "Действие '{$functionName}' выполнялось долго: {$duration} секунд",
                         ['hook' => $hook, 'duration' => $duration],
@@ -644,9 +664,8 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                 if (is_array($resultFromAction)) {
                     logEvent(
                         "Действие '{$functionName}' вернуло результат. Обновляем контекст.",
-                        // ['returned_data' => $resultFromAction]
                     );
-                    $runtime_context = array_merge($runtime_context, $resultFromAction);
+                    $context = array_merge($context, $resultFromAction);
                 }
             }
         } else {
@@ -658,16 +677,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
             }
         }
         
-        // NEW: Refresh connection if any action took more than 10 seconds
+        // Refresh connection if any action took more than 10 seconds
         if ($longestActionDuration > 10) {
-            logEvent(
-                "Обновляем соединение с БД после длительных операций",
-                ['longest_action_duration' => $longestActionDuration],
-                'DEBUG'
-            );
             try {
                 $objData->pdo = $objData->getFreshConnection();
-                logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
             } catch (Exception $e) {
                 logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
             }
@@ -675,17 +688,17 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     // МАРШРУТИЗАЦИЯ И ОТПРАВКА ОТВЕТА
-    $step_type = isset($nextStepData['type_text']) ? $nextStepData['type_text'] : null;
+    $step_type = $newStep['type_text'] ?? null;
 
     if ($step_type === 'router') {
-        $real_next_state = handleRouterLogic($nextStepData, $runtime_context);
-        if ($real_next_state) {
-            logEvent("Роутер определил следующий шаг: '{$real_next_state}'", [
+        $nextStep = handleRouterLogic($newStep, $context);
+        if ($nextStep) {
+            logEvent("Роутер определил следующий шаг: '{$nextStep}'", [
                 'router_step_key' => $state_key,
-                'context_has_ai_assessment' => isset($runtime_context['ai_assessment']),
-                'context_ai_assessment_length' => isset($runtime_context['ai_assessment']) ? strlen($runtime_context['ai_assessment']) : 0
+                'context_has_ai_assessment' => isset($context['ai_assessment']),
+                'context_ai_assessment_length' => isset($context['ai_assessment']) ? strlen($context['ai_assessment']) : 0
             ]);
-            processStep($real_next_state, 'scenario', null, $runtime_context);
+            processStep($nextStep, 'scenario', null, $context);
         } else {
             logEvent("Роутер не определил следующий шаг. Выполнение остановлено.", ['router_step_key' => $state_key], 'WARNING');
         }
@@ -694,12 +707,12 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
         // Триггер в рамках вебхука - это всегда "проходной двор".
         // Логика "залипания" и "напоминаний" полностью лежит на крон-скрипте.
-        $default_target = isset($nextStepData['next_state']) ? $nextStepData['next_state'] : null;
+        $default_target = isset($newStep['next_state']) ? $newStep['next_state'] : null;
         logEvent("Обрабатываем мгновенный триггер.", ['trigger_step_key' => $state_key, 'default_target' => $default_target], 'DEBUG');
 
         if ($default_target) {
             logEvent("Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
-            processStep($default_target, 'scenario', null, $runtime_context);
+            processStep($default_target, 'scenario', null, $context);
         } else {
             logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $state_key], 'WARNING');
         }
@@ -707,10 +720,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     // Если это МОДУЛЬ
-    if (isset($nextStepData['module_key']) && $nextStepData['module_key'] === 'schedule') {
-        $schedule_id = $nextStepData['next_module_id'];
-        $parent_state_id = $nextStepData['id_state'];
-        $nav_key = "Sc:{$id_scenario}:{$nextStepData['next_state']}";
+    if (isset($newStep['module_key']) && $newStep['module_key'] === 'schedule') {
+        $schedule_id = $newStep['next_module_id'];
+        $parent_state_id = $newStep['id_state'];
+        $nav_key = "Sc:{$id_scenario}:{$newStep['next_state']}";
 
         if (empty($schedule_id)) {
             return;
@@ -749,15 +762,22 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
     }
 
     // Если это ОБЫЧНЫЙ ШАГ
-    $message_text = VariableReplacer::replace($nextStepData, $chat_id, $runtime_context, $id_bot_from_webhook, $id_scenario);
-    $keyboard = !empty($nextStepData['keyboard_json']) ? json_decode($nextStepData['keyboard_json'], true) : null;
+    $message_text = $objVariableManager->replaceVarsInText(
+        $newStep,
+        $chat_id,
+        $context,
+        $objSubscribers,
+        $objHistory,
+        $id_bot_from_webhook,
+    );
+    $keyboard = !empty($newStep['keyboard_json']) ? json_decode($newStep['keyboard_json'], true) : null;
 
     $sent_message = null;
-    if (!empty($nextStepData['photo'])) {
+    if (!empty($newStep['photo'])) {
         if ($is_callback && $message_id) {
             $objTGbot->deleteMessage($token, $chat_id, $message_id);
         }
-        $sent_message = $objTGbot->sendPhoto($token, $chat_id, $nextStepData['photo'], $message_text, $keyboard, ['parse_mode' => 'HTML']);
+        $sent_message = $objTGbot->sendPhoto($token, $chat_id, $newStep['photo'], $message_text, $keyboard, ['parse_mode' => 'HTML']);
         // Улика: Удалось ли достучаться до Telegram?
         if (!$sent_message || (isset($sent_message['ok']) && !$sent_message['ok'])) {
             // Мы логируем только неудачу, т.к. удачных отправок будет слишком много.
@@ -822,10 +842,10 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                         'chat_id' => $chat_id, 
                         'id_bot' => $id_bot_from_webhook, 
                         'id_scenario' => $id_scenario,
-                        'stepData' => $nextStepData, 
+                        'stepData' => $newStep, 
                         'params' => isset($action['params']) ? $action['params'] : [],
                         'user_info' => isset($update['callback_query']['from']) ? $update['callback_query']['from'] : (isset($update['message']['from']) ? $update['message']['from'] : []),
-                        'context' => $runtime_context,
+                        'context' => $context,
                         'sent_message_id' => isset($sent_message['result']['message_id']) ? $sent_message['result']['message_id'] : null
                     ];
                     
@@ -839,7 +859,7 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
                             "Действие 'after_send' '{$functionName}' вернуло результат. Обновляем контекст.",
                             ['has_ai_assessment' => isset($resultFromAction['ai_assessment']), 'ai_assessment_length' => isset($resultFromAction['ai_assessment']) ? strlen($resultFromAction['ai_assessment']) : 0]
                         );
-                        $runtime_context = array_merge($runtime_context, $resultFromAction);
+                        $context = array_merge($context, $resultFromAction);
                     }
                 }
             }
@@ -882,9 +902,9 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 
     // TODO: DOESNT WORK IF THE NEXT STEP IS ROUTER (check triggers too)!!!
     // 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
-    if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($nextStepData['next_state'])) {
+    if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($newStep['next_state'])) {
         // ...то немедленно запускаем обработку следующего шага.
-        processStep($nextStepData['next_state'], 'scenario', null, $runtime_context);
+        processStep($newStep['next_state'], 'scenario', null, $context);
     } else {
         // Если есть кнопки или нужно ждать ввода - просто завершаем работу.
         $reason = $hasButtonsOnCurrentStep ? 'has buttons' : 'waits for user input';
@@ -894,8 +914,17 @@ function processStep($state_key, $module_key, $module_id, $initial_context = [])
 /**
  * Обрабатывает логику блока-роутера.
  */
-function handleRouterLogic($stepData, $userContext)
+function handleRouterLogic($stepData, $context)
 {
+    global $objVariableManager, $objSubscribers, $objHistory;
+    
+    // Ensure router has all needed variables
+    $objVariableManager->ensureRouterVars(
+        $stepData,
+        $context,        // By reference,
+        $objSubscribers,
+        $objHistory,
+    );
 
     // TODO: check why assessQuestionnaireWithAi doesn't work here!!! 
 
@@ -917,7 +946,7 @@ function handleRouterLogic($stepData, $userContext)
         // --- 2. Получение данных для сравнения ---
         $variableName   = $condition['variable'];
         $variableKey    = trim($variableName, '{}');
-        $actualValue    = isset($userContext[$variableKey]) ? $userContext[$variableKey] : null;
+        $actualValue    = isset($context[$variableKey]) ? $context[$variableKey] : null;
 
         logEvent(
             "Роутер: Проверка правила для переменной '{$condition['variable']}'",

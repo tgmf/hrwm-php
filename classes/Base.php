@@ -6,6 +6,16 @@
 abstract class Base
 {
     protected $config;
+    protected $objDatabase;
+    
+    // Common dependencies injected via getter methods
+    protected $objToasts;
+    protected $objTGbot;
+    protected $objHistory;
+    protected $objVariableManager;
+    protected $objScheduleModule;
+    protected $objBots;
+    protected $objData;
 
     // Базовый конструктор принимает конфиг
     public function __construct(array $config)

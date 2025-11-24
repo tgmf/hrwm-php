@@ -56,66 +56,65 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $parent_state_id, $navigation_key);
 
         // 5. Сформировать текст сообщения
-        $text = $this->buildMessageText($current_date_str);
+        $text = $this->buildBookingMessageText($current_date_str);
 
-return [
-    'text' => $text,
-    // Возвращаем просто готовый массив для клавиатуры
-    'keyboard_json' => ['inline_keyboard' => $keyboard]
-];
+        return [
+            'text' => $text,
+            // Возвращаем просто готовый массив для клавиатуры
+            'keyboard_json' => ['inline_keyboard' => $keyboard]
+        ];
     }
 
-/**
- * [ИСПРАВЛЕННАЯ ВЕРСИЯ]
- * Получает из БД массив всех доступных для записи дней С УЧЕТОМ НАСТРОЕК.
- * Сначала выбирает все подходящие даты, а затем ограничивает их количество,
- * чтобы показать нужное количество именно доступных дней, а не календарных.
- */
-private function getAvailableDays($schedule_id)
-{
-    $current_datetime = date('Y-m-d H:i:s');
-    
-    // Шаг 1: Получаем все доступные даты и настройки из одной таблицы.
-    // Убираем из SQL-запроса прямое ограничение по booking_window_days.
-    $query = "
-        SELECT DISTINCT 
-            DATE(sl.slot_time_start) as slot_date,
-            s.booking_window_days
-        FROM schedule_slots sl
-        JOIN schedules s ON sl.id_schedule = s.id
-        WHERE 
-            sl.id_schedule = :id
-            -- TODO: remove available
-            AND sl.status = 'available' 
-            AND sl.is_visible = 1
-            AND sl.current_bookings < sl.max_bookings
-            AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
-        ORDER BY slot_date ASC;
-    ";
-    
-    $result = $this->objDatabase->Query($query, ['id' => $schedule_id, 'current_datetime' => $current_datetime], true, true);
-    
-    if (empty($result)) {
-        return [];
+    /**
+     * Получает из БД массив всех доступных для записи дней С УЧЕТОМ НАСТРОЕК.
+     * Сначала выбирает все подходящие даты, а затем ограничивает их количество,
+     * чтобы показать нужное количество именно доступных дней, а не календарных.
+     */
+    private function getAvailableDays($schedule_id)
+    {
+        $current_datetime = date('Y-m-d H:i:s');
+        
+        // Шаг 1: Получаем все доступные даты и настройки из одной таблицы.
+        // Убираем из SQL-запроса прямое ограничение по booking_window_days.
+        $query = "
+            SELECT DISTINCT 
+                DATE(sl.slot_time_start) as slot_date,
+                s.booking_window_days
+            FROM schedule_slots sl
+            JOIN schedules s ON sl.id_schedule = s.id
+            WHERE 
+                sl.id_schedule = :id
+                -- TODO: remove available
+                AND sl.status = 'available' 
+                AND sl.is_visible = 1
+                AND sl.current_bookings < sl.max_bookings
+                AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
+            ORDER BY slot_date ASC;
+        ";
+        
+        $result = $this->objDatabase->Query($query, ['id' => $schedule_id, 'current_datetime' => $current_datetime], true, true);
+        
+        if (empty($result)) {
+            return [];
+        }
+
+        // Шаг 2: Извлекаем из результата только даты и получаем настройку окна бронирования.
+        $all_available_dates = array();
+        foreach ($result as $row) {
+            $all_available_dates[] = $row['slot_date'];
+        }
+        
+        // Получаем значение booking_window_days из первой строки результата (оно везде одинаковое).
+        // Если значение не установлено (NULL), по умолчанию ставим 7.
+        $booking_window_days = isset($result[0]['booking_window_days']) ? (int)$result[0]['booking_window_days'] : 7;
+
+        // Шаг 3: Теперь, когда у нас есть ПОЛНЫЙ список доступных дней,
+        // мы обрезаем его до нужного количества с помощью PHP.
+        // Это и есть ключевое исправление.
+        $limited_dates = array_slice($all_available_dates, 0, $booking_window_days);
+
+        return $limited_dates;
     }
-
-    // Шаг 2: Извлекаем из результата только даты и получаем настройку окна бронирования.
-    $all_available_dates = array();
-    foreach ($result as $row) {
-        $all_available_dates[] = $row['slot_date'];
-    }
-    
-    // Получаем значение booking_window_days из первой строки результата (оно везде одинаковое).
-    // Если значение не установлено (NULL), по умолчанию ставим 7.
-    $booking_window_days = isset($result[0]['booking_window_days']) ? (int)$result[0]['booking_window_days'] : 7;
-
-    // Шаг 3: Теперь, когда у нас есть ПОЛНЫЙ список доступных дней,
-    // мы обрезаем его до нужного количества с помощью PHP.
-    // Это и есть ключевое исправление.
-    $limited_dates = array_slice($all_available_dates, 0, $booking_window_days);
-
-    return $limited_dates;
-}
 
 
     /**
@@ -151,115 +150,110 @@ private function getAvailableDays($schedule_id)
         return $this->objDatabase->Query($query, $params, true, true);
     }
 
-/**
- * Set the bot's timezone for proper time display
- * Should be called before using getScheduleInterface()
- * 
- * @param string $timezone Bot's timezone (e.g., 'Europe/Moscow', 'Asia/Kathmandu')
- */
-public function setBotTimezone($timezone)
-{
-    if (!empty($timezone)) {
-        $this->bot_timezone = $timezone;
-    }
-}
-
-/**
- * [ФИНАЛЬНЫЙ ТЕСТ] Проверяем, не падает ли навигация.
- * Версия, совместимая с PHP 5.4 (использует intval).
- */
-private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav_key)
-{
-    $keyboard = [];
-
-    // --- ЛОГИКА ДЛЯ СЛОТОВ С ГРУППИРОВКОЙ ---
-    if (!empty($slots)) {
-        // Если слотов 8 или больше, группируем по 2 в ряд
-        if (count($slots) >= 8) {
-            $row = [];
-            foreach ($slots as $slot) {
-                // $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                // $time_end = date('H:i', strtotime($slot['slot_time_end']));
-
-                $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
-                $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
-                
-                $button_text = "{$time_start}-{$time_end}";
-
-                // Используем intval() для совместимости с PHP 5.4
-                $max_bookings = intval($slot['max_bookings']);
-                $current_bookings = intval($slot['current_bookings']);
-
-                if ($max_bookings > 1) {
-                    $free_seats = $max_bookings - $current_bookings;
-                    $button_text .= " (Своб: {$free_seats})";
-                }
-                
-                $event = "Sch:{$state_id}:{$slot['id']}";
-                $params = "booking=1";
-                
-                $button = array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}");
-                
-                $row[] = $button;
-                
-                if (count($row) == 2) {
-                    $keyboard[] = $row;
-                    $row = [];
-                }
-            }
-            if (!empty($row)) {
-                $keyboard[] = $row;
-            }
-        } else {
-            // ОРИГИНАЛЬНАЯ ЛОГИКА для < 16 слотов (по одной кнопке в ряд)
-            foreach ($slots as $slot) {
-                // $time_start = date('H:i', strtotime($slot['slot_time_start']));
-                // $time_end = date('H:i', strtotime($slot['slot_time_end']));
-                
-                $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
-                $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
-                
-                $button_text = "{$time_start}-{$time_end}";
-
-                // Используем intval() для совместимости с PHP 5.4
-                $max_bookings = intval($slot['max_bookings']);
-                $current_bookings = intval($slot['current_bookings']);
-
-                if ($max_bookings > 1) {
-                    $free_seats = $max_bookings - $current_bookings;
-                    $button_text .= " (Свободных мест: {$free_seats})";
-                }
-                
-                $event = "Sch:{$state_id}:{$slot['id']}";
-                $params = "booking=1";
-                
-                $keyboard[] = array(array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}"));
-            }
+    /**
+     * Set the bot's timezone for proper time display
+     * Should be called before using getScheduleInterface()
+     * 
+     * @param string $timezone Bot's timezone (e.g., 'Europe/Moscow', 'Asia/Kathmandu')
+     */
+    public function setBotTimezone($timezone)
+    {
+        if (!empty($timezone)) {
+            $this->bot_timezone = $timezone;
         }
     }
 
-    // --- ЛОГИКА НАВИГАЦИИ ---
+    /**
+     * Собирает клавиатуру из слотов и кнопок навигации.
+     */
+    private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav_key)
+    {
+        $keyboard = [];
+
+        // --- ЛОГИКА ДЛЯ СЛОТОВ С ГРУППИРОВКОЙ ---
+        if (!empty($slots)) {
+            // Если слотов 8 или больше, группируем по 2 в ряд
+            if (count($slots) >= 8) {
+                $row = [];
+                foreach ($slots as $slot) {
+
+                    $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
+                    $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
+                    
+                    $button_text = "{$time_start}-{$time_end}";
+
+                    // Используем intval() для совместимости с PHP 5.4
+                    $max_bookings = intval($slot['max_bookings']);
+                    $current_bookings = intval($slot['current_bookings']);
+
+                    if ($max_bookings > 1) {
+                        $free_seats = $max_bookings - $current_bookings;
+                        $button_text .= " (Своб: {$free_seats})";
+                    }
+                    
+                    $event = "Sch:{$state_id}:{$slot['id']}";
+                    $params = "booking=1";
+                    
+                    $button = array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}");
+                    
+                    $row[] = $button;
+                    
+                    if (count($row) == 2) {
+                        $keyboard[] = $row;
+                        $row = [];
+                    }
+                }
+                if (!empty($row)) {
+                    $keyboard[] = $row;
+                }
+            } else {
+                // ОРИГИНАЛЬНАЯ ЛОГИКА для < 16 слотов (по одной кнопке в ряд)
+                foreach ($slots as $slot) {
+                    
+                    $time_start = TimezoneHelper::formatTimeOnly($slot['slot_time_start'], $this->bot_timezone);
+                    $time_end = TimezoneHelper::formatTimeOnly($slot['slot_time_end'], $this->bot_timezone);
+                    
+                    $button_text = "{$time_start}-{$time_end}";
+
+                    // Используем intval() для совместимости с PHP 5.4
+                    $max_bookings = intval($slot['max_bookings']);
+                    $current_bookings = intval($slot['current_bookings']);
+
+                    if ($max_bookings > 1) {
+                        $free_seats = $max_bookings - $current_bookings;
+                        $button_text .= " (Свободных мест: {$free_seats})";
+                    }
+                    
+                    $event = "Sch:{$state_id}:{$slot['id']}";
+                    $params = "booking=1";
+                    
+                    $keyboard[] = array(array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}"));
+                }
+            }
+        }
+
+        // --- ЛОГИКА НАВИГАЦИИ ---
+        
+        $current_idx = array_search($current_date, $all_days);
+        $nav_row = [];
+        if ($current_idx !== false && $current_idx > 0) {
+            $prev_day = $all_days[$current_idx - 1];
+            $event = "Sch:{$state_id}:show_day";
+            $params = "date={$prev_day}";
+            $nav_row[] = array('text' => '◀️ Пред. дата', 'callback_data' => "{$event}|{$params}|{$nav_key}");
+        }
+        if ($current_idx !== false && $current_idx < count($all_days) - 1) {
+            $next_day = $all_days[$current_idx + 1];
+            $event = "Sch:{$state_id}:show_day";
+            $params = "date={$next_day}";
+            $nav_row[] = array('text' => 'След. дата ▶️', 'callback_data' => "{$event}|{$params}|{$nav_key}");
+        }
+        if (!empty($nav_row)) {
+            $keyboard[] = $nav_row;
+        }
     
-    $current_idx = array_search($current_date, $all_days);
-    $nav_row = [];
-    if ($current_idx !== false && $current_idx > 0) {
-        $prev_day = $all_days[$current_idx - 1];
-        $event = "Sch:{$state_id}:show_day";
-        $params = "date={$prev_day}";
-        $nav_row[] = array('text' => '◀️ Пред. дата', 'callback_data' => "{$event}|{$params}|{$nav_key}");
+        return $keyboard;
     }
-    if ($current_idx !== false && $current_idx < count($all_days) - 1) {
-        $next_day = $all_days[$current_idx + 1];
-        $event = "Sch:{$state_id}:show_day";
-        $params = "date={$next_day}";
-        $nav_row[] = array('text' => 'След. дата ▶️', 'callback_data' => "{$event}|{$params}|{$nav_key}");
-    }
-    if (!empty($nav_row)) {
-        $keyboard[] = $nav_row;
-    }
-   
-    return $keyboard;
-}
 
     private function formatDateRus($date_str)
     {
@@ -279,108 +273,166 @@ private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav
     /**
      * Формирует текст сообщения.
      */
-    private function buildMessageText($date_str)
+    private function buildBookingMessageText($date_str)
     {
-        $dateObj = new DateTime($date_str);
         $header = "Сейчас выбрана дата:\n\n 📅 " . $this->formatDateRus($date_str);
         $body = "Осталось выбрать удобный вам слот времени (по МСК):";
         return $header . "\n\n" . $body;
     }
-    
-    
-    // Вспомогательные функции форматирования дат
-    private function formatDateForHeader(DateTime $date) { return $date->format('d.m.Y, D'); }
-    private function formatDateForNav(DateTime $date) { return $date->format('d.m, D'); }
 	
-/**
- * [ФИНАЛЬНАЯ БАЗОВАЯ ВЕРСИЯ] Просто создает бронирование.
- * НЕ ПРОВЕРЯЕТ существующие брони.
- * Возвращает true/false.
- */
-public function createBooking($slot_id, $chat_id) {
-    
-    $this->objDatabase->beginTransaction();
-    try {
-        $query_check = "SELECT current_bookings, max_bookings FROM schedule_slots WHERE id = :id_slot FOR UPDATE";
-        $slot_info = $this->objDatabase->Query($query_check, ['id_slot' => $slot_id], false, true);
+    /**
+     * Создает бронирование.
+     * Возвращает true/false.
+     */
+    public function createBooking($slot_id, $chat_id, $block_tags = null) {
         
-        if (!$slot_info || $slot_info['current_bookings'] >= $slot_info['max_bookings']) {
-            $this->objDatabase->rollBack(); 
+        $this->objDatabase->beginTransaction();
+        try {
+            $query_check = "SELECT current_bookings, max_bookings FROM schedule_slots WHERE id = :id_slot FOR UPDATE";
+            $slot_info = $this->objDatabase->Query($query_check, ['id_slot' => $slot_id], false, true);
+            
+            if (!$slot_info || $slot_info['current_bookings'] >= $slot_info['max_bookings']) {
+                $this->objDatabase->rollBack(); 
+                return false;
+            }
+
+            $this->objDatabase->Query("INSERT INTO schedule_bookings (id_slot, chat_id, block_tags, status) VALUES (:id_slot, :chat_id, :block_tags, 'active')", ['id_slot' => $slot_id, 'chat_id' => $chat_id, 'block_tags' => $block_tags], false, false);
+            
+            $new_bookings_count = $slot_info['current_bookings'] + 1;
+            $new_status = ($new_bookings_count >= $slot_info['max_bookings']) ? 'full' : 'available';
+            
+            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = :new_count, status = :new_status WHERE id = :id_slot", [':new_count' => $new_bookings_count, ':new_status' => $new_status, ':id_slot' => $slot_id], false, false);
+            
+            $this->objDatabase->commit();
+        
+            logEvent('Booking created with tag', [
+                'slot_id' => $slot_id,
+                'chat_id' => $chat_id,
+                'block_tags' => $block_tags
+            ]);
+
+            return true;
+        } catch (Exception $e) {
+            $this->objDatabase->rollBack();
+            log_to_file("[createBooking] CRITICAL ERROR: " . $e->getMessage());
             return false;
         }
-
-        $this->objDatabase->Query("INSERT INTO schedule_bookings (id_slot, chat_id, status) VALUES (:id_slot, :chat_id, 'active')", ['id_slot' => $slot_id, 'chat_id' => $chat_id], false, false);
-        
-        $new_bookings_count = $slot_info['current_bookings'] + 1;
-        $new_status = ($new_bookings_count >= $slot_info['max_bookings']) ? 'full' : 'available';
-        
-        $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = :new_count, status = :new_status WHERE id = :id_slot", [':new_count' => $new_bookings_count, ':new_status' => $new_status, ':id_slot' => $slot_id], false, false);
-        
-        $this->objDatabase->commit();
-        return true;
-    } catch (Exception $e) {
-        $this->objDatabase->rollBack();
-        log_to_file("[createBooking v5] CRITICAL ERROR: " . $e->getMessage());
-        return false;
     }
-}
 
-/**
- * Просто отменяет бронь по ее ID.
- * @param int $booking_id ID бронирования.
- * @return bool True в случае успеха, false в случае ошибки.
- */
-public function cancelBooking($booking_id)
-{    
-    $this->objDatabase->beginTransaction();
-    try {
-        $booking_info = $this->objDatabase->Query("SELECT id_slot FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, true);
+    /**
+     * Просто отменяет бронь по ее ID.
+     * @param int $booking_id ID бронирования.
+     * @return bool True в случае успеха, false в случае ошибки.
+     */
+    public function cancelBooking($booking_id)
+    {    
+        $this->objDatabase->beginTransaction();
+        try {
+            $booking_info = $this->objDatabase->Query("SELECT id_slot FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, true);
 
-        if (!$booking_info) {
+            if (!$booking_info) {
+                $this->objDatabase->commit();
+                return true; 
+            }
+            $slot_id = $booking_info['id_slot'];
+
+            $this->objDatabase->Query("DELETE FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, false);
+            // TODO: remove available
+            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = GREATEST(0, current_bookings - 1), status = 'available' WHERE id = :slot_id", ['slot_id' => $slot_id], false, false);
+            
             $this->objDatabase->commit();
-            return true; 
+            return true;
+
+        } catch (Exception $e) {
+            log_to_file("[cancelBooking] CRITICAL ERROR: " . $e->getMessage());
+            $this->objDatabase->rollBack();
+            return false;
         }
-        $slot_id = $booking_info['id_slot'];
-
-        $this->objDatabase->Query("DELETE FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, false);
-        // TODO: remove available
-        $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = GREATEST(0, current_bookings - 1), status = 'available' WHERE id = :slot_id", ['slot_id' => $slot_id], false, false);
-        
-        $this->objDatabase->commit();
-        return true;
-    } catch (Exception $e) {
-        log_to_file("[cancelBooking v4] CRITICAL ERROR: " . $e->getMessage());
-        $this->objDatabase->rollBack();
-        return false;
     }
-}
-	
-// В файле classes/ScheduleModule.php
 
-/**
- * [ФИНАЛЬНАЯ БАЗОВАЯ ВЕРСИЯ]
- * Находит активную бронь пользователя для КОНКРЕТНОГО расписания.
- * @param int $chat_id ID пользователя в Telegram.
- * @param int $schedule_id ID расписания, в котором ищем бронь.
- * @return array|null Данные о брони или null, если ничего не найдено.
- */
-public function getUserBooking($chat_id, $schedule_id) {
-    $query = "
-        SELECT 
-            b.id AS booking_id, 
-            s.slot_time_start,
-            s.slot_time_end
-        FROM schedule_bookings b 
-        JOIN schedule_slots s ON b.id_slot = s.id 
-        WHERE 
-            b.chat_id = :chat_id 
+    /**
+     * Находит активную бронь пользователя для КОНКРЕТНОГО расписания и конкретного тэга.
+     * @param int $chat_id ID пользователя в Telegram.
+     * @param int $schedule_id ID расписания, в котором ищем бронь.
+     * @param string $tag Тэг блока.
+     * @return array|null Данные о брони или null, если ничего не найдено.
+     */
+    public function getUserBooking($chat_id, $schedule_id, $tag='default') {
+        $query = "
+            SELECT 
+                b.id AS booking_id, 
+                b.block_tags,
+                b.primary_tag,
+                s.slot_time_start,
+                s.slot_time_end
+            FROM schedule_bookings b 
+            JOIN schedule_slots s ON b.id_slot = s.id 
+            WHERE 
+                b.chat_id = :chat_id 
+                AND s.id_schedule = :id_schedule
+                AND b.status = 'active' 
+                AND b.primary_tag = :tag
+            LIMIT 1";
+        $params = ['chat_id' => $chat_id, 'id_schedule' => $schedule_id, 'tag' => $tag];
+        $result = $this->objDatabase->Query($query, $params, false, true);
+        return $result ?: null;
+    }
+
+    /**
+     * Get all active bookings for a schedule, grouped by tag
+     * Useful for analytics and reporting
+     * 
+     * @param int $schedule_id Schedule ID
+     * @return array Bookings grouped by tag
+     */
+    public function getBookingsGroupedByTag($schedule_id)
+    {
+        $query = "
+            SELECT 
+                b.primary_tag,
+                COUNT(*) as booking_count,
+                GROUP_CONCAT(b.chat_id) as chat_ids
+            FROM schedule_bookings b
+            JOIN schedule_slots s ON b.id_slot = s.id
+            WHERE s.id_schedule = :id_schedule
+            AND b.status = 'active'
+            GROUP BY b.primary_tag
+            ORDER BY b.primary_tag
+        ";
+        
+        $result = $this->objDatabase->Query($query, ['id_schedule' => $schedule_id], true, true);
+        return $result ?: [];
+    }
+
+    /**
+     * Check if user has booking for specific tag
+     * Quick boolean check without fetching full booking data
+     * 
+     * @param string $chat_id User's chat ID
+     * @param int $schedule_id Schedule ID
+     * @param string $tag Tag to check
+     * @return bool True if booking exists
+     */
+    public function hasBooking($chat_id, $schedule_id, $tag = 'default')
+    {
+        $query = "
+            SELECT COUNT(*) as count
+            FROM schedule_bookings b
+            JOIN schedule_slots s ON b.id_slot = s.id
+            WHERE b.chat_id = :chat_id
             AND s.id_schedule = :id_schedule
-            AND b.status = 'active' 
-        LIMIT 1";
-    $params = ['chat_id' => $chat_id, 'id_schedule' => $schedule_id];
-    $result = $this->objDatabase->Query($query, $params, false, true);
-    return $result ?: null;
-}
+            AND b.primary_tag = :tag
+            AND b.status = 'active'
+        ";
+        
+        $result = $this->objDatabase->Query($query, [
+            'chat_id' => $chat_id,
+            'id_schedule' => $schedule_id,
+            'tag' => $tag
+        ], false, true);
+        
+        return !empty($result) && $result['count'] > 0;
+    }
 
 
 }

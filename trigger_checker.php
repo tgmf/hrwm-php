@@ -43,6 +43,7 @@ $objSubscribers->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objBots->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
+$objVariableManager->getObjDatabase($objData);
 
 // ===================================================================
 // БЛОК 2: ОТНОСИТЕЛЬНЫЕ ТРИГГЕРЫ ("ЗАЛИПАНИЕ")
@@ -298,8 +299,18 @@ if (empty($stuck_users)) {
                 $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
                 if (!empty($subscriberInfo)) $context = $subscriberInfo[0];
                 $context['chat_id'] = $user['chat_id'];
-                $context['id_bot'] = $user['id_bot']; // Explicitly set id_bot for replaceVariables
-                $context['id_scenario'] = $user['id_scenario']; // Add id_scenario for AI variables
+                $context['id_bot'] = $user['id_bot'];
+                $context['id_scenario'] = $user['id_scenario'];
+                
+                // Load scenario settings for actions that need them (e.g., notifyAdmins)
+                $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+                $scenario_settings = $objData->Query($sql_scenario_settings, ['id_scenario' => $user['id_scenario']], false, true);
+                if ($scenario_settings) {
+                    $context['group_chat_id'] = $scenario_settings['group_chat_id'] ?? null;
+                    $context['chat_ids'] = $scenario_settings['chat_ids'] ?? null;
+                    $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
+                    $context['google_location'] = $scenario_settings['google_location'] ?? null;
+                }
 
                 $step = $notification_step_data_array[0];
 
@@ -308,7 +319,7 @@ if (empty($stuck_users)) {
                 if (!empty($actions_to_execute)) {
                     // logEvent("Крон: на целевом шаге '{$best_notification_target}' найдены действия. Выполняем.", ['actions_count' => count($actions_to_execute)]);
 
-                    $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $user['token'], $objScheduleModule, $objBots);
+                    $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $user['token'], $objBots, $objVariableManager, $objScheduleModule);
 
                     foreach ($actions_to_execute as $action) {
                         $functionName = isset($action['function']) ? $action['function'] : null;
@@ -347,7 +358,7 @@ if (empty($stuck_users)) {
                 // =======================================================================
                 // >>>>> НАЧАЛО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
                 // =======================================================================
-                $message_text = VariableReplacer::replace($step, $user['chat_id'], $context, $user['id_bot'], $user['id_scenario']);
+                $message_text = $objVariableManager->replaceVarsInText($step, $user['chat_id'], $context, $objSubscribers, $objHistory, $user['id_bot']);
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
@@ -561,7 +572,18 @@ if (empty($tasks)) {
                             'id_bot' => $task['id_bot'],
                             'id_scenario' => $task['id_scenario']
                         ]);
-                        $message_text = VariableReplacer::replace($step, $task['chat_id'], $context, $task['id_bot'], $task['id_scenario']);
+                        
+                        // Load scenario settings for actions that need them (e.g., notifyAdmins)
+                        $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+                        $scenario_settings = $objData->Query($sql_scenario_settings, ['id_scenario' => $task['id_scenario']], false, true);
+                        if ($scenario_settings) {
+                            $context['group_chat_id'] = $scenario_settings['group_chat_id'] ?? null;
+                            $context['chat_ids'] = $scenario_settings['chat_ids'] ?? null;
+                            $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
+                            $context['google_location'] = $scenario_settings['google_location'] ?? null;
+                        }
+                        
+                        $message_text = $objVariableManager->replaceVarsInText($step, $task['chat_id'], $context, $objSubscribers, $objHistory, $task['id_bot']);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
                         logEvent('Отправляем absolute trigger напоминание', [

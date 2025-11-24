@@ -68,7 +68,6 @@ class Data
     }
 
     // Универсальный метод выполнения SQL-запросов с параметрами
-    // TODO: add proper update capability
 	public function Query(
 					$sql, 
 					$params = [], 
@@ -81,9 +80,17 @@ class Data
 			$stmt = $this->pdo->prepare($sql);
 
 			// Выполняем запрос с параметрами
-			$stmt->execute($params);
+			$result = $stmt->execute($params);
 
-			// Выбираем режим выборки данных
+			// Определяем тип запроса по первому слову
+			$sqlType = strtoupper(trim(explode(' ', trim($sql))[0]));
+
+			// Для INSERT, UPDATE, DELETE возвращаем результат выполнения или количество затронутых строк
+			if (in_array($sqlType, ['INSERT', 'UPDATE', 'DELETE'])) {
+				return $stmt->rowCount();
+			}
+
+			// Для SELECT выбираем режим выборки данных
 			$fetchMode = $assoc ? PDO::FETCH_ASSOC : PDO::FETCH_OBJ;
 
 			// Если нужно получить все строки — fetchAll

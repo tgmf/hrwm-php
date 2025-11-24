@@ -30,6 +30,7 @@ Telegram Users → Telegram API → botIndex.php → FSM Engine → Modules
 - **FSM.php**: State machine managing conversation flow and user sessions
 - **FSM_states.php**: State definitions and transition logic
 - **ActionHandler.php**: Processes actions attached to FSM states (validation, saving answers, etc.)
+- **VariableManager.php**: Unified variable lifecycle management (set, replace, tag-scoped storage)
 - **Base.php/Data.php**: Database abstraction layer
 - **TGbot.php**: Telegram API wrapper
 - **Modules**: Pluggable functionality (scheduling, testing, analytics)
@@ -38,9 +39,10 @@ Telegram Users → Telegram API → botIndex.php → FSM Engine → Modules
 1. Webhook receives Telegram update
 2. System identifies user and current state
 3. FSM processes input and determines next action
-4. Module handles request if needed
-5. Response sent to user
-6. State updated in database
+4. VariableManager replaces placeholders in messages
+5. Module handles request if needed
+6. Response sent to user
+7. State and variables updated in database
 
 ---
 
@@ -139,9 +141,61 @@ $objFSM->setCurrentState($chat_id, $id_bot, $state_key, $module_key, $module_id,
 ```
 
 **Key Tables:**
-- `fsm_subscribers`: User sessions and current states
+- `fsm_subscribers`: User sessions and current states (includes `scenario_variables` JSON)
 - `fsm_states`: State definitions and transitions
 - `scenarios`: Bot conversation flows
+
+### Variable Management
+
+VariableManager provides unified lifecycle for user-specific variables with tag-scoped storage.
+
+```php
+// Initialize (already available globally)
+$objVariableManager = new VariableManager($config);
+$objVariableManager->getObjDatabase($objData);
+
+// Save variables (tag-scoped)
+$vars = ['score' => 85, 'name' => 'John'];
+$objVariableManager->set($vars, $chat_id, $id_bot, $tag);
+
+// Replace variables in text
+$message = "Hello {name}, your score is {score}";
+$replaced = $objVariableManager->replaceVarsInText(
+    ['message_text' => $message],
+    $chat_id,
+    $context,  // Pre-populated system vars
+    $objSubscribers,
+    $objHistory,
+    $id_bot
+);
+// Result: "Hello John, your score is 85"
+```
+
+**Variable Syntax:**
+- Simple: `{variable_name}` - Resolves from current tag scope
+- Tag-prefixed: `{tag_name:variable_name}` - Cross-tag access
+- System: `{first_name}`, `{chat_id}`, `{bot_name}` - Auto-populated
+
+**Storage Structure:**
+```json
+{
+  "default": {"score": 85, "name": "John"},
+  "quiz_1": {"total_score": 90, "passed": true},
+  "quiz_2": {"total_score": 75}
+}
+```
+
+**Key Features:**
+- Tag-based isolation (each scenario/quiz has own namespace)
+- Batched database queries for efficiency
+- Cross-tag variable access with `{tag:variable}` syntax
+- System variables pre-populated from webhook context
+- Automatic replacement in messages and action parameters
+
+**Integration Points:**
+- `ActionHandler`: All actions save variables via VariableManager
+- `botIndex.php`: Message rendering uses `replaceVarsInText()`
+- `trigger_checker.php`: Cron notifications support variables
 
 ### Module System
 
@@ -149,7 +203,7 @@ Modules extend bot functionality through a plugin pattern.
 
 ```php
 // Initialize ActionHandler with dependencies
-$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objScheduleModule);
+$actionHandler = new ActionHandler($objData->getPDO(), $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule);
 
 // Module activation via actions in FSM state
 foreach ($actionsOnEnter as $action) {
@@ -276,6 +330,7 @@ logEvent('Debug message', ['data' => $value], 'INFO');
 - module_key: Active module ('scenario', 'test', 'schedule')
 - module_id: ID of active module instance
 - id_scenario: Current scenario ID
+- scenario_variables: JSON storage for tag-scoped variables
 - date_last_visit: Last activity timestamp
 - last_bot_message_id: Last message ID from bot
 - last_notification_message_id: Last notification message ID
@@ -374,6 +429,7 @@ chmod 666 *.log                  # Log files
 - `botIndex.php`: Webhook entry point
 - `logger.php`: Centralized logging system
 - `classes/FSM.php`: State machine core
+- `classes/VariableManager.php`: Variable lifecycle manager
 - `classes/ActionHandler.php`: Action processor
 - `classes/TGbot.php`: Telegram API wrapper
 - `config.php`: Configuration settings

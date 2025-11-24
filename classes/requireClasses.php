@@ -41,13 +41,12 @@ require_once 'Schedules.php';
 require_once 'ActionHandler.php';
 require_once 'ScheduleModule.php';
 require_once 'VariableRegistry.php';
+require_once 'VariableManager.php'; 
 require_once 'utils/TimezoneHelper.php';
-require_once 'utils/VariableReplacer.php';
 require_once 'ScheduleReporter.php';
 require_once 'Analytics.php';
 require_once 'AnalyticsReporter.php';
 require_once(__DIR__ . '/ai_models/GeminiConnector.php');
-
 
 	// создаем объекты
 $objData = new Data($config);
@@ -72,4 +71,5 @@ $objHistory = new History($config);
 $objSchedules = new Schedules($config);
 $objScheduleModule = new ScheduleModule($config);
 $objVariableRegistry = new VariableRegistry($config);
+$objVariableManager = new VariableManager($config);
 $objAnalytics = new Analytics($config);

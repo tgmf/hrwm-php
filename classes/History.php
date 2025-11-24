@@ -5,6 +5,13 @@ History.php - ВЕРСИЯ ДЛЯ СТАРОГО PHP
  
 class History extends Base
 {
+    protected $tablestests;
+    protected $tablesTest;
+    protected $fsmStates;
+    protected $historyAnswers;
+    protected $historyHistoryTry;
+    protected $fsmStatesHistory;
+    protected $URLtest;
     
     public function __construct(array $config)
     {
@@ -12,7 +19,7 @@ class History extends Base
         
         $this->tablestests = $this->getFromConfig('tables.tests'); 
         $this->tablesTest = $this->getFromConfig('tables.test'); 
-        $this->fsmstates = $this->getFromConfig('tables.fsm_states'); 
+        $this->fsmStates = $this->getFromConfig('tables.fsm_states'); 
         $this->historyAnswers = $this->getFromConfig('tables.test_history_answers');  
         $this->historyHistoryTry = $this->getFromConfig('tables.test_history_try'); 
         $this->fsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
@@ -298,7 +305,6 @@ class History extends Base
     /**
      * Gets history entries for a specific try attempt.
      * Supports tag-based filtering and auto-detection from stepData.
-     * Follows same pattern as getTotalScoreForTry() and getAIAssessmentForTry().
      *
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
@@ -418,10 +424,10 @@ class History extends Base
         if ($result && !empty($result)) {
             // Prepare assessment data in expected format for the centralized method
             $assessmentData = array(
-                'overall_score' => $result['overall_score'] ?? 0,
-                'verdict' => $result['verdict'] ?? '',
-                'strengths' => $result['strengths'] ?? '',
-                'weaknesses' => $result['weaknesses'] ?? ''
+                'ai_overall_score' => $result['overall_score'] ?? 0,
+                'ai_verdict' => $result['verdict'] ?? '',
+                'ai_strengths' => $result['strengths'] ?? '',
+                'ai_weaknesses' => $result['weaknesses'] ?? ''
             );
 
             // Add questions data if it exists
@@ -451,10 +457,10 @@ class History extends Base
     public function flattenAssessmentData($assessmentData)
     {
         $flattened = [
-            'ai_overall_score' => isset($assessmentData['overall_score']) ? $assessmentData['overall_score'] : 0,
-            'ai_verdict' => isset($assessmentData['verdict']) ? $assessmentData['verdict'] : '',
-            'ai_strengths' => isset($assessmentData['strengths']) ? $assessmentData['strengths'] : '',
-            'ai_weaknesses' => isset($assessmentData['weaknesses']) ? $assessmentData['weaknesses'] : ''
+            'ai_overall_score' => $assessmentData['ai_overall_score'] ?? 0,
+            'ai_verdict' => $assessmentData['ai_verdict'] ?? '',
+            'ai_strengths' => $assessmentData['ai_strengths'] ?? '',
+            'ai_weaknesses' => $assessmentData['ai_weaknesses'] ?? ''
         ];
         
         // Flatten per-question scores

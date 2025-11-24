@@ -9,12 +9,6 @@ class VariableRegistry extends Base
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
 		
-		// определяем таблицы из конфига 
-		// $this->tableBots = $this->getFromConfig('tables.bots'); 
-		
-		// определяем редирект на котроллер profile из конфига 
-		// $this->URLbots = $this->getFromConfig('redirects.bots_controller_redirect_url');  
-		 
     } 
 
     /**

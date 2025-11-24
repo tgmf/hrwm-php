@@ -1497,6 +1497,7 @@ $tables = [
         'id_bot' => 'int(11) NOT NULL',
         'chat_id' => 'bigint(20) NOT NULL',
         'id_schedule' => 'int(11) NOT NULL',
+        'tag' => 'varchar(100) NOT NULL DEFAULT \'default\'',
         'cancellation_count' => 'int(11) NOT NULL DEFAULT \'0\'',
         'reschedule_count' => 'int(11) NOT NULL DEFAULT \'0\'',
         'last_updated' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP',

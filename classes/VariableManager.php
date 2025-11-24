@@ -10,154 +10,19 @@
  * All variable operations should go through this class.
  */
 
-class VariableManager
+class VariableManager extends Base
 {
-    // ==========================================
-    // REGISTRY - Variable Metadata
-    // ==========================================
+    private $tableFsmSubscribers;
     
-    /**
-     * Get variable registry for scenario builder UI
-     * 
-     * @return array Grouped variables with metadata
-     */
-    public static function getRegistry()
-    {        
-        $system_variables = [
-            '{first_name}' => [
-                'label' => 'Имя пользователя',
-                'type' => 'string',
-                'source' => 'Система'
-            ],
-            '{last_name}' => [
-                'label' => 'Фамилия пользователя',
-                'type' => 'string',
-                'source' => 'Система'
-            ],
-            '{username}' => [
-                'label' => 'Никнейм (@username)',
-                'type' => 'string',
-                'source' => 'Система'
-            ],
-            '{chat_id}' => [
-                'label' => 'ID пользователя в Telegram',
-                'type' => 'number',
-                'source' => 'Система'
-            ],
-            '{chat_ids}' => [
-                'label' => 'ID чата для уведомлений (ЛС)',
-                'type' => 'string',
-                'source' => 'Сценарий'
-            ],
-            '{group_chat_id}' => [
-                'label' => 'ID группы для уведомлений',
-                'type' => 'string',
-                'source' => 'Сценарий'
-            ]
-        ];
-
-        $action_variables = [
-            '{user_answer}' => [
-                'label' => 'Последний ответ пользователя',
-                'type' => 'any',
-                'source' => 'Сохранить ответ'
-            ],
-            '{attempt_count}' => [
-                'label' => 'Номер текущей попытки',
-                'type' => 'number',
-                'source' => 'Начать попытку'
-            ],
-            '{total_score}' => [
-                'label' => 'Итоговый балл',
-                'type' => 'number',
-                'source' => 'Посчитать результаты'
-            ],
-            '{results}' => [
-                'label' => 'Текст вердикта',
-                'type' => 'string',
-                'source' => 'Посчитать результаты'
-            ],
-            '{questionnaire}' => [
-                'label' => 'Полная анкета пользователя',
-                'type' => 'string',
-                'source' => 'Сформировать анкету'
-            ],
-            '{cancellation_count}' => [
-                'label' => 'Количество отмен',
-                'type' => 'number',
-                'source' => 'Проверить счетчики'
-            ],
-            '{reschedule_count}' => [
-                'label' => 'Количество переносов',
-                'type' => 'number',
-                'source' => 'Проверить счетчики'
-            ],
-            '{ai_assessment}' => [
-                'label' => 'Полная оценка ИИ (форматированная)',
-                'type' => 'string',
-                'source' => 'Оценить анкету с помощью ИИ'
-            ],
-            '{ai_overall_score}' => [
-                'label' => 'ИИ: Общая оценка (число)',
-                'type' => 'number',
-                'source' => 'Оценить анкету с помощью ИИ'
-            ],
-            '{ai_verdict}' => [
-                'label' => 'ИИ: Вердикт',
-                'type' => 'string',
-                'source' => 'Оценить анкету с помощью ИИ'
-            ],
-            '{ai_strengths}' => [
-                'label' => 'ИИ: Сильные стороны',
-                'type' => 'string',
-                'source' => 'Оценить анкету с помощью ИИ'
-            ],
-            '{ai_weaknesses}' => [
-                'label' => 'ИИ: Слабые стороны',
-                'type' => 'string',
-                'source' => 'Оценить анкету с помощью ИИ'
-            ]
-        ];
+    public function __construct(array $config)
+    {
+        // Call parent constructor
+        parent::__construct($config);
         
-        $module_variables = [
-            '{booking_status}' => [
-                'label' => 'Статус записи',
-                'type' => 'string',
-                'source' => 'Модуль Расписание'
-            ],
-            '{booking_time_formatted}' => [
-                'label' => 'Дата и время записи (для вывода)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание'
-            ],
-            '{booking_date}' => [
-                'label' => 'Дата записи (ГГГГ-ММ-ДД)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание'
-            ],
-            '{booking_time_start}' => [
-                'label' => 'Время начала (ЧЧ:ММ)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание'
-            ],
-            '{booking_time_end}' => [
-                'label' => 'Время окончания (ЧЧ:ММ)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание'
-            ]
-        ];
-        
-        return [
-            'Системные переменные' => $system_variables,
-            'Переменные из действий' => $action_variables,
-            'Переменные из модулей' => $module_variables
-        ];
+        // Get table names from config
+        $this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers');
     }
-    
-    // ==========================================
-    // WRITE - Variable Persistence
-    // ==========================================
-    
+
     /**
      * Set variables - Persists to DB and returns for context merge
      * 
@@ -169,7 +34,7 @@ class VariableManager
      * @param string $tag Tag for isolation
      * @return array Same variables (for botIndex to merge into runtime_context)
      */
-    public static function set($variables, $chat_id, $id_bot, $tag)
+    public function set($variables, $chat_id, $id_bot, $tag)
     {
         if (empty($variables) || !is_array($variables)) {
             logEvent('VariableManager::set called with invalid variables', [
@@ -181,7 +46,7 @@ class VariableManager
         if (empty($tag)) $tag = 'default';
         
         // Read current scenario_variables
-        $all_vars = self::readFromDB($chat_id, $id_bot);
+        $all_vars = $this->readVarsFromDB($chat_id, $id_bot);
         
         // Initialize tag if doesn't exist
         if (!isset($all_vars[$tag])) {
@@ -194,7 +59,7 @@ class VariableManager
         }
         
         // Write back to DB
-        self::writeToDB($chat_id, $id_bot, $all_vars);
+        $this->writeVarsToDB($chat_id, $id_bot, $all_vars);
         
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
@@ -206,10 +71,6 @@ class VariableManager
         return $variables;
     }
     
-    // ==========================================
-    // READ - Variable Replacement
-    // ==========================================
-    
     /**
      * Replace variables in message text
      * 
@@ -218,14 +79,19 @@ class VariableManager
      * 2. Load from DB only if needed variables missing
      * 3. Return updated context (for possible routers downstream)
      * 
+     * Supports two syntaxes:
+     * - {variable_name} - Uses current tag scope
+     * - {tag_name:variable_name} - Explicit tag scope (cross-tag access)
+     * 
      * @param array $stepData Step containing 'message_text'
      * @param string $chat_id User's chat ID
      * @param array $context Runtime context (passed by reference, will be updated)
+     * @param Subscribers $objSubscribers Subscribers object for system vars
+     * @param History $objHistory History object for tag resolution
      * @param int $id_bot Bot ID
-     * @param int $id_scenario Scenario ID
      * @return string Text with variables replaced
      */
-    public static function replace($stepData, $chat_id, &$context, $id_bot = null, $id_scenario = null)
+    public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory, $id_bot = null)
     {
         $text = isset($stepData['message_text']) ? $stepData['message_text'] : '';
         
@@ -233,35 +99,57 @@ class VariableManager
         if (strpos($text, '{') === false) {
             return $text;
         }
-        
+
         // Get id_bot from context if not provided
         if ($id_bot === null) {
             $id_bot = isset($context['id_bot']) ? $context['id_bot'] : null;
         }
-        
-        // Extract variable keys from text
-        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $matches);
-        $needed_vars = $matches[0];  // ['{first_name}', '{total_score}']
-        $needed_keys = $matches[1];  // ['first_name', 'total_score']
-        
-        if (empty($needed_keys)) {
-            return $text;
-        }
-        
-        // SHARED LOGIC: Ensure all needed vars are in context
-        self::ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $stepData);
-        
-        // Build replacements
+
         $replacements = [];
-        foreach ($needed_vars as $i => $var) {
-            $key = $needed_keys[$i];
-            $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
-        }
+
+        // === SIMPLE VARIABLES: {variable_name} ===
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $simple_matches);
         
-        // Replace in text
+        if (!empty($simple_matches[1])) {
+            $needed_keys = $simple_matches[1];
+            
+            // Ensure all needed vars are in context
+            $this->ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory);
+            
+            // Build replacements for simple variables
+            foreach ($simple_matches[0] as $i => $var) {
+                $key = $simple_matches[1][$i];
+                $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
+            }
+        }
+
+        // === TAG-PREFIXED VARIABLES: {tag_name:variable_name} ===
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $tag_matches);
+        
+        if (!empty($tag_matches[1])) {
+            // Collect unique tags to minimize DB queries
+            $tags_needed = array_unique($tag_matches[1]);
+            $tag_vars_cache = [];
+            
+            foreach ($tags_needed as $tag) {
+                $tag_vars_cache[$tag] = $this->readVarsFromDB($chat_id, $id_bot, $tag);
+            }
+            
+            // Build replacements for tag-prefixed variables
+            for ($i = 0; $i < count($tag_matches[0]); $i++) {
+                $full_match = $tag_matches[0][$i];  // "{first_quiz:total_score}"
+                $tag = $tag_matches[1][$i];          // "first_quiz"
+                $var_name = $tag_matches[2][$i];     // "total_score"
+                
+                $tag_vars = isset($tag_vars_cache[$tag]) ? $tag_vars_cache[$tag] : [];
+                $replacements[$full_match] = isset($tag_vars[$var_name]) ? $tag_vars[$var_name] : '';
+            }
+        }
+
+        // Replace all variables in one pass
         return str_replace(array_keys($replacements), array_values($replacements), $text);
     }
-    
+
     /**
      * Ensure router has all variables it needs for condition evaluation
      * 
@@ -269,10 +157,18 @@ class VariableManager
      * @param array $context Current runtime context (passed by reference)
      * @param string $chat_id User's chat ID
      * @param int $id_bot Bot ID
+     * @param Subscribers $objSubscribers Subscribers object
+     * @param History $objHistory History object
      * @return array Updated context with all needed vars
      */
-    public static function ensureRouterVars($routerStepData, &$context, $chat_id, $id_bot)
+    public function ensureRouterVars($routerStepData, &$context, $objSubscribers, $objHistory, $chat_id=null, $id_bot=null)
     {
+        if ($chat_id === null) {
+            $chat_id = $context['chat_id'] ?? null;
+        }
+        if ($id_bot === null) {
+            $id_bot = $context['id_bot'] ?? null;
+        }
         // Parse router conditions
         $conditions = json_decode($routerStepData['conditions_json'], true);
         if (!is_array($conditions)) {
@@ -292,7 +188,7 @@ class VariableManager
         }
         
         // SHARED LOGIC: Ensure all needed vars are in context
-        self::ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $routerStepData);
+        $this->ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $routerStepData, $objSubscribers, $objHistory);
         
         return $context;
     }
@@ -309,20 +205,18 @@ class VariableManager
      * @param string|null $tag If provided, return only this tag's variables
      * @return array Parsed JSON or empty array
      */
-    private static function readFromDB($chat_id, $id_bot, $tag = null)
+    private function readVarsFromDB($chat_id, $id_bot, $tag = null)
     {
-        global $objData;
-        
         if (empty($chat_id) || empty($id_bot)) {
             return [];
         }
         
         $query = "SELECT scenario_variables 
-                  FROM fsm_subscribers 
+                  FROM {$this->tableFsmSubscribers} 
                   WHERE chat_id = :chat_id AND id_bot = :id_bot 
                   LIMIT 1";
         
-        $result = $objData->Query($query, [
+        $result = $this->objDatabase->Query($query, [
             'chat_id' => $chat_id,
             'id_bot' => $id_bot
         ], false, true);
@@ -353,21 +247,19 @@ class VariableManager
      * @param array $all_vars Complete variable structure with all tags
      * @return bool Success
      */
-    private static function writeToDB($chat_id, $id_bot, $all_vars)
+    private function writeVarsToDB($chat_id, $id_bot, $all_vars)
     {
-        global $objData;
-        
         if (empty($chat_id) || empty($id_bot)) {
             return false;
         }
         
         $json = json_encode($all_vars, JSON_UNESCAPED_UNICODE);
         
-        $query = "UPDATE fsm_subscribers 
+        $query = "UPDATE {$this->tableFsmSubscribers} 
                   SET scenario_variables = :vars 
                   WHERE chat_id = :chat_id AND id_bot = :id_bot";
         
-        $objData->Query($query, [
+        $this->objDatabase->Query($query, [
             'vars' => $json,
             'chat_id' => $chat_id,
             'id_bot' => $id_bot
@@ -380,17 +272,22 @@ class VariableManager
      * Ensure context has all needed variables
      * Loads from DB if any are missing
      * 
+     * NOTE: In webhook context (botIndex), system vars are pre-populated from $update
+     * to avoid DB query. This method only queries DB when:
+     * 1. Running in cron/triggered context (no webhook data)
+     * 2. System vars missing from context
+     * 
      * @param array $needed_keys Variable keys (without braces)
      * @param array $context Current context (passed by reference)
      * @param string $chat_id User's chat ID
      * @param int $id_bot Bot ID
      * @param array $stepData Step data for tag resolution
+     * @param Subscribers $objSubscribers Subscribers object (null in webhook context)
+     * @param History $objHistory History object
      * @return array Updated context
      */
-    private static function ensureVarsInContext($needed_keys, &$context, $chat_id, $id_bot, $stepData)
+    private function ensureVarsInContext($needed_keys, &$context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory)
     {
-        global $objSubscribers, $objHistory;
-        
         $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id'];
         
         // === SYSTEM VARIABLES ===
@@ -442,7 +339,7 @@ class VariableManager
         // Load all for tag, merge all (no individual checks)
         if ($need_db && $objHistory) {
             $tag = $objHistory->resolveTag($stepData);
-            $db_vars = self::readFromDB($chat_id, $id_bot, $tag);
+            $db_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
             $context = array_merge($db_vars, $context);
         }
         
