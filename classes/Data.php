@@ -114,9 +114,10 @@ class Data
      * Creates a fresh database connection using the same config.
      * Useful after long operations that may cause connection timeouts.
      * 
+     * @param bool $updateSelf If true, updates $this->pdo. If false, just returns new PDO.
      * @return PDO Fresh PDO connection
      */
-    public function getFreshConnection()
+    public function getFreshConnection($updateSelf = true)
     {
         try {
             $host = $this->config['db']['host'];
@@ -130,10 +131,14 @@ class Data
             $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $pdo->exec("SET NAMES utf8mb4");
 
+            // ⭐ Update internal connection if requested
+            if ($updateSelf) {
+                $this->pdo = $pdo;
+            }
+
             return $pdo;
 
         } catch (PDOException $e) {
-            // Log error and rethrow
             error_log("Error creating fresh connection: " . $e->getMessage());
             throw $e;
         }

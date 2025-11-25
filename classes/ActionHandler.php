@@ -860,7 +860,7 @@ class ActionHandler
         $id_bot = $params_for_action['id_bot'];
         $id_scenario = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
-        
+
         try {
             // Send typing action to Telegram to indicate processing
             $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
@@ -891,8 +891,6 @@ class ActionHandler
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - AI call failed: ' . $aiResult['error']);
                 return ['ai_assessment_error' => $aiResult['error']];
             }
-            
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: AI call successful, response length=' . strlen($aiResult['response'] ?? ''));
             
             // Parse JSON response with validation
             $assessmentData = $this->parseAIResponse($aiResult['response']);
@@ -1386,7 +1384,6 @@ class ActionHandler
     private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $primary_tag, $assessmentData)
     {
         //TODO: forbid rewriting after adding table to cleaning scripts
-
         $created_at = date('Y-m-d H:i:s');
         
         // Extract first-level objects from assessmentData

@@ -105,6 +105,7 @@ class Scenario extends Base
         }
         $id_scenario = $DataScenario[0]['id_scenario'];
         $json_scenario = $DataScenario[0]['json_scenario'];
+        
         $this->objDatabase->Query("DELETE FROM {$this->fsmStates} WHERE id_scenario = :id_scenario", array('id_scenario' => $id_scenario));
         $data = json_decode($json_scenario, true);
         if (empty($data['blocks']) || !is_array($data['blocks'])) {

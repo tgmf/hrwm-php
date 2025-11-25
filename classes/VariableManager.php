@@ -275,14 +275,9 @@ class VariableManager extends Base
         
         $json = json_encode($all_vars, JSON_UNESCAPED_UNICODE);
         
-        // Debug: Verify JSON encoding
-        if (strpos($json, 'ai_assessment') !== false) {
-            logEvent('[VariableManager] writeVarsToDB: JSON contains ai_assessment, json_length=' . strlen($json) . ', error=' . json_last_error_msg());
-        }
-        
         $query = "UPDATE {$this->tableFsmSubscribers} 
-                  SET scenario_variables = :vars 
-                  WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                SET scenario_variables = :vars 
+                WHERE chat_id = :chat_id AND id_bot = :id_bot";
         
         $this->objDatabase->Query($query, [
             'vars' => $json,
