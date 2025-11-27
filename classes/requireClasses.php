@@ -16,37 +16,36 @@ if (!function_exists('log_to_file')) {
 }
 
 	// подгружаем классы
+require_once 'ActionHandler.php';
+require_once 'Analytics.php';
+require_once 'AnalyticsReporter.php';
 require_once 'Base.php';
-
+require_once 'Block.php';
+require_once 'Bots.php';
 require_once 'Data.php';
-require_once 'View.php'; 
-require_once 'Session.php'; 
-require_once 'Block.php';  
-require_once 'Errors.php'; 
+require_once 'Errors.php';
+require_once 'FSM_states.php';
+require_once 'FSM.php';
+require_once 'History.php';
 require_once 'Login.php';
 require_once 'Profile.php';
-require_once 'User.php';
-require_once 'Toasts.php';
-require_once 'TGbot.php';
-require_once 'Bots.php';
-require_once 'Subscribers.php';
-require_once 'Scenarios.php';
-require_once 'FSM.php';
-require_once 'FSM_states.php';
-require_once 'Tests.php';
 require_once 'Scenario.php';
-require_once 'Test.php';
-require_once 'History.php';
-require_once 'Schedules.php';
-require_once 'ActionHandler.php';
+require_once 'Scenarios.php';
 require_once 'ScheduleModule.php';
+require_once 'ScheduleReporter.php';
+require_once 'Schedules.php';
+require_once 'Session.php';
+require_once 'Subscribers.php';
+require_once 'Tests.php';
+require_once 'Test.php';
+require_once 'TGbot.php';
+require_once 'Toasts.php';
+require_once 'User.php';
+require_once 'View.php';
 require_once 'VariableRegistry.php';
 require_once 'VariableManager.php'; 
 require_once 'utils/TimezoneHelper.php';
-require_once 'ScheduleReporter.php';
-require_once 'Analytics.php';
-require_once 'AnalyticsReporter.php';
-require_once(__DIR__ . '/ai_models/GeminiConnector.php');
+require_once 'ai_models/GeminiConnector.php';
 
 	// создаем объекты
 $objData = new Data($config);
