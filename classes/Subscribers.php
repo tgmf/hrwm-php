@@ -756,7 +756,7 @@ public function createSubscriber(
 	} 		
 	
 	// установить статус подписчиков бота по фильтру Active  
-	public function setAtatusIdUserIdFilterSubscribers(
+	public function setStatusIdUserIdFilterSubscribers(
 			$id_user,	// пользователя сайта (админ бота)
 			$filt_status,	// Active чтобы показать после фильтра
 			$id_bot		// id_bot
