@@ -17,13 +17,13 @@ if (!function_exists('log_to_file')) {
 
 	// подгружаем классы
 require_once 'Base.php';
+require_once 'Bots.php';
+require_once 'Data.php';
 
 require_once 'ActionHandler.php';
 require_once 'Analytics.php';
 require_once 'AnalyticsReporter.php';
 require_once 'Block.php';
-require_once 'Bots.php';
-require_once 'Data.php';
 require_once 'Errors.php';
 require_once 'FSM_states.php';
 require_once 'FSM.php';

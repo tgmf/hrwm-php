@@ -1,7 +1,8 @@
 <?php
-// schedulesContentView.php - НОВАЯ ВЕРСИЯ
+// schedulesContentView.php
 
 // Безопасная подготовка переменных из БД для передачи в JS
+$schedule_name = isset($schedule_name) ? $schedule_name : '';
 $js_schedule_id = isset($schedule_id) ? (int)$schedule_id : 0;
 $js_schedule_name = isset($schedule_name) ? json_encode($schedule_name, JSON_UNESCAPED_UNICODE) : '""';
 $js_settings_json = isset($settings_json) && json_decode($settings_json) !== null ? $settings_json : '{}';
