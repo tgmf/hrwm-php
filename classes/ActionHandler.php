@@ -731,7 +731,7 @@ class ActionHandler
                 'submission_date' => $now->format('d.m.Y H:i:s'),
                 'chat_id' => $chat_id,
                 'telegram_first_name' => $subscriber_data['first_name'] ?? '',
-                'telegram_username' => $subscriber_data['user_name'] ?? '',
+                'telegram_username' => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
                 'fio' => $special_fields['ФИО'] ?? '',
                 'phone' => $special_fields['Телефон'] ?? '',
                 'email' => $special_fields['Email'] ?? '',

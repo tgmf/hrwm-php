@@ -124,6 +124,13 @@ class VariableManager extends Base
             // Build replacements for simple variables
             foreach ($simple_matches[0] as $i => $var) {
                 $key = $simple_matches[1][$i];
+    
+                // Special formatting for username variable
+                if ($key === 'username') {
+                    $replacements[$var] = isset($context[$key]) ? $this->tgUsername($context[$key]) : '';
+                } else {
+                    $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
+                }
                 $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
             }
         }
@@ -147,7 +154,13 @@ class VariableManager extends Base
                 $var_name = $tag_matches[2][$i];     // "total_score"
                 
                 $tag_vars = isset($tag_vars_cache[$tag]) ? $tag_vars_cache[$tag] : [];
-                $replacements[$full_match] = isset($tag_vars[$var_name]) ? $tag_vars[$var_name] : '';
+
+                // Special formatting for username variable
+                if ($var_name === 'username' && isset($tag_vars[$var_name])) {
+                    $replacements[$full_match] = $this->tgUsername($tag_vars[$var_name]);
+                } else {
+                    $replacements[$full_match] = isset($tag_vars[$var_name]) ? $tag_vars[$var_name] : '';
+                }
             }
         }
 
@@ -364,5 +377,16 @@ class VariableManager extends Base
         }
         
         return $context;
+    }
+
+    /**
+     * Format username with @ prefix for display purposes
+     * 
+     * @param string $username Raw username from DB (without @)
+     * @return string Formatted username with @ or empty string
+     */
+    private function tgUsername($username)
+    {
+        return !empty($username) ? '@' . $username : '';
     }
 }

@@ -1081,25 +1081,20 @@ class View extends Base
 			// chat_id   
 			$chat_id = htmlspecialchars($row['chat_id']);
 			// first_name   
-			$first_name = htmlspecialchars($row['first_name']);
+			$first_name = !empty($row['first_name']) ? htmlspecialchars($row['first_name']) : '';
 			// last_name   
-			$last_name = htmlspecialchars($row['last_name']);
+			$last_name = !empty($row['last_name']) ? htmlspecialchars($row['last_name']) : '';
 			// user_name   
-			$user_name = htmlspecialchars($row['user_name']);
+			$user_name = !empty($row['user_name']) ? htmlspecialchars($row['user_name']) : '';
+			$display_username = !empty($user_name) ? '@' . $user_name : '';
 			// date_time_created   
 			$date_time_created = htmlspecialchars($row['date_time_created']);
 			// phone   
-			$phone = htmlspecialchars($row['phone']);
+			$phone = !empty($row['phone']) ? htmlspecialchars($row['phone']) : '';
 			// id_segment   
-			$id_segment = htmlspecialchars($row['id_segment']);
+			$id_segment = !empty($row['id_segment']) ? htmlspecialchars($row['id_segment']) : '';
 			// is_banned   
-			$is_banned = htmlspecialchars($row['is_banned']);
-
-			if ($is_banned == 1) {
-				$is_banned = 'Да';
-			} else {
-				$is_banned = 'Нет';
-			}
+			$is_banned = (!empty($row['is_banned']) && $row['is_banned'] ? 'Да' : 'Нет');
 
 			// получим имя бота из $AllGetBots по id_bot 	
 			foreach ($AllGetBots as $row) {
@@ -1132,7 +1127,7 @@ class View extends Base
 				<td>' . $chat_id . '</td> 
 				<td>' . $first_name . '</td>
 				<td>' . $last_name . '</td>
-				<td>' . $user_name . '</td>
+				<td>' . $display_username . '</td>
 				<td>' . $date_time_created . '</td>
 				<td>' . $is_banned . '</td>
 				<td>';
@@ -1143,7 +1138,7 @@ class View extends Base
 				'success',                // Цвет
 				'delete_history_tg_user.' . $chat_id,           // ID модалки
 				'Очистить историю взамодействия пользователя с ботом',          // Заголовок
-				"Очистить историю взамодействия пользователя с ботом <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
+				"Очистить историю взамодействия пользователя с ботом <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
 				'<form method="POST" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="id_bot_delete_history_tg_user" value="' . $id_bot . '"> 
@@ -1161,7 +1156,7 @@ class View extends Base
 				'success',                // Цвет
 				'lock_tg_user.' . $chat_id,           // ID модалки
 				'Блокировка пользователя',          // Заголовок
-				"Блокировать пользователя <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
+				"Блокировать пользователя <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
 				'<form method="POST" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="id_bot_lock_tg_user" value="' . $id_bot . '"> 
@@ -1179,7 +1174,7 @@ class View extends Base
 				'success',                // Цвет
 				'history_tg_user.' . $chat_id,           // ID модалки
 				'История взаимодествия с пользователем',          // Заголовок
-				"Перейти к истории взаимодействия с пользователем <b>$chat_id $first_name $last_name $user_name</b>?",  // Содержимое
+				"Перейти к истории взаимодействия с пользователем <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
 				'<form method="GET" action="https://tgbot.tech/siteRouter.php">
 							<input type="hidden" name="id_bot_history_tg_user" value="' . $id_bot . '"> 
