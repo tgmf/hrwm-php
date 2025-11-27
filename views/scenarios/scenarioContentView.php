@@ -1481,90 +1481,332 @@ function renderSidebarRouter() {
 
     if (!blockData.conditions) blockData.conditions = [];
 
-    const stringOperators = [
-        { value: '==', text: 'равно' }, { value: '!=', text: 'не равно' },
-        { value: 'contains', text: 'содержит' }, { value: 'not_contains', text: 'не содержит' },
-        { value: 'is_empty', text: 'пусто' }, { value: 'is_not_empty', text: 'не пусто' }
+    // Operator groups with separators
+    const operatorGroups = [
+        [
+            { value: '==', text: 'равно (=)' },
+            { value: '!=', text: 'не равно (≠)' }
+        ],
+        [
+            { value: '>', text: 'больше (>)' },
+            { value: '>=', text: 'больше или равно (≥)' },
+            { value: '<', text: 'меньше (<)' },
+            { value: '<=', text: 'меньше или равно (≤)' },
+            { value: 'range', text: 'диапазон [от..до]' }
+        ],
+        [
+            { value: 'contains', text: 'содержит' },
+            { value: 'not_contains', text: 'не содержит' },
+            { value: 'starts_with', text: 'начинается с' },
+            { value: 'ends_with', text: 'заканчивается на' }
+        ],
+        [
+            { value: 'in', text: 'входит в список' },
+            { value: 'not_in', text: 'не входит в список' }
+        ],
+        [
+            { value: 'is_empty', text: 'пусто' },
+            { value: 'is_not_empty', text: 'не пусто' }
+        ]
     ];
     
-    const buildSelectOptions = (optionsArray, selectedValue) => {
-        return optionsArray.map(opt => 
-            `<option value="${opt.value}" ${opt.value == selectedValue ? 'selected' : ''}>${opt.text}</option>`
-        ).join('');
+    const buildOperatorOptions = (selectedValue) => {
+        let html = '';
+        operatorGroups.forEach((group, groupIndex) => {
+            group.forEach(opt => {
+                html += `<option value="${opt.value}" ${opt.value == selectedValue ? 'selected' : ''}>${opt.text}</option>`;
+            });
+            // Add separator after each group except the last
+            if (groupIndex < operatorGroups.length - 1) {
+                html += '<option disabled>──────────</option>';
+            }
+        });
+        return html;
     };
 
     blockData.conditions.forEach((condition, index) => {
         const group = document.createElement('div');
-        // Возвращаем класс для рамки вокруг каждого условия
         group.className = 'border rounded p-2 mb-2';
         
-        let variableOptionsHtml = '';
-        let currentVarType = 'any';
-        for (const groupName in routerAvailableVariables) {
-            variableOptionsHtml += `<optgroup label="${groupName}">`;
-            for (const varName in routerAvailableVariables[groupName]) {
-                const varData = routerAvailableVariables[groupName][varName];
-                if (varName === condition.variable) {
-                    currentVarType = varData.type;
-                }
-                variableOptionsHtml += `<option value="${varName}" ${varName === condition.variable ? 'selected' : ''}>${varData.label}</option>`;
-            }
-            variableOptionsHtml += `</optgroup>`;
+        // Determine current operator (backward compatibility)
+        let currentOperator = condition.operator || null;
+        if (!currentOperator && (condition.from !== undefined || condition.to !== undefined)) {
+            currentOperator = 'range';
         }
         
+        // Create variable autocomplete
+        const variableAutocomplete = createVariableAutocomplete(
+            condition.variable || '',
+            (newVariable) => {
+                condition.variable = newVariable;
+                delete condition.from;
+                delete condition.to;
+                delete condition.operator;
+                delete condition.value;
+                renderSidebarRouter();
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            }
+        );
+        
+        // Build condition fields based on operator
         let conditionFieldsHtml = '';
-        if (currentVarType === 'number') {
+        if (currentOperator === 'range') {
             conditionFieldsHtml = `
+                <select class="form-select operator-select" style="flex-grow: 0.5;">${buildOperatorOptions(currentOperator)}</select>
                 <span class="input-group-text">От</span>
-                <input type="number" class="form-control condition-from" placeholder="От" value="${condition.from || 0}">
+                <input type="number" class="form-control condition-from" placeholder="От" value="${condition.from || ''}">
                 <span class="input-group-text">до</span>
                 <input type="number" class="form-control condition-to" placeholder="До" value="${condition.to || ''}">
             `;
-        } else {
-            const operatorOptionsHtml = buildSelectOptions(stringOperators, condition.operator);
+        } else if (currentOperator) {
+            const showValueInput = currentOperator !== 'is_empty' && currentOperator !== 'is_not_empty';
             conditionFieldsHtml = `
-                <select class="form-select operator-select" style="flex-grow: 0.5;">${operatorOptionsHtml}</select>
+                <select class="form-select operator-select" style="flex-grow: 0.5;">${buildOperatorOptions(currentOperator)}</select>
                 <input type="text" class="form-control value-input" placeholder="Значение" value="${condition.value || ''}" 
-                       ${condition.operator === 'is_empty' || condition.operator === 'is_not_empty' ? 'style="display:none;"' : ''}>
+                       ${!showValueInput ? 'style="display:none;"' : ''}>
+            `;
+        } else {
+            // No operator selected yet - show just operator dropdown
+            conditionFieldsHtml = `
+                <select class="form-select operator-select" style="flex-grow: 0.5;">
+                    <option value="">Выберите операцию...</option>
+                    ${buildOperatorOptions('')}
+                </select>
+                <input type="text" class="form-control value-input" placeholder="Значение" value="" style="display:none;">
             `;
         }
 
-        group.innerHTML = `
-            <div class="mb-2">
-                <select class="form-select form-select-sm variable-select">${variableOptionsHtml}</select>
-            </div>
-            <div class="input-group input-group-sm">
-                ${conditionFieldsHtml}
-                <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">×</button>
-            </div>
+        // Create the condition group HTML structure
+        const groupWrapper = document.createElement('div');
+        groupWrapper.className = 'mb-2';
+        groupWrapper.appendChild(variableAutocomplete);
+        
+        const inputGroupDiv = document.createElement('div');
+        inputGroupDiv.className = 'input-group input-group-sm mt-2 condition-inputs';
+        inputGroupDiv.innerHTML = `
+            ${conditionFieldsHtml}
+            <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">×</button>
         `;
-
+        
+        group.appendChild(groupWrapper);
+        group.appendChild(inputGroupDiv);
         container.appendChild(group);
 
-        // Привязка событий (только для данных)
-        group.querySelector('.variable-select').onchange = function() {
-            condition.variable = this.value;
-            delete condition.from; delete condition.to; delete condition.operator; delete condition.value;
-            renderSidebarRouter();
-            updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-            saveAllBlocks();
-        };
-        group.querySelector('.delete-condition-btn').onclick = function() {
-            blockData.conditions.splice(index, 1);
-            renderSidebarRouter();
-            updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-            saveAllBlocks();
-        };
-        if (currentVarType === 'number') {
-            group.querySelector('.condition-from').oninput = function() { condition.from = this.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
-            group.querySelector('.condition-to').oninput = function() { condition.to = this.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
+        // Event handlers
+        const operatorSelect = group.querySelector('.operator-select');
+        const valueInput = group.querySelector('.value-input');
+        const conditionFrom = group.querySelector('.condition-from');
+        const conditionTo = group.querySelector('.condition-to');
+        const deleteBtn = group.querySelector('.delete-condition-btn');
+
+        // Operator change: rebuild UI and update data
+        if (operatorSelect) {
+            operatorSelect.onchange = function() {
+                const newOperator = this.value;
+                
+                if (!newOperator) return; // "Выберите операцию..." selected
+                
+                if (newOperator === 'range') {
+                    // Switch to range mode
+                    delete condition.operator;
+                    delete condition.value;
+                    condition.from = condition.from || '';
+                    condition.to = condition.to || '';
+                } else {
+                    // Switch to operator mode
+                    delete condition.from;
+                    delete condition.to;
+                    condition.operator = newOperator;
+                    if (newOperator !== 'is_empty' && newOperator !== 'is_not_empty') {
+                        condition.value = condition.value || '';
+                    } else {
+                        delete condition.value;
+                    }
+                }
+                
+                renderSidebarRouter();
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            };
+        }
+
+        // Value/range inputs
+        if (currentOperator === 'range') {
+            if (conditionFrom) {
+                conditionFrom.oninput = function() {
+                    condition.from = this.value;
+                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                    saveAllBlocks();
+                };
+            }
+            if (conditionTo) {
+                conditionTo.oninput = function() {
+                    condition.to = this.value;
+                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                    saveAllBlocks();
+                };
+            }
         } else {
-            const operatorSelect = group.querySelector('.operator-select');
-            const valueInput = group.querySelector('.value-input');
-            operatorSelect.onchange = function() { condition.operator = this.value; valueInput.style.display = (this.value === 'is_empty' || this.value === 'is_not_empty') ? 'none' : 'block'; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
-            valueInput.oninput = function() { condition.value = this.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); };
+            if (valueInput) {
+                valueInput.oninput = function() {
+                    condition.value = this.value;
+                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                    saveAllBlocks();
+                };
+            }
+        }
+
+        // Delete button
+        if (deleteBtn) {
+            deleteBtn.onclick = function() {
+                blockData.conditions.splice(index, 1);
+                renderSidebarRouter();
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            };
         }
     });
+}
+
+/**
+ * Creates an autocomplete variable input
+ * @param {string} selectedValue - Current variable value (with or without {})
+ * @param {Function} onChange - Callback when variable changes
+ * @returns {HTMLElement} - The autocomplete container element
+ */
+function createVariableAutocomplete(selectedValue, onChange) {
+    const container = document.createElement('div');
+    container.className = 'position-relative';
+    container.style.cssText = 'flex: 1;';
+    
+    // Normalize selected value (ensure it has braces)
+    const normalizedValue = selectedValue ? 
+        (selectedValue.startsWith('{') ? selectedValue.slice(1, -1) : selectedValue) : '';
+    
+    container.innerHTML = `
+        <div class="input-group input-group-sm">
+            <span class="input-group-text text-muted">{</span>
+            <input type="text" 
+                   class="form-control variable-autocomplete-input" 
+                   placeholder="переменная или tag:переменная"
+                   value="${normalizedValue}"
+                   autocomplete="off">
+            <span class="input-group-text text-muted">}</span>
+        </div>
+        <div class="variable-autocomplete-dropdown border rounded shadow-sm bg-white" 
+             style="position: absolute; z-index: 1050; width: 100%; max-height: 300px; overflow-y: auto; display: none;">
+        </div>
+    `;
+    
+    const input = container.querySelector('.variable-autocomplete-input');
+    const dropdown = container.querySelector('.variable-autocomplete-dropdown');
+    
+    // Build flat list of all variables for filtering
+    const allVariables = [];
+    for (const groupName in routerAvailableVariables) {
+        for (const varName in routerAvailableVariables[groupName]) {
+            const varData = routerAvailableVariables[groupName][varName];
+            allVariables.push({
+                key: varName,
+                label: varData.label,
+                group: groupName
+            });
+        }
+    }
+    
+    // Render dropdown with filtered results
+    function renderDropdown(filterText = '') {
+        const filter = filterText.toLowerCase().trim();
+        dropdown.innerHTML = '';
+        
+        let currentGroup = null;
+        let hasResults = false;
+        
+        allVariables.forEach(varItem => {
+            // Search in both key and label
+            const keyWithoutBraces = varItem.key.slice(1, -1); // Remove {}
+            const matchesKey = keyWithoutBraces.toLowerCase().includes(filter);
+            const matchesLabel = varItem.label.toLowerCase().includes(filter);
+            
+            if (!filter || matchesKey || matchesLabel) {
+                // Add group header if needed
+                if (currentGroup !== varItem.group) {
+                    currentGroup = varItem.group;
+                    const groupHeader = document.createElement('div');
+                    groupHeader.className = 'px-2 py-1 bg-light border-bottom small fw-bold text-muted';
+                    groupHeader.textContent = currentGroup;
+                    dropdown.appendChild(groupHeader);
+                }
+                
+                // Add variable option
+                const option = document.createElement('div');
+                option.className = 'px-2 py-1 variable-autocomplete-option';
+                option.style.cursor = 'pointer';
+                option.innerHTML = `
+                    <div class="small">${varItem.label}</div>
+                    <div class="text-muted" style="font-size: 0.75rem;">${keyWithoutBraces}</div>
+                `;
+                option.dataset.varKey = keyWithoutBraces;
+                
+                // Hover effect
+                option.onmouseenter = () => option.classList.add('bg-light');
+                option.onmouseleave = () => option.classList.remove('bg-light');
+                
+                // Click handler
+                option.onclick = () => {
+                    input.value = keyWithoutBraces;
+                    dropdown.style.display = 'none';
+                    onChange('{' + keyWithoutBraces + '}');
+                };
+                
+                dropdown.appendChild(option);
+                hasResults = true;
+            }
+        });
+        
+        // Show "no results" message if needed
+        if (!hasResults && filter) {
+            const noResults = document.createElement('div');
+            noResults.className = 'px-2 py-2 text-muted small';
+            noResults.textContent = 'Нет совпадений. Введите кастомную переменную.';
+            dropdown.appendChild(noResults);
+        }
+    }
+    
+    // Show dropdown on focus
+    input.onfocus = () => {
+        renderDropdown(input.value);
+        dropdown.style.display = 'block';
+    };
+    
+    // Filter on input
+    input.oninput = () => {
+        renderDropdown(input.value);
+        dropdown.style.display = 'block';
+    };
+    
+    // Hide dropdown on blur (with delay to allow clicks)
+    input.onblur = () => {
+        setTimeout(() => {
+            dropdown.style.display = 'none';
+            // Normalize value on blur (add braces if not custom format)
+            const currentValue = input.value.trim();
+            if (currentValue) {
+                onChange('{' + currentValue + '}');
+            }
+        }, 200);
+    };
+    
+    // Hide dropdown on Escape
+    input.onkeydown = (e) => {
+        if (e.key === 'Escape') {
+            dropdown.style.display = 'none';
+            input.blur();
+        }
+    };
+    
+    return container;
 }
 
 /**

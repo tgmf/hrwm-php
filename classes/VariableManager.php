@@ -61,11 +61,6 @@ class VariableManager extends Base
         // Write back to DB
         $this->writeVarsToDB($chat_id, $id_bot, $all_vars);
         
-        // Debug: Check what's in all_vars after write
-        if (isset($all_vars[$tag]['ai_assessment'])) {
-            logEvent('[VariableManager] set: ai_assessment WAS WRITTEN to tag=' . $tag . ', length=' . strlen($all_vars[$tag]['ai_assessment']));
-        }
-        
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
             'count' => count($variables),
@@ -111,55 +106,40 @@ class VariableManager extends Base
         }
 
         $replacements = [];
+        $needed_simple_keys = [];
+        $tag_matches = [];
+        $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
-        // === SIMPLE VARIABLES: {variable_name} ===
-        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $simple_matches);
+        // Ensure simple variables are in context: {variable_name}      
+        if (!empty($needed_simple_keys)) {
+           $this->ensureVarsInContext($needed_simple_keys, $context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory);
         
-        if (!empty($simple_matches[1])) {
-            $needed_keys = $simple_matches[1];
-            
-            // Ensure all needed vars are in context
-            $this->ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory);
-            
-            // Build replacements for simple variables
-            foreach ($simple_matches[0] as $i => $var) {
-                $key = $simple_matches[1][$i];
-    
-                // Special formatting for username variable
-                if ($key === 'username') {
-                    $replacements[$var] = isset($context[$key]) ? $this->tgUsername($context[$key]) : '';
+            // Build replacements from context
+            foreach ($needed_simple_keys as $key) {
+                $var = '{' . $key . '}';
+                if ($key === 'username' && isset($context[$key])) {
+                    $replacements[$var] = $this->tgUsername($context[$key]);
                 } else {
                     $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
                 }
-                $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
             }
         }
 
-        // === TAG-PREFIXED VARIABLES: {tag_name:variable_name} ===
-        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $tag_matches);
-        
-        if (!empty($tag_matches[1])) {
-            // Collect unique tags to minimize DB queries
-            $tags_needed = array_unique($tag_matches[1]);
-            $tag_vars_cache = [];
+        // Handle tagged variables: {tag:variable_name}
+        if (!empty($tag_matches[0])) {
+            $all_vars = $this->readVarsFromDB($chat_id, $id_bot); // Get vars for all tags
             
-            foreach ($tags_needed as $tag) {
-                $tag_vars_cache[$tag] = $this->readVarsFromDB($chat_id, $id_bot, $tag);
-            }
-            
-            // Build replacements for tag-prefixed variables
             for ($i = 0; $i < count($tag_matches[0]); $i++) {
-                $full_match = $tag_matches[0][$i];  // "{first_quiz:total_score}"
-                $tag = $tag_matches[1][$i];          // "first_quiz"
-                $var_name = $tag_matches[2][$i];     // "total_score"
+                $full_match = $tag_matches[0][$i]; // '{first_quiz:total_score}'
+                $tag = $tag_matches[1][$i];         // 'first_quiz'
+                $var_name = $tag_matches[2][$i];    // 'total_score'
                 
-                $tag_vars = isset($tag_vars_cache[$tag]) ? $tag_vars_cache[$tag] : [];
-
-                // Special formatting for username variable
-                if ($var_name === 'username' && isset($tag_vars[$var_name])) {
-                    $replacements[$full_match] = $this->tgUsername($tag_vars[$var_name]);
+                $value = isset($all_vars[$tag][$var_name]) ? $all_vars[$tag][$var_name] : '';
+                
+                if ($var_name === 'username' && !empty($value)) {
+                    $replacements[$full_match] = $this->tgUsername($value);
                 } else {
-                    $replacements[$full_match] = isset($tag_vars[$var_name]) ? $tag_vars[$var_name] : '';
+                    $replacements[$full_match] = $value;
                 }
             }
         }
@@ -168,53 +148,35 @@ class VariableManager extends Base
         // Use strtr() instead of str_replace() to preserve UTF-8 multibyte characters (emojis)
         return strtr($text, $replacements);
     }
-
-    /**
-     * Ensure router has all variables it needs for condition evaluation
-     * 
-     * @param array $routerStepData Router step with conditions_json
-     * @param array $context Current runtime context (passed by reference)
-     * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
-     * @param Subscribers $objSubscribers Subscribers object
-     * @param History $objHistory History object
-     * @return array Updated context with all needed vars
-     */
-    public function ensureRouterVars($routerStepData, &$context, $objSubscribers, $objHistory, $chat_id=null, $id_bot=null)
-    {
-        if ($chat_id === null) {
-            $chat_id = $context['chat_id'] ?? null;
-        }
-        if ($id_bot === null) {
-            $id_bot = $context['id_bot'] ?? null;
-        }
-        // Parse router conditions
-        $conditions = json_decode($routerStepData['conditions_json'], true);
-        if (!is_array($conditions)) {
-            return $context;
-        }
-        
-        // Extract variable keys from conditions
-        $needed_keys = [];
-        foreach ($conditions as $cond) {
-            if (isset($cond['variable'])) {
-                $needed_keys[] = trim($cond['variable'], '{}');
-            }
-        }
-        
-        if (empty($needed_keys)) {
-            return $context;
-        }
-        
-        // SHARED LOGIC: Ensure all needed vars are in context
-        $this->ensureVarsInContext($needed_keys, $context, $chat_id, $id_bot, $routerStepData, $objSubscribers, $objHistory);
-        
-        return $context;
-    }
     
     // ==========================================
     // PRIVATE HELPERS
     // ==========================================
+
+    /**
+     * Extract variable keys from text
+     * Supports {variable} and {tag:variable} syntax
+     * 
+     * @param string $text Text containing variables
+     * @param array $simple_keys Array to append simple variable keys (by reference)
+     * @param array $tag_matches Array to store preg_match_all results for tagged vars (by reference)
+     */
+    private function extractVariableKeys($text, &$simple_keys, &$tag_matches)
+    {
+        // Extract simple variables: {variable_name}
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $simple_matches);
+        if (!empty($simple_matches[1])) {
+            foreach ($simple_matches[1] as $var) {
+                // Skip if it's actually part of a tagged variable
+                if (strpos($text, '{' . $var . ':') === false) {
+                    $simple_keys[] = $var;
+                }
+            }
+        }
+        
+        // Extract tag-prefixed variables: {tag:variable}
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $tag_matches);
+    }
     
     /**
      * Read scenario_variables from database
@@ -248,19 +210,6 @@ class VariableManager extends Base
         $all_vars = json_decode($result['scenario_variables'], true);
         if (!is_array($all_vars)) {
             return [];
-        }
-        
-        // Debug: Check if ai_assessment exists in what we read
-        $has_ai = false;
-        foreach ($all_vars as $tagName => $tagVars) {
-            if (isset($tagVars['ai_assessment'])) {
-                $has_ai = true;
-                logEvent('[VariableManager] readVarsFromDB: Found ai_assessment in tag=' . $tagName . ', length=' . strlen($tagVars['ai_assessment']));
-                break;
-            }
-        }
-        if (!$has_ai) {
-            logEvent('[VariableManager] readVarsFromDB: NO ai_assessment found in any tag, tags=' . implode(',', array_keys($all_vars)));
         }
         
         // Return only specific tag's variables if tag provided
