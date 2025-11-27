@@ -1553,7 +1553,7 @@ function renderSidebarRouter() {
         let conditionFieldsHtml = '';
         if (currentOperator === 'range') {
             conditionFieldsHtml = `
-                <select class="form-select operator-select" style="flex-grow: 0.5;">${buildOperatorOptions(currentOperator)}</select>
+                <select class="form-select operator-select" style="flex-grow: 2;">${buildOperatorOptions(currentOperator)}</select>
                 <span class="input-group-text">От</span>
                 <input type="number" class="form-control condition-from" placeholder="От" value="${condition.from || ''}">
                 <span class="input-group-text">до</span>
@@ -1562,14 +1562,14 @@ function renderSidebarRouter() {
         } else if (currentOperator) {
             const showValueInput = currentOperator !== 'is_empty' && currentOperator !== 'is_not_empty';
             conditionFieldsHtml = `
-                <select class="form-select operator-select" style="flex-grow: 0.5;">${buildOperatorOptions(currentOperator)}</select>
+                <select class="form-select operator-select" style="flex-grow: 0.62;">${buildOperatorOptions(currentOperator)}</select>
                 <input type="text" class="form-control value-input" placeholder="Значение" value="${condition.value || ''}" 
                        ${!showValueInput ? 'style="display:none;"' : ''}>
             `;
         } else {
             // No operator selected yet - show just operator dropdown
             conditionFieldsHtml = `
-                <select class="form-select operator-select" style="flex-grow: 0.5;">
+                <select class="form-select operator-select" style="flex-grow: 1;">
                     <option value="">Выберите операцию...</option>
                     ${buildOperatorOptions('')}
                 </select>
