@@ -31,6 +31,7 @@ header('Content-Type: text/html; charset=utf-8');
 	$id_bot_filt_subscribes = isset($_POST['select_filt_subscribes']) ? $_POST['select_filt_subscribes'] : '';
 	$chat_id_lock_tg_user = isset($_POST['chat_id_lock_tg_user']) ? $_POST['chat_id_lock_tg_user'] : '';
 	$id_bot_lock_tg_user = isset($_POST['id_bot_lock_tg_user']) ? $_POST['id_bot_lock_tg_user'] : '';
+	$clear_filter = isset($_POST['clear_filter']) ? $_POST['clear_filter'] : '';
 
 	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
 	if( $id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '' )
@@ -42,14 +43,18 @@ header('Content-Type: text/html; charset=utf-8');
 		);
 	}
 
-	// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ 	
-	if( $id_bot_filt_subscribes != '' )
+	// ОЧИСТИТЬ ФИЛЬТР 
+	if( $clear_filter != '' )
 	{
-		$objSubscribers->setStatusIdUserIdFilterSubscribers(
-			$id_user,					// пользователя сайта (админ бота)
-			'Active',					// Active чтобы показать после фильтра
-			$id_bot_filt_subscribes		// id_bot
-		);
+		unset($_SESSION['subscribers_filter']);
+	}
+	// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ 	
+	elseif( $id_bot_filt_subscribes != '' )
+	{
+		// Store filter in session instead of database
+		$_SESSION['subscribers_filter'] = [
+			'id_bot' => $id_bot_filt_subscribes
+		];
 	}
 
 	// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ  	

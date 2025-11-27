@@ -376,54 +376,46 @@ public function createSubscriber(
 		}  	
 	} 
 	 
-	
-	
-	// получить подписчиков бота по фильтру Active у выбранного бота  
-	public function getAllIdUserIdFilterSubscribers(
-			$id_user,	// пользователя сайта (админ бота)
-			$filt_status	// Active чтобы показать после фильтра 
-	)
+	// получить подписчиков с учетом фильтра из сессии
+	public function getFilteredSubscribers($id_user)
 	{
-		// проверяем переменные id_user filt_status, если они пусты, то мы не можем получить всех подписчиков 
-		if( $id_user != '' and $filt_status === 'Active')
-		{		
-			// запрос в бд
-			$query = "
-					SELECT 
-						* 
-					FROM 
-						{$this->tableSubscribers}  
-					WHERE 
-						id_user = :id_user 
-					AND 
-						filt_status = :filt_status 
-					ORDER BY 
-						{$this->tableSubscribers}.date_time_created
-					DESC	
-					";
-					
-			// массив с переменными
-			$params = 	[ 
-					'id_user' => $id_user,
-					'filt_status' => $filt_status
-			];
-					 
-			// получаем данные 
-			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
-			
-			//print_r($res);
-			
-			// если массив пустой  
-			if( empty($res) )
-			{
-				return '';
-			}
-			else
-			{
-				return $res;
-			}
-		}  	
-	} 
+		if (empty($id_user)) {
+			return '';
+		}
+
+		// Проверяем есть ли фильтр в сессии
+		$id_bot_filter = isset($_SESSION['subscribers_filter']['id_bot']) 
+			? $_SESSION['subscribers_filter']['id_bot'] 
+			: null;
+
+		// Базовый запрос
+		$query = '
+			SELECT 
+				* 
+			FROM 
+				' . $this->tableSubscribers . '  
+			WHERE 
+				id_user = :id_user
+		';
+
+		$params = ['id_user' => $id_user];
+
+		// Добавляем фильтр по боту если он установлен
+		if ($id_bot_filter !== null && $id_bot_filter !== '') {
+			$query .= ' AND id_bot = :id_bot';
+			$params['id_bot'] = $id_bot_filter;
+		}
+
+		$query .= '
+			ORDER BY 
+				date_time_created DESC
+		';
+
+		// Получаем данные 
+		$res = $this->objDatabase->Query($query, $params, 1, 1);	
+
+		return empty($res) ? '' : $res;
+	}
 
 	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmSubscribers
 	private function deleteFsmSubscriber(
@@ -917,41 +909,6 @@ public function createSubscriber(
         ];
 
         $this->objDatabase->Query($query, $params, 0, 0);
-    }
-
-    /**
-     * Получает количество подписчиков у бота 
-     *
-     */
-    public function getCountAllSubscribersByFiltStatus(
-		$Status,
-		$id_user
-	)
-    {
-        if ( empty($Status) || empty($id_user) ) 
-		{
-            return '';
-        }
-
-        $query = "
-            SELECT 
-                COUNT(*) as Count
-            FROM 
-                {$this->tableSubscribers}  
-            WHERE 
-                filt_status = :filt_status 
-			AND
-                id_user = :id_user 
-        ";
-        
-        $params = [
-			'filt_status' => $Status,
-			'id_user' => $id_user
-		];
-        $res = $this->objDatabase->Query($query, $params, 1, 1);
-		$Count =  $res[0]['Count']; 
-        
-        return empty($Count) ? '' : $Count;
     }
 }	
 	

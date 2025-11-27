@@ -1,11 +1,6 @@
 <?php
+// controllers/subscribers/subscribersController.php
 header('Content-Type: text/html; charset=utf-8');
-
-// subscribersController.php
-// контроллер subscribersController.php
-// https://helpseller.ru/__HR/controllers/subscribers/subscribersController.php
-
-//echo 'Контроллер botsController.php подключен.' . '<br>';
 
 // переменная для включения отладочного режима
 $ViewAll = 0; // ← включай/выключай отладку тут
@@ -62,13 +57,12 @@ if ($ViewAll == 1) {
 //echo 'id_user ' .$id_user. '<br>';
 
 // получить подписчиков бота по фильтру Active у выбранного бота 
-$AllIdUserIdFilterSubscribers = $objSubscribers->getAllIdUserIdFilterSubscribers(
-			$id_user,	// пользователя сайта (админ бота)
-			'Active'	// Active чтобы показать после фильтра 
-);
+$AllIdUserIdFilterSubscribers = $objSubscribers->getFilteredSubscribers($id_user);
 
 // посчитать количество подписчиков по фильру (активно выбранные в фильтре по боту)
-$CountAllSubscribersByFiltStatus = $objSubscribers->getCountAllSubscribersByFiltStatus('Active', $id_user);
+$CountAllSubscribersByFiltStatus = is_array($AllIdUserIdFilterSubscribers) 
+	? count($AllIdUserIdFilterSubscribers) 
+	: 0;
 
 	// получим всех ботов по id_user
 $AllGetBots = $objBots->getBots(
