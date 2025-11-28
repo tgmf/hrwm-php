@@ -862,10 +862,11 @@ public function createSubscriber(
 			return '';
 		}
 		
+		// Query to get both system groups (id_user IS NULL) and user's own groups
 		$query = '
 			SELECT * FROM subscriber_groups
-			WHERE id_user = :id_user
-			ORDER BY date_created DESC
+			WHERE id_user IS NULL OR id_user = :id_user
+			ORDER BY id_user IS NULL DESC, date_created DESC
 		';
 		
 		$params = ['id_user' => $id_user];
