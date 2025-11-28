@@ -9,8 +9,4 @@ $objSession -> startSession();
 
 // уничтожаем сессию
 $objSession -> closeSession();
-
-	// проверяем логин в сесии (но сессия уже закрыта, так что это не имеет смысла)
-// $objSession -> checkUserInSession($_SESSION['login']);
-
 ?>

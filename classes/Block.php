@@ -1,6 +1,9 @@
 <?
 class Block extends Base
 {
+	protected $tabletry;
+	protected $tableblocked;
+	protected $tableredirect;
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса
@@ -40,12 +43,11 @@ class Block extends Base
 			// проверяем пользователя в базе данных по логину
 		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
 		//var_dump($res); echo '<br><br>'; 
-  
-			// получаем из массива данных логин
-		$CountIncorrectAttempts = $res[0]['COUNT(ip)'];
-		//echo 'CountIncorrectAttempts '.$CountIncorrectAttempts.'<br>';	
-		
-			// возвращаем количество неверных попыток по айпи за указанный период времени в минутах
+		// получаем из массива данных логин
+		$CountIncorrectAttempts = (!empty($res) && isset($res[0]['COUNT(ip)'])) ? $res[0]['COUNT(ip)'] : 0;
+		//echo 'CountIncorrectAttempts '.$CountIncorrectAttempts.'<br>';
+    
+		// возвращаем количество неверных попыток по айпи за указанный период времени в минутах
 		return $CountIncorrectAttempts;
 	}
 
