@@ -769,31 +769,11 @@ class ActionHandler
 
         $context = $params_for_action['context'];
         $stepData = $params_for_action['stepData'] ?? null;
-        
-        // Process ALL action params through VariableManager (replaces variables AND tags)
+
+        // Process all params (chat_ids, message_template, etc.) through VariableManager
         $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
-        
-        $template = !empty($processed_params['message_template']) ? $processed_params['message_template'] : '';
-        
-        // Use stepData for proper tag resolution
-        $step_for_replacement = $stepData ?? ['message_text' => $template];
-        $original_message_text = $step_for_replacement['message_text'] ?? null;
-        $step_for_replacement['message_text'] = $template;
-        
-        // Replace variables in message template
-        $message_to_send = $this->objVariableManager->replaceVarsInText(
-            $step_for_replacement,
-            $context['chat_id'] ?? null,
-            $context,
-            null, // objSubscribers not available here, but context has user data
-            $this->objHistory,
-            $context['id_bot'] ?? null
-        );
-        
-        // Restore original message_text
-        if ($original_message_text !== null) {
-            $step_for_replacement['message_text'] = $original_message_text;
-        }
+        $chat_ids_from_params = $processed_params['chat_ids'];
+        $message_to_send = $processed_params['message_template'] ?? '';
 
         // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
@@ -801,7 +781,7 @@ class ActionHandler
         $telegram_limit = 4000; // Real limit (with some safety margin from 4096)
         $effective_chunk_size = $telegram_limit - $reserved_space;
         if (strlen($message_to_send) <= $telegram_limit) {
-            $message_chunks = [$message_to_send]; // No splitting needed
+            $message_chunks = [$message_to_send];
         } else {
             $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
         }
@@ -810,12 +790,9 @@ class ActionHandler
         $chat_ids_from_params = $processed_params['chat_ids'];
 
         foreach ($chat_ids_from_params as $recipient_entry) {
-            // recipient_entry already processed through processActionParams()
-            // which handles {variables}, {tags}, {chat_ids}, {group_chat_id}, etc.
             $processed_recipient_id = trim($recipient_entry);
             
             if (is_numeric($processed_recipient_id)) {
-                // Отправляем каждую часть сообщения
                 foreach ($message_chunks as $chunk_index => $chunk) {
                     $chunk_header = "";
                     $chunk_footer = "";
