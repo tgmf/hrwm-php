@@ -374,47 +374,6 @@ public function createSubscriber(
 				return $res;
 			}
 		}  	
-	} 
-	 
-	// получить подписчиков с учетом фильтра из сессии
-	public function getFilteredSubscribers($id_user)
-	{
-		if (empty($id_user)) {
-			return '';
-		}
-
-		// Проверяем есть ли фильтр в сессии
-		$id_bot_filter = isset($_SESSION['subscribers_filter']['id_bot']) 
-			? $_SESSION['subscribers_filter']['id_bot'] 
-			: null;
-
-		// Базовый запрос
-		$query = '
-			SELECT 
-				* 
-			FROM 
-				' . $this->tableSubscribers . '  
-			WHERE 
-				id_user = :id_user
-		';
-
-		$params = ['id_user' => $id_user];
-
-		// Добавляем фильтр по боту если он установлен
-		if ($id_bot_filter !== null && $id_bot_filter !== '') {
-			$query .= ' AND id_bot = :id_bot';
-			$params['id_bot'] = $id_bot_filter;
-		}
-
-		$query .= '
-			ORDER BY 
-				date_time_created DESC
-		';
-
-		// Получаем данные 
-		$res = $this->objDatabase->Query($query, $params, 1, 1);	
-
-		return empty($res) ? '' : $res;
 	}
 
 	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmSubscribers
@@ -530,7 +489,6 @@ public function createSubscriber(
 				 
 		return $this->objDatabase->Query($query, $params, 1, 1);
 	}
-
 
 	/**
 	 * Удаляет все записи о бронированиях для указанного chat_id, связанные с id_bot.
@@ -652,7 +610,6 @@ public function createSubscriber(
 		$this->objDatabase->Query($query, $params, 0, 0); 
 	}
 
-
 	// удаляем записи об абсолютных триггерах в $this->tableTriggerQueue по id_bot chat_id
 	private function deleteTriggerQueue(
 		$id_bot,			// ID бота 
@@ -745,56 +702,7 @@ public function createSubscriber(
 						);				
 	 
 		}  	
-	} 		
-	
-	// установить статус подписчиков бота по фильтру Active  
-	public function setStatusIdUserIdFilterSubscribers(
-			$id_user,	// пользователя сайта (админ бота)
-			$filt_status,	// Active чтобы показать после фильтра
-			$id_bot		// id_bot
-	)
-	{
-		// проверяем переменные id_user filt_status, если они пусты, то мы не можем получить всех подписчиков 
-		if( $id_user != '' and $filt_status != '' and $id_bot != '')
-		{	
-			// запрос в бд
-			$query = "
-					UPDATE 
-						{$this->tableSubscribers}   
-					SET 
-						filt_status = :filt_status 
-					WHERE 
-						id_user = :id_user 
-					";
-					
-			// массив с переменными
-			$params = 	[ 
-					'filt_status' => '',
-					'id_user' => $id_user
-			];
-					 
-			$this -> objDatabase -> Query($query, $params, 0, 0);
-
-			$query = "
-					UPDATE 
-						{$this->tableSubscribers}   
-					SET 
-						filt_status = :filt_status 
-					WHERE 
-						id_user = :id_user 
-					AND 
-						id_bot = :id_bot 
-					";
-
-			$params = 	[ 
-					'filt_status' => $filt_status,
-					'id_user' => $id_user,
-					'id_bot' => $id_bot
-			];
-					 
-			$this -> objDatabase -> Query($query, $params, 0, 0);
-		}  	
-	} 	
+	} 
 
     /**
      * Получает всю информацию о подписчике для конкретного бота.
@@ -910,5 +818,215 @@ public function createSubscriber(
 
         $this->objDatabase->Query($query, $params, 0, 0);
     }
+
+	// ============================================
+	// GROUP MANAGEMENT METHODS
+	// ============================================
+
+	/**
+	 * Create a new subscriber group (saved filter preset)
+	 */
+	public function createGroup($id_user, $group_name, $description, $filter_criteria)
+	{
+		if (empty($id_user) || empty($group_name) || empty($filter_criteria)) {
+			return false;
+		}
+		
+		// Encode criteria as JSON if it's an array
+		$criteria_json = is_array($filter_criteria) 
+			? json_encode($filter_criteria, JSON_UNESCAPED_UNICODE) 
+			: $filter_criteria;
+		
+		$query = '
+			INSERT INTO subscriber_groups 
+			(id_user, group_name, description, filter_criteria)
+			VALUES (:id_user, :group_name, :description, :filter_criteria)
+		';
+		
+		$params = [
+			'id_user' => $id_user,
+			'group_name' => $group_name,
+			'description' => $description,
+			'filter_criteria' => $criteria_json
+		];
+		
+		return $this->objDatabase->Query($query, $params, 0, 0);
+	}
+
+	/**
+	 * Get all groups for a user
+	 */
+	public function getGroups($id_user)
+	{
+		if (empty($id_user)) {
+			return '';
+		}
+		
+		$query = '
+			SELECT * FROM subscriber_groups
+			WHERE id_user = :id_user
+			ORDER BY date_created DESC
+		';
+		
+		$params = ['id_user' => $id_user];
+		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		
+		return empty($res) ? '' : $res;
+	}
+
+	/**
+	 * Get a specific group by ID
+	 */
+	public function getGroup($id_user, $group_id)
+	{
+		if (empty($id_user) || empty($group_id)) {
+			return '';
+		}
+		
+		$query = '
+			SELECT * FROM subscriber_groups
+			WHERE id_user = :id_user AND id = :group_id
+			LIMIT 1
+		';
+		
+		$params = ['id_user' => $id_user, 'group_id' => $group_id];
+		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		
+		return empty($res) ? '' : $res[0];
+	}
+
+	/**
+	 * Delete a group
+	 */
+	public function deleteGroup($id_user, $group_id)
+	{
+		if (empty($id_user) || empty($group_id)) {
+			return false;
+		}
+		
+		$query = '
+			DELETE FROM subscriber_groups
+			WHERE id_user = :id_user AND id = :group_id
+		';
+		
+		$params = ['id_user' => $id_user, 'group_id' => $group_id];
+		return $this->objDatabase->Query($query, $params, 0, 0);
+	}
+
+	/**
+	 * Get subscribers by applying filter criteria (from session or group)
+	 */
+	public function getFilteredSubscribers($id_user, $filter_criteria = null)
+	{
+		if (empty($id_user)) {
+			return '';
+		}
+		
+		// If no criteria provided, check session
+		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
+			$filter_criteria = $_SESSION['subscribers_filter'];
+		}
+		
+		// Build query
+		$query = '
+			SELECT * FROM ' . $this->tableSubscribers . '
+			WHERE id_user = :id_user
+		';
+		
+		$params = ['id_user' => $id_user];
+		
+		// Apply filters from criteria
+		if (!empty($filter_criteria)) {
+			// Bot filter
+			if (isset($filter_criteria['id_bot']) && $filter_criteria['id_bot'] !== '') {
+				$query .= ' AND id_bot = :id_bot';
+				$params['id_bot'] = $filter_criteria['id_bot'];
+			}
+			
+			// Ban status filter
+			if (isset($filter_criteria['is_banned']) && $filter_criteria['is_banned'] !== '') {
+				$query .= ' AND is_banned = :is_banned';
+				$params['is_banned'] = $filter_criteria['is_banned'];
+			}
+			
+			// Date from filter
+			if (isset($filter_criteria['date_from']) && $filter_criteria['date_from'] !== '') {
+				$query .= ' AND date_time_created >= :date_from';
+				$params['date_from'] = $filter_criteria['date_from'];
+			}
+			
+			// Date to filter
+			if (isset($filter_criteria['date_to']) && $filter_criteria['date_to'] !== '') {
+				$query .= ' AND date_time_created <= :date_to';
+				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
+			}
+		}
+		
+		$query .= ' ORDER BY date_time_created DESC';
+		
+		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		return empty($res) ? '' : $res;
+	}
+
+	/**
+	 * Get subscribers by group ID (loads group, applies its filters)
+	 */
+	public function getSubscribersByGroup($id_user, $group_id)
+	{
+		$group = $this->getGroup($id_user, $group_id);
+		
+		if (empty($group)) {
+			return '';
+		}
+		
+		$criteria = json_decode($group['filter_criteria'], true);
+		return $this->getFilteredSubscribers($id_user, $criteria);
+	}
+
+	/**
+	 * Count subscribers matching filter criteria
+	 */
+	public function countFilteredSubscribers($id_user, $filter_criteria = null)
+	{
+		if (empty($id_user)) {
+			return 0;
+		}
+		
+		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
+			$filter_criteria = $_SESSION['subscribers_filter'];
+		}
+		
+		$query = '
+			SELECT COUNT(*) as total FROM ' . $this->tableSubscribers . '
+			WHERE id_user = :id_user
+		';
+		
+		$params = ['id_user' => $id_user];
+		
+		if (!empty($filter_criteria)) {
+			if (isset($filter_criteria['id_bot']) && $filter_criteria['id_bot'] !== '') {
+				$query .= ' AND id_bot = :id_bot';
+				$params['id_bot'] = $filter_criteria['id_bot'];
+			}
+			
+			if (isset($filter_criteria['is_banned']) && $filter_criteria['is_banned'] !== '') {
+				$query .= ' AND is_banned = :is_banned';
+				$params['is_banned'] = $filter_criteria['is_banned'];
+			}
+			
+			if (isset($filter_criteria['date_from']) && $filter_criteria['date_from'] !== '') {
+				$query .= ' AND date_time_created >= :date_from';
+				$params['date_from'] = $filter_criteria['date_from'];
+			}
+			
+			if (isset($filter_criteria['date_to']) && $filter_criteria['date_to'] !== '') {
+				$query .= ' AND date_time_created <= :date_to';
+				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
+			}
+		}
+		
+		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		return isset($res[0]['total']) ? (int)$res[0]['total'] : 0;
+	}
 }	
 	

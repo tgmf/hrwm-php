@@ -71,7 +71,6 @@ $AllGetBots = $objBots->getBots(
 		$ViewAll			// 1 показать, 0 не показывать
 );
 
-
 // подключаем вид subscribersController.php
 require_once '../../views/subscribers/subscribersView.php';
 

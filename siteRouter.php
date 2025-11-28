@@ -131,74 +131,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // получаем скрытое поле в котором есть bot_name_tg для отключения 
         $refresh_bot_name_tg_hidden = $_POST['refresh_bot_name_tg_hidden'];
 
-        //echo $id_bot_refresh.'<br>';
-        //echo $refresh_bot_name_tg_hidden.'<br>';
         // Подключаем обработчик отключения бота
         require_once 'processing/bots/botsProc.php';
         exit; // Выходим после обработки POST
     }
 
-    // delete_history_tg_user ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
-    if (isset($_POST['delete_history_tg_user'])) {
-        // получаем chat_id_delete_history_tg
-        $chat_id_delete_history_tg = $_POST['chat_id_delete_history_tg'];
-        echo $chat_id_delete_history_tg . '<br>';
+    $subscriber_actions = [
+        'delete_history_tg_user',
+        'lock_tg_user',
+        'apply_filter',
+        'clear_filter',
+        'save_filter_as_group',
+        'load_group',
+        'delete_group',
+        'search_subscribes',
+        'create_segment'
+    ];
 
-        // получаем id_bot_delete_history_tg_user
-        $id_bot_delete_history_tg_user = $_POST['id_bot_delete_history_tg_user'];
-        echo $id_bot_delete_history_tg_user . '<br>';
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/subscribers/subscribersProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // lock_tg_user блокировать разблокировать пользователя  
-    if (isset($_POST['lock_tg_user'])) {
-        // получаем chat_id_lock_tg_user
-        $chat_id_lock_tg_user = $_POST['chat_id_lock_tg_user'];
-        //echo $chat_id_lock_tg_user.'<br>';	 
-
-        // получаем id_bot_lock_tg_user
-        $id_bot_lock_tg_user = $_POST['id_bot_lock_tg_user'];
-        //echo $id_bot_lock_tg_user.'<br>';			
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/subscribers/subscribersProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // filt_subscribes выбрать бота в списке кандидатов подписчиков 
-    if (isset($_POST['filt_subscribes'])) {
-        // получаем id_bot_filt_subscribes
-        $id_bot_filt_subscribes = $_POST['select_filt_subscribes'];
-        //echo $id_bot_filt_subscribes.'<br>';	 
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/subscribers/subscribersProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // search_subscribes найти кандидата в списке подписчиков ботов 
-    if (isset($_POST['search_subscribes'])) {
-        // получаем search_subscribes
-        // $select_filt_subscribes = $_POST['select_filt_subscribes'];
-        // echo $select_filt_subscribes.'<br>';	 
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/subscribers/subscribersProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // create_segment создать сегммент из выбранных подписчиков 
-    if (isset($_POST['create_segment'])) {
-        // получаем search_subscribes
-        // $select_filt_subscribes = $_POST['select_filt_subscribes'];
-        // echo $select_filt_subscribes.'<br>';	 
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/subscribers/subscribersProc.php';
-        exit; // Выходим после обработки POST
+    foreach ($subscriber_actions as $action) {
+        if (isset($_POST[$action])) {
+            require_once 'processing/subscribers/subscribersProc.php';
+            exit;
+        }
     }
 
     // create_scenario создать сценарий

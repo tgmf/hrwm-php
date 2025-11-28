@@ -10,16 +10,14 @@ if (!isset($selected)) {
 	// кнопки внизу экрана для создания бота 
 $objView->view_modal_buttons(
     ['Отфильтровать', 'Очистить фильтр', 'Найти', 'Создать сегмент'],        // Текст на кнопках
-    ['success', 'warning', 'success', 'success'],              // Цвета кнопок
+    ['primary', 'warning', 'primary', 'primary'],              // Цвета кнопок
     ['modalFilter', 'modalClearFilter', 'modalSearch', 'modalCreateSegment'] // ID модальных окон
 );
  
 $ids = ['modalFilter', 'modalClearFilter', 'modalSearch', 'modalCreateSegment'];
 $titles = ['Отфильтровать кандидатов по условиям', 'Очистить фильтр', 'Найти кандидата', 'Создать сегмент из выбранных кандидатов'];
 
-$selected = isset($_SESSION['subscribers_filter']['id_bot']) 
-	? $_SESSION['subscribers_filter']['id_bot'] 
-	: '';
+$selected = $_SESSION['subscribers_filter']['id_bot'] ?? '';
 
 // селекст с ботами для фильтрации списка кандидатов 
 $FilterSelect = $objView->ViewSelect(
@@ -33,7 +31,7 @@ $FilterSelect = $objView->ViewSelect(
 
 // создаем финальную переменную contentCreateBot
 
-$contents = [$FilterSelect, '', ''];
+$contents = [$FilterSelect, 'Вы уверены, что хотите очистить фильтр?', '', ''];
 
 $buttons = [
     $objView->btn_into_modal('Отфильтровать', 'submit', 'success', 'filt_subscribes', 'filt_subscribes', '../../siteRouter.php?page=filt_subscribes', 'filt_subscribes'),

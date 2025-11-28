@@ -2,71 +2,111 @@
 // /processing/subscribers/subscribersProc.php
 header('Content-Type: text/html; charset=utf-8'); 
 
-    // Подключение конфигурации и классов
-    $config = require(__DIR__ . '/../../config.php');
-    require_once(__DIR__ . '/../../classes/requireClasses.php');
-      
-	// открываем сессию
-	$objSession->startSession();
-	// проверям пользователя в сессии 
-	$objSession->checkUserInSession($_SESSION['login']);
-	 
-	$id_user = $_SESSION['id_user'];
+// Подключение конфигурации и классов
+$config = require(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/../../classes/requireClasses.php');
 
-    // Передаём соединение с БД в объект objBots
-	$objToasts->getObjDatabase($objData);
-	$objBots->getObjDatabase($objData);
-	// var_dump( $objBots);
-	 
-    // Передаём objToasts в объект objBots	
-	$objBots->getobjToasts($objToasts); 
+// открываем сессию
+$objSession->startSession();
+// проверям пользователя в сессии 
+$objSession->checkUserInSession($_SESSION['login']);
+
+$id_user = $_SESSION['id_user'];
+
+// Передаём соединение с БД в объект objBots
+$objToasts->getObjDatabase($objData);
+$objBots->getObjDatabase($objData);
+
+// Передаём objToasts в объект objBots	
+$objBots->getobjToasts($objToasts); 
+
+// Передаём objTGbot 	
+$objBots->getobjTGbot($objTGbot); 
+$objSubscribers->getObjDatabase($objData); 
+
+// Получаем POST переменные
+$id_bot_delete_history_tg_user = isset($_POST['id_bot_delete_history_tg_user']) ? $_POST['id_bot_delete_history_tg_user'] : '';
+$chat_id_delete_history_tg = isset($_POST['chat_id_delete_history_tg']) ? $_POST['chat_id_delete_history_tg'] : '';
+$id_bot_filt_subscribes = isset($_POST['select_filt_subscribes']) ? $_POST['select_filt_subscribes'] : '';
+$chat_id_lock_tg_user = isset($_POST['chat_id_lock_tg_user']) ? $_POST['chat_id_lock_tg_user'] : '';
+$id_bot_lock_tg_user = isset($_POST['id_bot_lock_tg_user']) ? $_POST['id_bot_lock_tg_user'] : '';
+$clear_filter = isset($_POST['clear_filter']) ? $_POST['clear_filter'] : '';
+
+// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
+if ($id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '') {
+	$objSubscribers->deleteHistoryTGSubscriber( 
+		$id_user,					// пользователя сайта (админ бота)
+		$id_bot_delete_history_tg_user,		// бота
+		$chat_id_delete_history_tg		// chat_id подписчика
+	);
+}
+
+// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ  	
+if ($chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '') {
+	$objSubscribers->blockSubscriber(
+		$id_user,
+		$id_bot_lock_tg_user,
+		$chat_id_lock_tg_user
+	);
+}
+
+// ПРИМЕНИТЬ ФИЛЬТР
+if (isset($_POST['apply_filter'])) {
+	$_SESSION['subscribers_filter'] = [
+		'id_bot' => isset($_POST['filter_id_bot']) ? $_POST['filter_id_bot'] : '',
+		'is_banned' => isset($_POST['filter_is_banned']) ? $_POST['filter_is_banned'] : '',
+		'date_from' => isset($_POST['filter_date_from']) ? $_POST['filter_date_from'] : '',
+		'date_to' => isset($_POST['filter_date_to']) ? $_POST['filter_date_to'] : ''
+	];
+}
+
+// ОЧИСТИТЬ ФИЛЬТР 
+if ($clear_filter != '') {
+	unset($_SESSION['subscribers_filter']);
+}
+// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ (legacy support - just bot filter)
+if ($id_bot_filt_subscribes != '') {
+	$_SESSION['subscribers_filter'] = [
+		'id_bot' => $id_bot_filt_subscribes
+	];
+}
+
+// СОХРАНИТЬ ТЕКУЩИЙ ФИЛЬТР КАК ГРУППУ
+if (isset($_POST['save_filter_as_group'])) {
+	$group_name = isset($_POST['group_name']) ? trim($_POST['group_name']) : '';
+	$description = isset($_POST['group_description']) ? trim($_POST['group_description']) : '';
 	
-    // Передаём objTGbot 	
-	$objBots->getobjTGbot($objTGbot); 
-	$objSubscribers->getObjDatabase($objData); 
-
-	// Получаем POST переменные
-	$id_bot_delete_history_tg_user = isset($_POST['id_bot_delete_history_tg_user']) ? $_POST['id_bot_delete_history_tg_user'] : '';
-	$chat_id_delete_history_tg = isset($_POST['chat_id_delete_history_tg']) ? $_POST['chat_id_delete_history_tg'] : '';
-	$id_bot_filt_subscribes = isset($_POST['select_filt_subscribes']) ? $_POST['select_filt_subscribes'] : '';
-	$chat_id_lock_tg_user = isset($_POST['chat_id_lock_tg_user']) ? $_POST['chat_id_lock_tg_user'] : '';
-	$id_bot_lock_tg_user = isset($_POST['id_bot_lock_tg_user']) ? $_POST['id_bot_lock_tg_user'] : '';
-	$clear_filter = isset($_POST['clear_filter']) ? $_POST['clear_filter'] : '';
-
-	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
-	if( $id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '' )
-	{
-		$objSubscribers-> deleteHistoryTGSubscriber( 
-			$id_user,					// пользователя сайта (админ бота)
-			$id_bot_delete_history_tg_user,		// бота 
-			$chat_id_delete_history_tg		// chat_id подписчика 	
+	if ($group_name != '' && isset($_SESSION['subscribers_filter']) && !empty($_SESSION['subscribers_filter'])) {
+		$objSubscribers->createGroup(
+			$id_user,
+			$group_name,
+			$description,
+			$_SESSION['subscribers_filter']
 		);
 	}
+}
 
-	// ОЧИСТИТЬ ФИЛЬТР 
-	if( $clear_filter != '' )
-	{
-		unset($_SESSION['subscribers_filter']);
+// ЗАГРУЗИТЬ ГРУППУ
+if (isset($_POST['load_group'])) {
+	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
+	
+	if ($group_id != '') {
+		$group = $objSubscribers->getGroup($id_user, $group_id);
+		
+		if (!empty($group)) {
+			$_SESSION['subscribers_filter'] = json_decode($group['filter_criteria'], true);
+		}
 	}
-	// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ 	
-	elseif( $id_bot_filt_subscribes != '' )
-	{
-		// Store filter in session instead of database
-		$_SESSION['subscribers_filter'] = [
-			'id_bot' => $id_bot_filt_subscribes
-		];
-	}
+}
 
-	// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ  	
-	if( $chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '' )
-	{
-		$objSubscribers-> blockSubscriber(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot_lock_tg_user,		// бота 
-			$chat_id_lock_tg_user		// chat_id подписчика 	
-		);
+// УДАЛИТЬ ГРУППУ
+if (isset($_POST['delete_group'])) {
+	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
+	
+	if ($group_id != '') {
+		$objSubscribers->deleteGroup($id_user, $group_id);
 	}
+}
 
-	// редирект на страницу контроллера
-	$objSubscribers->redirectToSubscribers();  
-?>
+// редирект на страницу контроллера
+$objSubscribers->redirectToSubscribers();
