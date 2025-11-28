@@ -36,8 +36,6 @@ require_once '../../views/menuView.php';
 require_once '../../views/subscribers/subscribersContentView.php';
 require_once '../../views/subscribers/subscribersButtonView.php';
 
-
 print'  
     </body>
 </html>';
-

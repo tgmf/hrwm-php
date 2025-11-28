@@ -960,6 +960,12 @@ public function createSubscriber(
 				$query .= ' AND date_time_created <= :date_to';
 				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
 			}
+        
+			// Relative date filter (days since created)
+			if (isset($filter_criteria['days_since_created']) && $filter_criteria['days_since_created'] > 0) {
+				$days = (int)$filter_criteria['days_since_created'];
+				$query .= ' AND date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+			}
 		}
 		
 		$query .= ' ORDER BY date_time_created DESC';
@@ -1023,10 +1029,64 @@ public function createSubscriber(
 				$query .= ' AND date_time_created <= :date_to';
 				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
 			}
+        
+			// Relative date filter
+			if (isset($filter_criteria['days_since_created']) && $filter_criteria['days_since_created'] > 0) {
+				$days = (int)$filter_criteria['days_since_created'];
+				$query .= ' AND date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+			}
 		}
 		
 		$res = $this->objDatabase->Query($query, $params, 1, 1);
 		return isset($res[0]['total']) ? (int)$res[0]['total'] : 0;
+	}
+
+	/**
+	 * Export filtered subscribers to CSV
+	 */
+	public function exportToCSV($id_user, $filename = 'subscribers.csv')
+	{
+		$subscribers = $this->getFilteredSubscribers($id_user);
+		
+		if (empty($subscribers)) {
+			return false;
+		}
+		
+		// Set headers for download
+		header('Content-Type: text/csv; charset=utf-8');
+		header('Content-Disposition: attachment; filename="' . $filename . '"');
+		
+		$output = fopen('php://output', 'w');
+		
+		// Write BOM for Excel UTF-8 support
+		fprintf($output, chr(0xEF).chr(0xBB).chr(0xBF));
+		
+		// Write header row
+		fputcsv($output, [
+			'chat_id',
+			'Имя',
+			'Фамилия',
+			'Никнейм',
+			'Дата подписки',
+			'Статус',
+			'ID бота'
+		]);
+		
+		// Write data rows
+		foreach ($subscribers as $sub) {
+			fputcsv($output, [
+				$sub['chat_id'],
+				$sub['first_name'],
+				$sub['last_name'],
+				$sub['user_name'],
+				$sub['date_time_created'],
+				$sub['is_banned'] == 1 ? 'Заблокирован' : 'Активен',
+				$sub['id_bot']
+			]);
+		}
+		
+		fclose($output);
+		exit;
 	}
 }	
 	
