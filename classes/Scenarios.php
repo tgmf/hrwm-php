@@ -5,15 +5,22 @@ Scenarios.php
  
 class Scenarios extends Base
 {
-    public function __construct(array $config)
-    {
+	protected $tableScenarios;
+	protected $URLScenarios;
+	// Публичный геттер для URLScenarios
+	public function getURLScenarios() {
+		return $this->URLScenarios;
+	}
+
+	public function __construct(array $config)
+	{
 		// Вызов конструктора родительского класса
-        parent::__construct($config); 
+		parent::__construct($config); 
 		// определяем таблицы из конфига 
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
 		// определяем редирект на контроллер сценариев из конфига
-		$this->URLscenarios = $this->getFromConfig('redirects.scenarios_controller_redirect_url');
-    } 
+		$this->URLScenarios = $this->getFromConfig('redirects.scenarios_controller_redirect_url');
+	} 
 
 	// получаем доступ к объекту objBots класса Bots
 	public function getObjBots(Bots $objBots)
@@ -244,7 +251,8 @@ public function getAllScenariosForUser($id_user)
 
 	//КЛОНИРОВАТЬ СЦЕНАРИЙ 
 	public function cloneScenario(
-			$id_user,	//  id_user	 
+			$id_user,	//  id_user
+			$status,	// статус
 			$id_scenario			// id_scenario 
 	)
 	{ 
@@ -572,16 +580,11 @@ public function getAllScenariosForUser($id_user)
 		} 			
 	}
 
+	// редирект на страницу subscribers
+	public function redirectToScenarios()
+	{
+		$this->redirect($this->URLScenarios);
+	}
 
-
-
-
-
-
-
-
-
-
-	
-}	
-	
+// TODO: Save/Load for scenarios (json to file? db backup, what else?)
+}

@@ -7,6 +7,10 @@ Scenario.php
 class Scenario extends Base
 {
 
+    protected $tableScenarios;
+    protected $fsmStates;
+    protected $URLscenario;
+
     public function __construct(array $config)
     {
         // Вызов конструктора родительского класса
@@ -18,11 +22,9 @@ class Scenario extends Base
 
 
         // определяем редирект на котроллер profile из конфига 
-        // $this->URLscenarios = $this->getFromConfig('redirects.scenario_controller_redirect_url');  
+        $this->URLscenario = $this->getFromConfig('redirects.scenario_controller_redirect_url');  
 
     }
-
-
 
     // получаем доступ к объекту objBots класса Bots
     public function getObjBots(Bots $objBots)
@@ -361,3 +363,5 @@ class Scenario extends Base
         $id_user    // пользователя сайта (админ бота) 
     ) {}
 }
+
+// TODO: Undo/Redo (history of changes for scenarios, ability to revert to previous versions, etc.) 

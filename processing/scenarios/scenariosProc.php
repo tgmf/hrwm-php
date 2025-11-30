@@ -3,98 +3,97 @@
 // /__HR/processing/scenarios/scenariosProc.php
 header('Content-Type: text/html; charset=utf-8'); 
 
-    // Подключение конфигурации и классов
-    $config = require(__DIR__ . '/../../config.php');
-    require_once(__DIR__ . '/../../classes/requireClasses.php');
-      
-	// открываем сессию
-	$objSession->startSession();
-	// проверям пользователя в сессии 
-	$objSession->checkUserInSession($_SESSION['login']);
-	 
-	$id_user = $_SESSION['id_user'];
-
-    // Передаём соединение с БД в объект objBots
-	$objToasts->getObjDatabase($objData);
-	$objBots->getObjDatabase($objData);
-	// var_dump( $objBots);
-	 
-    // Передаём objToasts в объект objBots	
-	$objBots->getobjToasts($objToasts); 
+// Подключение конфигурации и классов
+$config = require(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/../../classes/requireClasses.php');
 	
-    // Передаём objTGbot 	
-	$objBots->getobjTGbot($objTGbot); 
-	$objScenarios->getObjDatabase($objData);
-
-	// СОЗДАТЬ СЦЕНАРИЙ	
-	if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
-	{
-		//echo $scenario_name.'<br>';
-		
-		$objScenarios->createScenario(
-			$id_user,					// пользователя сайта (админ бота)
-			'Не связан',					// Active чтобы показать после фильтра
-			$scenario_name				// имя сценария 
-		);
-	}
+// открываем сессию
+$objSession->startSession();
+// проверям пользователя в сессии 
+$objSession->checkUserInSession($_SESSION['login']);
 	
-	// СВЯЗАТЬ СЦЕНАРИЙ С БОТОМ 
-	if( $choice_bot != '' and $id_scenario != '' )
-	{
+$id_user = $_SESSION['id_user'];
 
-		// echo 'choice_bot '.$choice_bot.'<br>';	
-		// echo 'id_scenario '.$id_scenario.'<br>';
-		
-		// связать сценарий с ботом 
-		$objScenarios->linkScenariotoBot(
-			$choice_bot,		// id_bot
-			$id_scenario	// id_scenario
-		);		
-	}	
-
-	// НАСТРОЙКИ СЦЕНАРИЯ
-	if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
-	{
-		$objScenarios->setSettingsScenario(
-			$group_chat_id,          // group_chat_id
-			$chat_ids,               // chat_ids
-			$google_credentials,     // google_credentials
-			$google_location,        // google_location
-			$id_scenario,            // id_scenario
-			$save_all_steps_to_history        // save_all_steps_to_history
-		);			
-	}
+// Передаём соединение с БД в объект objBots
+$objToasts->getObjDatabase($objData);
+$objBots->getObjDatabase($objData);
+// var_dump( $objBots);
 	
-	// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
-	if( $scenario_name != '' and $id_scenario != '' )
-	{
-		// связать сценарий с ботом 
-		$objScenarios->redactNameCommentScenario(
-			$scenario_name,			// scenario_name
-			$id_scenario,			// id_scenario
-			$comment				// comment
-		);		
-	}	
+// Передаём objToasts в объект objBots	
+$objBots->getobjToasts($objToasts); 
+
+// Передаём objTGbot 	
+$objBots->getobjTGbot($objTGbot); 
+$objScenarios->getObjDatabase($objData);
+
+// СОЗДАТЬ СЦЕНАРИЙ	
+if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
+{
+	//echo $scenario_name.'<br>';
 	
-	//  КЛОНИРОВАТЬ СЦЕНАРИЙ 
-	if( $marker == 'clone_scenario' and $id_scenario != '' )
-	{
-		$objScenarios->cloneScenario(
-			$id_user,	//  id_user	 
-			$id_scenario			// id_scenario 
-		);	
-	}
+	$objScenarios->createScenario(
+		$id_user,					// пользователя сайта (админ бота)
+		'Не связан',					// Active чтобы показать после фильтра
+		$scenario_name				// имя сценария 
+	);
+}
 
-	//  УДАЛИТЬ СЦЕНАРИЙ  
-	if( $marker == 'delete_scenario' and $id_scenario != '' )
-	{
-		// удалить сценарий 
-		$objScenarios->deleteScenario(
-			$id_scenario	//  id сценария	 
-		);	
-		// TODO: еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
-	}
-	// редирект на страницу контроллера
-	$objScenarios->redirect($objScenarios->URLscenarios);
-?>
+// СВЯЗАТЬ СЦЕНАРИЙ С БОТОМ 
+if( $choice_bot != '' and $id_scenario != '' )
+{
 
+	// echo 'choice_bot '.$choice_bot.'<br>';	
+	// echo 'id_scenario '.$id_scenario.'<br>';
+	
+	// связать сценарий с ботом 
+	$objScenarios->linkScenariotoBot(
+		$choice_bot,		// id_bot
+		$id_scenario	// id_scenario
+	);		
+}	
+
+// НАСТРОЙКИ СЦЕНАРИЯ
+if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
+{
+	$objScenarios->setSettingsScenario(
+		$group_chat_id,          // group_chat_id
+		$chat_ids,               // chat_ids
+		$google_credentials,     // google_credentials
+		$google_location,        // google_location
+		$id_scenario,            // id_scenario
+		$save_all_steps_to_history        // save_all_steps_to_history
+	);			
+}
+
+// ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 
+if( $scenario_name != '' and $id_scenario != '' )
+{
+	// связать сценарий с ботом 
+	$objScenarios->redactNameCommentScenario(
+		$scenario_name,			// scenario_name
+		$id_scenario,			// id_scenario
+		$comment				// comment
+	);		
+}	
+
+//  КЛОНИРОВАТЬ СЦЕНАРИЙ 
+if( $marker == 'clone_scenario' and $id_scenario != '' )
+{
+	$objScenarios->cloneScenario(
+		$id_user,	//  id_user
+		'Не связан',	 
+		$id_scenario			// id_scenario 
+	);	
+}
+
+//  УДАЛИТЬ СЦЕНАРИЙ  
+if( $marker == 'delete_scenario' and $id_scenario != '' )
+{
+	// удалить сценарий 
+	$objScenarios->deleteScenario(
+		$id_scenario	//  id сценария	 
+	);	
+	// TODO: еще здесь нужно удалить связь сценария с модулями, потому что они все еще привязаны остаются  
+}
+// редирект на страницу контроллера
+$objScenarios->redirectToScenarios();
