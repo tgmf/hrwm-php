@@ -1,8 +1,13 @@
-<?
+<?php
 //	subscribersContentView.php
 //	вид списка подписчиков 
+
 // Контейнер всей формы
 echo '<div class="container mt-4">'; 
+
+// ========================================
+// ДОБАВЛЯЕМ ФИЛЬТРЫ ВЫШЕ ТАБЛИЦЫ
+// ========================================
 
 // Current filter from session
 $current_filter = isset($_SESSION['subscribers_filter']) ? $_SESSION['subscribers_filter'] : [];
@@ -11,14 +16,53 @@ $selected_banned = isset($current_filter['is_banned']) ? $current_filter['is_ban
 $date_from = isset($current_filter['date_from']) ? $current_filter['date_from'] : '';
 $date_to = isset($current_filter['date_to']) ? $current_filter['date_to'] : '';
 
+// Если есть days_since_created, конвертируем в date_from для отображения
+if (isset($current_filter['days_since_created']) && $current_filter['days_since_created'] > 0) {
+	$days = (int)$current_filter['days_since_created'];
+	$date_from = date('Y-m-d', strtotime("-$days days"));
+}
+
 // Active group name (if loaded from group)
 $active_group_name = '';
+$active_filter_summary = [];
+
 if (!empty($saved_groups)) {
 	foreach ($saved_groups as $group) {
 		$group_criteria = json_decode($group['filter_criteria'], true);
 		if ($group_criteria == $current_filter) {
 			$active_group_name = $group['group_name'];
 			break;
+		}
+	}
+}
+
+// Собираем описание активного фильтра
+if (!empty($current_filter)) {
+	if (isset($current_filter['id_bot']) && $current_filter['id_bot'] !== '') {
+		$bot_name = '';
+		foreach ($AllGetBots as $bot) {
+			if ($bot['id_bot'] == $current_filter['id_bot']) {
+				$bot_name = $bot['bot_name_user'];
+				break;
+			}
+		}
+		if ($bot_name) {
+			$active_filter_summary[] = 'Бот: ' . htmlspecialchars($bot_name);
+		}
+	}
+	
+	if (isset($current_filter['is_banned']) && $current_filter['is_banned'] !== '') {
+		$active_filter_summary[] = 'Статус: ' . ($current_filter['is_banned'] === '0' ? 'Активные' : 'Заблокированные');
+	}
+	
+	if (isset($current_filter['days_since_created']) && $current_filter['days_since_created'] > 0) {
+		$active_filter_summary[] = 'За последние ' . $current_filter['days_since_created'] . ' дней';
+	} else {
+		if (isset($current_filter['date_from']) && $current_filter['date_from'] !== '') {
+			$active_filter_summary[] = 'С: ' . $current_filter['date_from'];
+		}
+		if (isset($current_filter['date_to']) && $current_filter['date_to'] !== '') {
+			$active_filter_summary[] = 'По: ' . $current_filter['date_to'];
 		}
 	}
 }
@@ -69,24 +113,36 @@ echo '
 ';
 
 // === CURRENT FILTER STATUS ===
-echo '<div class="mb-3">';
+echo '<div class="mb-3 d-flex align-items-center flex-wrap gap-2">';
+
 if (!empty($active_group_name)) {
-	echo '<span class="badge bg-info me-2">Группа: ' . htmlspecialchars($active_group_name) . '</span>';
+	echo '<span class="badge bg-info fs-6 px-3 py-2">📂 Группа: ' . htmlspecialchars($active_group_name) . '</span>';
 }
-echo '<span class="badge bg-secondary me-2">Найдено: ' . $CountAllSubscribersByFiltStatus . '</span>';
+
+if (!empty($active_filter_summary)) {
+	echo '<span class="badge bg-primary fs-6 px-3 py-2">🔍 ' . implode(' | ', $active_filter_summary) . '</span>';
+}
+
+echo '<span class="badge bg-secondary fs-6 px-3 py-2">📊 Найдено: ' . $CountAllSubscribersByFiltStatus . '</span>';
+
 if (!empty($current_filter)) {
 	echo '<form method="POST" action="../../siteRouter.php" style="display:inline;">
-		<button type="submit" name="clear_filter" class="btn btn-warning">Очистить фильтр</button>
+		<button type="submit" name="clear_filter" class="btn btn-warning">✖ Очистить фильтр</button>
 	</form>';
 }
+
 echo '</div>';
 
+// ========================================
+// СУЩЕСТВУЮЩАЯ ТАБЛИЦА (НЕ МЕНЯЕМ)
+// ========================================
 $objView->viewSubscribersTable(
 	$AllIdUserIdFilterSubscribers, 		// массив с подписчиками
 	$AllGetBots, 				// массив с ботами
-	'Подписчики: '.$CountAllSubscribersByFiltStatus,				// заголовок
+	'Подписчики',				// заголовок (убрал счетчик, он уже выше)
 	'table-success sticky-top',	// класс шапки таблицы table-success sticky-top
 	''							// basket or work
 );
+
 echo '</div>'; // Закрытие контейнера	
 ?>

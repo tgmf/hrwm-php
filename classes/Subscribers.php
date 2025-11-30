@@ -886,7 +886,7 @@ public function createSubscriber(
 		
 		$query = '
 			SELECT * FROM subscriber_groups
-			WHERE id_user = :id_user AND id = :group_id
+			WHERE id = :group_id AND (id_user IS NULL OR id_user = :id_user)
 			LIMIT 1
 		';
 		
@@ -1042,20 +1042,26 @@ public function createSubscriber(
 		return isset($res[0]['total']) ? (int)$res[0]['total'] : 0;
 	}
 
-	/**
-	 * Export filtered subscribers to CSV
-	 */
 	public function exportToCSV($id_user, $filename = 'subscribers.csv')
 	{
 		$subscribers = $this->getFilteredSubscribers($id_user);
 		
 		if (empty($subscribers)) {
+			log_to_file('[exportToCSV] Нет подписчиков для экспорта');
+			// DON'T exit here - redirect instead
 			return false;
+		}
+		
+		// Clear any output buffers
+		if (ob_get_length()) {
+			ob_end_clean();
 		}
 		
 		// Set headers for download
 		header('Content-Type: text/csv; charset=utf-8');
 		header('Content-Disposition: attachment; filename="' . $filename . '"');
+		header('Pragma: no-cache');
+		header('Expires: 0');
 		
 		$output = fopen('php://output', 'w');
 		
@@ -1087,7 +1093,132 @@ public function createSubscriber(
 		}
 		
 		fclose($output);
-		exit;
+		exit; // This is correct - stops execution and sends the file
+	}
+
+	/**
+	 * Send bulk message to filtered subscribers
+	 * 
+	 * @param int $id_user User ID (required when called from web interface)
+	 * @param string $message_template Message template with variables
+	 * @param object $objTGbot TGbot instance (reused for all bots)
+	 * @param object $objVariableManager Variable manager instance
+	 * @param object $objBots Bots instance
+	 * @param int|null $group_id Optional: saved group ID to use instead of session filter
+	 * @param int|null $id_bot Optional: bot ID (used to derive id_user if not provided)
+	 * @return array ['success' => int, 'failed' => int, 'total' => int]
+	 */
+	public function sendBulkMessage($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $id_bot = null)
+	{
+		// If id_user is empty but id_bot is provided, derive id_user from bot
+		if (empty($id_user) && !empty($id_bot)) {
+			$bot_info = $objBots->getAllAboutBot($id_bot);
+			if (!empty($bot_info) && isset($bot_info[0]['id_user'])) {
+				$id_user = $bot_info[0]['id_user'];
+				log_to_file('[sendBulkMessage] Derived id_user=' . $id_user . ' from id_bot=' . $id_bot);
+			} else {
+				log_to_file('[sendBulkMessage] Не удалось получить id_user из id_bot=' . $id_bot);
+				return ['success' => 0, 'failed' => 0, 'total' => 0];
+			}
+		}
+		
+		// Determine filter criteria: use group if provided, otherwise use session
+		$filter_criteria = null;
+		
+		if (!empty($group_id)) {
+			// Load filter from saved group
+			$group = $this->getGroup($id_user, $group_id);
+			if (!empty($group)) {
+				$filter_criteria = json_decode($group['filter_criteria'], true);
+				log_to_file('[sendBulkMessage] Используется группа: ' . $group['group_name'] . ' (id=' . $group_id . ')');
+			} else {
+				log_to_file('[sendBulkMessage] Группа не найдена: id=' . $group_id);
+				return ['success' => 0, 'failed' => 0, 'total' => 0];
+			}
+		}
+		
+		// Get filtered subscribers (uses session filter if $filter_criteria is null)
+		$subscribers = $this->getFilteredSubscribers($id_user, $filter_criteria);
+		
+		if (empty($subscribers)) {
+			log_to_file('[sendBulkMessage] Нет подписчиков для рассылки');
+			return ['success' => 0, 'failed' => 0, 'total' => 0];
+		}
+		
+		$success_count = 0;
+		$failed_count = 0;
+		$total_count = count($subscribers);
+		
+		// Cache bot tokens to avoid repeated DB queries
+		$bot_tokens = [];
+		
+		// Create History object for variable replacement with tag support
+		$objHistory = new History($this->config);
+		$objHistory->getObjDatabase($this->objDatabase);
+		
+		log_to_file('[sendBulkMessage] Начало рассылки для ' . $total_count . ' подписчиков');
+		
+		// Send to each subscriber
+		foreach ($subscribers as $sub) {
+			$chat_id = $sub['chat_id'];
+			$bot_id = $sub['id_bot'];
+			
+			// Get bot token (with caching)
+			if (!isset($bot_tokens[$bot_id])) {
+				$bot_info = $objBots->getAllAboutBot($bot_id);
+				
+				if (empty($bot_info) || !isset($bot_info[0]['token'])) {
+					log_to_file('[sendBulkMessage] Бот не найден: id_bot=' . $bot_id);
+					$failed_count++;
+					continue;
+				}
+				
+				$bot_tokens[$bot_id] = $bot_info[0]['token'];
+				log_to_file('[sendBulkMessage] Загружен токен для бота id=' . $bot_id);
+			}
+			
+			$token = $bot_tokens[$bot_id];
+			
+			// Build context for variable replacement
+			$context = [
+				'chat_id' => $chat_id,
+				'id_bot' => $bot_id,
+				'first_name' => $sub['first_name'],
+				'last_name' => $sub['last_name'],
+				'username' => $sub['user_name']
+			];
+			
+			// Replace variables in message (including tag-based variables like {tag:var})
+			$stepData = ['message_text' => $message_template];
+			$message = $objVariableManager->replaceVarsInText(
+				$stepData,
+				$chat_id,
+				$context,
+				$this,
+				$objHistory, // Now we pass History for tag support
+				$bot_id
+			);
+			
+			// Send message using the same TGbot instance with different token
+			try {
+				$objTGbot->sendMessage($token, $chat_id, $message);
+				$success_count++;
+			} catch (Exception $e) {
+				$failed_count++;
+				log_to_file('[sendBulkMessage] Ошибка отправки chat_id=' . $chat_id . ', id_bot=' . $bot_id . ': ' . $e->getMessage());
+			}
+			
+			// Rate limiting (avoid Telegram spam filters)
+			usleep(50000); // 50ms delay between messages
+		}
+		
+		log_to_file('[sendBulkMessage] Завершено. Success: ' . $success_count . ', Failed: ' . $failed_count);
+		
+		return [
+			'success' => $success_count,
+			'failed' => $failed_count,
+			'total' => $total_count
+		];
 	}
 }	
 	

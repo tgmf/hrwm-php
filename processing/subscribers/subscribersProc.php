@@ -77,12 +77,21 @@ if (isset($_POST['save_filter_as_group'])) {
 	$description = isset($_POST['group_description']) ? trim($_POST['group_description']) : '';
 	
 	if ($group_name != '' && isset($_SESSION['subscribers_filter']) && !empty($_SESSION['subscribers_filter'])) {
-		$objSubscribers->createGroup(
+		$result = $objSubscribers->createGroup(
 			$id_user,
 			$group_name,
 			$description,
 			$_SESSION['subscribers_filter']
 		);
+		
+		// Логируем результат для отладки
+		if ($result) {
+			log_to_file('[subscribersProc] Группа сохранена: ' . $group_name);
+		} else {
+			log_to_file('[subscribersProc] Ошибка сохранения группы: ' . $group_name);
+		}
+	} else {
+		log_to_file('[subscribersProc] Не сохранено: пустое имя или фильтр. Name: ' . $group_name);
 	}
 }
 
@@ -105,6 +114,43 @@ if (isset($_POST['delete_group'])) {
 	
 	if ($group_id != '') {
 		$objSubscribers->deleteGroup($id_user, $group_id);
+	}
+}
+
+// ОТПРАВИТЬ МАССОВОЕ СООБЩЕНИЕ
+if (isset($_POST['send_bulk_message'])) {
+	$message_template = isset($_POST['message_template']) ? trim($_POST['message_template']) : '';
+	
+	if ($message_template != '') {
+		log_to_file('[subscribersProc] Начало массовой рассылки для user: ' . $id_user);
+		
+		// Initialize VariableManager with database
+		$objVariableManager->getObjDatabase($objData);
+		
+		// Call sendBulkMessage with all required objects
+		$result = $objSubscribers->sendBulkMessage(
+			$id_user,
+			$message_template,
+			$objTGbot,           // Already initialized at top of file
+			$objVariableManager, // Now has database connection
+			$objBots            // Already initialized at top of file
+		);
+		
+		// Show result through toast notification
+		if ($result['success'] > 0 || $result['failed'] > 0) {
+			$message = 'Отправлено: ' . $result['success'];
+			if ($result['failed'] > 0) {
+				$message .= ', Ошибок: ' . $result['failed'];
+			}
+			$objToasts->insertToast($id_user, $message, 'info');
+		} else {
+			$objToasts->insertToast($id_user, 'Не удалось отправить сообщения', 'warning');
+		}
+		
+		log_to_file('[subscribersProc] Массовая рассылка завершена. Success: ' . $result['success'] . ', Failed: ' . $result['failed']);
+	} else {
+		log_to_file('[subscribersProc] Массовая рассылка отменена: пустое сообщение');
+		$objToasts->insertToast($id_user, 'Сообщение не может быть пустым', 'warning');
 	}
 }
 

@@ -15,8 +15,16 @@ require_once '../../classes/requireClasses.php';
 $objSession->startSession();
 // проверям пользователя в сессии 
 $objSession->checkUserInSession($_SESSION['login']);
-
 $id_user = $_SESSION['id_user'];
+
+// ========================================
+// HANDLE EXPORT CSV (GET REQUEST) - AT THE END
+// ========================================
+if (isset($_GET['export_csv'])) {
+	$objSubscribers->getObjDatabase($objData);
+	$objSubscribers->exportToCSV($id_user, 'subscribers_' . date('Y-m-d') . '.csv');
+}
+
 $login = $_SESSION['login'];
 $password = $_SESSION['password'];
 $ip = $_SESSION['ip'];

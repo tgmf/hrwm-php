@@ -2,20 +2,40 @@
 // subscribersButtonView.php
 // Кнопки управления группами подписчиков
 
+// Check if filter exists
+$has_filter = !empty($_SESSION['subscribers_filter']);
+
 // === SAVE GROUP MODAL CONTENT ===
-$saveGroupContent = '
-<div class="mb-3">
-	<label class="form-label">Название группы</label>
-	<input type="text" class="form-control" name="group_name" required placeholder="Например: Активные пользователи за месяц">
-</div>
-<div class="mb-3">
-	<label class="form-label">Описание (необязательно)</label>
-	<textarea class="form-control" name="group_description" rows="2" placeholder="Краткое описание группы"></textarea>
-</div>
-';
+if ($has_filter) {
+	$saveGroupContent = '
+	<div class="alert alert-info mb-3">
+		<strong>Текущий фильтр будет сохранен как группа</strong>
+	</div>
+	<div class="mb-3">
+		<label class="form-label">Название группы <span class="text-danger">*</span></label>
+		<input type="text" class="form-control" name="group_name" required placeholder="Например: Активные пользователи за месяц" form="save_filter_as_group">
+	</div>
+	<div class="mb-3">
+		<label class="form-label">Описание (необязательно)</label>
+		<textarea class="form-control" name="group_description" rows="2" placeholder="Краткое описание группы" form="save_filter_as_group"></textarea>
+	</div>
+	';
+} else {
+	$saveGroupContent = '
+	<div class="alert alert-warning">
+		<strong>Внимание!</strong> Сначала примените фильтр, затем сохраните его как группу.
+	</div>
+	<p class="text-muted">Для создания группы:</p>
+	<ol>
+		<li>Настройте фильтры (бот, статус, даты)</li>
+		<li>Нажмите "Применить"</li>
+		<li>Откройте это окно снова для сохранения</li>
+	</ol>
+	';
+}
 
 // === LOAD GROUP MODAL CONTENT ===
-$loadGroupContent = '<div class="list-group">';
+$loadGroupContent = '<div class="list-group mb-3">';
 
 if (!empty($saved_groups)) {
 	foreach ($saved_groups as $group) {
@@ -63,15 +83,15 @@ $loadGroupContent .= '</div>';
 
 // === EXPORT CSV MODAL CONTENT ===
 $exportContent = '
-<p>Вы уверены, что хотите экспортировать список подписчиков в CSV?</p>
+<p>Экспортировать список подписчиков в CSV файл?</p>
 <p class="text-muted">Будет экспортировано записей: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
 ';
 
 // === SEND MESSAGE MODAL CONTENT ===
 $sendMessageContent = '
 <div class="mb-3">
-	<label class="form-label">Сообщение</label>
-	<textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}"></textarea>
+	<label class="form-label">Сообщение <span class="text-danger">*</span></label>
+	<textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}" form="send_bulk_message"></textarea>
 	<small class="form-text text-muted">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
 </div>
 <div class="alert alert-warning">
@@ -96,10 +116,13 @@ $contents = [
 	$sendMessageContent
 ];
 
+// Buttons for modal footer - using btn_into_modal which creates forms
 $buttons = [
-	$objView->btn_into_modal('Сохранить', 'submit', 'success', 'save_filter_as_group', 'save_filter_as_group', '../../siteRouter.php', 'save_filter_as_group'),
-	'', // No button needed for load (buttons are inline)
-	$objView->btn_into_modal('Экспорт', 'submit', 'secondary', 'export_csv', 'export_csv', '../../siteRouter.php', 'export_csv'),
+	$has_filter 
+		? $objView->btn_into_modal('Сохранить', 'submit', 'success', 'save_filter_as_group', 'save_filter_as_group', '../../siteRouter.php', 'save_filter_as_group')
+		: '<button type="button" class="btn btn-secondary" disabled>Сначала примените фильтр</button>',
+	'', // No button - groups have inline buttons
+	'<a href="../../controllers/subscribers/subscribersController.php?export_csv=1" class="btn btn-secondary">Экспорт</a>',
 	$objView->btn_into_modal('Отправить', 'submit', 'primary', 'send_bulk_message', 'send_bulk_message', '../../siteRouter.php', 'send_bulk_message')
 ];
 
