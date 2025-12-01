@@ -51,27 +51,7 @@ if ($chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '') {
 }
 
 // ПРИМЕНИТЬ ФИЛЬТР
-if (isset($_POST['apply_filter'])) {
-    $_SESSION['subscribers_filter'] = [
-        'id_bot' => isset($_POST['filter_id_bot']) ? $_POST['filter_id_bot'] : '',
-        'is_banned' => isset($_POST['filter_is_banned']) ? $_POST['filter_is_banned'] : '',
-        'date_from' => isset($_POST['filter_date_from']) ? $_POST['filter_date_from'] : '',
-        'date_to' => isset($_POST['filter_date_to']) ? $_POST['filter_date_to'] : '',
-        'id_scenario' => isset($_POST['filter_id_scenario']) ? $_POST['filter_id_scenario'] : '',
-        'current_state' => isset($_POST['filter_current_state']) ? trim($_POST['filter_current_state']) : '',
-        'stuck_on_step' => isset($_POST['filter_stuck_on_step']) ? $_POST['filter_stuck_on_step'] : '',
-        'days_since_last_visit' => isset($_POST['filter_days_since_last_visit']) ? (int)$_POST['filter_days_since_last_visit'] : 0,
-        'filter_tag' => isset($_POST['filter_tag']) ? trim($_POST['filter_tag']) : '',
-        'has_active_booking' => isset($_POST['filter_has_active_booking']) ? $_POST['filter_has_active_booking'] : '',
-        'cancellation_count_min' => isset($_POST['filter_cancellation_count_min']) ? (int)$_POST['filter_cancellation_count_min'] : 0,
-        'reschedule_count_min' => isset($_POST['filter_reschedule_count_min']) ? (int)$_POST['filter_reschedule_count_min'] : 0,
-        'scenario_variable' => isset($_POST['filter_scenario_variable']) ? trim($_POST['filter_scenario_variable']) : '',
-        'scenario_variable_value' => isset($_POST['filter_scenario_variable_value']) ? trim($_POST['filter_scenario_variable_value']) : '',
-    ];
-}
-
-// Handle JSON query
-if (isset($_POST['apply_json_filter'])) {
+if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
     $json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
     
     if (!empty($json_query)) {
@@ -79,23 +59,29 @@ if (isset($_POST['apply_json_filter'])) {
         $parsed = json_decode($json_query, true);
         
         if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
-            // Store both the JSON string and parsed array
+            // Store both raw JSON and parsed array
             $_SESSION['subscribers_json_query'] = $json_query;
             $_SESSION['subscribers_filter'] = $parsed;
             
-            log_to_file('[subscribersProc] JSON filter applied: ' . $json_query);
+            log_to_file('[subscribersProc] Filter applied: ' . $json_query);
         } else {
-            // Invalid JSON - show error toast
-            $objToasts->insertToast($id_user, 'Ошибка: некорректный JSON формат', 'danger');
+            // Invalid JSON - show error
+            $objToasts->insertToast($id_user, 'Ошибка JSON: ' . json_last_error_msg(), 'danger');
             log_to_file('[subscribersProc] Invalid JSON: ' . $json_query . ' Error: ' . json_last_error_msg());
         }
+    } else {
+        // Empty JSON means clear filter
+        unset($_SESSION['subscribers_filter']);
+        unset($_SESSION['subscribers_json_query']);
     }
 }
 
-// ОЧИСТИТЬ ФИЛЬТР 
+// CLEAR FILTER 
 if ($clear_filter != '') {
-	unset($_SESSION['subscribers_filter']);
+    unset($_SESSION['subscribers_filter']);
+    unset($_SESSION['subscribers_json_query']);
 }
+
 // ОТФИЛЬТРОВАТЬ КАНДИДАТОВ (legacy support - just bot filter)
 if ($id_bot_filt_subscribes != '') {
 	$_SESSION['subscribers_filter'] = [

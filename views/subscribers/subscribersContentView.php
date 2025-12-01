@@ -81,14 +81,14 @@ if (!empty($current_filter)) {
 
 // === INLINE FILTER FORM ===
 echo '
-<form method="POST" action="../../siteRouter.php" class="mb-3">
+<form method="POST" action="../../siteRouter.php" id="subscriberFilterForm" class="mb-3">
 	<div class="card">
 		<div class="card-body">
 			<h5 class="card-title mb-3">Фильтры</h5>
 			<div class="row g-3 align-items-end">
 				<div class="col-md-3">
 					<label class="form-label">Бот</label>
-					<select class="form-select" name="filter_id_bot">
+					<select class="form-select" name="filter_id_bot" id="filterBotSelect">
 						<option value="">Все боты</option>';
 
 foreach ($AllGetBots as $bot) {
@@ -114,7 +114,7 @@ echo '				</select>
 				</div>
                 <div class="col-md-3">
                     <label class="form-label">На шаге</label>
-                    <input type="text" class="form-control" name="filter_current_state" value="' . htmlspecialchars($current_state) . '" placeholder="waiting_booking">
+                    <input type="text" class="form-control" name="filter_current_state" value="' . htmlspecialchars($current_state) . '">
                 </div>
 				<div class="col-md-3">
 					<label>Застрявшие</label>
@@ -166,8 +166,7 @@ echo '				</select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Тег брони</label>
-                    <input type="text" class="form-control" name="filter_tag" value="' . htmlspecialchars($filter_tag) . '" placeholder="tech_round">
-                    <small class="text-muted">Ищет в бронях, истории, переменных</small>
+                    <input type="text" class="form-control" name="filter_tag" value="' . htmlspecialchars($filter_tag) . '">
                 </div>
 			</div>';
 			// TODO: tag-var pair filtering UI
@@ -206,8 +205,6 @@ echo '<div class="row mt-3">
 											<a href="#" data-bs-toggle="modal" data-bs-target="#jsonReferenceModal">Справка по полям</a>
 										</small>
 									</div>
-									<button type="submit" name="apply_json_filter" class="btn btn-primary">Применить JSON</button>
-									<button type="submit" name="clear_filter" class="btn btn-warning">Очистить</button>
 								</form>
 							</div>
 						</div>
@@ -241,25 +238,323 @@ if (!empty($current_filter)) {
 	</form>';
 }
 
-echo '</div>
+echo "</div>
 <script>
 // Enable/disable scenario dropdown based on bot selection
-document.getElementById(\'filterBotSelect\').addEventListener(\'change\', function() {
-    var scenarioSelect = document.getElementById(\'filterScenarioSelect\');
+document.getElementById('filterBotSelect').addEventListener('change', function() {
+    var scenarioSelect = document.getElementById('filterScenarioSelect');
     var helpText = scenarioSelect.nextElementSibling;
     
-    if (this.value === \'\') {
+    if (this.value === '') {
         // No bot selected - enable scenario
         scenarioSelect.disabled = false;
-        helpText.textContent = \'\';
+        helpText.textContent = '';
     } else {
         // Bot selected - disable scenario and clear selection
         scenarioSelect.disabled = true;
-        scenarioSelect.value = \'\';
-        helpText.textContent = \'Недоступно при выборе бота\';
+        scenarioSelect.value = '';
+        helpText.textContent = 'Недоступно при выборе бота';
     }
 });
-</script>S';
+
+Here's the full updated JavaScript code, properly escaped for PHP echo:
+php<script>
+// Enable/disable scenario dropdown based on bot selection
+document.getElementById('filterBotSelect').addEventListener('change', function() {
+	var scenarioSelect = document.getElementById('filterScenarioSelect');
+	var helpText = scenarioSelect.nextElementSibling;
+	
+	if (this.value === '') {
+		// No bot selected - enable scenario
+		scenarioSelect.disabled = false;
+		helpText.textContent = '';
+	} else {
+		// Bot selected - disable scenario and clear selection
+		scenarioSelect.disabled = true;
+		scenarioSelect.value = '';
+		helpText.textContent = 'Недоступно при выборе бота';
+	}
+});
+
+// Auto-sync UI filters to JSON textarea
+(function() {
+	'use strict';
+	
+	/**
+	 * Build JSON filter object from UI form values
+	 */
+	function buildJsonFromUI() {
+		const filter = {};
+		
+		// Get form element
+		const form = document.getElementById('subscriberFilterForm');
+		if (!form) return filter;
+		
+		// Bot filter
+		const botSelect = form.querySelector('[name=\"filter_id_bot\"]');
+		if (botSelect && botSelect.value !== '') {
+			filter.id_bot = parseInt(botSelect.value);
+		}
+		
+		// Banned status
+		const bannedSelect = form.querySelector('[name=\"filter_is_banned\"]');
+		if (bannedSelect && bannedSelect.value !== '') {
+			filter.is_banned = bannedSelect.value;
+		}
+		
+		// Scenario filter
+		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
+		if (scenarioSelect && scenarioSelect.value !== '' && !scenarioSelect.disabled) {
+			filter.id_scenario = parseInt(scenarioSelect.value);
+		}
+		
+		// Current state
+		const stateInput = form.querySelector('[name=\"filter_current_state\"]');
+		if (stateInput && stateInput.value.trim() !== '') {
+			filter.current_state = stateInput.value.trim();
+		}
+		
+		// Stuck on step
+		const stuckSelect = form.querySelector('[name=\"filter_stuck_on_step\"]');
+		if (stuckSelect && stuckSelect.value !== '') {
+			filter.stuck_on_step = stuckSelect.value;
+		}
+		
+		// Date from
+		const dateFrom = form.querySelector('[name=\"filter_date_from\"]');
+		if (dateFrom && dateFrom.value !== '') {
+			filter.date_time_created_from = dateFrom.value;
+		}
+		
+		// Date to
+		const dateTo = form.querySelector('[name=\"filter_date_to\"]');
+		if (dateTo && dateTo.value !== '') {
+			filter.date_time_created_to = dateTo.value;
+		}
+		
+		// Days since last visit
+		const daysSinceVisit = form.querySelector('[name=\"filter_days_since_last_visit\"]');
+		if (daysSinceVisit && daysSinceVisit.value !== '' && parseInt(daysSinceVisit.value) > 0) {
+			filter.days_since_last_visit = parseInt(daysSinceVisit.value);
+		}
+		
+		// Has active booking
+		const hasBooking = form.querySelector('[name=\"filter_has_active_booking\"]');
+		if (hasBooking && hasBooking.value !== '') {
+			filter.has_active_booking = hasBooking.value;
+		}
+		
+		// Cancellation count min
+		const cancelMin = form.querySelector('[name=\"filter_cancellation_count_min\"]');
+		if (cancelMin && cancelMin.value !== '' && parseInt(cancelMin.value) > 0) {
+			filter.cancellation_count_min = parseInt(cancelMin.value);
+		}
+		
+		// Reschedule count min
+		const rescheduleMin = form.querySelector('[name=\"filter_reschedule_count_min\"]');
+		if (rescheduleMin && rescheduleMin.value !== '' && parseInt(rescheduleMin.value) > 0) {
+			filter.reschedule_count_min = parseInt(rescheduleMin.value);
+		}
+		
+		// Filter tag
+		const filterTag = form.querySelector('[name=\"filter_tag\"]');
+		if (filterTag && filterTag.value.trim() !== '') {
+			filter.filter_tag = filterTag.value.trim();
+		}
+		
+		return filter;
+	}
+	
+	/**
+	 * Populate hidden JSON field before form submission
+	 */
+	function syncJsonOnSubmit(event) {
+		const form = event.target;
+		const hiddenJsonField = form.querySelector('#hiddenJsonQuery');
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		
+		if (!hiddenJsonField) return;
+		
+		// If visible JSON textarea has content, use that (manual JSON entry)
+		if (visibleJsonField && visibleJsonField.value.trim() !== '') {
+			hiddenJsonField.value = visibleJsonField.value.trim();
+		} else {
+			// Otherwise, build from UI
+			const filter = buildJsonFromUI();
+			if (Object.keys(filter).length > 0) {
+				hiddenJsonField.value = JSON.stringify(filter);
+			} else {
+				hiddenJsonField.value = '';
+			}
+		}
+	}
+	
+	/**
+	 * Update visible JSON textarea for preview (real-time)
+	 */
+	function updateVisibleJsonTextarea() {
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		const filter = buildJsonFromUI();
+		
+		if (Object.keys(filter).length > 0) {
+			const jsonString = JSON.stringify(filter, null, 2);
+			visibleJsonField.value = jsonString;
+			
+			// Visual feedback
+			visibleJsonField.classList.add('border-success');
+			setTimeout(function() {
+				visibleJsonField.classList.remove('border-success');
+			}, 300);
+		} else {
+			visibleJsonField.value = '';
+		}
+	}
+	
+	/**
+	 * Sync UI to JSON on load (if filter exists)
+	 */
+	function syncOnLoad() {
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		// Only sync if textarea is empty but UI has values
+		if (visibleJsonField.value.trim() === '') {
+			updateVisibleJsonTextarea();
+		}
+	}
+	
+	/**
+	 * Add event listeners to all filter inputs
+	 */
+	function attachListeners() {
+		const form = document.getElementById('subscriberFilterForm');
+		if (!form) return;
+		
+		// Intercept form submission to populate hidden field
+		form.addEventListener('submit', syncJsonOnSubmit);
+		
+		// Get all filter inputs
+		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"]');
+		
+		// Add change listeners for real-time preview
+		inputs.forEach(function(input) {
+			input.addEventListener('change', updateVisibleJsonTextarea);
+			
+			// For text inputs, also listen to input event (real-time)
+			if (input.type === 'text' || input.type === 'number' || input.type === 'date') {
+				input.addEventListener('input', debounce(updateVisibleJsonTextarea, 500));
+			}
+		});
+	}
+	
+	/**
+	 * Add \"Copy to JSON\" button
+	 */
+	function addCopyButton() {
+		const form = document.getElementById('subscriberFilterForm');
+		if (!form) return;
+		
+		const applyBtn = form.querySelector('button[name=\"apply_json_filter\"]');
+		if (!applyBtn || !applyBtn.parentElement) return;
+		
+		// Create button
+		const copyBtn = document.createElement('button');
+		copyBtn.type = 'button';
+		copyBtn.className = 'btn btn-outline-primary';
+		copyBtn.innerHTML = '📋 Скопировать в JSON';
+		copyBtn.title = 'Обновить JSON-фильтр из текущих значений формы';
+		
+		copyBtn.addEventListener('click', function() {
+			updateVisibleJsonTextarea();
+			
+			// Scroll to JSON accordion and expand it
+			const jsonAccordion = document.getElementById('jsonQueryCollapse');
+			if (jsonAccordion) {
+				// Expand accordion if collapsed
+				if (!jsonAccordion.classList.contains('show')) {
+					const accordionBtn = document.querySelector('[data-bs-target=\"#jsonQueryCollapse\"]');
+					if (accordionBtn) {
+						accordionBtn.click();
+					}
+				}
+				
+				// Scroll into view
+				setTimeout(function() {
+					jsonAccordion.scrollIntoView({ behavior: 'smooth', block: 'center' });
+				}, 300);
+			}
+			
+			// Show toast notification
+			showNotification('JSON обновлён из текущих фильтров!');
+		});
+		
+		// Insert button next to Apply
+		applyBtn.parentElement.insertBefore(copyBtn, applyBtn.nextSibling);
+	}
+	
+	/**
+	 * Show temporary notification
+	 */
+	function showNotification(message) {
+		// Create toast element
+		const toast = document.createElement('div');
+		toast.className = 'position-fixed bottom-0 end-0 p-3';
+		toast.style.zIndex = '9999';
+		toast.innerHTML = '<div class=\"toast show\" role=\"alert\">' +
+			'<div class=\"toast-header bg-primary text-white\">' +
+			'<strong class=\"me-auto\">✓ Успешно</strong>' +
+			'<button type=\"button\" class=\"btn-close btn-close-white\" data-bs-dismiss=\"toast\"></button>' +
+			'</div>' +
+			'<div class=\"toast-body\">' + message + '</div>' +
+			'</div>';
+		
+		document.body.appendChild(toast);
+		
+		// Auto-remove after 3 seconds
+		setTimeout(function() {
+			toast.querySelector('.toast').classList.remove('show');
+			setTimeout(function() { toast.remove(); }, 300);
+		}, 3000);
+		
+		// Allow manual close
+		toast.querySelector('[data-bs-dismiss=\"toast\"]').addEventListener('click', function() {
+			toast.querySelector('.toast').classList.remove('show');
+			setTimeout(function() { toast.remove(); }, 300);
+		});
+	}
+	
+	/**
+	 * Debounce helper function
+	 */
+	function debounce(func, wait) {
+		let timeout;
+		return function() {
+			const context = this;
+			const args = arguments;
+			clearTimeout(timeout);
+			timeout = setTimeout(function() {
+				func.apply(context, args);
+			}, wait);
+		};
+	}
+	
+	// Initialize when DOM is ready
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', function() {
+			syncOnLoad();
+			attachListeners();
+			addCopyButton();
+		});
+	} else {
+		syncOnLoad();
+		attachListeners();
+		addCopyButton();
+	}
+	
+})();
+</script>";
 
 // ========================================
 // СУЩЕСТВУЮЩАЯ ТАБЛИЦА (НЕ МЕНЯЕМ)
@@ -274,52 +569,339 @@ $objView->viewSubscribersTable(
 
 echo '</div>'; // Закрытие контейнера
 echo '
-<!-- JSON Reference Modal -->
+<!-- JSON Filter Reference Modal -->
 <div class="modal fade" id="jsonReferenceModal" tabindex="-1">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title">Справка по JSON-фильтрам</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body">
-                <pre class="bg-light p-3" style="font-size: 0.85rem; max-height: 500px; overflow-y: auto;">
-// SUBSCRIBERS TABLE
-"chat_id": "123456789"
-"first_name": "John"             // LIKE поиск
-"is_banned": "0"                 // 0=активен, 1=забанен
-"date_time_created_from": "2024-01-01"
-"days_since_created": 7
-"cancellation_count_min": 2
+	<div class="modal-dialog modal-lg modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header bg-dark text-white">
+				<h5 class="modal-title">📖 Справка по JSON-фильтрам</h5>
+				<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+			</div>
+			<div class="modal-body">
+				
+				<!-- Tag Behavior Section -->
+				<div class="alert alert-info">
+					<h6 class="alert-heading">🎯 Особенность фильтра по тегу (filter_tag)</h6>
+					<p class="mb-2"><strong>Два режима работы:</strong></p>
+					<ol class="mb-0 small">
+						<li><strong>Standalone</strong> (только filter_tag) → ищет тег где угодно (брони, история, переменные)</li>
+						<li><strong>Контекст</strong> (filter_tag + другие поля) → применяет контекст тега к связанным полям</li>
+					</ol>
+				</div>
 
-// FSM_SUBSCRIBERS TABLE
-"id_scenario": 5
-"current_state": "waiting_booking"
-"stuck_on_step": "1"
-"days_since_last_visit": 30
+				<!-- Subscribers Table -->
+				<h6 class="text-primary mt-3">👥 Таблица subscribers</h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Описание</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>id_bot</code></td>
+								<td>ID бота</td>
+								<td><code>{"id_bot":5}</code></td>
+							</tr>
+							<tr>
+								<td><code>is_banned</code></td>
+								<td>"0" активные, "1" заблокированные</td>
+								<td><code>{"is_banned":"0"}</code></td>
+							</tr>
+							<tr>
+								<td><code>date_time_created_from</code></td>
+								<td>Подписаны после даты</td>
+								<td><code>{"date_time_created_from":"2024-01-01"}</code></td>
+							</tr>
+							<tr>
+								<td><code>date_time_created_to</code></td>
+								<td>Подписаны до даты</td>
+								<td><code>{"date_time_created_to":"2024-12-31"}</code></td>
+							</tr>
+							<tr>
+								<td><code>days_since_created</code></td>
+								<td>Подписаны за последние N дней</td>
+								<td><code>{"days_since_created":7}</code></td>
+							</tr>
+							<tr>
+								<td><code>cancellation_count_min</code></td>
+								<td>Минимум отмен</td>
+								<td><code>{"cancellation_count_min":2}</code></td>
+							</tr>
+							<tr>
+								<td><code>reschedule_count_min</code></td>
+								<td>Минимум переносов</td>
+								<td><code>{"reschedule_count_min":1}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 
-// SCENARIO VARIABLES
-"scenario_variable_exists": "screening:total_score"
-"scenario_variable_gt": {"screening:total_score": 70}
-"scenario_variable_eq": {"screening:status": "passed"}
+				<!-- FSM Subscribers Table -->
+				<h6 class="text-primary mt-4">🔄 Таблица fsm_subscribers</h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Описание</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>id_scenario</code></td>
+								<td>ID сценария</td>
+								<td><code>{"id_scenario":5}</code></td>
+							</tr>
+							<tr>
+								<td><code>current_state</code></td>
+								<td>ID текущего шага</td>
+								<td><code>{"current_state":"144"}</code></td>
+							</tr>
+							<tr>
+								<td><code>stuck_on_step</code></td>
+								<td>Застряли на шаге</td>
+								<td><code>{"stuck_on_step":"1"}</code></td>
+							</tr>
+							<tr>
+								<td><code>days_since_last_visit</code></td>
+								<td>Не активны N дней</td>
+								<td><code>{"days_since_last_visit":30}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 
-// BOOKINGS
-"has_active_booking": "1"
-"booking_tag": "tech_round"
-"cancellation_count_min": 2
+				<!-- Scenario Variables -->
+				<h6 class="text-primary mt-4">💾 Переменные сценария <span class="badge bg-warning text-dark">TAG-AWARE</span></h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Описание</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>scenario_variable_exists</code></td>
+								<td>Переменная существует</td>
+								<td><code>{"scenario_variable_exists":"user_level"}</code></td>
+							</tr>
+							<tr>
+								<td><code>scenario_variable_eq</code></td>
+								<td>Равно значению</td>
+								<td><code>{"scenario_variable_eq":{"score":100}}</code></td>
+							</tr>
+							<tr>
+								<td><code>scenario_variable_gt</code></td>
+								<td>Больше значения</td>
+								<td><code>{"scenario_variable_gt":{"total_score":85}}</code></td>
+							</tr>
+							<tr>
+								<td><code>scenario_variable_lt</code></td>
+								<td>Меньше значения</td>
+								<td><code>{"scenario_variable_lt":{"attempts":3}}</code></td>
+							</tr>
+							<tr>
+								<td><code>scenario_variable_contains</code></td>
+								<td>Содержит подстроку</td>
+								<td><code>{"scenario_variable_contains":{"feedback":"excellent"}}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 
-// HISTORY
-"history_tag": "screening"
-"total_score_min": 70
+				<!-- Bookings -->
+				<h6 class="text-primary mt-4">📅 Бронирования <span class="badge bg-warning text-dark">TAG-AWARE</span></h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Описание</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>has_active_booking</code></td>
+								<td>"1" есть активная бронь</td>
+								<td><code>{"has_active_booking":"1"}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_status</code></td>
+								<td>active/completed/cancelled</td>
+								<td><code>{"booking_status":"active"}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_tag</code></td>
+								<td>Явный поиск тега в брони</td>
+								<td><code>{"booking_tag":"tech_round"}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_date_from</code></td>
+								<td>Брони от даты</td>
+								<td><code>{"booking_date_from":"2024-12-01"}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_date_to</code></td>
+								<td>Брони до даты</td>
+								<td><code>{"booking_date_to":"2024-12-31"}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
 
-// ПРИМЕРЫ:
-{"is_banned":"0","days_since_last_visit":30}
-{"id_scenario":5,"has_active_booking":"0"}
-{"filter_tag":"tech","scenario_variable_gt":{"screening:total_score":85}}
-                </pre>
-            </div>
-        </div>
-    </div>
+				<!-- History -->
+				<h6 class="text-primary mt-4">📜 История</h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Tag-Aware?</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>history_state_key</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td><code>{"history_state_key":"144"}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_tag</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span> (явный)</td>
+								<td><code>{"history_tag":"screening"}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_answer_contains</code></td>
+								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td><code>{"history_answer_contains":"yes"}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_score_min</code></td>
+								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td><code>{"history_score_min":70}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_date_from</code></td>
+								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td><code>{"history_date_from":"2024-01-01"}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<!-- Special Filter -->
+				<h6 class="text-primary mt-4">⚡ Специальный фильтр</h6>
+				<div class="table-responsive">
+					<table class="table table-sm table-bordered">
+						<thead class="table-light">
+							<tr>
+								<th>Поле</th>
+								<th>Описание</th>
+								<th>Пример</th>
+							</tr>
+						</thead>
+						<tbody class="small">
+							<tr>
+								<td><code>filter_tag</code></td>
+								<td>Контекстный или standalone тег</td>
+								<td><code>{"filter_tag":"screening"}</code></td>
+							</tr>
+						</tbody>
+					</table>
+				</div>
+
+				<!-- Examples -->
+				<h6 class="text-success mt-4">💡 Примеры запросов</h6>
+				<div class="accordion" id="examplesAccordion">
+					
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example1">
+								Неактивные с отменами
+							</button>
+						</h2>
+						<div id="example1" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"is_banned":"0","days_since_last_visit":30,"cancellation_count_min":2}</code></pre>
+								<small class="text-muted">Активные пользователи, не заходили 30+ дней, минимум 2 отмены</small>
+							</div>
+						</div>
+					</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example2">
+								Высокие баллы без брони (с контекстом тега)
+							</button>
+						</h2>
+						<div id="example2" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"screening","scenario_variable_gt":{"total_score":85},"has_active_booking":"0"}</code></pre>
+								<small class="text-muted">Тег "screening" как контекст → переменные с этим тегом > 85, без активной брони</small>
+							</div>
+						</div>
+					</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example3">
+								Застрявшие в сценарии
+							</button>
+						</h2>
+						<div id="example3" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"id_scenario":5,"stuck_on_step":"144"}</code></pre>
+								<small class="text-muted">Сценарий 5, застряли на шаге 144"</small>
+							</div>
+						</div>
+					</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example4">
+								Брони tech за декабрь
+							</button>
+						</h2>
+						<div id="example4" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"tech_round","booking_date_from":"2024-12-01"}</code></pre>
+								<small class="text-muted">Тег "tech_round" как контекст → брони с этим тегом от 1 декабря</small>
+							</div>
+						</div>
+					</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example5">
+								Любой тег screening (standalone)
+							</button>
+						</h2>
+						<div id="example5" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"screening"}</code></pre>
+								<small class="text-muted">Тег "screening" где угодно: в бронях ИЛИ истории ИЛИ переменных</small>
+							</div>
+						</div>
+					</div>
+
+				</div>
+
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Закрыть</button>
+			</div>
+		</div>
+	</div>
 </div>
 ';
 ?>
