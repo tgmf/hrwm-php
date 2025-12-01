@@ -50,19 +50,16 @@ $objView->getobjBots($objBots);
 
 $objSubscribers->getObjDatabase($objData);
 $objSubscribers->getObjBots($objBots);
-/*     echo '<pre>';
-var_dump($objSubscribers);
-    echo '<pre>'; */
+
+// Load scenarios for filter dropdown
+$objScenarios = new Scenarios($config);
+$objScenarios->getObjDatabase($objData);
 	
 if ($ViewAll == 1) {
     echo '<pre>';
-   // var_dump($objBlock);
-   // var_dump($objErrors);
     var_dump($objBots);
     echo '</pre><br>';
 }
-
-//echo 'id_user ' .$id_user. '<br>';
 
 // получить подписчиков бота по фильтру Active у выбранного бота 
 $AllIdUserIdFilterSubscribers = $objSubscribers->getFilteredSubscribers($id_user);
@@ -78,6 +75,9 @@ $AllGetBots = $objBots->getBots(
 		0,					// статус 1 - бот в корзине, статус 0 бот в списке ботов 
 		$ViewAll			// 1 показать, 0 не показывать
 );
+
+// получим все сценарии пользователя
+$AllScenarios = $objScenarios->getAllScenarios($id_user);
 
 // получим сохраненные группы подписчиков
 $saved_groups = $objSubscribers->getGroups($id_user);

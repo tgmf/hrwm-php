@@ -12,6 +12,7 @@ echo '<div class="container mt-4">';
 // Current filter from session
 $current_filter = isset($_SESSION['subscribers_filter']) ? $_SESSION['subscribers_filter'] : [];
 $selected_bot = isset($current_filter['id_bot']) ? $current_filter['id_bot'] : '';
+$selected_scenario = isset($current_filter['id_scenario']) ? $current_filter['id_scenario'] : '';
 $selected_banned = isset($current_filter['is_banned']) ? $current_filter['is_banned'] : '';
 $date_from = isset($current_filter['date_from']) ? $current_filter['date_from'] : '';
 $date_to = isset($current_filter['date_to']) ? $current_filter['date_to'] : '';
@@ -80,12 +81,22 @@ echo '
 						<option value="">Все боты</option>';
 
 foreach ($AllGetBots as $bot) {
-	$selected = ($selected_bot == $bot['id_bot']) ? 'selected' : '';
-	echo '<option value="' . $bot['id_bot'] . '" ' . $selected . '>' . htmlspecialchars($bot['bot_name_user']) . '</option>';
+	$selected = ($selected_bot == $bot['id_bot']) ? ' selected' : '';
+	echo '<option value="' . $bot['id_bot'] . '"' . $selected . '>' . htmlspecialchars($bot['bot_name_user']) . '</option>';
 }
 
 echo '
 					</select>
+				</div>
+				<div class="col-md-3">
+					<label>Сценарий</label>
+					<select name="filter_id_scenario">
+						<option value="">Все сценарии</option>';
+foreach ($AllScenarios as $scen) {
+	$selected = ($selected_scenario == $scen['id']) ? ' selected' : '';
+	echo '<option value="'.$scen['id'].'"' . $selected . '>'.$scen['name'].'</option>';
+}
+echo '</select>
 				</div>
 				<div class="col-md-2">
 					<label class="form-label">Статус</label>
@@ -96,12 +107,50 @@ echo '
 					</select>
 				</div>
 				<div class="col-md-2">
+					<label>Застрявшие</label>
+					<select name="filter_stuck_on_step">
+						<option value="">Все</option>
+						<option value="1">Только застрявшие</option>
+						<option value="0">Не застрявшие</option>
+					</select>
+				</div>
+			</div>
+			<div class="row g-3 align-items-end mt-2">
+				<div class="col-md-2">
 					<label class="form-label">Дата с</label>
 					<input type="date" class="form-control" name="filter_date_from" value="' . htmlspecialchars($date_from) . '">
 				</div>
 				<div class="col-md-2">
 					<label class="form-label">Дата по</label>
 					<input type="date" class="form-control" name="filter_date_to" value="' . htmlspecialchars($date_to) . '">
+				</div>
+				<div class="col-md-3">
+					<label>Не заходили (дней)</label>
+					<input type="number" name="filter_days_since_last_visit" min="0" placeholder="30">
+					<small class="text-muted">Пусто = игнорировать</small>
+				</div>
+			</div>
+			<div class="row g-3 align-items-end mt-3">
+    			<div class="col-md-2">
+					<label>Есть бронь</label>
+					<select name="filter_has_active_booking">
+						<option value="">Все</option>
+						<option value="1">Есть активная</option>
+						<option value="0">Нет брони</option>
+					</select>
+				</div>
+				<div class="col-md-3">
+					<label>Тег бронирования</label>
+					<input type="text" name="filter_booking_tag" placeholder="tech_round_1">
+					<small class="text-muted">Ищет в block_tags</small>
+				</div>
+				<div class="col-md-2">
+					<label>Отмен >=</label>
+					<input type="number" name="filter_cancellation_count_min" min="0">
+				</div>
+				<div class="col-md-2">
+					<label>Переносов >=</label>
+					<input type="number" name="filter_reschedule_count_min" min="0">
 				</div>
 				<div class="col-md-3">
 					<button type="submit" name="apply_filter" class="btn btn-primary w-100">Применить</button>

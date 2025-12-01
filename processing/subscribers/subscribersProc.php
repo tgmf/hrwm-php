@@ -52,12 +52,22 @@ if ($chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '') {
 
 // ПРИМЕНИТЬ ФИЛЬТР
 if (isset($_POST['apply_filter'])) {
-	$_SESSION['subscribers_filter'] = [
-		'id_bot' => isset($_POST['filter_id_bot']) ? $_POST['filter_id_bot'] : '',
-		'is_banned' => isset($_POST['filter_is_banned']) ? $_POST['filter_is_banned'] : '',
-		'date_from' => isset($_POST['filter_date_from']) ? $_POST['filter_date_from'] : '',
-		'date_to' => isset($_POST['filter_date_to']) ? $_POST['filter_date_to'] : ''
-	];
+    $_SESSION['subscribers_filter'] = [
+        'id_bot' => isset($_POST['filter_id_bot']) ? $_POST['filter_id_bot'] : '',
+        'is_banned' => isset($_POST['filter_is_banned']) ? $_POST['filter_is_banned'] : '',
+        'date_from' => isset($_POST['filter_date_from']) ? $_POST['filter_date_from'] : '',
+        'date_to' => isset($_POST['filter_date_to']) ? $_POST['filter_date_to'] : '',
+        'id_scenario' => isset($_POST['filter_id_scenario']) ? $_POST['filter_id_scenario'] : '',
+        'current_state' => isset($_POST['filter_current_state']) ? trim($_POST['filter_current_state']) : '',
+        'stuck_on_step' => isset($_POST['filter_stuck_on_step']) ? $_POST['filter_stuck_on_step'] : '',
+        'days_since_last_visit' => isset($_POST['filter_days_since_last_visit']) ? (int)$_POST['filter_days_since_last_visit'] : 0,
+        'filter_tag' => isset($_POST['filter_tag']) ? trim($_POST['filter_tag']) : '',
+        'has_active_booking' => isset($_POST['filter_has_active_booking']) ? $_POST['filter_has_active_booking'] : '',
+        'cancellation_count_min' => isset($_POST['filter_cancellation_count_min']) ? (int)$_POST['filter_cancellation_count_min'] : 0,
+        'reschedule_count_min' => isset($_POST['filter_reschedule_count_min']) ? (int)$_POST['filter_reschedule_count_min'] : 0,
+        'scenario_variable' => isset($_POST['filter_scenario_variable']) ? trim($_POST['filter_scenario_variable']) : '',
+        'scenario_variable_value' => isset($_POST['filter_scenario_variable_value']) ? trim($_POST['filter_scenario_variable_value']) : '',
+    ];
 }
 
 // ОЧИСТИТЬ ФИЛЬТР 
