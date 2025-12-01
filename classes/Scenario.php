@@ -9,7 +9,6 @@ class Scenario extends Base
 
     protected $tableScenarios;
     protected $fsmStates;
-    protected $URLscenario;
 
     public function __construct(array $config)
     {
@@ -19,11 +18,6 @@ class Scenario extends Base
         // определяем таблицы из конфига 
         $this->tableScenarios = $this->getFromConfig('tables.scenarios');
         $this->fsmStates = $this->getFromConfig('tables.fsm_states');
-
-
-        // определяем редирект на котроллер profile из конфига 
-        $this->URLscenario = $this->getFromConfig('redirects.scenario_controller_redirect_url');  
-
     }
 
     // получаем доступ к объекту objBots класса Bots
