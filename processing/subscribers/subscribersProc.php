@@ -70,6 +70,28 @@ if (isset($_POST['apply_filter'])) {
     ];
 }
 
+// Handle JSON query
+if (isset($_POST['apply_json_filter'])) {
+    $json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
+    
+    if (!empty($json_query)) {
+        // Validate and parse JSON
+        $parsed = json_decode($json_query, true);
+        
+        if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
+            // Store both the JSON string and parsed array
+            $_SESSION['subscribers_json_query'] = $json_query;
+            $_SESSION['subscribers_filter'] = $parsed;
+            
+            log_to_file('[subscribersProc] JSON filter applied: ' . $json_query);
+        } else {
+            // Invalid JSON - show error toast
+            $objToasts->insertToast($id_user, 'Ошибка: некорректный JSON формат', 'danger');
+            log_to_file('[subscribersProc] Invalid JSON: ' . $json_query . ' Error: ' . json_last_error_msg());
+        }
+    }
+}
+
 // ОЧИСТИТЬ ФИЛЬТР 
 if ($clear_filter != '') {
 	unset($_SESSION['subscribers_filter']);

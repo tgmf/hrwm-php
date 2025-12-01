@@ -914,64 +914,29 @@ public function createSubscriber(
 		return $this->objDatabase->Query($query, $params, 0, 0);
 	}
 
-	/**
-	 * Get subscribers by applying filter criteria (from session or group)
-	 */
 	public function getFilteredSubscribers($id_user, $filter_criteria = null)
 	{
 		if (empty($id_user)) {
 			return '';
 		}
 		
-		// If no criteria provided, check session
 		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
 			$filter_criteria = $_SESSION['subscribers_filter'];
 		}
 		
-		// Build query
-		$query = '
-			SELECT * FROM ' . $this->tableSubscribers . '
-			WHERE id_user = :id_user
-		';
+		// Use advanced query builder
+		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
 		
-		$params = ['id_user' => $id_user];
+		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s';
 		
-		// Apply filters from criteria
-		if (!empty($filter_criteria)) {
-			// Bot filter
-			if (isset($filter_criteria['id_bot']) && $filter_criteria['id_bot'] !== '') {
-				$query .= ' AND id_bot = :id_bot';
-				$params['id_bot'] = $filter_criteria['id_bot'];
-			}
-			
-			// Ban status filter
-			if (isset($filter_criteria['is_banned']) && $filter_criteria['is_banned'] !== '') {
-				$query .= ' AND is_banned = :is_banned';
-				$params['is_banned'] = $filter_criteria['is_banned'];
-			}
-			
-			// Date from filter
-			if (isset($filter_criteria['date_from']) && $filter_criteria['date_from'] !== '') {
-				$query .= ' AND date_time_created >= :date_from';
-				$params['date_from'] = $filter_criteria['date_from'];
-			}
-			
-			// Date to filter
-			if (isset($filter_criteria['date_to']) && $filter_criteria['date_to'] !== '') {
-				$query .= ' AND date_time_created <= :date_to';
-				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
-			}
-        
-			// Relative date filter (days since created)
-			if (isset($filter_criteria['days_since_created']) && $filter_criteria['days_since_created'] > 0) {
-				$days = (int)$filter_criteria['days_since_created'];
-				$query .= ' AND date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
-			}
+		if (!empty($built['joins'])) {
+			$query .= ' ' . implode(' ', $built['joins']);
 		}
 		
-		$query .= ' ORDER BY date_time_created DESC';
+		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
+		$query .= ' ORDER BY s.date_time_created DESC';
 		
-		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		$res = $this->objDatabase->Query($query, $built['params'], 1, 1);
 		return empty($res) ? '' : $res;
 	}
 
@@ -991,55 +956,454 @@ public function createSubscriber(
 	}
 
 	/**
-	 * Count subscribers matching filter criteria
+	 * Build advanced query from JSON criteria
+	 * Supports ALL database fields with operators
+	 * 
+	 * @param array $filter_criteria Parsed JSON filter
+	 * @param int $id_user User ID for security
+	 * @return array ['query' => string, 'params' => array, 'joins' => array]
 	 */
-	public function countFilteredSubscribers($id_user, $filter_criteria = null)
+	private function buildAdvancedQuery($filter_criteria, $id_user)
 	{
-		if (empty($id_user)) {
-			return 0;
-		}
-		
-		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
-			$filter_criteria = $_SESSION['subscribers_filter'];
-		}
-		
-		$query = '
-			SELECT COUNT(*) as total FROM ' . $this->tableSubscribers . '
-			WHERE id_user = :id_user
-		';
-		
+		$joins = [];
+		$where_clauses = ['s.id_user = :id_user'];
 		$params = ['id_user' => $id_user];
+		$context_tag = $filter_criteria['filter_tag'] ?? null;
+
+		// Detect if any tag-aware filters are present
+		$has_tag_filters = false;
+		$tag_aware_fields = [
+			'has_active_booking', 'booking_date_from', 'booking_date_to', 'booking_status',
+			'history_answer_contains', 'total_score_min', 'total_score_max',
+			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt', 'scenario_variable_contains'
+		];
+		foreach ($tag_aware_fields as $field) {
+			if (isset($filter_criteria[$field])) {
+				$has_tag_filters = true;
+				break;
+			}
+		}
+
 		
-		if (!empty($filter_criteria)) {
-			if (isset($filter_criteria['id_bot']) && $filter_criteria['id_bot'] !== '') {
-				$query .= ' AND id_bot = :id_bot';
-				$params['id_bot'] = $filter_criteria['id_bot'];
+		foreach ($filter_criteria as $field => $value) {
+			// Skip empty values
+			if ($value === '' || $value === null) {
+				continue;
 			}
 			
-			if (isset($filter_criteria['is_banned']) && $filter_criteria['is_banned'] !== '') {
-				$query .= ' AND is_banned = :is_banned';
-				$params['is_banned'] = $filter_criteria['is_banned'];
-			}
+			// === SUBSCRIBERS TABLE FILTERS ===
 			
-			if (isset($filter_criteria['date_from']) && $filter_criteria['date_from'] !== '') {
-				$query .= ' AND date_time_created >= :date_from';
-				$params['date_from'] = $filter_criteria['date_from'];
-			}
-			
-			if (isset($filter_criteria['date_to']) && $filter_criteria['date_to'] !== '') {
-				$query .= ' AND date_time_created <= :date_to';
-				$params['date_to'] = $filter_criteria['date_to'] . ' 23:59:59';
-			}
-        
-			// Relative date filter
-			if (isset($filter_criteria['days_since_created']) && $filter_criteria['days_since_created'] > 0) {
-				$days = (int)$filter_criteria['days_since_created'];
-				$query .= ' AND date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+			switch ($field) {
+				case 'chat_id':
+					$where_clauses[] = 's.chat_id = :chat_id';
+					$params['chat_id'] = $value;
+					break;
+					
+				case 'first_name':
+				case 'last_name':
+				case 'user_name':
+					$where_clauses[] = "s.{$field} LIKE :field_{$field}";
+					$params["field_{$field}"] = '%' . $value . '%';
+					break;
+					
+				case 'is_banned':
+					if (is_array($value)) {
+						// OR logic: ["0", "1"]
+						$placeholders = [];
+						foreach ($value as $idx => $val) {
+							$key = "banned_{$idx}";
+							$placeholders[] = ":{$key}";
+							$params[$key] = $val;
+						}
+						$where_clauses[] = 's.is_banned IN (' . implode(',', $placeholders) . ')';
+					} else {
+						$where_clauses[] = 's.is_banned = :is_banned';
+						$params['is_banned'] = $value;
+					}
+					break;
+					
+				case 'date_time_created':
+					$where_clauses[] = 'DATE(s.date_time_created) = :dtc_exact';
+					$params['dtc_exact'] = $value;
+					break;
+					
+				case 'date_time_created_from':
+					$where_clauses[] = 's.date_time_created >= :dtc_from';
+					$params['dtc_from'] = $value;
+					break;
+					
+				case 'date_time_created_to':
+					$where_clauses[] = 's.date_time_created <= :dtc_to';
+					$params['dtc_to'] = $value . ' 23:59:59';
+					break;
+					
+				case 'days_since_created':
+					$days = (int)$value;
+					$where_clauses[] = 's.date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+					break;
+					
+				case 'cancellation_count':
+					$where_clauses[] = 's.cancellation_count = :cancel_exact';
+					$params['cancel_exact'] = (int)$value;
+					break;
+					
+				case 'cancellation_count_min':
+					$where_clauses[] = 's.cancellation_count >= :cancel_min';
+					$params['cancel_min'] = (int)$value;
+					break;
+					
+				case 'cancellation_count_max':
+					$where_clauses[] = 's.cancellation_count <= :cancel_max';
+					$params['cancel_max'] = (int)$value;
+					break;
+					
+				case 'reschedule_count':
+					$where_clauses[] = 's.reschedule_count = :resched_exact';
+					$params['resched_exact'] = (int)$value;
+					break;
+					
+				case 'reschedule_count_min':
+					$where_clauses[] = 's.reschedule_count >= :resched_min';
+					$params['resched_min'] = (int)$value;
+					break;
+					
+				case 'reschedule_count_max':
+					$where_clauses[] = 's.reschedule_count <= :resched_max';
+					$params['resched_max'] = (int)$value;
+					break;
+					
+				// === FSM_SUBSCRIBERS TABLE FILTERS ===
+				
+				case 'id_scenario':
+				case 'current_state':
+				case 'module_key':
+				case 'module_id':
+				case 'last_bot_message_id':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$where_clauses[] = "fsm.{$field} = :fsm_{$field}";
+					$params["fsm_{$field}"] = $value;
+					break;
+					
+				case 'current_state_like':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$where_clauses[] = 'fsm.current_state LIKE :state_like';
+					$params['state_like'] = '%' . $value . '%';
+					break;
+					
+				case 'stuck_on_step':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					if ($value == '1') {
+						$where_clauses[] = 'fsm.stuck_on_step IS NOT NULL';
+					} else {
+						$where_clauses[] = 'fsm.stuck_on_step IS NULL';
+					}
+					break;
+					
+				case 'trigger_immunity':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					if ($value == '1') {
+						$where_clauses[] = 'fsm.trigger_immunity_until IS NOT NULL AND fsm.trigger_immunity_until > NOW()';
+					} else {
+						$where_clauses[] = '(fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until <= NOW())';
+					}
+					break;
+					
+				case 'date_last_visit_from':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$where_clauses[] = 'fsm.date_last_visit >= :dlv_from';
+					$params['dlv_from'] = $value;
+					break;
+					
+				case 'date_last_visit_to':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$where_clauses[] = 'fsm.date_last_visit <= :dlv_to';
+					$params['dlv_to'] = $value . ' 23:59:59';
+					break;
+					
+				case 'days_since_last_visit':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$days = (int)$value;
+					$where_clauses[] = 'fsm.date_last_visit < DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+					break;
+					
+				case 'days_since_last_visit_max':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					$days = (int)$value;
+					$where_clauses[] = 'fsm.date_last_visit >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
+					break;
+					
+				// === SCENARIO VARIABLES FILTERS ===
+				
+				case 'scenario_variable_exists':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					// Parse tag:var format
+					if (strpos($value, ':') !== false) {
+						list($var_tag, $var_key) = explode(':', $value, 2);
+						$json_path = '$.' . $var_tag . '.' . $var_key;
+					} else {
+						$json_path = '$.' . $value;
+					}
+					$where_clauses[] = 'JSON_CONTAINS_PATH(fsm.scenario_variables, \'one\', :var_exists_path)';
+					$params['var_exists_path'] = $json_path;
+					break;
+					
+				case 'scenario_variable_eq':
+				case 'scenario_variable_gt':
+				case 'scenario_variable_lt':
+				case 'scenario_variable_contains':
+					if (!isset($joins['fsm'])) {
+						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
+					}
+					// Value should be associative array: {"tag:var": "value"}
+					if (is_array($value)) {
+						foreach ($value as $var_path => $var_value) {
+							if (strpos($var_path, ':') !== false) {
+								list($var_tag, $var_key) = explode(':', $var_path, 2);
+								$json_path = '$.' . $var_tag . '.' . $var_key;
+							} else {
+								$json_path = '$.' . $var_path;
+							}
+							
+							$param_key = 'var_' . md5($field . $var_path);
+							
+							switch ($field) {
+								case 'scenario_variable_eq':
+									$where_clauses[] = "JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) = :{$param_key}";
+									$params[$param_key] = $var_value;
+									break;
+								case 'scenario_variable_gt':
+									$where_clauses[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) AS DECIMAL) > :{$param_key}";
+									$params[$param_key] = $var_value;
+									break;
+								case 'scenario_variable_lt':
+									$where_clauses[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) AS DECIMAL) < :{$param_key}";
+									$params[$param_key] = $var_value;
+									break;
+								case 'scenario_variable_contains':
+									$where_clauses[] = "JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) LIKE :{$param_key}";
+									$params[$param_key] = '%' . $var_value . '%';
+									break;
+							}
+						}
+					}
+					break;
+					
+				// === SCHEDULE_BOOKINGS TABLE FILTERS ===
+				
+				case 'has_active_booking':
+					if (!isset($joins['sb'])) {
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
+					}
+					if ($value == '1') {
+						if ($context_tag) {
+							// With specific tag context
+							$where_clauses[] = 'JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
+							$params['booking_context_tag'] = json_encode($context_tag);
+						} else {
+							// Any booking
+							$where_clauses[] = 'sb.id IS NOT NULL';
+						}
+					} else {
+						if ($context_tag) {
+							// No booking with this tag
+							$where_clauses[] = '(sb.id IS NULL OR NOT JSON_CONTAINS(sb.block_tags, :booking_context_tag))';
+							$params['booking_context_tag'] = json_encode($context_tag);
+						} else {
+							// No booking at all
+							$where_clauses[] = 'sb.id IS NULL';
+						}
+					}
+					break;
+					
+				case 'booking_status':
+					if (!isset($joins['sb'])) {
+						$join_condition = 's.chat_id = sb.chat_id';
+						if ($context_tag) {
+							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
+							$params['booking_context_tag'] = json_encode($context_tag);
+						}
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
+					}
+					$where_clauses[] = 'sb.status = :booking_status';
+					$params['booking_status'] = $value;
+					break;
+					
+				case 'booking_tag':
+					if (!isset($joins['sb'])) {
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
+					}
+					$where_clauses[] = 'JSON_CONTAINS(sb.block_tags, :booking_tag_json)';
+					$params['booking_tag_json'] = json_encode($value);
+					break;
+					
+				case 'booking_tag_exact':
+					if (!isset($joins['sb'])) {
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
+					}
+					$where_clauses[] = 'sb.primary_tag = :booking_tag_exact';
+					$params['booking_tag_exact'] = $value;
+					break;
+                
+				case 'booking_id_slot':
+					if (!isset($joins['sb'])) {
+						$join_condition = 's.chat_id = sb.chat_id';
+						if ($context_tag) {
+							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
+							$params['booking_context_tag'] = json_encode($context_tag);
+						}
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
+					}
+					$where_clauses[] = 'sb.id_slot = :booking_slot';
+					$params['booking_slot'] = (int)$value;
+					break;
+					
+				case 'booking_date_from':
+				case 'booking_date_to':
+					if (!isset($joins['sb'])) {
+						$join_condition = 's.chat_id = sb.chat_id';
+						if ($context_tag) {
+							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
+							$params['booking_context_tag'] = json_encode($context_tag);
+						}
+						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
+					}
+					if (!isset($joins['sl'])) {
+						$joins['sl'] = 'LEFT JOIN schedule_slots sl ON sb.id_slot = sl.id';
+					}
+					
+					if ($field == 'booking_date_from') {
+						$where_clauses[] = 'sl.slot_time_start >= :booking_date_from';
+						$params['booking_date_from'] = $value;
+					} else {
+						$where_clauses[] = 'sl.slot_time_start <= :booking_date_to';
+						$params['booking_date_to'] = $value . ' 23:59:59';
+					}
+					break;
+					
+				// === FSM_STATES_HISTORY TABLE FILTERS ===
+				
+				case 'history_tag':
+				case 'history_state_key':
+				case 'history_answer_contains':
+					if (!isset($joins['h'])) {
+						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
+					}
+					
+					if ($field == 'history_tag') {
+						$where_clauses[] = 'JSON_CONTAINS(h.block_tags, :history_tag_json)';
+						$params['history_tag_json'] = json_encode($value);
+					} elseif ($field == 'history_state_key') {
+						$where_clauses[] = 'h.state_key = :history_state';
+						$params['history_state'] = $value;
+					} elseif ($field == 'history_answer_contains') {
+						$where_clauses[] = 'h.text_answer LIKE :history_answer';
+						$params['history_answer'] = '%' . $value . '%';
+					}
+					break;
+					
+				case 'total_score_min':
+				case 'total_score_max':
+					if (!isset($joins['h'])) {
+						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
+					}
+					if ($field == 'total_score_min') {
+						$where_clauses[] = 'h.score >= :total_score_min';
+						$params['total_score_min'] = (int)$value;
+					} else {
+						$where_clauses[] = 'h.score <= :total_score_max';
+						$params['total_score_max'] = (int)$value;
+					}
+					break;
+					
+				case 'history_try_count_min':
+					// Subquery to find users with minimum attempt count
+					$subquery = '
+						SELECT chat_id FROM fsm_states_history
+						WHERE id_bot = s.id_bot
+						GROUP BY chat_id
+						HAVING MAX(num_try) >= :history_try_min
+					';
+					$where_clauses[] = 's.chat_id IN (' . $subquery . ')';
+					$params['history_try_min'] = (int)$value;
+					break;
+					
+				case 'history_date_from':
+				case 'history_date_to':
+					if (!isset($joins['h'])) {
+						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
+					}
+					if ($field == 'history_date_from') {
+						$where_clauses[] = 'h.date_time_created >= :history_date_from';
+						$params['history_date_from'] = $value;
+					} else {
+						$where_clauses[] = 'h.date_time_created <= :history_date_to';
+						$params['history_date_to'] = $value . ' 23:59:59';
+					}
+					break;
+					
+				// === SPECIAL UNIFIED TAG FILTER ===
+				
+				case 'filter_tag':						
+					if (!$has_tag_filters) {
+						// Standalone: find users with this tag anywhere
+						$tag_json = json_encode($value);
+						$tag_subquery = '
+							SELECT DISTINCT chat_id FROM (
+								SELECT chat_id FROM schedule_bookings 
+								WHERE JSON_CONTAINS(block_tags, :tag_json1)
+								
+								UNION
+								
+								SELECT chat_id FROM fsm_states_history 
+								WHERE JSON_CONTAINS(block_tags, :tag_json2)
+								
+								UNION
+								
+								SELECT chat_id FROM fsm_subscribers
+								WHERE scenario_variables IS NOT NULL 
+								AND JSON_CONTAINS_PATH(scenario_variables, \'one\', :tag_path)
+							) AS tag_matches
+						';
+						$where_clauses[] = 's.chat_id IN (' . $tag_subquery . ')';
+						$params['tag_json1'] = $tag_json;
+						$params['tag_json2'] = $tag_json;
+						$params['tag_path'] = '$.' . $value;
+					}
+					// If has_tag_filters is true, filter_tag already applied as context
+					break;
+					
+				// === BOT FILTER (important for security) ===
+				
+				case 'id_bot':
+					$where_clauses[] = 's.id_bot = :filter_id_bot';
+					$params['filter_id_bot'] = (int)$value;
+					break;
 			}
 		}
 		
-		$res = $this->objDatabase->Query($query, $params, 1, 1);
-		return isset($res[0]['total']) ? (int)$res[0]['total'] : 0;
+		return [
+			'joins' => $joins,
+			'where_clauses' => $where_clauses,
+			'params' => $params
+		];
 	}
 
 	public function exportToCSV($id_user, $filename = 'subscribers.csv')

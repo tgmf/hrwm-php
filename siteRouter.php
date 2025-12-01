@@ -146,7 +146,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'delete_group',
         'send_bulk_message', 
         'search_subscribes',
-        'create_segment'
+        'create_segment',
+        'apply_json_filter'
     ];
 
     foreach ($subscriber_actions as $action) {
