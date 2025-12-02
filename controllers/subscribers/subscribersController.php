@@ -77,7 +77,7 @@ $AllGetBots = $objBots->getBots(
 );
 
 // получим все сценарии пользователя
-$AllScenarios = $objScenarios->getAllScenarios($id_user);
+$AllScenarios = $objScenarios->getAllScenariosForUser($id_user);
 
 // получим сохраненные группы подписчиков
 $saved_groups = $objSubscribers->getGroups($id_user);

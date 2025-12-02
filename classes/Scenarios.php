@@ -125,7 +125,7 @@ public function getAllScenariosForUser($id_user)
     // Формируем запрос для получения сценариев пользователя
     $query = "
         SELECT 
-            id_scenario as id, -- Выбираем id_scenario, но даем ему псевдоним 'id' для удобства
+            id_scenario as id,
             name 
         FROM 
             {$this->tableScenarios}

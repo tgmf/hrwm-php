@@ -3,7 +3,7 @@
 //	вид списка подписчиков 
 
 // Контейнер всей формы
-echo '<div class="container mt-4">'; 
+echo '<div class="container mt-4 mb-5">'; 
 
 // ========================================
 // ДОБАВЛЯЕМ ФИЛЬТРЫ ВЫШЕ ТАБЛИЦЫ
@@ -110,7 +110,6 @@ if (!empty($AllScenarios)) {
     }
 }
 echo '				</select>
-					<small class="text-muted">' . ($scenario_disabled ? 'Недоступно при выборе бота' : '') . '</small>
 				</div>
                 <div class="col-md-3">
                     <label class="form-label">На шаге</label>
@@ -242,37 +241,15 @@ echo "</div>
 <script>
 // Enable/disable scenario dropdown based on bot selection
 document.getElementById('filterBotSelect').addEventListener('change', function() {
-    var scenarioSelect = document.getElementById('filterScenarioSelect');
-    var helpText = scenarioSelect.nextElementSibling;
-    
-    if (this.value === '') {
-        // No bot selected - enable scenario
-        scenarioSelect.disabled = false;
-        helpText.textContent = '';
-    } else {
-        // Bot selected - disable scenario and clear selection
-        scenarioSelect.disabled = true;
-        scenarioSelect.value = '';
-        helpText.textContent = 'Недоступно при выборе бота';
-    }
-});
-
-Here's the full updated JavaScript code, properly escaped for PHP echo:
-php<script>
-// Enable/disable scenario dropdown based on bot selection
-document.getElementById('filterBotSelect').addEventListener('change', function() {
 	var scenarioSelect = document.getElementById('filterScenarioSelect');
-	var helpText = scenarioSelect.nextElementSibling;
 	
 	if (this.value === '') {
 		// No bot selected - enable scenario
 		scenarioSelect.disabled = false;
-		helpText.textContent = '';
 	} else {
 		// Bot selected - disable scenario and clear selection
 		scenarioSelect.disabled = true;
 		scenarioSelect.value = '';
-		helpText.textContent = 'Недоступно при выборе бота';
 	}
 });
 
@@ -306,6 +283,7 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
 		if (scenarioSelect && scenarioSelect.value !== '' && !scenarioSelect.disabled) {
 			filter.id_scenario = parseInt(scenarioSelect.value);
+			console.log('Update JSON from scenario:', filter.id_scenario);
 		}
 		
 		// Current state
@@ -366,6 +344,97 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
+	 * Update UI form fields from JSON object (reverse sync)
+	 */
+	function updateUIFromJson(jsonObj) {
+		const form = document.getElementById('subscriberFilterForm');
+		if (!form) return;
+		
+		// Prevent infinite loop by temporarily disabling listeners
+		isUpdatingFromJson = true;
+		
+		// Bot filter
+		const botSelect = form.querySelector('[name=\"filter_id_bot\"]');
+		if (botSelect) {
+			botSelect.value = jsonObj.id_bot || '';
+			// Trigger change event to update scenario dropdown state
+			botSelect.dispatchEvent(new Event('change'));
+		}
+		
+		// Banned status
+		const bannedSelect = form.querySelector('[name=\"filter_is_banned\"]');
+		if (bannedSelect) {
+			bannedSelect.value = jsonObj.is_banned || '';
+		}
+		
+		// Scenario filter
+		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
+		if (scenarioSelect) {
+			scenarioSelect.value = jsonObj.id_scenario || '';
+			console.log('update scenario from JSON:', jsonObj.id_scenario);
+		}
+		
+		// Current state
+		const stateInput = form.querySelector('[name=\"filter_current_state\"]');
+		if (stateInput) {
+			stateInput.value = jsonObj.current_state || '';
+		}
+		
+		// Stuck on step
+		const stuckSelect = form.querySelector('[name=\"filter_stuck_on_step\"]');
+		if (stuckSelect) {
+			stuckSelect.value = jsonObj.stuck_on_step || '';
+		}
+		
+		// Date from
+		const dateFrom = form.querySelector('[name=\"filter_date_from\"]');
+		if (dateFrom) {
+			dateFrom.value = jsonObj.date_time_created_from || '';
+		}
+		
+		// Date to
+		const dateTo = form.querySelector('[name=\"filter_date_to\"]');
+		if (dateTo) {
+			dateTo.value = jsonObj.date_time_created_to || '';
+		}
+		
+		// Days since last visit
+		const daysSinceVisit = form.querySelector('[name=\"filter_days_since_last_visit\"]');
+		if (daysSinceVisit) {
+			daysSinceVisit.value = jsonObj.days_since_last_visit || '';
+		}
+		
+		// Has active booking
+		const hasBooking = form.querySelector('[name=\"filter_has_active_booking\"]');
+		if (hasBooking) {
+			hasBooking.value = jsonObj.has_active_booking || '';
+		}
+		
+		// Cancellation count min
+		const cancelMin = form.querySelector('[name=\"filter_cancellation_count_min\"]');
+		if (cancelMin) {
+			cancelMin.value = jsonObj.cancellation_count_min || '';
+		}
+		
+		// Reschedule count min
+		const rescheduleMin = form.querySelector('[name=\"filter_reschedule_count_min\"]');
+		if (rescheduleMin) {
+			rescheduleMin.value = jsonObj.reschedule_count_min || '';
+		}
+		
+		// Filter tag
+		const filterTag = form.querySelector('[name=\"filter_tag\"]');
+		if (filterTag) {
+			filterTag.value = jsonObj.filter_tag || '';
+		}
+		
+		// Re-enable listeners
+		setTimeout(function() {
+			isUpdatingFromJson = false;
+		}, 100);
+	}
+	
+	/**
 	 * Populate hidden JSON field before form submission
 	 */
 	function syncJsonOnSubmit(event) {
@@ -390,9 +459,12 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
-	 * Update visible JSON textarea for preview (real-time)
+	 * Update visible JSON textarea for preview (UI → JSON)
 	 */
 	function updateVisibleJsonTextarea() {
+		// Skip if we're currently updating from JSON to avoid infinite loop
+		if (isUpdatingFromJson) return;
+		
 		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
 		if (!visibleJsonField) return;
 		
@@ -413,17 +485,52 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
+	 * Parse and sync JSON to UI (JSON → UI)
+	 */
+	function syncJsonToUI() {
+		// Skip if we're currently updating from JSON to avoid infinite loop
+		if (isUpdatingFromJson) return;
+		
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		const jsonText = visibleJsonField.value.trim();
+		
+		if (jsonText === '') {
+			// Empty JSON - clear all UI fields
+			updateUIFromJson({});
+			return;
+		}
+		
+		try {
+			const parsed = JSON.parse(jsonText);
+			if (typeof parsed === 'object' && parsed !== null) {
+				updateUIFromJson(parsed);
+			}
+		} catch (e) {
+			// Invalid JSON - don't update UI
+			console.log('Invalid JSON, skipping UI sync');
+		}
+	}
+	
+	/**
 	 * Sync UI to JSON on load (if filter exists)
 	 */
 	function syncOnLoad() {
 		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
 		if (!visibleJsonField) return;
 		
-		// Only sync if textarea is empty but UI has values
-		if (visibleJsonField.value.trim() === '') {
+		// If textarea has JSON, sync to UI
+		if (visibleJsonField.value.trim() !== '') {
+			syncJsonToUI();
+		} else {
+			// Otherwise sync UI to JSON
 			updateVisibleJsonTextarea();
 		}
 	}
+	
+	// Flag to prevent infinite loops during bidirectional sync
+	var isUpdatingFromJson = false;
 	
 	/**
 	 * Add event listeners to all filter inputs
@@ -438,8 +545,9 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		// Get all filter inputs
 		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"]');
 		
-		// Add change listeners for real-time preview
+		// Add change listeners for real-time preview (UI → JSON)
 		inputs.forEach(function(input) {
+    		console.log('Attaching listener to:', input.name, input.type); // DEBUG
 			input.addEventListener('change', updateVisibleJsonTextarea);
 			
 			// For text inputs, also listen to input event (real-time)
@@ -447,6 +555,12 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 				input.addEventListener('input', debounce(updateVisibleJsonTextarea, 500));
 			}
 		});
+		
+		// Add listener to JSON textarea for reverse sync (JSON → UI)
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (visibleJsonField) {
+			visibleJsonField.addEventListener('input', debounce(syncJsonToUI, 800));
+		}
 	}
 	
 	/**
