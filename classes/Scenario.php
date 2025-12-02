@@ -351,11 +351,6 @@ class Scenario extends Base
         $filt_status,    // Active чтобы показать после фильтра
         $id_bot        // id_bot
     ) {}
-
-    // получим список всех сценариев у пользователя 
-    public function getAllScenarios(
-        $id_user    // пользователя сайта (админ бота) 
-    ) {}
 }
 
 // TODO: Undo/Redo (history of changes for scenarios, ability to revert to previous versions, etc.) 
