@@ -16,6 +16,8 @@ class Subscribers extends Base
 	protected $tableAiAssessments;
 	protected $tableTriggerQueue;
 	protected $urlSubscribers;
+
+    private $paramCounter = 0;
 	
 	public function __construct(array $config)
     {
@@ -956,447 +958,30 @@ public function createSubscriber(
 	}
 
 	/**
-	 * Build advanced query from JSON criteria
-	 * Supports ALL database fields with operators
+	 * Build advanced query from JSON criteria with $or operator support
+	 * 
+	 * Supports:
+	 * - Array OR within single field: {"id_bot": [5, 7]}
+	 * - $or operator between conditions: {"$or": [{...}, {...}]}
+	 * - Nested $or operators (up to 5 levels deep)
+	 * - Tag-aware filtering with context
 	 * 
 	 * @param array $filter_criteria Parsed JSON filter
 	 * @param int $id_user User ID for security
-	 * @return array ['query' => string, 'params' => array, 'joins' => array]
+	 * @return array ['joins' => array, 'where_clauses' => array, 'params' => array]
 	 */
 	private function buildAdvancedQuery($filter_criteria, $id_user)
 	{
 		$joins = [];
-		$where_clauses = ['s.id_user = :id_user'];
 		$params = ['id_user' => $id_user];
-		$context_tag = $filter_criteria['filter_tag'] ?? null;
-
-		// Detect if any tag-aware filters are present
-		$has_tag_filters = false;
-		$tag_aware_fields = [
-			'has_active_booking', 'booking_date_from', 'booking_date_to', 'booking_status',
-			'history_answer_contains', 'total_score_min', 'total_score_max',
-			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt', 'scenario_variable_contains'
-		];
-		foreach ($tag_aware_fields as $field) {
-			if (isset($filter_criteria[$field])) {
-				$has_tag_filters = true;
-				break;
-			}
-		}
-
+		$this->paramCounter = 0; // Reset counter for unique param names
 		
-		foreach ($filter_criteria as $field => $value) {
-			// Skip empty values
-			if ($value === '' || $value === null) {
-				continue;
-			}
-			
-			// === SUBSCRIBERS TABLE FILTERS ===
-			
-			switch ($field) {
-				case 'chat_id':
-					$where_clauses[] = 's.chat_id = :chat_id';
-					$params['chat_id'] = $value;
-					break;
-					
-				case 'first_name':
-				case 'last_name':
-				case 'user_name':
-					$where_clauses[] = "s.{$field} LIKE :field_{$field}";
-					$params["field_{$field}"] = '%' . $value . '%';
-					break;
-					
-				case 'is_banned':
-					if (is_array($value)) {
-						// OR logic: ["0", "1"]
-						$placeholders = [];
-						foreach ($value as $idx => $val) {
-							$key = "banned_{$idx}";
-							$placeholders[] = ":{$key}";
-							$params[$key] = $val;
-						}
-						$where_clauses[] = 's.is_banned IN (' . implode(',', $placeholders) . ')';
-					} else {
-						$where_clauses[] = 's.is_banned = :is_banned';
-						$params['is_banned'] = $value;
-					}
-					break;
-					
-				case 'date_time_created':
-					$where_clauses[] = 'DATE(s.date_time_created) = :dtc_exact';
-					$params['dtc_exact'] = $value;
-					break;
-					
-				case 'date_time_created_from':
-					$where_clauses[] = 's.date_time_created >= :dtc_from';
-					$params['dtc_from'] = $value;
-					break;
-					
-				case 'date_time_created_to':
-					$where_clauses[] = 's.date_time_created <= :dtc_to';
-					$params['dtc_to'] = $value . ' 23:59:59';
-					break;
-					
-				case 'days_since_created':
-					$days = (int)$value;
-					$where_clauses[] = 's.date_time_created >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
-					break;
-					
-				case 'cancellation_count':
-					$where_clauses[] = 's.cancellation_count = :cancel_exact';
-					$params['cancel_exact'] = (int)$value;
-					break;
-					
-				case 'cancellation_count_min':
-					$where_clauses[] = 's.cancellation_count >= :cancel_min';
-					$params['cancel_min'] = (int)$value;
-					break;
-					
-				case 'cancellation_count_max':
-					$where_clauses[] = 's.cancellation_count <= :cancel_max';
-					$params['cancel_max'] = (int)$value;
-					break;
-					
-				case 'reschedule_count':
-					$where_clauses[] = 's.reschedule_count = :resched_exact';
-					$params['resched_exact'] = (int)$value;
-					break;
-					
-				case 'reschedule_count_min':
-					$where_clauses[] = 's.reschedule_count >= :resched_min';
-					$params['resched_min'] = (int)$value;
-					break;
-					
-				case 'reschedule_count_max':
-					$where_clauses[] = 's.reschedule_count <= :resched_max';
-					$params['resched_max'] = (int)$value;
-					break;
-					
-				// === FSM_SUBSCRIBERS TABLE FILTERS ===
-				
-				case 'id_scenario':
-				case 'current_state':
-				case 'module_key':
-				case 'module_id':
-				case 'last_bot_message_id':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$where_clauses[] = "fsm.{$field} = :fsm_{$field}";
-					$params["fsm_{$field}"] = $value;
-					break;
-					
-				case 'current_state_like':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$where_clauses[] = 'fsm.current_state LIKE :state_like';
-					$params['state_like'] = '%' . $value . '%';
-					break;
-					
-				case 'stuck_on_step':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					if ($value == '1') {
-						$where_clauses[] = 'fsm.stuck_on_step IS NOT NULL';
-					} else {
-						$where_clauses[] = 'fsm.stuck_on_step IS NULL';
-					}
-					break;
-					
-				case 'trigger_immunity':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					if ($value == '1') {
-						$where_clauses[] = 'fsm.trigger_immunity_until IS NOT NULL AND fsm.trigger_immunity_until > NOW()';
-					} else {
-						$where_clauses[] = '(fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until <= NOW())';
-					}
-					break;
-					
-				case 'date_last_visit_from':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$where_clauses[] = 'fsm.date_last_visit >= :dlv_from';
-					$params['dlv_from'] = $value;
-					break;
-					
-				case 'date_last_visit_to':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$where_clauses[] = 'fsm.date_last_visit <= :dlv_to';
-					$params['dlv_to'] = $value . ' 23:59:59';
-					break;
-					
-				case 'days_since_last_visit':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$days = (int)$value;
-					$where_clauses[] = 'fsm.date_last_visit < DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
-					break;
-					
-				case 'days_since_last_visit_max':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					$days = (int)$value;
-					$where_clauses[] = 'fsm.date_last_visit >= DATE_SUB(NOW(), INTERVAL ' . $days . ' DAY)';
-					break;
-					
-				// === SCENARIO VARIABLES FILTERS ===
-				
-				case 'scenario_variable_exists':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					// Parse tag:var format
-					if (strpos($value, ':') !== false) {
-						list($var_tag, $var_key) = explode(':', $value, 2);
-						$json_path = '$.' . $var_tag . '.' . $var_key;
-					} else {
-						$json_path = '$.' . $value;
-					}
-					$where_clauses[] = 'JSON_CONTAINS_PATH(fsm.scenario_variables, \'one\', :var_exists_path)';
-					$params['var_exists_path'] = $json_path;
-					break;
-					
-				case 'scenario_variable_eq':
-				case 'scenario_variable_gt':
-				case 'scenario_variable_lt':
-				case 'scenario_variable_contains':
-					if (!isset($joins['fsm'])) {
-						$joins['fsm'] = 'LEFT JOIN fsm_subscribers fsm ON s.chat_id = fsm.chat_id AND s.id_bot = fsm.id_bot';
-					}
-					// Value should be associative array: {"tag:var": "value"}
-					if (is_array($value)) {
-						foreach ($value as $var_path => $var_value) {
-							if (strpos($var_path, ':') !== false) {
-								list($var_tag, $var_key) = explode(':', $var_path, 2);
-								$json_path = '$.' . $var_tag . '.' . $var_key;
-							} else {
-								$json_path = '$.' . $var_path;
-							}
-							
-							$param_key = 'var_' . md5($field . $var_path);
-							
-							switch ($field) {
-								case 'scenario_variable_eq':
-									$where_clauses[] = "JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) = :{$param_key}";
-									$params[$param_key] = $var_value;
-									break;
-								case 'scenario_variable_gt':
-									$where_clauses[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) AS DECIMAL) > :{$param_key}";
-									$params[$param_key] = $var_value;
-									break;
-								case 'scenario_variable_lt':
-									$where_clauses[] = "CAST(JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) AS DECIMAL) < :{$param_key}";
-									$params[$param_key] = $var_value;
-									break;
-								case 'scenario_variable_contains':
-									$where_clauses[] = "JSON_UNQUOTE(JSON_EXTRACT(fsm.scenario_variables, '{$json_path}')) LIKE :{$param_key}";
-									$params[$param_key] = '%' . $var_value . '%';
-									break;
-							}
-						}
-					}
-					break;
-					
-				// === SCHEDULE_BOOKINGS TABLE FILTERS ===
-				
-				case 'has_active_booking':
-					if (!isset($joins['sb'])) {
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
-					}
-					if ($value == '1') {
-						if ($context_tag) {
-							// With specific tag context
-							$where_clauses[] = 'JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
-							$params['booking_context_tag'] = json_encode($context_tag);
-						} else {
-							// Any booking
-							$where_clauses[] = 'sb.id IS NOT NULL';
-						}
-					} else {
-						if ($context_tag) {
-							// No booking with this tag
-							$where_clauses[] = '(sb.id IS NULL OR NOT JSON_CONTAINS(sb.block_tags, :booking_context_tag))';
-							$params['booking_context_tag'] = json_encode($context_tag);
-						} else {
-							// No booking at all
-							$where_clauses[] = 'sb.id IS NULL';
-						}
-					}
-					break;
-					
-				case 'booking_status':
-					if (!isset($joins['sb'])) {
-						$join_condition = 's.chat_id = sb.chat_id';
-						if ($context_tag) {
-							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
-							$params['booking_context_tag'] = json_encode($context_tag);
-						}
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
-					}
-					$where_clauses[] = 'sb.status = :booking_status';
-					$params['booking_status'] = $value;
-					break;
-					
-				case 'booking_tag':
-					if (!isset($joins['sb'])) {
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
-					}
-					$where_clauses[] = 'JSON_CONTAINS(sb.block_tags, :booking_tag_json)';
-					$params['booking_tag_json'] = json_encode($value);
-					break;
-					
-				case 'booking_tag_exact':
-					if (!isset($joins['sb'])) {
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON s.chat_id = sb.chat_id AND sb.status = \'active\'';
-					}
-					$where_clauses[] = 'sb.primary_tag = :booking_tag_exact';
-					$params['booking_tag_exact'] = $value;
-					break;
-                
-				case 'booking_id_slot':
-					if (!isset($joins['sb'])) {
-						$join_condition = 's.chat_id = sb.chat_id';
-						if ($context_tag) {
-							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
-							$params['booking_context_tag'] = json_encode($context_tag);
-						}
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
-					}
-					$where_clauses[] = 'sb.id_slot = :booking_slot';
-					$params['booking_slot'] = (int)$value;
-					break;
-					
-				case 'booking_date_from':
-				case 'booking_date_to':
-					if (!isset($joins['sb'])) {
-						$join_condition = 's.chat_id = sb.chat_id';
-						if ($context_tag) {
-							$join_condition .= ' AND JSON_CONTAINS(sb.block_tags, :booking_context_tag)';
-							$params['booking_context_tag'] = json_encode($context_tag);
-						}
-						$joins['sb'] = 'LEFT JOIN schedule_bookings sb ON ' . $join_condition;
-					}
-					if (!isset($joins['sl'])) {
-						$joins['sl'] = 'LEFT JOIN schedule_slots sl ON sb.id_slot = sl.id';
-					}
-					
-					if ($field == 'booking_date_from') {
-						$where_clauses[] = 'sl.slot_time_start >= :booking_date_from';
-						$params['booking_date_from'] = $value;
-					} else {
-						$where_clauses[] = 'sl.slot_time_start <= :booking_date_to';
-						$params['booking_date_to'] = $value . ' 23:59:59';
-					}
-					break;
-					
-				// === FSM_STATES_HISTORY TABLE FILTERS ===
-				
-				case 'history_tag':
-				case 'history_state_key':
-				case 'history_answer_contains':
-					if (!isset($joins['h'])) {
-						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
-					}
-					
-					if ($field == 'history_tag') {
-						$where_clauses[] = 'JSON_CONTAINS(h.block_tags, :history_tag_json)';
-						$params['history_tag_json'] = json_encode($value);
-					} elseif ($field == 'history_state_key') {
-						$where_clauses[] = 'h.state_key = :history_state';
-						$params['history_state'] = $value;
-					} elseif ($field == 'history_answer_contains') {
-						$where_clauses[] = 'h.text_answer LIKE :history_answer';
-						$params['history_answer'] = '%' . $value . '%';
-					}
-					break;
-					
-				case 'total_score_min':
-				case 'total_score_max':
-					if (!isset($joins['h'])) {
-						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
-					}
-					if ($field == 'total_score_min') {
-						$where_clauses[] = 'h.score >= :total_score_min';
-						$params['total_score_min'] = (int)$value;
-					} else {
-						$where_clauses[] = 'h.score <= :total_score_max';
-						$params['total_score_max'] = (int)$value;
-					}
-					break;
-					
-				case 'history_try_count_min':
-					// Subquery to find users with minimum attempt count
-					$subquery = '
-						SELECT chat_id FROM fsm_states_history
-						WHERE id_bot = s.id_bot
-						GROUP BY chat_id
-						HAVING MAX(num_try) >= :history_try_min
-					';
-					$where_clauses[] = 's.chat_id IN (' . $subquery . ')';
-					$params['history_try_min'] = (int)$value;
-					break;
-					
-				case 'history_date_from':
-				case 'history_date_to':
-					if (!isset($joins['h'])) {
-						$joins['h'] = 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot';
-					}
-					if ($field == 'history_date_from') {
-						$where_clauses[] = 'h.date_time_created >= :history_date_from';
-						$params['history_date_from'] = $value;
-					} else {
-						$where_clauses[] = 'h.date_time_created <= :history_date_to';
-						$params['history_date_to'] = $value . ' 23:59:59';
-					}
-					break;
-					
-				// === SPECIAL UNIFIED TAG FILTER ===
-				
-				case 'filter_tag':						
-					if (!$has_tag_filters) {
-						// Standalone: find users with this tag anywhere
-						$tag_json = json_encode($value);
-						$tag_subquery = '
-							SELECT DISTINCT chat_id FROM (
-								SELECT chat_id FROM schedule_bookings 
-								WHERE JSON_CONTAINS(block_tags, :tag_json1)
-								
-								UNION
-								
-								SELECT chat_id FROM fsm_states_history 
-								WHERE JSON_CONTAINS(block_tags, :tag_json2)
-								
-								UNION
-								
-								SELECT chat_id FROM fsm_subscribers
-								WHERE scenario_variables IS NOT NULL 
-								AND JSON_CONTAINS_PATH(scenario_variables, \'one\', :tag_path)
-							) AS tag_matches
-						';
-						$where_clauses[] = 's.chat_id IN (' . $tag_subquery . ')';
-						$params['tag_json1'] = $tag_json;
-						$params['tag_json2'] = $tag_json;
-						$params['tag_path'] = '$.' . $value;
-					}
-					// If has_tag_filters is true, filter_tag already applied as context
-					break;
-					
-				// === BOT FILTER (important for security) ===
-				
-				case 'id_bot':
-					$where_clauses[] = 's.id_bot = :filter_id_bot';
-					$params['filter_id_bot'] = (int)$value;
-					break;
-			}
+		// Build WHERE conditions recursively
+		$where_condition = $this->buildWhereConditions($filter_criteria, $joins, $params);
+		
+		$where_clauses = ['s.id_user = :id_user'];
+		if (!empty($where_condition)) {
+			$where_clauses[] = $where_condition;
 		}
 		
 		return [
@@ -1404,6 +989,712 @@ public function createSubscriber(
 			'where_clauses' => $where_clauses,
 			'params' => $params
 		];
+	}
+
+	/**
+	 * Recursively build WHERE conditions supporting $or operator
+	 * 
+	 * @param array $criteria Filter criteria (can contain $or)
+	 * @param array &$joins Reference to joins array
+	 * @param array &$params Reference to params array
+	 * @param string|null $context_tag Optional tag context from parent
+	 * @param int $depth Current recursion depth (prevents infinite loops)
+	 * @return string SQL WHERE clause fragment
+	 */
+	private function buildWhereConditions($criteria, &$joins, &$params, $context_tag = null, $depth = 0)
+	{
+		// Prevent excessive recursion
+		if ($depth > 5) {
+			log_to_file('[buildWhereConditions] Max recursion depth reached');
+			return '';
+		}
+		
+		// Detect context tag from current criteria (if not inherited)
+		if ($context_tag === null && isset($criteria['filter_tag'])) {
+			// Check if this is standalone tag filter or context
+			$has_tag_filters = $this->hasTagAwareFilters($criteria);
+			if ($has_tag_filters) {
+				$context_tag = $criteria['filter_tag'];
+			}
+		}
+		
+		$conditions = [];
+		
+		foreach ($criteria as $field => $value) {
+			// Handle $or operator specially
+			if ($field === '$or') {
+				if (!is_array($value) || empty($value)) {
+					continue;
+				}
+				
+				$or_groups = [];
+				foreach ($value as $or_group) {
+					if (!is_array($or_group)) continue;
+					
+					// Recursively build each OR group (inherit context_tag)
+					$group_condition = $this->buildWhereConditions($or_group, $joins, $params, $context_tag, $depth + 1);
+					if (!empty($group_condition)) {
+						$or_groups[] = '(' . $group_condition . ')';
+					}
+				}
+				
+				if (!empty($or_groups)) {
+					$conditions[] = '(' . implode(' OR ', $or_groups) . ')';
+				}
+				continue;
+			}
+			
+			// Skip special fields and empty values
+			if ($field === 'filter_tag' || $value === '' || $value === null) {
+				continue;
+			}
+			
+			// Build individual field condition
+			$field_condition = $this->buildFieldCondition($field, $value, $joins, $params, $context_tag);
+			if (!empty($field_condition)) {
+				$conditions[] = $field_condition;
+			}
+		}
+		
+		// Handle standalone filter_tag (no tag-aware filters present)
+		if ($context_tag !== null && !$this->hasTagAwareFilters($criteria) && !isset($criteria['$or'])) {
+			$standalone_condition = $this->buildStandaloneTagFilter($context_tag, $joins, $params);
+			if (!empty($standalone_condition)) {
+				$conditions[] = $standalone_condition;
+			}
+		}
+		
+		// Join all conditions with AND
+		return implode(' AND ', $conditions);
+	}
+
+	/**
+	 * Check if criteria contains any tag-aware filters
+	 * 
+	 * @param array $criteria Filter criteria
+	 * @return bool True if tag-aware filters present
+	 */
+	private function hasTagAwareFilters($criteria)
+	{
+		$tag_aware_fields = [
+			'has_active_booking', 'booking_date_from', 'booking_date_to', 'booking_status', 'booking_id_slot',
+			'history_answer_contains', 'history_score_min', 'history_score_max', 'history_date_from', 'history_date_to',
+			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt', 'scenario_variable_contains', 'scenario_variable_exists'
+		];
+		
+		foreach ($tag_aware_fields as $field) {
+			if (isset($criteria[$field])) {
+				return true;
+			}
+		}
+		
+		// Check recursively in $or groups
+		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
+			foreach ($criteria['$or'] as $or_group) {
+				if (is_array($or_group) && $this->hasTagAwareFilters($or_group)) {
+					return true;
+				}
+			}
+		}
+		
+		return false;
+	}
+
+	/**
+	 * Build standalone tag filter (searches tag everywhere)
+	 * 
+	 * @param string|array $tags Tag(s) to search for
+	 * @param array &$joins Reference to joins array
+	 * @param array &$params Reference to params array
+	 * @return string SQL WHERE clause fragment
+	 */
+	private function buildStandaloneTagFilter($tags, &$joins, &$params)
+	{
+		$tags_to_search = is_array($tags) ? $tags : [$tags];
+		$tag_subqueries = [];
+		
+		foreach ($tags_to_search as $tag_idx => $tag) {
+			$suffix = '_' . $this->paramCounter++;
+			$tag_json_key1 = 'tag_json1' . $suffix;
+			$tag_json_key2 = 'tag_json2' . $suffix;
+			$tag_path_key = 'tag_path' . $suffix;
+			
+			$params[$tag_json_key1] = json_encode($tag);
+			$params[$tag_json_key2] = json_encode($tag);
+			$params[$tag_path_key] = '$.' . $tag;
+			
+			$tag_subqueries[] = '
+				SELECT DISTINCT chat_id FROM (
+					SELECT chat_id FROM schedule_bookings 
+					WHERE JSON_CONTAINS(block_tags, :' . $tag_json_key1 . ')
+					
+					UNION
+					
+					SELECT chat_id FROM fsm_states_history 
+					WHERE JSON_CONTAINS(block_tags, :' . $tag_json_key2 . ')
+					
+					UNION
+					
+					SELECT chat_id FROM fsm_subscribers
+					WHERE scenario_variables IS NOT NULL 
+					AND JSON_CONTAINS_PATH(scenario_variables, \'one\', :' . $tag_path_key . ')
+				) AS tag_matches_' . $tag_idx;
+		}
+		
+		return 's.chat_id IN (' . implode(' UNION ', $tag_subqueries) . ')';
+	}
+
+	/**
+	 * Build condition for a single field (handles array OR within field)
+	 * 
+	 * @param string $field Field name
+	 * @param mixed $value Field value (can be array for implicit OR)
+	 * @param array &$joins Reference to joins array
+	 * @param array &$params Reference to params array
+	 * @param string|null $context_tag Tag context
+	 * @return string SQL condition fragment
+	 */
+	private function buildFieldCondition($field, $value, &$joins, &$params, $context_tag = null)
+	{
+		$suffix = '_' . $this->paramCounter++;
+		
+		switch ($field) {
+			// ============================================
+			// SUBSCRIBERS TABLE
+			// ============================================
+			
+			case 'id_bot':
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'id_bot_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = (int)$val;
+					}
+					return 's.id_bot IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'id_bot' . $suffix;
+					$params[$key] = (int)$value;
+					return 's.id_bot = :' . $key;
+				}
+				
+			case 'chat_id':
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'chat_id_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $val;
+					}
+					return 's.chat_id IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'chat_id' . $suffix;
+					$params[$key] = $value;
+					return 's.chat_id = :' . $key;
+				}
+				
+			case 'first_name':
+			case 'last_name':
+			case 'user_name':
+				if (is_array($value)) {
+					$like_clauses = [];
+					foreach ($value as $idx => $val) {
+						$key = $field . '_' . $idx . $suffix;
+						$like_clauses[] = 's.' . $field . ' LIKE :' . $key;
+						$params[$key] = '%' . $val . '%';
+					}
+					return '(' . implode(' OR ', $like_clauses) . ')';
+				} else {
+					$key = $field . $suffix;
+					$params[$key] = '%' . $value . '%';
+					return 's.' . $field . ' LIKE :' . $key;
+				}
+				
+			case 'is_banned':
+				$key = 'is_banned' . $suffix;
+				$params[$key] = $value;
+				return 's.is_banned = :' . $key;
+				
+			case 'date_time_created':
+				$key = 'dtc_exact' . $suffix;
+				$params[$key] = $value;
+				return 'DATE(s.date_time_created) = :' . $key;
+				
+			case 'date_time_created_from':
+				$key = 'dtc_from' . $suffix;
+				$params[$key] = $value;
+				return 's.date_time_created >= :' . $key;
+				
+			case 'date_time_created_to':
+				$key = 'dtc_to' . $suffix;
+				$params[$key] = $value . ' 23:59:59';
+				return 's.date_time_created <= :' . $key;
+				
+			case 'days_since_created':
+				$key = 'days_created' . $suffix;
+				$params[$key] = (int)$value;
+				return 's.date_time_created >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
+				
+			case 'cancellation_count_min':
+				$key = 'cancel_min' . $suffix;
+				$params[$key] = (int)$value;
+				return 's.cancellation_count >= :' . $key;
+				
+			case 'cancellation_count_max':
+				$key = 'cancel_max' . $suffix;
+				$params[$key] = (int)$value;
+				return 's.cancellation_count <= :' . $key;
+				
+			case 'reschedule_count_min':
+				$key = 'reschedule_min' . $suffix;
+				$params[$key] = (int)$value;
+				return 's.reschedule_count >= :' . $key;
+				
+			case 'reschedule_count_max':
+				$key = 'reschedule_max' . $suffix;
+				$params[$key] = (int)$value;
+				return 's.reschedule_count <= :' . $key;
+				
+			// ============================================
+			// FSM SUBSCRIBERS TABLE
+			// ============================================
+			
+			case 'id_scenario':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'id_scenario_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = (int)$val;
+					}
+					return 'f.id_scenario IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'id_scenario' . $suffix;
+					$params[$key] = (int)$value;
+					return 'f.id_scenario = :' . $key;
+				}
+				
+			case 'current_state':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'current_state_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $val;
+					}
+					return 'f.current_state IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'current_state' . $suffix;
+					$params[$key] = $value;
+					return 'f.current_state = :' . $key;
+				}
+				
+			case 'current_state_like':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					$like_clauses = [];
+					foreach ($value as $idx => $val) {
+						$key = 'state_like_' . $idx . $suffix;
+						$like_clauses[] = 'f.current_state LIKE :' . $key;
+						$params[$key] = '%' . $val . '%';
+					}
+					return '(' . implode(' OR ', $like_clauses) . ')';
+				} else {
+					$key = 'state_like' . $suffix;
+					$params[$key] = '%' . $value . '%';
+					return 'f.current_state LIKE :' . $key;
+				}
+				
+			case 'module_key':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'module_key_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $val;
+					}
+					return 'f.module_key IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'module_key' . $suffix;
+					$params[$key] = $value;
+					return 'f.module_key = :' . $key;
+				}
+				
+			case 'stuck_on_step':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					// Array of specific step IDs
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'stuck_on_step_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $val;
+					}
+					return 'f.stuck_on_step IN (' . implode(',', $placeholders) . ')';
+				} elseif ($value === 'any') {
+					// Any stuck user (stuck_on_step IS NOT NULL)
+					return 'f.stuck_on_step IS NOT NULL';
+				} elseif ($value === 'none') {
+					// Not stuck (stuck_on_step IS NULL)
+					return 'f.stuck_on_step IS NULL';
+				} else {
+					// Specific step ID (including "1", "144", "step_final", etc.)
+					$key = 'stuck_on_step' . $suffix;
+					$params[$key] = $value;
+					return 'f.stuck_on_step = :' . $key;
+				}
+				
+			case 'days_since_last_visit':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				$key = 'days_visit' . $suffix;
+				$params[$key] = (int)$value;
+				return 'f.date_last_visit <= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
+				
+			case 'days_since_last_visit_max':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				$key = 'days_visit_max' . $suffix;
+				$params[$key] = (int)$value;
+				return 'f.date_last_visit >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
+				
+			case 'date_last_visit_from':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				$key = 'dlv_from' . $suffix;
+				$params[$key] = $value;
+				return 'f.date_last_visit >= :' . $key;
+				
+			case 'date_last_visit_to':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				$key = 'dlv_to' . $suffix;
+				$params[$key] = $value . ' 23:59:59';
+				return 'f.date_last_visit <= :' . $key;
+				
+			// ============================================
+			// SCENARIO VARIABLES (tag-aware)
+			// ============================================
+			
+			case 'scenario_variable_exists':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				if (is_array($value)) {
+					$path_clauses = [];
+					foreach ($value as $idx => $var_name) {
+						$path = $context_tag ? ('$.' . $context_tag . '.' . $var_name) : ('$.' . $var_name);
+						$key = 'var_exists_path_' . $idx . $suffix;
+						$path_clauses[] = 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
+						$params[$key] = $path;
+					}
+					return '(' . implode(' OR ', $path_clauses) . ')';
+				} else {
+					$path = $context_tag ? ('$.' . $context_tag . '.' . $value) : ('$.' . $value);
+					$key = 'var_exists_path' . $suffix;
+					$params[$key] = $path;
+					return 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
+				}
+				
+			case 'scenario_variable_eq':
+			case 'scenario_variable_gt':
+			case 'scenario_variable_lt':
+			case 'scenario_variable_contains':
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				
+				// Expect object like {"var_name": value} or [{"var1": val1}, {"var2": val2}]
+				$conditions_list = is_array($value) && !isset($value[0]) ? [$value] : $value;
+				if (!is_array($conditions_list)) return '';
+				
+				$var_clauses = [];
+				foreach ($conditions_list as $cond_idx => $condition) {
+					if (!is_array($condition)) continue;
+					
+					foreach ($condition as $var_name => $var_value) {
+						$path = $context_tag ? ('$.' . $context_tag . '.' . $var_name) : ('$.' . $var_name);
+						$key_path = 'var_' . $field . '_path_' . $cond_idx . $suffix;
+						$key_val = 'var_' . $field . '_val_' . $cond_idx . $suffix;
+						
+						switch ($field) {
+							case 'scenario_variable_eq':
+								if (is_numeric($var_value)) {
+									$var_clauses[] = 'JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') = :' . $key_val;
+									$params[$key_val] = $var_value;
+								} else {
+									$var_clauses[] = 'JSON_UNQUOTE(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ')) = :' . $key_val;
+									$params[$key_val] = $var_value;
+								}
+								break;
+							case 'scenario_variable_gt':
+								$var_clauses[] = 'CAST(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') AS DECIMAL(10,2)) > :' . $key_val;
+								$params[$key_val] = (float)$var_value;
+								break;
+							case 'scenario_variable_lt':
+								$var_clauses[] = 'CAST(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') AS DECIMAL(10,2)) < :' . $key_val;
+								$params[$key_val] = (float)$var_value;
+								break;
+							case 'scenario_variable_contains':
+								$var_clauses[] = 'JSON_UNQUOTE(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ')) LIKE :' . $key_val;
+								$params[$key_val] = '%' . $var_value . '%';
+								break;
+						}
+						$params[$key_path] = $path;
+					}
+				}
+				
+				return !empty($var_clauses) ? ('(' . implode(' OR ', $var_clauses) . ')') : '';
+				
+			// ============================================
+			// SCHEDULE BOOKINGS (tag-aware)
+			// ============================================
+			
+			case 'has_active_booking':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				$booking_condition = 'b.status = \'active\'';
+				if ($context_tag) {
+					$key = 'tag_booking' . $suffix;
+					$booking_condition .= ' AND JSON_CONTAINS(b.block_tags, :' . $key . ')';
+					$params[$key] = json_encode($context_tag);
+				}
+				
+				return 's.chat_id IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+				
+			case 'booking_status':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				$status_clauses = [];
+				if (is_array($value)) {
+					foreach ($value as $idx => $val) {
+						$key = 'booking_status_' . $idx . $suffix;
+						$status_clauses[] = 'b.status = :' . $key;
+						$params[$key] = $val;
+					}
+					$base_condition = '(' . implode(' OR ', $status_clauses) . ')';
+				} else {
+					$key = 'booking_status' . $suffix;
+					$params[$key] = $value;
+					$base_condition = 'b.status = :' . $key;
+				}
+				
+				if ($context_tag) {
+					$tag_key = 'tag_status' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $base_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $base_condition;
+				
+			case 'booking_tag':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				if (is_array($value)) {
+					$tag_clauses = [];
+					foreach ($value as $idx => $tag) {
+						$key = 'booking_tag_' . $idx . $suffix;
+						$tag_clauses[] = 'JSON_CONTAINS(b.block_tags, :' . $key . ')';
+						$params[$key] = json_encode($tag);
+					}
+					return '(' . implode(' OR ', $tag_clauses) . ')';
+				} else {
+					$key = 'booking_tag' . $suffix;
+					$params[$key] = json_encode($value);
+					return 'JSON_CONTAINS(b.block_tags, :' . $key . ')';
+				}
+				
+			case 'booking_tag_exact':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $tag) {
+						$key = 'booking_tag_exact_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $tag;
+					}
+					return 'b.primary_tag IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'booking_tag_exact' . $suffix;
+					$params[$key] = $value;
+					return 'b.primary_tag = :' . $key;
+				}
+				
+			case 'booking_id_slot':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				$key = 'booking_slot' . $suffix;
+				$params[$key] = (int)$value;
+				$base_condition = 'b.id_slot = :' . $key;
+				
+				if ($context_tag) {
+					$tag_key = 'tag_slot' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $base_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $base_condition;
+				
+			case 'booking_date_from':
+			case 'booking_date_to':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				
+				if ($field == 'booking_date_from') {
+					$key = 'booking_date_from' . $suffix;
+					$params[$key] = $value;
+					$date_condition = 'b.slot_time_start >= :' . $key;
+				} else {
+					$key = 'booking_date_to' . $suffix;
+					$params[$key] = $value . ' 23:59:59';
+					$date_condition = 'b.slot_time_start <= :' . $key;
+				}
+				
+				if ($context_tag) {
+					$tag_key = 'tag_date' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $date_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $date_condition;
+				
+			// ============================================
+			// FSM STATES HISTORY (partially tag-aware)
+			// ============================================
+			
+			case 'history_state_key':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				if (is_array($value)) {
+					$placeholders = [];
+					foreach ($value as $idx => $val) {
+						$key = 'history_state_key_' . $idx . $suffix;
+						$placeholders[] = ':' . $key;
+						$params[$key] = $val;
+					}
+					return 'h.state_key IN (' . implode(',', $placeholders) . ')';
+				} else {
+					$key = 'history_state_key' . $suffix;
+					$params[$key] = $value;
+					return 'h.state_key = :' . $key;
+				}
+				
+			case 'history_tag':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				if (is_array($value)) {
+					$tag_clauses = [];
+					foreach ($value as $idx => $tag) {
+						$key = 'history_tag_' . $idx . $suffix;
+						$tag_clauses[] = 'JSON_CONTAINS(h.block_tags, :' . $key . ')';
+						$params[$key] = json_encode($tag);
+					}
+					return '(' . implode(' OR ', $tag_clauses) . ')';
+				} else {
+					$key = 'history_tag' . $suffix;
+					$params[$key] = json_encode($value);
+					return 'JSON_CONTAINS(h.block_tags, :' . $key . ')';
+				}
+				
+			case 'history_answer_contains':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				if (is_array($value)) {
+					$like_clauses = [];
+					foreach ($value as $idx => $val) {
+						$key = 'history_answer_' . $idx . $suffix;
+						$like_clauses[] = 'h.user_answer LIKE :' . $key;
+						$params[$key] = '%' . $val . '%';
+					}
+					$answer_condition = '(' . implode(' OR ', $like_clauses) . ')';
+				} else {
+					$key = 'history_answer' . $suffix;
+					$params[$key] = '%' . $value . '%';
+					$answer_condition = 'h.user_answer LIKE :' . $key;
+				}
+				
+				if ($context_tag) {
+					$tag_key = 'tag_answer' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $answer_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $answer_condition;
+				
+			case 'history_score_min':
+			case 'history_score_max':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				if ($field == 'history_score_min') {
+					$key = 'history_score_min' . $suffix;
+					$params[$key] = (int)$value;
+					$score_condition = 'h.score >= :' . $key;
+				} else {
+					$key = 'history_score_max' . $suffix;
+					$params[$key] = (int)$value;
+					$score_condition = 'h.score <= :' . $key;
+				}
+				
+				if ($context_tag) {
+					$tag_key = 'tag_score' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $score_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $score_condition;
+				
+			case 'history_try_count_min':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				$key = 'history_try_min' . $suffix;
+				$params[$key] = (int)$value;
+				$subquery = 'SELECT chat_id FROM fsm_states_history WHERE try_count >= :' . $key;
+				return 's.chat_id IN (' . $subquery . ')';
+				
+			case 'history_date_from':
+			case 'history_date_to':
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				
+				if ($field == 'history_date_from') {
+					$key = 'history_date_from' . $suffix;
+					$params[$key] = $value;
+					$date_condition = 'h.date_time_created >= :' . $key;
+				} else {
+					$key = 'history_date_to' . $suffix;
+					$params[$key] = $value . ' 23:59:59';
+					$date_condition = 'h.date_time_created <= :' . $key;
+				}
+				
+				if ($context_tag) {
+					$tag_key = 'tag_history_date' . $suffix;
+					$params[$tag_key] = json_encode($context_tag);
+					return $date_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
+				}
+				
+				return $date_condition;
+				
+			default:
+				return '';
+		}
+	}
+
+	/**
+	 * Ensure a JOIN exists (avoid duplicates in nested OR groups)
+	 * 
+	 * @param array &$joins Reference to joins array
+	 * @param string $alias Join alias (e.g., 'f', 'b', 'h')
+	 * @param string $join_sql JOIN SQL statement
+	 */
+	private function ensureJoin(&$joins, $alias, $join_sql)
+	{
+		if (!isset($joins[$alias])) {
+			$joins[$alias] = $join_sql;
+		}
 	}
 
 	public function exportToCSV($id_user, $filename = 'subscribers.csv')

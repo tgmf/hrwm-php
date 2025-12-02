@@ -116,12 +116,12 @@ echo '				</select>
                     <input type="text" class="form-control" name="filter_current_state" value="' . htmlspecialchars($current_state) . '">
                 </div>
 				<div class="col-md-3">
-					<label>Застрявшие</label>
+					<label class="form-label">Застрявшие</label>
 					<select class="form-select" name="filter_stuck_on_step">
-                        <option value="">Все</option>
-                        <option value="1"' . ($selected_stuck === '1' ? ' selected' : '') . '>Только застрявшие</option>
-                        <option value="0"' . ($selected_stuck === '0' ? ' selected' : '') . '>Не застрявшие</option>
-                    </select>
+						<option value="">Все</option>
+						<option value="any"' . ($selected_stuck === 'any' ? ' selected' : '') . '>Застрявшие</option>
+						<option value="none"' . ($selected_stuck === 'none' ? ' selected' : '') . '>Не застрявшие</option>
+					</select>
 				</div>
 			</div>
             <div class="row g-3 align-items-end mb-3">
@@ -253,9 +253,193 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 });
 
-// Auto-sync UI filters to JSON textarea
+// ====================================
+// TOAST NOTIFICATIONS (Global Scope)
+// ====================================
+
+function showNotification(message, type) {
+	type = type || 'success';
+	
+	var container = document.getElementById('customToastContainer');
+	if (!container) {
+		container = document.createElement('div');
+		container.id = 'customToastContainer';
+		container.className = 'custom-toast-container';
+		document.body.appendChild(container);
+	}
+	
+	var icons = {
+		'success': '✓',
+		'warning': '⚠️',
+		'error': '✕'
+	};
+	
+	var toast = document.createElement('div');
+	toast.className = 'custom-toast custom-toast-' + type;
+	toast.innerHTML = 
+		'<div class=\"custom-toast-icon\">' + icons[type] + '</div>' +
+		'<div class=\"custom-toast-message\">' + message + '</div>' +
+		'<button class=\"custom-toast-close\" aria-label=\"Close\">×</button>';
+	
+	var closeBtn = toast.querySelector('.custom-toast-close');
+	closeBtn.addEventListener('click', function() {
+		removeToast(toast);
+	});
+	
+	container.appendChild(toast);
+	
+	setTimeout(function() {
+		toast.classList.add('custom-toast-show');
+	}, 10);
+	
+	setTimeout(function() {
+		removeToast(toast);
+	}, 3000);
+}
+
+function removeToast(toast) {
+	toast.classList.remove('custom-toast-show');
+	setTimeout(function() {
+		if (toast.parentElement) {
+			toast.remove();
+		}
+	}, 300);
+}
+
+// ====================================
+// FILTER SYNC LOGIC (IIFE)
+// ====================================
+
 (function() {
 	'use strict';
+	
+	// Flag to prevent infinite loops during bidirectional sync
+	var isUpdatingFromJson = false;
+	var isAdvancedMode = false;
+	
+	/**
+	 * Check if JSON contains advanced features ($or operator or arrays)
+	 */
+	function hasAdvancedFeatures(jsonObj) {
+		// Check for $or operator
+		if (jsonObj.hasOwnProperty('$or')) {
+			return true;
+		}
+    
+		// Check for stuck_on_step with specific step IDs (not 'any' or 'none')
+		if (jsonObj.stuck_on_step && 
+			jsonObj.stuck_on_step !== 'any' && 
+			jsonObj.stuck_on_step !== 'none' &&
+			!Array.isArray(jsonObj.stuck_on_step)) {
+			// Specific step ID like \"1\" or \"144\" - this is advanced
+			return true;
+		}
+		
+		// Check for array values (except filter_tag which can be simple array)
+		for (const key in jsonObj) {
+			if (key === 'filter_tag') continue;
+			
+			const value = jsonObj[key];
+			if (Array.isArray(value)) {
+				// Check if it's a complex nested structure
+				if (value.length > 0 && typeof value[0] === 'object') {
+					return true;
+				}
+				// Simple arrays like [5, 7, 9] are advanced too
+				return true;
+			}
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Toggle advanced mode UI state
+	 */
+	function setAdvancedMode(enabled) {
+		const wasAdvanced = isAdvancedMode;
+		isAdvancedMode = enabled;
+		
+		const form = document.getElementById('subscriberFilterForm');
+		if (!form) return;
+		
+		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"]');
+		const warningBanner = document.getElementById('advancedModeWarning');
+		
+		if (enabled) {
+			// Disable all form inputs
+			inputs.forEach(function(input) {
+				input.disabled = true;
+				input.style.opacity = '0.5';
+			});
+			
+			// Show warning banner
+			if (warningBanner) {
+				warningBanner.style.display = 'block';
+			}
+			
+			// Show notification only when entering advanced mode
+			if (!wasAdvanced) {
+				showNotification('⚙️ Расширенный режим: GUI отключен', 'warning');
+			}
+		} else {
+			// Enable all form inputs
+			inputs.forEach(function(input) {
+				// Don't enable scenario if bot is selected
+				if (input.name === 'filter_id_scenario') {
+					const botSelect = form.querySelector('[name=\"filter_id_bot\"]');
+					input.disabled = botSelect && botSelect.value !== '';
+				} else {
+					input.disabled = false;
+				}
+				input.style.opacity = '1';
+			});
+			
+			// Hide warning banner
+			if (warningBanner) {
+				warningBanner.style.display = 'none';
+			}
+			
+			// Show notification only when exiting advanced mode
+			if (wasAdvanced) {
+				showNotification('✓ Обычный режим восстановлен', 'success');
+			}
+		}
+	}
+	
+	/**
+	 * Validate JSON and show visual feedback (real-time)
+	 */
+	function validateJsonInput() {
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		const jsonText = visibleJsonField.value.trim();
+		
+		// Remove previous feedback
+		visibleJsonField.classList.remove('is-invalid', 'border-warning');
+		
+		// Empty is OK (neutral state)
+		if (jsonText === '') {
+			return;
+		}
+		
+		try {
+			const parsed = JSON.parse(jsonText);
+			
+			if (typeof parsed === 'object' && parsed !== null) {
+				// Valid JSON
+				if (hasAdvancedFeatures(parsed)) {
+					// Advanced mode - yellow border
+					visibleJsonField.classList.add('border-warning');
+				}
+				// Simple mode - no border (neutral)
+			}
+		} catch (e) {
+			// Invalid JSON - red border
+			visibleJsonField.classList.add('is-invalid');
+		}
+	}
 	
 	/**
 	 * Build JSON filter object from UI form values
@@ -283,7 +467,6 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
 		if (scenarioSelect && scenarioSelect.value !== '' && !scenarioSelect.disabled) {
 			filter.id_scenario = parseInt(scenarioSelect.value);
-			console.log('Update JSON from scenario:', filter.id_scenario);
 		}
 		
 		// Current state
@@ -295,7 +478,7 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		// Stuck on step
 		const stuckSelect = form.querySelector('[name=\"filter_stuck_on_step\"]');
 		if (stuckSelect && stuckSelect.value !== '') {
-			filter.stuck_on_step = stuckSelect.value;
+			filter.stuck_on_step = stuckSelect.value; // Will be 'any' or 'none'
 		}
 		
 		// Date from
@@ -344,6 +527,73 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
+	 * Update visible JSON textarea for preview (UI → JSON)
+	 */
+	function updateVisibleJsonTextarea() {
+		// Skip if we're currently updating from JSON or in advanced mode
+		if (isUpdatingFromJson || isAdvancedMode) return;
+		
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		const filter = buildJsonFromUI();
+		
+		if (Object.keys(filter).length > 0) {
+			const jsonString = JSON.stringify(filter, null, 2);
+			visibleJsonField.value = jsonString;
+			
+			// Visual feedback
+			visibleJsonField.classList.add('border-success');
+			setTimeout(function() {
+				visibleJsonField.classList.remove('border-success');
+			}, 300);
+		} else {
+			visibleJsonField.value = '';
+		}
+	}
+	
+	/**
+	 * Parse and sync JSON to UI (JSON → UI)
+	 */
+	function syncJsonToUI() {
+		// Skip if we're currently updating from JSON to avoid infinite loop
+		if (isUpdatingFromJson) return;
+		
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		const jsonText = visibleJsonField.value.trim();
+		
+		if (jsonText === '') {
+			// Empty JSON - clear all UI fields and disable advanced mode
+			setAdvancedMode(false);
+			updateUIFromJson({});
+			return;
+		}
+		
+		try {
+			const parsed = JSON.parse(jsonText);
+			if (typeof parsed === 'object' && parsed !== null) {
+				// Check for advanced features
+				if (hasAdvancedFeatures(parsed)) {
+					// Enable advanced mode - disable GUI
+					setAdvancedMode(true);
+					// Clear UI fields
+					updateUIFromJson({});
+				} else {
+					// Simple filter - enable GUI sync
+					setAdvancedMode(false);
+					updateUIFromJson(parsed);
+				}
+			}
+		} catch (e) {
+			// Invalid JSON - show error toast
+			console.log('Invalid JSON:', e.message);
+			showNotification('❌ Ошибка JSON: ' + e.message, 'error');
+		}
+	}
+	
+	/**
 	 * Update UI form fields from JSON object (reverse sync)
 	 */
 	function updateUIFromJson(jsonObj) {
@@ -371,7 +621,6 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
 		if (scenarioSelect) {
 			scenarioSelect.value = jsonObj.id_scenario || '';
-			console.log('update scenario from JSON:', jsonObj.id_scenario);
 		}
 		
 		// Current state
@@ -383,7 +632,18 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		// Stuck on step
 		const stuckSelect = form.querySelector('[name=\"filter_stuck_on_step\"]');
 		if (stuckSelect) {
-			stuckSelect.value = jsonObj.stuck_on_step || '';
+			if (jsonObj.stuck_on_step === 'any' || jsonObj.stuck_on_step === 'none') {
+				// Simple GUI mode
+				stuckSelect.value = jsonObj.stuck_on_step;
+			} else if (Array.isArray(jsonObj.stuck_on_step)) {
+				// Advanced mode - array of step IDs, can't represent in GUI
+				stuckSelect.value = '';
+			} else if (jsonObj.stuck_on_step) {
+				// Specific step ID (like \"1\" or \"144\"), can't represent in GUI
+				stuckSelect.value = '';
+			} else {
+				stuckSelect.value = '';
+			}
 		}
 		
 		// Date from
@@ -435,6 +695,22 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
+	 * Sync UI to JSON on load (if filter exists)
+	 */
+	function syncOnLoad() {
+		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
+		if (!visibleJsonField) return;
+		
+		// If textarea has JSON, sync to UI
+		if (visibleJsonField.value.trim() !== '') {
+			syncJsonToUI();
+		} else {
+			// Otherwise sync UI to JSON
+			updateVisibleJsonTextarea();
+		}
+	}
+	
+	/**
 	 * Populate hidden JSON field before form submission
 	 */
 	function syncJsonOnSubmit(event) {
@@ -459,80 +735,6 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 	}
 	
 	/**
-	 * Update visible JSON textarea for preview (UI → JSON)
-	 */
-	function updateVisibleJsonTextarea() {
-		// Skip if we're currently updating from JSON to avoid infinite loop
-		if (isUpdatingFromJson) return;
-		
-		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
-		if (!visibleJsonField) return;
-		
-		const filter = buildJsonFromUI();
-		
-		if (Object.keys(filter).length > 0) {
-			const jsonString = JSON.stringify(filter, null, 2);
-			visibleJsonField.value = jsonString;
-			
-			// Visual feedback
-			visibleJsonField.classList.add('border-success');
-			setTimeout(function() {
-				visibleJsonField.classList.remove('border-success');
-			}, 300);
-		} else {
-			visibleJsonField.value = '';
-		}
-	}
-	
-	/**
-	 * Parse and sync JSON to UI (JSON → UI)
-	 */
-	function syncJsonToUI() {
-		// Skip if we're currently updating from JSON to avoid infinite loop
-		if (isUpdatingFromJson) return;
-		
-		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
-		if (!visibleJsonField) return;
-		
-		const jsonText = visibleJsonField.value.trim();
-		
-		if (jsonText === '') {
-			// Empty JSON - clear all UI fields
-			updateUIFromJson({});
-			return;
-		}
-		
-		try {
-			const parsed = JSON.parse(jsonText);
-			if (typeof parsed === 'object' && parsed !== null) {
-				updateUIFromJson(parsed);
-			}
-		} catch (e) {
-			// Invalid JSON - don't update UI
-			console.log('Invalid JSON, skipping UI sync');
-		}
-	}
-	
-	/**
-	 * Sync UI to JSON on load (if filter exists)
-	 */
-	function syncOnLoad() {
-		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
-		if (!visibleJsonField) return;
-		
-		// If textarea has JSON, sync to UI
-		if (visibleJsonField.value.trim() !== '') {
-			syncJsonToUI();
-		} else {
-			// Otherwise sync UI to JSON
-			updateVisibleJsonTextarea();
-		}
-	}
-	
-	// Flag to prevent infinite loops during bidirectional sync
-	var isUpdatingFromJson = false;
-	
-	/**
 	 * Add event listeners to all filter inputs
 	 */
 	function attachListeners() {
@@ -547,7 +749,6 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		
 		// Add change listeners for real-time preview (UI → JSON)
 		inputs.forEach(function(input) {
-    		console.log('Attaching listener to:', input.name, input.type); // DEBUG
 			input.addEventListener('change', updateVisibleJsonTextarea);
 			
 			// For text inputs, also listen to input event (real-time)
@@ -559,7 +760,11 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		// Add listener to JSON textarea for reverse sync (JSON → UI)
 		const visibleJsonField = document.querySelector('textarea[name=\"json_query\"]:not(#hiddenJsonQuery)');
 		if (visibleJsonField) {
-			visibleJsonField.addEventListener('input', debounce(syncJsonToUI, 800));
+			// Real-time visual validation (no debounce)
+			visibleJsonField.addEventListener('input', validateJsonInput);
+			
+			// Debounced sync to UI (600ms delay)
+			visibleJsonField.addEventListener('input', debounce(syncJsonToUI, 600));
 		}
 	}
 	
@@ -581,6 +786,12 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 		copyBtn.title = 'Обновить JSON-фильтр из текущих значений формы';
 		
 		copyBtn.addEventListener('click', function() {
+			// Don't copy if in advanced mode
+			if (isAdvancedMode) {
+				showNotification('⚠️ Расширенный режим активен. Редактируйте JSON вручную.', 'warning');
+				return;
+			}
+			
 			updateVisibleJsonTextarea();
 			
 			// Scroll to JSON accordion and expand it
@@ -601,42 +812,11 @@ document.getElementById('filterBotSelect').addEventListener('change', function()
 			}
 			
 			// Show toast notification
-			showNotification('JSON обновлён из текущих фильтров!');
+			showNotification('✓ JSON обновлён из текущих фильтров!', 'success');
 		});
 		
 		// Insert button next to Apply
 		applyBtn.parentElement.insertBefore(copyBtn, applyBtn.nextSibling);
-	}
-	
-	/**
-	 * Show temporary notification
-	 */
-	function showNotification(message) {
-		// Create toast element
-		const toast = document.createElement('div');
-		toast.className = 'position-fixed bottom-0 end-0 p-3';
-		toast.style.zIndex = '9999';
-		toast.innerHTML = '<div class=\"toast show\" role=\"alert\">' +
-			'<div class=\"toast-header bg-primary text-white\">' +
-			'<strong class=\"me-auto\">✓ Успешно</strong>' +
-			'<button type=\"button\" class=\"btn-close btn-close-white\" data-bs-dismiss=\"toast\"></button>' +
-			'</div>' +
-			'<div class=\"toast-body\">' + message + '</div>' +
-			'</div>';
-		
-		document.body.appendChild(toast);
-		
-		// Auto-remove after 3 seconds
-		setTimeout(function() {
-			toast.querySelector('.toast').classList.remove('show');
-			setTimeout(function() { toast.remove(); }, 300);
-		}, 3000);
-		
-		// Allow manual close
-		toast.querySelector('[data-bs-dismiss=\"toast\"]').addEventListener('click', function() {
-			toast.querySelector('.toast').classList.remove('show');
-			setTimeout(function() { toast.remove(); }, 300);
-		});
 	}
 	
 	/**
@@ -685,13 +865,24 @@ echo '</div>'; // Закрытие контейнера
 echo '
 <!-- JSON Filter Reference Modal -->
 <div class="modal fade" id="jsonReferenceModal" tabindex="-1">
-	<div class="modal-dialog modal-lg modal-dialog-scrollable">
+	<div class="modal-dialog modal-xl modal-dialog-scrollable">
 		<div class="modal-content">
 			<div class="modal-header bg-dark text-white">
 				<h5 class="modal-title">📖 Справка по JSON-фильтрам</h5>
 				<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
 			</div>
 			<div class="modal-body">
+				
+				<!-- NEW: OR Operators Section -->
+				<div class="alert alert-success">
+					<h6 class="alert-heading">✨ Операторы OR (ИЛИ)</h6>
+					<p class="mb-2"><strong>Два способа использования:</strong></p>
+					<ol class="mb-2 small">
+						<li><strong>Массив значений в одном поле</strong> → <code>{"id_bot": [5, 7, 9]}</code> означает "бот 5 ИЛИ 7 ИЛИ 9"</li>
+						<li><strong>Оператор $or между условиями</strong> → <code>{"$or": [{...}, {...}]}</code> означает "первое условие ИЛИ второе"</li>
+					</ol>
+					<p class="mb-0"><span class="badge bg-warning text-dark">⚠️ Важно</span> При использовании <code>$or</code> или массивов простая форма отключается — редактируйте только через JSON.</p>
+				</div>
 				
 				<!-- Tag Behavior Section -->
 				<div class="alert alert-info">
@@ -710,6 +901,7 @@ echo '
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
+								<th>OR?</th>
 								<th>Описание</th>
 								<th>Пример</th>
 							</tr>
@@ -717,36 +909,55 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>id_bot</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>ID бота</td>
-								<td><code>{"id_bot":5}</code></td>
+								<td><code>{"id_bot": [5, 7]}</code></td>
+							</tr>
+							<tr>
+								<td><code>chat_id</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>ID чата</td>
+								<td><code>{"chat_id": [123, 456]}</code></td>
 							</tr>
 							<tr>
 								<td><code>is_banned</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>"0" активные, "1" заблокированные</td>
 								<td><code>{"is_banned":"0"}</code></td>
 							</tr>
 							<tr>
+								<td><code>first_name</code><br><code>last_name</code><br><code>user_name</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>Поиск по имени (LIKE)</td>
+								<td><code>{"first_name": ["Иван", "Петр"]}</code></td>
+							</tr>
+							<tr>
 								<td><code>date_time_created_from</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Подписаны после даты</td>
 								<td><code>{"date_time_created_from":"2024-01-01"}</code></td>
 							</tr>
 							<tr>
 								<td><code>date_time_created_to</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Подписаны до даты</td>
 								<td><code>{"date_time_created_to":"2024-12-31"}</code></td>
 							</tr>
 							<tr>
 								<td><code>days_since_created</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Подписаны за последние N дней</td>
 								<td><code>{"days_since_created":7}</code></td>
 							</tr>
 							<tr>
 								<td><code>cancellation_count_min</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Минимум отмен</td>
 								<td><code>{"cancellation_count_min":2}</code></td>
 							</tr>
 							<tr>
 								<td><code>reschedule_count_min</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Минимум переносов</td>
 								<td><code>{"reschedule_count_min":1}</code></td>
 							</tr>
@@ -761,6 +972,7 @@ echo '
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
+								<th>OR?</th>
 								<th>Описание</th>
 								<th>Пример</th>
 							</tr>
@@ -768,21 +980,37 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>id_scenario</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>ID сценария</td>
-								<td><code>{"id_scenario":5}</code></td>
+								<td><code>{"id_scenario": [5, 7]}</code></td>
 							</tr>
 							<tr>
 								<td><code>current_state</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>ID текущего шага</td>
-								<td><code>{"current_state":"144"}</code></td>
+								<td><code>{"current_state": ["144", "145"]}</code></td>
+							</tr>
+							<tr>
+								<td><code>current_state_like</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>Поиск по шагу (LIKE)</td>
+								<td><code>{"current_state_like": ["step_", "final_"]}</code></td>
+							</tr>
+							<tr>
+								<td><code>module_key</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>Ключ модуля</td>
+								<td><code>{"module_key": ["schedule", "test"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>stuck_on_step</code></td>
-								<td>Застряли на шаге</td>
-								<td><code>{"stuck_on_step":"1"}</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>ID шага, на котором застряли</td>
+								<td><code>{"stuck_on_step": ["144", "145"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>days_since_last_visit</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Не активны N дней</td>
 								<td><code>{"days_since_last_visit":30}</code></td>
 							</tr>
@@ -797,6 +1025,7 @@ echo '
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
+								<th>OR?</th>
 								<th>Описание</th>
 								<th>Пример</th>
 							</tr>
@@ -804,28 +1033,33 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>scenario_variable_exists</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>Переменная существует</td>
-								<td><code>{"scenario_variable_exists":"user_level"}</code></td>
+								<td><code>{"scenario_variable_exists": ["score", "rating"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_eq</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>Равно значению</td>
-								<td><code>{"scenario_variable_eq":{"score":100}}</code></td>
+								<td><code>{"scenario_variable_eq": [{"score":100}, {"rating":5}]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_gt</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>Больше значения</td>
-								<td><code>{"scenario_variable_gt":{"total_score":85}}</code></td>
+								<td><code>{"scenario_variable_gt": [{"score":85}, {"rating":4}]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_lt</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>Меньше значения</td>
-								<td><code>{"scenario_variable_lt":{"attempts":3}}</code></td>
+								<td><code>{"scenario_variable_lt": [{"attempts":3}, {"tries":5}]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_contains</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>Содержит подстроку</td>
-								<td><code>{"scenario_variable_contains":{"feedback":"excellent"}}</code></td>
+								<td><code>{"scenario_variable_contains": [{"feedback":"excellent"}, {"comment":"good"}]}</code></td>
 							</tr>
 						</tbody>
 					</table>
@@ -838,6 +1072,7 @@ echo '
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
+								<th>OR?</th>
 								<th>Описание</th>
 								<th>Пример</th>
 							</tr>
@@ -845,26 +1080,37 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>has_active_booking</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>"1" есть активная бронь</td>
 								<td><code>{"has_active_booking":"1"}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_status</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td>active/completed/cancelled</td>
-								<td><code>{"booking_status":"active"}</code></td>
+								<td><code>{"booking_status": ["active", "completed"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_tag</code></td>
-								<td>Явный поиск тега в брони</td>
-								<td><code>{"booking_tag":"tech_round"}</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>Поиск по тегу в брони</td>
+								<td><code>{"booking_tag": ["tech_round", "screening"]}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_tag_exact</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
+								<td>Точный primary_tag</td>
+								<td><code>{"booking_tag_exact": ["interview", "test"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_date_from</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Брони от даты</td>
 								<td><code>{"booking_date_from":"2024-12-01"}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_date_to</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Брони до даты</td>
 								<td><code>{"booking_date_to":"2024-12-31"}</code></td>
 							</tr>
@@ -879,6 +1125,7 @@ echo '
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
+								<th>OR?</th>
 								<th>Tag-Aware?</th>
 								<th>Пример</th>
 							</tr>
@@ -886,26 +1133,31 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>history_state_key</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td><code>{"history_state_key":"144"}</code></td>
+								<td><code>{"history_state_key": ["144", "145"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_tag</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td><span class="badge bg-secondary">НЕТ</span> (явный)</td>
-								<td><code>{"history_tag":"screening"}</code></td>
+								<td><code>{"history_tag": ["screening", "interview"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_answer_contains</code></td>
+								<td><span class="badge bg-success">ДА</span></td>
 								<td><span class="badge bg-warning text-dark">ДА</span></td>
-								<td><code>{"history_answer_contains":"yes"}</code></td>
+								<td><code>{"history_answer_contains": ["yes", "approved"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_score_min</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td><span class="badge bg-warning text-dark">ДА</span></td>
 								<td><code>{"history_score_min":70}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_date_from</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td><span class="badge bg-warning text-dark">ДА</span></td>
 								<td><code>{"history_date_from":"2024-01-01"}</code></td>
 							</tr>
@@ -930,6 +1182,11 @@ echo '
 								<td>Контекстный или standalone тег</td>
 								<td><code>{"filter_tag":"screening"}</code></td>
 							</tr>
+							<tr>
+								<td><code>$or</code></td>
+								<td>Оператор ИЛИ между условиями</td>
+								<td><code>{"$or": [{...}, {...}]}</code></td>
+							</tr>
 						</tbody>
 					</table>
 				</div>
@@ -938,6 +1195,73 @@ echo '
 				<h6 class="text-success mt-4">💡 Примеры запросов</h6>
 				<div class="accordion" id="examplesAccordion">
 					
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#example_or_simple">
+								Массив OR: Несколько ботов
+							</button>
+						</h2>
+						<div id="example_or_simple" class="accordion-collapse collapse show" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"id_bot": [5, 7, 9], "is_banned": "0"}</code></pre>
+								<small class="text-muted">Активные подписчики ботов 5 ИЛИ 7 ИЛИ 9</small>
+							</div>
+						</div>
+					</div>
+					
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_or_complex">
+								Оператор $or: Высокие баллы ИЛИ активная бронь
+							</button>
+						</h2>
+						<div id="example_or_complex" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{
+  "id_bot": 5,
+  "$or": [
+    {
+      "filter_tag": "screening",
+      "scenario_variable_gt": {"score": 85}
+    },
+    {
+      "has_active_booking": "1"
+    }
+  ]
+}</code></pre>
+								<small class="text-muted">Бот 5 И (высокие баллы screening ИЛИ есть активная бронь)</small>
+							</div>
+						</div>
+					</div>
+					
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_or_nested">
+								Вложенный $or: Сложная логика
+							</button>
+						</h2>
+						<div id="example_or_nested" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{
+  "id_bot": [5, 7],
+  "$or": [
+    {
+      "filter_tag": "screening",
+      "scenario_variable_gt": [{"score": 85}, {"rating": 90}]
+    },
+    {
+      "$or": [
+        {"has_active_booking": "1"},
+        {"history_answer_contains": ["yes", "approved"]}
+      ]
+    }
+  ]
+}</code></pre>
+								<small class="text-muted">Боты 5 или 7 И ((высокие баллы screening) ИЛИ (активная бронь ИЛИ положительные ответы))</small>
+							</div>
+						</div>
+					</div>
+
 					<div class="accordion-item">
 						<h2 class="accordion-header">
 							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example1">
@@ -975,7 +1299,7 @@ echo '
 						<div id="example3" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
 								<pre class="bg-light p-2 rounded"><code>{"id_scenario":5,"stuck_on_step":"144"}</code></pre>
-								<small class="text-muted">Сценарий 5, застряли на шаге 144"</small>
+								<small class="text-muted">Сценарий 5, застряли на шаге 144</small>
 							</div>
 						</div>
 					</div>
@@ -1008,6 +1332,31 @@ echo '
 						</div>
 					</div>
 
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_stuck_multi">
+								Застрявшие на нескольких шагах
+							</button>
+						</h2>
+						<div id="example_stuck_multi" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"id_scenario": 5, "stuck_on_step": ["144", "145", "step_final"]}</code></pre>
+								<small class="text-muted">Сценарий 5, застряли на шагах 144 ИЛИ 145 ИЛИ step_final</small>
+							</div>
+						</div>
+					</div>
+
+				</div>
+				
+				<!-- Logic Explanation -->
+				<div class="alert alert-primary mt-4">
+					<h6 class="alert-heading">🧮 Логика комбинирования</h6>
+					<ul class="mb-0 small">
+						<li><strong>Поля на верхнем уровне</strong> объединяются через <code>AND</code> (И)</li>
+						<li><strong>Массив значений в одном поле</strong> → <code>OR</code> (ИЛИ) между значениями</li>
+						<li><strong>Оператор $or</strong> → <code>OR</code> (ИЛИ) между группами условий</li>
+						<li><strong>Вложенность</strong> → до 5 уровней <code>$or</code></li>
+					</ul>
 				</div>
 
 			</div>
@@ -1018,4 +1367,112 @@ echo '
 	</div>
 </div>
 ';
-?>
+
+// Style for custom toast notifications
+echo '<style>
+/* Custom Toast Notifications */
+.custom-toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 9999;
+    pointer-events: none;
+}
+
+.custom-toast {
+    min-width: 300px;
+    max-width: 500px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    gap: 12px;
+    margin-top: 10px;
+    opacity: 0;
+    transform: translateX(400px);
+    transition: all 0.3s ease;
+    pointer-events: auto;
+}
+
+.custom-toast-show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.custom-toast-success {
+    border-left: 4px solid #0d6efd;
+}
+
+.custom-toast-warning {
+    border-left: 4px solid #ffc107;
+}
+
+.custom-toast-error {
+    border-left: 4px solid #dc3545;
+}
+
+.custom-toast-icon {
+    font-size: 24px;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.custom-toast-success .custom-toast-icon {
+    color: #0d6efd;
+}
+
+.custom-toast-warning .custom-toast-icon {
+    color: #ffc107;
+}
+
+.custom-toast-error .custom-toast-icon {
+    color: #dc3545;
+}
+
+.custom-toast-message {
+    flex: 1;
+    color: #333;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.custom-toast-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #999;
+    cursor: pointer;
+    padding: 0;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    line-height: 1;
+    transition: color 0.2s;
+}
+
+.custom-toast-close:hover {
+    color: #333;
+}
+
+/* JSON textarea validation feedback */
+textarea[name="json_query"].is-invalid {
+	border-color: #dc3545 !important;
+	border-width: 2px;
+	background-color: #fff5f5;
+}
+
+textarea[name="json_query"].border-warning {
+	border-color: #ffc107 !important;
+	border-width: 2px;
+	background-color: #fffbf0;
+}
+
+/* Brief success flash when UI updates JSON */
+textarea[name="json_query"].border-success {
+	border-color: #198754 !important;
+	border-width: 2px;
+	transition: border-color 0.3s ease;
+}
+</style>';
