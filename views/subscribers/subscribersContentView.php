@@ -1326,6 +1326,9 @@ echo "<script>
 	// Selection management - initialize from PHP session
 	const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
 	
+	// Debounce timer
+	let syncTimeout = null;
+
 	// Initialize Select All checkbox state on page load
 	function initSelectAllCheckbox() {
 		updateSelectAllCheckbox();
@@ -1341,6 +1344,9 @@ echo "<script>
 				selectedSubscribers.delete(subscriberId);
 			}
 			updateSelectAllCheckbox();
+			
+			// Debounced sync with session
+			debouncedSyncSession();
 		}
 	});
 	
@@ -1359,6 +1365,9 @@ echo "<script>
 				}
 			});
 			updateSelectAllCheckbox();
+			
+			// Debounced sync with session
+			debouncedSyncSession();
 		});
 	}
 	
@@ -1381,12 +1390,30 @@ echo "<script>
 		}
 	}
 	
+	// Debounced session sync - waits 3 seconds after last checkbox change
+	function debouncedSyncSession() {
+		// Clear existing timeout
+		if (syncTimeout) {
+			clearTimeout(syncTimeout);
+		}
+		
+		// Set new timeout
+		syncTimeout = setTimeout(function() {
+			updateSessionSelections();
+		}, 3000); // 3 seconds
+	}
+	
 	// Update session when one of the bulk action modals opens
 	document.addEventListener('show.bs.modal', function(e) {
 		const modalId = e.target.id;
 		
 		// Update session when export or send message modals open
 		if (modalId === 'modalExportCSV' || modalId === 'modalSendMessage') {
+        // Cancel pending debounce
+			if (syncTimeout) {
+				clearTimeout(syncTimeout);
+				syncTimeout = null;
+			}
 			updateSessionSelections();
 		}
 	});
