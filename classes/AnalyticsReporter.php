@@ -185,7 +185,7 @@ class AnalyticsReporter
         $formatted_median_time_to_start = ($median_time_hours > 0 ? $median_time_hours . " ч " : "") . $median_time_minutes . " мин";
 
         $body .= "\n\n<b>📋 Дополнительные метрики:</b>\n";
-        $body .= "• Средний балл (успешных): <b>" . round($average_total_score, 2) . "</b>\n";
+        //$body .= "• Средний балл (успешных): <b>" . round($average_total_score, 2) . "</b>\n";
         $body .= "• Среднее время анкеты: <b>" . $formatted_avg_time_total . "</b>\n";
         $body .= "• Среднее время на ответ: <b>" . $formatted_avg_time_per_q . "</b>\n";
         $body .= "• Переносов: <b>{$reschedule_users}</b> чел.\n";
