@@ -22,7 +22,21 @@ $id_user = $_SESSION['id_user'];
 // ========================================
 if (isset($_GET['export_csv'])) {
 	$objSubscribers->getObjDatabase($objData);
-	$objSubscribers->exportToCSV($id_user, 'subscribers_' . date('Y-m-d') . '.csv');
+	$objToasts->getObjDatabase($objData);
+	
+	// Get selections from session (if any)
+    $selected_ids = null;
+    if (!empty($_SESSION['selected_subscribers']) && is_array($_SESSION['selected_subscribers'])) {
+        $selected_ids = $_SESSION['selected_subscribers'];
+    }
+	
+	$result = $objSubscribers->exportToCSV($id_user, 'subscribers_' . date('Y-m-d') . '.csv', $selected_ids);
+	
+	if ($result === false) {
+		$objToasts->insertToast($id_user, 'Нет подписчиков для экспорта', 'warning');
+		header('Location: ' . $_SERVER['PHP_SELF']);
+		exit;
+	}
 }
 
 $login = $_SESSION['login'];

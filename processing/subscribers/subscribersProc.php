@@ -25,12 +25,15 @@ $objBots->getobjTGbot($objTGbot);
 $objSubscribers->getObjDatabase($objData); 
 
 // Получаем POST переменные
-$id_bot_delete_history_tg_user = isset($_POST['id_bot_delete_history_tg_user']) ? $_POST['id_bot_delete_history_tg_user'] : '';
-$chat_id_delete_history_tg = isset($_POST['chat_id_delete_history_tg']) ? $_POST['chat_id_delete_history_tg'] : '';
-$id_bot_filt_subscribes = isset($_POST['select_filt_subscribes']) ? $_POST['select_filt_subscribes'] : '';
-$chat_id_lock_tg_user = isset($_POST['chat_id_lock_tg_user']) ? $_POST['chat_id_lock_tg_user'] : '';
-$id_bot_lock_tg_user = isset($_POST['id_bot_lock_tg_user']) ? $_POST['id_bot_lock_tg_user'] : '';
-$clear_filter = isset($_POST['clear_filter']) ? $_POST['clear_filter'] : '';
+$id_bot_delete_history_tg_user = $_POST['id_bot_delete_history_tg_user'] ?? '';
+$chat_id_delete_history_tg = $_POST['chat_id_delete_history_tg'] ?? '';
+$chat_id_lock_tg_user = $_POST['chat_id_lock_tg_user'] ?? '';
+$id_bot_lock_tg_user = $_POST['id_bot_lock_tg_user'] ?? '';
+$clear_filter = $_POST['clear_filter'] ?? '';
+
+// ========================================
+// INDIVIDUAL SUBSCRIBER ACTIONS
+// ========================================
 
 // ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
 if ($id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '') {
@@ -50,10 +53,17 @@ if ($chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '') {
 	);
 }
 
+// ========================================
+// FILTER ACTIONS
+// ========================================
+
 // ПРИМЕНИТЬ ФИЛЬТР
 if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
-    $json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
-    
+	// Clear selections when filter changes
+	unset($_SESSION['selected_subscribers']);
+
+	$json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
+
     if (!empty($json_query)) {
         // Validate and parse JSON
         $parsed = json_decode($json_query, true);
@@ -78,16 +88,14 @@ if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
 
 // CLEAR FILTER 
 if ($clear_filter != '') {
+	unset($_SESSION['selected_subscribers']);
     unset($_SESSION['subscribers_filter']);
     unset($_SESSION['subscribers_json_query']);
 }
 
-// ОТФИЛЬТРОВАТЬ КАНДИДАТОВ (legacy support - just bot filter)
-if ($id_bot_filt_subscribes != '') {
-	$_SESSION['subscribers_filter'] = [
-		'id_bot' => $id_bot_filt_subscribes
-	];
-}
+// ========================================
+// GROUP MANAGEMENT
+// ========================================
 
 // СОХРАНИТЬ ТЕКУЩИЙ ФИЛЬТР КАК ГРУППУ
 if (isset($_POST['save_filter_as_group'])) {
@@ -115,6 +123,9 @@ if (isset($_POST['save_filter_as_group'])) {
 
 // ЗАГРУЗИТЬ ГРУППУ
 if (isset($_POST['load_group'])) {
+	// Clear selections when loading group (new context)
+	unset($_SESSION['selected_subscribers']);
+
 	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
 	
 	if ($group_id != '') {
@@ -122,6 +133,7 @@ if (isset($_POST['load_group'])) {
 		
 		if (!empty($group)) {
 			$_SESSION['subscribers_filter'] = json_decode($group['filter_criteria'], true);
+			$_SESSION['subscribers_json_query'] = $group['filter_criteria'];
 		}
 	}
 }
@@ -135,6 +147,26 @@ if (isset($_POST['delete_group'])) {
 	}
 }
 
+// ========================================
+// BULK ACTIONS
+// ========================================
+// ОБНОВИТЬ СПИСОК ВЫБРАННЫХ ПОДПИСЧИКОВ (checkbox)
+if (isset($_POST['update_selections'])) {
+	// AJAX endpoint - updates session with current checkbox selections
+	header('Content-Type: application/json');
+	
+	if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
+		$_SESSION['selected_subscribers'] = array_map('intval', $_POST['selected_subscribers']);
+		$count = count($_SESSION['selected_subscribers']);
+		echo json_encode(['success' => true, 'count' => $count]);
+	} else {
+		// No selections - clear session
+		unset($_SESSION['selected_subscribers']);
+		echo json_encode(['success' => true, 'count' => 0]);
+	}
+	exit;
+}
+
 // ОТПРАВИТЬ МАССОВОЕ СООБЩЕНИЕ
 if (isset($_POST['send_bulk_message'])) {
 	$message_template = isset($_POST['message_template']) ? trim($_POST['message_template']) : '';
@@ -142,6 +174,15 @@ if (isset($_POST['send_bulk_message'])) {
 	if ($message_template != '') {
 		log_to_file('[subscribersProc] Начало массовой рассылки для user: ' . $id_user);
 		
+		// Get selections from POST or session
+		$selected_ids = null;
+		if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
+			$selected_ids = array_map('intval', $_POST['selected_subscribers']);
+			// Save to session for persistence after redirect
+			$_SESSION['selected_subscribers'] = $selected_ids;
+		} else if (!empty($_SESSION['selected_subscribers'])) {
+			$selected_ids = $_SESSION['selected_subscribers'];
+		}
 		// Initialize VariableManager with database
 		$objVariableManager->getObjDatabase($objData);
 		
@@ -151,7 +192,9 @@ if (isset($_POST['send_bulk_message'])) {
 			$message_template,
 			$objTGbot,           // Already initialized at top of file
 			$objVariableManager, // Now has database connection
-			$objBots            // Already initialized at top of file
+			$objBots,            // Already initialized at top of file
+			null,
+			$selected_ids
 		);
 		
 		// Show result through toast notification

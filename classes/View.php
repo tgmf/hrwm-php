@@ -1042,7 +1042,6 @@ class View extends Base
 		// Проверяем, есть ли в массиве данные о ботах
 		if (empty($AllIdUserSubscribers) or empty($AllGetBots)) {
 			// Если массив пустой — выводим сообщение об отсутствии данных
-
 			return; // Выход из функции
 		}
 
@@ -1057,7 +1056,9 @@ class View extends Base
             <!-- Заголовок таблицы -->
             <thead class="' . $styleTread . '">
                 <tr>
-					<th></th> 
+					<th>
+						<input type="checkbox" id="selectAllCheckbox" title="Все">
+					</th>
 					<th>chat_id</th> 
 					<th>Имя</th>
 					<th>Фамилия</th>
@@ -1073,11 +1074,10 @@ class View extends Base
 		// Проходимся по массиву ботов
 		foreach ($AllIdUserSubscribers as $row) {
 			// Получаем значения полей, экранируем для безопасности (htmlspecialchars)
-
-			// id_user   
-			$id_user = htmlspecialchars($row['id_user']);
 			// id_bot   
 			$id_bot = htmlspecialchars($row['id_bot']);
+			// subscribers id
+			$subscriber_id = htmlspecialchars($row['id']);
 			// chat_id   
 			$chat_id = htmlspecialchars($row['chat_id']);
 			// first_name   
@@ -1089,41 +1089,34 @@ class View extends Base
 			$display_username = !empty($user_name) ? '@' . $user_name : '';
 			// date_time_created   
 			$date_time_created = htmlspecialchars($row['date_time_created']);
-			// phone   
-			$phone = !empty($row['phone']) ? htmlspecialchars($row['phone']) : '';
-			// id_segment   
-			$id_segment = !empty($row['id_segment']) ? htmlspecialchars($row['id_segment']) : '';
 			// is_banned   
-			$is_banned = (!empty($row['is_banned']) && $row['is_banned'] ? 'Да' : 'Нет');
+			$is_banned = (!empty($row['is_banned']) && $row['is_banned'] ? 'Заблокирован' : 'Активен');
 
-			// получим имя бота из $AllGetBots по id_bot 	
-			foreach ($AllGetBots as $row) {
-				$id_bot_from_bots = $row['id_bot'];
-
-				if ($id_bot === $id_bot_from_bots) {
-					$bot_name_user = $row['bot_name_user'];
-				}
+			// Проверяем, выбран ли этот подписчик в сессии
+			$is_selected = '';
+			if (!empty($_SESSION['selected_subscribers']) && in_array($subscriber_id, $_SESSION['selected_subscribers'])) {
+				$is_selected = 'checked';
 			}
 
 			// Выводим одну строку таблицы с данными бота
 			echo '	
             <tr> 	
 				<td>';
-			// генерируем селект	
+			// Чекбокс для выбора подписчика
 			$this->viewCheckbox(
-				'',             // ширина колонки (например, 4)
-				'',          // смещение колонки (например, 2)
-				'chat_id[]',            // имя чекбокса
-				'create_segment',            // ID формы
-				'',            // текст рядом с чекбоксом
-				'create_segment',              // ID чекбокса
-				$chat_id,           // значение
-				'',           // дополнительные классы
-				'',         // 'checked' если выбран
-				'view'     		// 'view' или 'return'
+				'',                    // ширина колонки
+				'',                    // смещение колонки
+				'selected_subscribers[]', // имя чекбокса
+				'',                    // ID формы (пустой - чекбоксы не в форме)
+				'',                    // текст рядом с чекбоксом
+				'subscriber_' . $subscriber_id, // уникальный ID
+				$subscriber_id,              // значение
+				'subscriber-checkbox', // дополнительные классы (для JS)
+				$is_selected,          // 'checked' если выбран в сессии
+				'view'                 // 'view' или 'return'
 			);
 
-			echo '	</td> 	
+			echo '</td> 	
 				<td>' . $chat_id . '</td> 
 				<td>' . $first_name . '</td>
 				<td>' . $last_name . '</td>

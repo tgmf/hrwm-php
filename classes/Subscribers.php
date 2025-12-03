@@ -305,11 +305,11 @@ public function createSubscriber(
 	// внести в черный список 
 	public function addToBlacklist(
 			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
+			$id_bot,		// бот
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
+		// проверяем переменные id_user id_bot chat_id
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
 	
@@ -319,11 +319,11 @@ public function createSubscriber(
 	// внести в стоп лист 
 	public function addToStoplist(
 			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
+			$id_bot,		// бот
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
+		// проверяем переменные id_user id_bot chat_id
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
 	
@@ -333,11 +333,11 @@ public function createSubscriber(
 	// проверить подписчика 
 	public function checkSubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
+			$id_bot,		// бот
 			$chat_id		// chat_id подписчика 	
 	)
 	{
-		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
+		// проверяем переменные id_user id_bot chat_id
 		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
 		{		
 			// запрос в бд
@@ -1464,8 +1464,13 @@ public function createSubscriber(
 					$booking_condition .= ' AND JSON_CONTAINS(b.block_tags, :' . $key . ')';
 					$params[$key] = json_encode($context_tag);
 				}
-				
-				return 's.chat_id IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+
+				if ($value === "1") {
+					return 's.chat_id IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+				} elseif ($value === "0") {
+					return 's.chat_id NOT IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+				}
+				return '';
 				
 			case 'booking_status':
 				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
@@ -1697,13 +1702,33 @@ public function createSubscriber(
 		}
 	}
 
-	public function exportToCSV($id_user, $filename = 'subscribers.csv')
+	/**
+	 * Export filtered subscribers to CSV
+	 * 
+	 * @param int $id_user User ID
+	 * @param string $filename CSV filename
+	 * @param array|null $selected_ids Optional: specific subscriber IDs to export (overrides filter)
+	 * @return bool|void Exits after sending file
+	 */
+	public function exportToCSV($id_user, $filename = 'subscribers.csv', $selected_ids = null)
 	{
+		// Get filtered subscribers
 		$subscribers = $this->getFilteredSubscribers($id_user);
-		
+
+		// If specific subscribers selected, filter to only those in current results
+		if (!empty($selected_ids)) {
+			$subscribers = array_filter($subscribers, function($sub) use ($selected_ids) {
+				return in_array($sub['id'], $selected_ids);
+			});
+			
+			log_to_file('[exportToCSV] Exporting ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
+		} else {
+			log_to_file('[exportToCSV] Exporting ' . count($subscribers) . ' filtered subscribers');
+		}
+
+		// Check if we have any subscribers
 		if (empty($subscribers)) {
 			log_to_file('[exportToCSV] Нет подписчиков для экспорта');
-			// DON'T exit here - redirect instead
 			return false;
 		}
 		
@@ -1760,13 +1785,14 @@ public function createSubscriber(
 	 * @param object $objVariableManager Variable manager instance
 	 * @param object $objBots Bots instance
 	 * @param int|null $group_id Optional: saved group ID to use instead of session filter
+	 * @param array|null $selected_ids Optional: specific chat_ids to send to (overrides filter)
 	 * @param int|null $id_bot Optional: bot ID (used to derive id_user if not provided)
 	 * @return array ['success' => int, 'failed' => int, 'total' => int]
 	 */
-	public function sendBulkMessage($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $id_bot = null)
+	public function sendBulkMessage($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $selected_ids = null, $id_bot = null)
 	{
 		// If id_user is empty but id_bot is provided, derive id_user from bot
-		if (empty($id_user) && !empty($id_bot)) {
+		if ((empty($id_user) || $id_user == 'action') && !empty($id_bot)) {
 			$bot_info = $objBots->getAllAboutBot($id_bot);
 			if (!empty($bot_info) && isset($bot_info[0]['id_user'])) {
 				$id_user = $bot_info[0]['id_user'];
@@ -1776,7 +1802,7 @@ public function createSubscriber(
 				return ['success' => 0, 'failed' => 0, 'total' => 0];
 			}
 		}
-		
+
 		// Determine filter criteria: use group if provided, otherwise use session
 		$filter_criteria = null;
 		
@@ -1792,9 +1818,20 @@ public function createSubscriber(
 			}
 		}
 		
-		// Get filtered subscribers (uses session filter if $filter_criteria is null)
+		// Always get filtered subscribers first (uses $filter_criteria if provided, else session)
 		$subscribers = $this->getFilteredSubscribers($id_user, $filter_criteria);
 		
+		// If specific subscribers selected, filter to only those in current results
+		if (!empty($selected_ids)) {
+			$subscribers = array_filter($subscribers, function($sub) use ($selected_ids) {
+				return in_array($sub['id'], $selected_ids);
+			});
+			
+			log_to_file('[sendBulkMessage] Sending to ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
+		} else {
+			log_to_file('[sendBulkMessage] Sending to ' . count($subscribers) . ' filtered subscribers');
+		}
+
 		if (empty($subscribers)) {
 			log_to_file('[sendBulkMessage] Нет подписчиков для рассылки');
 			return ['success' => 0, 'failed' => 0, 'total' => 0];

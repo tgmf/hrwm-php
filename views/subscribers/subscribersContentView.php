@@ -219,7 +219,7 @@ echo '<div class="row mt-3">
 ';
 
 // === CURRENT FILTER STATUS ===
-echo '<div class="mb-3 d-flex align-items-center flex-wrap gap-2">';
+echo '<div class="mb-3 d-flex align-items-center flex-wrap gap-2 px-3">';
 
 if (!empty($active_group_name)) {
 	echo '<span class="badge bg-info fs-6 px-3 py-2">📂 Группа: ' . htmlspecialchars($active_group_name) . '</span>';
@@ -318,11 +318,11 @@ function removeToast(toast) {
 	var isAdvancedMode = false;
 	
 	/**
-	 * Check if JSON contains advanced features ($or operator or arrays)
+	 * Check if JSON contains advanced features (\$or operator or arrays)
 	 */
 	function hasAdvancedFeatures(jsonObj) {
-		// Check for $or operator
-		if (jsonObj.hasOwnProperty('$or')) {
+		// Check for \$or operator
+		if (jsonObj.hasOwnProperty('\$or')) {
 			return true;
 		}
     
@@ -769,57 +769,6 @@ function removeToast(toast) {
 	}
 	
 	/**
-	 * Add \"Copy to JSON\" button
-	 */
-	function addCopyButton() {
-		const form = document.getElementById('subscriberFilterForm');
-		if (!form) return;
-		
-		const applyBtn = form.querySelector('button[name=\"apply_json_filter\"]');
-		if (!applyBtn || !applyBtn.parentElement) return;
-		
-		// Create button
-		const copyBtn = document.createElement('button');
-		copyBtn.type = 'button';
-		copyBtn.className = 'btn btn-outline-primary';
-		copyBtn.innerHTML = '📋 Скопировать в JSON';
-		copyBtn.title = 'Обновить JSON-фильтр из текущих значений формы';
-		
-		copyBtn.addEventListener('click', function() {
-			// Don't copy if in advanced mode
-			if (isAdvancedMode) {
-				showNotification('⚠️ Расширенный режим активен. Редактируйте JSON вручную.', 'warning');
-				return;
-			}
-			
-			updateVisibleJsonTextarea();
-			
-			// Scroll to JSON accordion and expand it
-			const jsonAccordion = document.getElementById('jsonQueryCollapse');
-			if (jsonAccordion) {
-				// Expand accordion if collapsed
-				if (!jsonAccordion.classList.contains('show')) {
-					const accordionBtn = document.querySelector('[data-bs-target=\"#jsonQueryCollapse\"]');
-					if (accordionBtn) {
-						accordionBtn.click();
-					}
-				}
-				
-				// Scroll into view
-				setTimeout(function() {
-					jsonAccordion.scrollIntoView({ behavior: 'smooth', block: 'center' });
-				}, 300);
-			}
-			
-			// Show toast notification
-			showNotification('✓ JSON обновлён из текущих фильтров!', 'success');
-		});
-		
-		// Insert button next to Apply
-		applyBtn.parentElement.insertBefore(copyBtn, applyBtn.nextSibling);
-	}
-	
-	/**
 	 * Debounce helper function
 	 */
 	function debounce(func, wait) {
@@ -833,18 +782,16 @@ function removeToast(toast) {
 			}, wait);
 		};
 	}
-	
+
 	// Initialize when DOM is ready
 	if (document.readyState === 'loading') {
 		document.addEventListener('DOMContentLoaded', function() {
 			syncOnLoad();
 			attachListeners();
-			addCopyButton();
 		});
 	} else {
 		syncOnLoad();
 		attachListeners();
-		addCopyButton();
 	}
 	
 })();
@@ -1367,6 +1314,123 @@ echo '
 	</div>
 </div>
 ';
+
+// Script for selection management
+echo "<script>
+(function() {
+
+	// ====================================
+	// SUBSCRIBERS SELECTION LOGIC
+	// ====================================
+
+	// Selection management - initialize from PHP session
+	const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
+	
+	// Initialize Select All checkbox state on page load
+	function initSelectAllCheckbox() {
+		updateSelectAllCheckbox();
+	}
+	
+	// Individual checkbox listeners
+	document.addEventListener('change', function(e) {
+		if (e.target.classList.contains('subscriber-checkbox')) {
+			const subscriberId = parseInt(e.target.value);
+			if (e.target.checked) {
+				selectedSubscribers.add(subscriberId);
+			} else {
+				selectedSubscribers.delete(subscriberId);
+			}
+			updateSelectAllCheckbox();
+		}
+	});
+	
+	// Select All checkbox
+	const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+	if (selectAllCheckbox) {
+		selectAllCheckbox.addEventListener('change', function(e) {
+			const isChecked = e.target.checked;
+			document.querySelectorAll('.subscriber-checkbox').forEach(checkbox => {
+				checkbox.checked = isChecked;
+				const subscriberId = parseInt(checkbox.value);
+				if (isChecked) {
+					selectedSubscribers.add(subscriberId);
+				} else {
+					selectedSubscribers.delete(subscriberId);
+				}
+			});
+			updateSelectAllCheckbox();
+		});
+	}
+	
+	// Update Select All checkbox state (checked/unchecked/indeterminate)
+	function updateSelectAllCheckbox() {
+		if (!selectAllCheckbox) return;
+		
+		const allCheckboxes = document.querySelectorAll('.subscriber-checkbox');
+		const checkedCount = Array.from(allCheckboxes).filter(cb => cb.checked).length;
+		
+		if (checkedCount === 0) {
+			selectAllCheckbox.checked = false;
+			selectAllCheckbox.indeterminate = false;
+		} else if (checkedCount === allCheckboxes.length) {
+			selectAllCheckbox.checked = true;
+			selectAllCheckbox.indeterminate = false;
+		} else {
+			selectAllCheckbox.checked = false;
+			selectAllCheckbox.indeterminate = true;
+		}
+	}
+	
+	// Update session when one of the bulk action modals opens
+	document.addEventListener('show.bs.modal', function(e) {
+		const modalId = e.target.id;
+		
+		// Update session when export or send message modals open
+		if (modalId === 'modalExportCSV' || modalId === 'modalSendMessage') {
+			updateSessionSelections();
+		}
+	});
+	
+	/**
+	 * Update session via AJAX with current checkbox selections
+	 */
+	function updateSessionSelections() {
+		const selectionsArray = Array.from(selectedSubscribers);
+		
+		const formData = new URLSearchParams();
+		formData.append('update_selections', '1');
+		
+		if (selectionsArray.length > 0) {
+			selectionsArray.forEach(id => {
+				formData.append('selected_subscribers[]', id);
+			});
+		}
+		
+		fetch('../../siteRouter.php', {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/x-www-form-urlencoded',
+			},
+			body: formData
+		})
+		.then(response => response.json())
+		.then(data => {
+			console.log('Session updated with ' + data.count + ' selections');
+		})
+		.catch(error => {
+			console.error('Error updating session:', error);
+		});
+	}
+
+	// Initialize when DOM is ready
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initSelectAllCheckbox);
+	} else {
+		initSelectAllCheckbox();
+	}
+
+})();
+</script>";
 
 // Style for custom toast notifications
 echo '<style>
