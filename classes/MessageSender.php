@@ -1,0 +1,340 @@
+<?php
+/**
+ * MESSAGE SENDER - Reusable FSM Block Message Delivery
+ * 
+ * Purpose: Centralize logic for sending FSM block messages with full processing
+ * Used by:
+ *   - cron_bulk_messaging.php
+ *   - trigger_checker.php (future refactor)
+ *   - botIndex.php (future refactor)
+ * 
+ * Benefits:
+ *   - Consistent message sending across platform
+ *   - Handles actions, variables, keyboards, history
+ *   - Reduces code duplication
+ */
+
+class MessageSender extends Base
+{
+    /**
+     * Send FSM block message to user with complete processing pipeline
+     * 
+     * This method replicates the full FSM block execution:
+     * 1. Execute block actions (skip validate, execute after_send after message sent)
+     * 2. Replace variables in message text and keyboard
+     * 3. Update user's FSM state
+     * 4. Send message via Telegram API
+     * 5. Save to fsm_states_history if configured
+     * 
+     * @param array $params Configuration array with keys:
+     *   - chat_id (string): Telegram chat ID
+     *   - id_bot (int): Bot ID
+     *   - id_scenario (int): Scenario ID
+     *   - target_step_key (string): FSM state key to send
+     *   - token (string): Telegram bot token
+     *   - context (array): Variables for replacement
+     *   - objData (Data): Database object
+     *   - objFSM (FSM): FSM state manager
+     *   - objFSMstates (FSM_states): FSM state definitions
+     *   - objTGbot (TGbot): Telegram API wrapper
+     *   - objVariableManager (VariableManager): Variable replacement
+     *   - objSubscribers (Subscribers): Subscriber data
+     *   - objHistory (History): History tracking
+     *   - objBots (Bots): Bot management
+     *   - objScheduleModule (ScheduleModule): Schedule module
+     * 
+     * @return array Result with keys:
+     *   - success (bool): True if sent successfully
+     *   - message_id (int|null): Telegram message ID if success
+     *   - error (string|null): Error message if failed
+     */
+    public function sendFsmBlockMessage($params)
+    {
+        // Extract all parameters
+        extract($params);
+        
+        // ====================================================================
+        // STEP 1: GET TARGET BLOCK DEFINITION
+        // ====================================================================
+        $step_data_array = $objFSMstates->getCurrentStep(
+            $id_scenario,
+            $target_step_key
+        );
+        
+        if (empty($step_data_array)) {
+            return [
+                'success' => false,
+                'message_id' => null,
+                'error' => 'Target block not found: ' . $target_step_key
+            ];
+        }
+        
+        $step = $step_data_array[0];
+        
+        // ====================================================================
+        // STEP 2: FIRST PASS - EXECUTE ACTIONS (SKIP validate AND after_send)
+        // ====================================================================
+        $actions = !empty($step['actions_json'])
+            ? json_decode($step['actions_json'], true)
+            : [];
+        
+        $after_send_actions = [];  // Collect for second pass
+        
+        if (!empty($actions)) {
+            require_once __DIR__ . '/ActionHandler.php';
+            
+            $actionHandler = new ActionHandler(
+                $objData,
+                $objHistory,
+                $objTGbot,
+                $token,
+                $objBots,
+                $objVariableManager,
+                $objScheduleModule
+            );
+            
+            foreach ($actions as $action) {
+                $hook = $action['hook'] ?? 'process';
+                
+                // Save after_send actions for later
+                if ($hook === 'after_send') {
+                    $after_send_actions[] = $action;
+                    continue;
+                }
+                
+                // Skip validate actions - only execute in botIndex on user input
+                if ($hook === 'validate') {
+                    continue;
+                }
+                
+                // Execute all other actions now
+                $functionName = $action['function'] ?? null;
+                
+                if ($functionName && method_exists($actionHandler, $functionName)) {
+                    $params_for_action = [
+                        'chat_id' => $chat_id,
+                        'id_bot' => $id_bot,
+                        'id_scenario' => $id_scenario,
+                        'stepData' => $step,
+                        'params' => $action['params'] ?? [],
+                        'context' => $context
+                    ];
+                    
+                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                    
+                    // Merge action results into context
+                    if (is_array($resultFromAction)) {
+                        $context = array_merge($context, $resultFromAction);
+                    }
+                }
+            }
+        }
+        
+        // ====================================================================
+        // STEP 3: REPLACE VARIABLES IN MESSAGE TEXT
+        // ====================================================================
+        $message_replaced = $objVariableManager->replaceVarsInText(
+            $step,
+            $chat_id,
+            $context,
+            $objSubscribers,
+            $objHistory,
+            $id_bot
+        );
+        
+        // ====================================================================
+        // STEP 4: BUILD KEYBOARD WITH VARIABLE REPLACEMENT
+        // ====================================================================
+        $keyboard_array = !empty($step['keyboard_json'])
+            ? json_decode($step['keyboard_json'], true)
+            : ['inline_keyboard' => []];
+        
+        // ====================================================================
+        // STEP 5: UPDATE USER'S FSM STATE
+        // ====================================================================
+        $objFSM->setCurrentState(
+            $chat_id,
+            $id_bot,
+            $target_step_key,
+            'bulkMessages',  // module_key
+            null,            // module_id
+            null,            // next_step (from block definition)
+            $id_scenario
+        );
+        
+        // ====================================================================
+        // STEP 6: SEND MESSAGE VIA TELEGRAM API
+        // ====================================================================
+        // Sanitize message text to ensure proper UTF-8 encoding
+        $sanitized_message_text = $this->sanitizeForTelegram($message_replaced['message_text']);
+
+        // Sanitize keyboard to ensure all text is UTF-8 safe
+        $keyboard_array = $this->sanitizeKeyboard($keyboard_array);
+
+        // Validate that we have actual text to send
+        if (empty($message_text)) {
+            return [
+                'success' => false,
+                'message_id' => null,
+                'error' => 'Message text is empty after sanitization'
+            ];
+        }
+
+        $sent_message = $objTGbot->sendMessage(
+            $token,
+            $chat_id,
+            $sanitized_message_text,
+            $keyboard_array,
+            ['parse_mode' => 'HTML']
+        );
+        
+        // Check if send was successful
+        if (!$sent_message || !isset($sent_message['result']['message_id'])) {
+            // Log the actual error from Telegram for debugging
+            $error_message = 'Unknown error';
+            if (isset($sent_message['description'])) {
+                $error_message = $sent_message['description'];
+            } elseif (isset($sent_message['error_code'])) {
+                $error_message = 'Error code: ' . $sent_message['error_code'];
+            }
+            return [
+                'success' => false,
+                'message_id' => null,
+                'error' => $error_message . ' | Full response: ' . json_encode($sent_message)
+            ];
+        }
+        
+        $message_id = $sent_message['result']['message_id'];
+        
+        // ====================================================================
+        // STEP 7: SECOND PASS - EXECUTE after_send ACTIONS
+        // ====================================================================
+        if (!empty($after_send_actions) && isset($actionHandler)) {
+            foreach ($after_send_actions as $action) {
+                $functionName = $action['function'] ?? null;
+                
+                if ($functionName && method_exists($actionHandler, $functionName)) {
+                    $params_for_action = [
+                        'chat_id' => $chat_id,
+                        'id_bot' => $id_bot,
+                        'id_scenario' => $id_scenario,
+                        'stepData' => $step,
+                        'params' => $action['params'] ?? [],
+                        'context' => $context,
+                        'sent_message_id' => $message_id
+                    ];
+                    
+                    $actionHandler->{$functionName}($params_for_action);
+                }
+            }
+        }
+        
+        // ====================================================================
+        // STEP 8: SAVE TO HISTORY IF CONFIGURED
+        // ====================================================================
+        // Check scenario settings
+        $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
+        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], 1, 0);
+        $save_all_steps = (!empty($scenario_settings) && $scenario_settings['save_all_steps_to_history'] == 1) ? 1 : 0;
+        
+        // Check if block has saveUserAnswer action
+        $has_save_answer = array_filter($actions, function($a) {
+            return ($a['function'] ?? '') === 'saveUserAnswer';
+        });
+        
+        // Save if globally enabled OR if block explicitly saves answers
+        if ($save_all_steps || !empty($has_save_answer)) {
+            $userState = $objFSM->getCurrentState($chat_id, $id_bot)[0];
+            
+            $historyData = $objHistory->buildHistoryData(
+                null,  // no callback_data (bulk message, not button click)
+                null,  // no user_input_text (bulk message, not user response)
+                $step,
+                $userState,
+                $context['id_user'] ?? null,
+                $id_bot,
+                $id_scenario
+            );
+            
+            $objHistory->saveFsmStep($historyData);
+        }
+        
+        // ====================================================================
+        // STEP 9: UPDATE LAST MESSAGE ID IN FSM SUBSCRIBERS
+        // ====================================================================
+        $objData->Query(
+            'UPDATE fsm_subscribers 
+             SET last_bot_message_id = :msg_id 
+             WHERE chat_id = :chat_id AND id_bot = :id_bot',
+            [
+                'msg_id' => $message_id,
+                'chat_id' => $chat_id,
+                'id_bot' => $id_bot
+            ],
+            0,
+            0
+        );
+        
+        // ====================================================================
+        // SUCCESS!
+        // ====================================================================
+        return [
+            'success' => true,
+            'message_id' => $message_id,
+            'error' => null
+        ];
+    }
+
+    /**
+     * Sanitize text content to ensure proper UTF-8 encoding for Telegram API
+     * Fixes malformed UTF-8 characters that cause "text must be encoded in UTF-8" errors
+     * 
+     * @param string $text The text to sanitize
+     * @return string Sanitized text safe for Telegram API
+     */
+    private function sanitizeForTelegram($text)
+    {
+        if (empty($text)) {
+            return $text;
+        }
+        
+        // Convert to UTF-8 if not already properly encoded
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'auto');
+        }
+        
+        // Remove null bytes and control characters except newlines, tabs, and carriage returns
+        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text);
+        
+        // Fix any remaining encoding issues by re-encoding as UTF-8
+        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
+        
+        // Final cleanup - remove any invalid UTF-8 sequences
+        $text = @iconv('UTF-8', 'UTF-8//IGNORE', $text);
+        
+        return $text ?: ''; // Return empty string if conversion failed
+    }
+
+    /**
+     * Recursively sanitize keyboard array to ensure UTF-8 encoding
+     * 
+     * @param array $keyboard Keyboard array
+     * @return array Sanitized keyboard array
+     */
+    private function sanitizeKeyboard($keyboard)
+    {
+        if (!is_array($keyboard)) {
+            return $keyboard;
+        }
+        
+        foreach ($keyboard as $key => $value) {
+            if (is_string($value)) {
+                $keyboard[$key] = $this->sanitizeForTelegram($value);
+            } elseif (is_array($value)) {
+                $keyboard[$key] = $this->sanitizeKeyboard($value);
+            }
+        }
+        
+        return $keyboard;
+    }
+}
