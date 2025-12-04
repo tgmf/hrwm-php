@@ -924,6 +924,8 @@ public function createSubscriber(
 		
 		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
 			$filter_criteria = $_SESSION['subscribers_filter'];
+		} elseif ($filter_criteria === null) {
+			$filter_criteria = [];
 		}
 		
 		// Use advanced query builder
@@ -976,12 +978,14 @@ public function createSubscriber(
 		$params = ['id_user' => $id_user];
 		$this->paramCounter = 0; // Reset counter for unique param names
 		
-		// Build WHERE conditions recursively
-		$where_condition = $this->buildWhereConditions($filter_criteria, $joins, $params);
-		
 		$where_clauses = ['s.id_user = :id_user'];
-		if (!empty($where_condition)) {
-			$where_clauses[] = $where_condition;
+		
+		// Only build WHERE conditions if we have filter criteria
+		if (!empty($filter_criteria)) {
+			$where_condition = $this->buildWhereConditions($filter_criteria, $joins, $params);
+			if (!empty($where_condition)) {
+				$where_clauses[] = $where_condition;
+			}
 		}
 		
 		return [

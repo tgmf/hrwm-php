@@ -387,6 +387,7 @@ class ActionHandler
     
     public function saveUserAnswer($params_for_action)
     {
+        log_to_file("[Action: saveUserAnswer] Fired." . json_encode($params_for_action));
         if (empty($params_for_action['historyData'])) {
             return false;
         }
