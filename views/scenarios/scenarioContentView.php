@@ -1,14 +1,13 @@
 <?
 // scenarioContentView.php
-// $objView -> viewHeader($col, 'd-flex justify-content-center', $offset, $name, 'h3');
-
-//echo 'name: ' . $name . '<br>';
-//echo 'json_scenario: ' . $json_scenario . '<br>';
-// Переменная $all_available_variables_for_text_editor уже полностью подготовлена в scenarioController.php 
-
 // Формируем структуру данных для JavaScript.
 $modules_data_for_js = array( // Используем синтаксис array()
     // Добавляем наш новый модуль
+    'bulkMessages' => array(
+        'name' => 'Массовая рассылка',
+        // Проверяем, существует ли переменная, перед использованием
+        'items' => isset($available_bulk_messages_for_module) ? $available_bulk_messages_for_module : array()
+    ),
     'schedule' => array(
         'name' => 'Расписание',
         // Проверяем, существует ли переменная, перед использованием
@@ -678,12 +677,7 @@ function addTriggerBlock(x, y) {
     saveAllBlocks();
 }
 
-
-
-
-
-
-// --- [ЕДИНЫЙ И ИСПРАВЛЕННЫЙ ОБРАБОТЧИК] для всех КЛИКОВ внутри списка действий ---
+// --- ЕДИНЫЙ ОБРАБОТЧИК для всех КЛИКОВ внутри списка действий ---
 document.getElementById('actionStackList').addEventListener('click', function(e) {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
@@ -735,11 +729,7 @@ document.getElementById('actionStackList').addEventListener('click', function(e)
     }
 });
 
-
-
-
-
-// --- [ФИНАЛЬНАЯ ВЕРСИЯ] ЕДИНЫЙ ОБРАБОТЧИК ДЛЯ ВСЕХ ИЗМЕНЕНИЙ В ПАРАМЕТРАХ ---
+// --- ЕДИНЫЙ ОБРАБОТЧИК для всех ИЗМЕНЕНИЙ в ПАРАМЕТРАХ ---
 
 // Создаем одну функцию, чтобы не дублировать код
 function handleActionParamChange(event) {
@@ -814,16 +804,12 @@ const actionStackList = document.getElementById('actionStackList');
 actionStackList.addEventListener('input', handleActionParamChange);
 actionStackList.addEventListener('change', handleActionParamChange);
 
-
-
-
-
 // ===================================================================
 // БЛОК 4: ФУНКЦИИ-РЕНДЕРЕРЫ (ОТРИСОВКА ЭЛЕМЕНТОВ)
 // ===================================================================
 
 /**
- * [ИСПРАВЛЕННАЯ ВЕРСИЯ] Создает и добавляет на холст DOM-элемент для любого типа блока.
+ * Создает и добавляет на холст DOM-элемент для любого типа блока.
  * С единой логикой для кнопок удаления и открытия сайдбара.
  */
 function addBlockToDOM(blockData) {
@@ -867,7 +853,6 @@ function addBlockToDOM(blockData) {
         
  case 'router':
             blockEl.classList.add('router-block');
-            // !!! УДАЛЕНА вся логика с `hasDelayedCondition` и `timerIconHtml` !!!
             innerHTML = `
                 <div class="block-inner-container"> 
                     <div class="block-id">
@@ -1020,7 +1005,6 @@ function addBlock(x, y) {
     addBlockToDOM(newBlockData);
     saveAllBlocks();
 }
-
 
 /**
  * Добавляет на холст новый блок-роутер.

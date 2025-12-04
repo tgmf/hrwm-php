@@ -83,6 +83,7 @@ $objScenario->getObjDatabase($objData);
 $objTests->getObjDatabase($objData);  
 $objSchedules->getObjDatabase($objData);
 $objVariableRegistry->getObjDatabase($objData);
+$objBulkMessagesModule->getObjDatabase($objData);
 
 // ПОЛУЧАЕМ ЕДИНЫЙ СПИСОК ВСЕХ ПЕРЕМЕННЫХ ИЗ ОДНОГО ИСТОЧНИКА
 $all_variables = VariableRegistry::getAvailableVariables();
@@ -109,16 +110,16 @@ $variables_json = json_encode($variables_for_text_editor, JSON_UNESCAPED_UNICODE
 $id_scenario_to_edit = $objScenario->getActiveScenario($id_user);
 
 // Готовим данные для модулей
-$available_schedules_for_module = array(); // Используем array() вместо [] для совместимости
-$available_tests_for_module = array();
+$available_schedules_for_module = [];
+$available_tests_for_module = [];
+$available_bulk_messages_modules = [];
 
 // Готовим данные для ДЕЙСТВИЙ (actions)
 // Нам нужны ВСЕ расписания этого пользователя, чтобы он мог выбрать любое в роутере.
 // Используем ваш существующий метод, который получает все расписания по id_user.
 $schedules_for_actions_from_db = $objSchedules->getSchedulesForUser($id_user);
-//print_r($schedules_for_actions_from_db);
 
-$all_schedules_for_actions = array(); // Инициализируем пустой массив
+$all_schedules_for_actions = []; // Инициализируем пустой массив
 
 // Преобразуем массив в нужный нам формат "id" => "name"
 if (!empty($schedules_for_actions_from_db)) {
@@ -137,6 +138,16 @@ if (!empty($id_scenario_to_edit)) {
         foreach ($schedules_from_db as $schedule_item) {
             $available_schedules_for_module[$schedule_item['id']] = $schedule_item['name'];
         }
+    }
+}
+
+// === BULK MESSAGES FOR MODULE BLOCKS ===
+$all_bulk_campaigns = $objBulkMessagesModule->getAllCampaigns($id_user);
+
+$available_bulk_messages_for_module = array();
+if (!empty($all_bulk_campaigns)) {
+    foreach ($all_bulk_campaigns as $campaign) {
+        $available_bulk_messages_for_module[$campaign['id']] = $campaign['name'];
     }
 }
 
