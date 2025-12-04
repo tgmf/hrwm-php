@@ -1,5 +1,5 @@
 <?php
-// getCampaign.php - AJAX endpoint for getting campaign data
+// getCampaign.php - AJAX endpoint for fetching campaign data
 header('Content-Type: application/json; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');
@@ -11,18 +11,18 @@ $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $_SESSION['id_user'];
 $objBulkMessagesModule->getObjDatabase($objData);
 
-$campaign_id = isset($_GET['id']) ? $_GET['id'] : null;
+$campaign_id = $_GET['id'] ?? null;
 
 if (empty($campaign_id)) {
     echo json_encode(['success' => false, 'message' => 'Campaign ID not provided']);
     exit;
 }
 
-$campaign = $objBulkMessagesModule->getCampaign($campaign_id, $id_user);
+$campaign_result = $objBulkMessagesModule->getCampaign($campaign_id, $id_user);
 
-if (empty($campaign)) {
+if (empty($campaign_result)) {
     echo json_encode(['success' => false, 'message' => 'Campaign not found']);
     exit;
 }
 
-echo json_encode(['success' => true, 'campaign' => $campaign]);
+echo json_encode(['success' => true, 'campaign' => $campaign_result[0]]);

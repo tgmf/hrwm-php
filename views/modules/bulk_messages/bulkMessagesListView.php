@@ -21,9 +21,10 @@
                     <button class='btn btn-primary' data-bs-toggle='modal' data-bs-target='#createCampaignModal'>
                         <i class='bi bi-plus-circle'></i> Создать рассылку
                     </button>
-            </div>
+                </div>
+
                 <?php if (empty($campaignsList)): ?>
-                    <div class='alert alert-info'>
+                    <div class='alert alert-info m-3'>
                         <i class='bi bi-info-circle'></i> У вас пока нет созданных рассылок. Нажмите кнопку выше, чтобы создать первую.
                     </div>
                 <?php else: ?>
@@ -44,8 +45,19 @@
                             <tbody>
                                 <?php foreach ($campaignsList as $campaign): ?>
                                     <?php
+                                    // Get execution status from pre-loaded array
+                                    $exec_status = $execution_statuses[$campaign['id']] ?? [
+                                        'ready_count' => 0,
+                                        'processing_count' => 0,
+                                        'completed_count' => 0,
+                                        'failed_count' => 0
+                                    ];
+                                    
+                                    $has_processing = ($exec_status['processing_count'] > 0);
+                                    $has_ready = ($exec_status['ready_count'] > 0);
                                     $is_activated = $campaign['execution_count'] > 0;
-                                    $row_class = $is_activated ? 'table-success' : '';
+                                    
+                                    $row_class = ($has_ready || $has_processing) ? 'table-warning' : '';
                                     $send_type_badge = $campaign['send_type'] === 'immediate' ? 'bg-success' : 'bg-info';
                                     $send_type_text = $campaign['send_type'] === 'immediate' ? 'Немедленно' : 'По расписанию';
                                     ?>
@@ -64,44 +76,81 @@
                                         </td>
                                         <td>
                                             <?php if ($is_activated): ?>
-                                                <span class='badge bg-success'><?php echo $campaign['execution_count']; ?></span>
+                                                <span class='badge bg-secondary'><?php echo $campaign['execution_count']; ?></span>
+                                                
+                                                <?php if ($exec_status['ready_count'] > 0): ?>
+                                                    <span class='badge bg-warning' title='Ожидают отправки'><?php echo $exec_status['ready_count']; ?> ⏳</span>
+                                                <?php endif; ?>
+                                                
+                                                <?php if ($exec_status['processing_count'] > 0): ?>
+                                                    <span class='badge bg-info' title='Отправляются'><?php echo $exec_status['processing_count']; ?> 📤</span>
+                                                <?php endif; ?>
+                                                
+                                                <?php if ($exec_status['completed_count'] > 0): ?>
+                                                    <span class='badge bg-success' title='Завершено'><?php echo $exec_status['completed_count']; ?> ✅</span>
+                                                <?php endif; ?>
+                                                
+                                                <?php if ($exec_status['failed_count'] > 0): ?>
+                                                    <span class='badge bg-danger' title='Ошибки'><?php echo $exec_status['failed_count']; ?> ❌</span>
+                                                <?php endif; ?>
+                                                
+                                                <button class='btn btn-sm btn-link refresh-executions-btn' 
+                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                        title='Обновить статус'
+                                                        style='padding: 0; margin-left: 5px;'>
+                                                    <i class='fa-solid fa-refresh'></i>
+                                                </button>
                                             <?php else: ?>
                                                 <span class='badge bg-secondary'>Не активирована</span>
                                             <?php endif; ?>
                                         </td>
                                         <td><?php echo date('d.m.Y H:i', strtotime($campaign['created_at'])); ?></td>
                                         <td>
-                                            <?php if (!$is_activated): ?>
-                                                <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
+                                            <!-- Edit button - disabled ONLY if actively processing -->
+                                            <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
+                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                    title='<?php echo $has_processing ? "Нельзя редактировать во время отправки" : "Редактировать"; ?>'
+                                                    <?php echo $has_processing ? 'disabled' : ''; ?>>
+                                                <i class='fa-solid fa-edit'></i>
+                                            </button>
+                                            
+                                            <!-- Activate/Deactivate button -->
+                                            <?php if ($has_ready || $has_processing): ?>
+                                                <!-- Campaign is active - show Deactivate button -->
+                                                <button class='btn btn-warning btn-sm deactivate-campaign-btn' 
                                                         data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                        title='Редактировать'>
-                                                    <i class='fa-solid fa-edit'></i>
-                                                </button>
-                                                <button class='btn btn-success btn-sm activate-campaign-btn' 
-                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                        title='Активировать рассылку'>
-                                                    <i class='fa-solid fa-rocket'></i>
-                                                </button>
-                                                <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
-                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                        title='Удалить'>
-                                                    <i class='fa-solid fa-trash'></i>
+                                                        title='<?php echo $has_processing ? "Нельзя отменить отправку" : "Отменить запланированную отправку"; ?>'
+                                                        <?php echo $has_processing ? 'disabled' : ''; ?>>
+                                                    <i class='fa-solid fa-ban'></i>
                                                 </button>
                                             <?php else: ?>
-                                                <button class='btn btn-info btn-sm view-status-btn' 
+                                                <!-- Campaign is inactive - show Activate/Reactivate button -->
+                                                <?php 
+                                                $has_history = $is_activated; // has any executions
+                                                $button_text = $has_history ? 'Повторить' : 'Активировать';
+                                                $button_title = $has_history ? 'Повторить рассылку с новыми выполнениями' : 'Активировать рассылку';
+                                                ?>
+                                                <button class='btn btn-success btn-sm activate-campaign-btn' 
                                                         data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                        title='Смотреть статус'>
-                                                    <i class='fa-solid fa-chart-bar'></i> Статус
+                                                        title='<?php echo $button_title; ?>'>
+                                                    <i class='fa-solid fa-rocket'></i>
                                                 </button>
                                             <?php endif; ?>
-                                    </td>
+                                            
+                                            <!-- Delete button - disabled ONLY if actively processing -->
+                                            <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
+                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                    title='<?php echo $has_processing ? "Нельзя удалить во время отправки" : "Удалить"; ?>'
+                                                    <?php echo $has_processing ? 'disabled' : ''; ?>>
+                                                <i class='fa-solid fa-trash'></i>
+                                            </button>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
                         </table>
                     </div>
                 <?php endif; ?>
-                </div>
             </div>
         </div>
     </div>
@@ -332,7 +381,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const campaignRow = document.getElementById('campaign-row-' + campaignId);
             const campaignName = campaignRow.querySelector('strong').textContent.trim();
             
-            if (confirm(`Вы уверены, что хотите удалить рассылку "${campaignName}"?\n\nЭто действие необратимо.`)) {
+            if (confirm(`Вы уверены, что хотите удалить рассылку "${campaignName}"?\n\nЗапланированные отправки будут отменены. Историю завершенных отправок сохраним.`)) {
                 campaignRow.style.opacity = '0.5';
                 
                 fetch('../../../processing/bulk_messages/deleteCampaign.php', {
@@ -363,7 +412,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const campaignRow = document.getElementById('campaign-row-' + campaignId);
             const campaignName = campaignRow.querySelector('strong').textContent.trim();
             
-            if (confirm(`Активировать рассылку "${campaignName}"?\n\nПосле активации рассылка будет отправлена согласно расписанию. Отменить активацию будет невозможно.`)) {
+            if (confirm(`Активировать рассылку "${campaignName}"?\n\nПосле активации рассылка будет отправлена согласно расписанию.`)) {
                 button.disabled = true;
                 button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
                 
@@ -389,6 +438,83 @@ document.addEventListener('DOMContentLoaded', function() {
                     button.innerHTML = '<i class="fa-solid fa-rocket"></i>';
                 });
             }
+        });
+    });
+
+    // Deactivate campaign button
+    document.querySelectorAll('.deactivate-campaign-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const campaignId = this.dataset.campaignId;
+            const campaignRow = document.getElementById('campaign-row-' + campaignId);
+            const campaignName = campaignRow.querySelector('strong').textContent.trim();
+            
+            if (confirm(`Отменить рассылку "${campaignName}"?\n\nВсе запланированные отправки будут удалены. Вы сможете снова активировать рассылку позже.`)) {
+                button.disabled = true;
+                button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+                
+                fetch('../../../processing/bulk_messages/deactivateCampaign.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ campaign_id: campaignId })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('Рассылка отменена');
+                        location.reload();
+                    } else {
+                        alert('Ошибка: ' + data.error);
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fa-solid fa-ban"></i>';
+                    }
+                })
+                .catch(err => {
+                    alert('Произошла сетевая ошибка');
+                    button.disabled = false;
+                    button.innerHTML = '<i class="fa-solid fa-ban"></i>';
+                });
+            }
+        });
+    });
+
+    // Refresh executions button
+    document.querySelectorAll('.refresh-executions-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const campaignId = this.dataset.campaignId;
+            const icon = this.querySelector('i');
+            
+            // Show spinning animation
+            icon.classList.add('fa-spin');
+            
+            // Fetch updated execution status
+            fetch('../../../processing/bulk_messages/getExecutionStatus.php?campaign_id=' + campaignId)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        const statusText = `Выполнений: ${data.execution_count}\n` +
+                                          `• Ожидание: ${data.ready_count}\n` +
+                                          `• Выполняется: ${data.processing_count}\n` +
+                                          `• Завершено: ${data.completed_count}\n` +
+                                          `• Ошибки: ${data.failed_count}`;
+                        
+                        alert(statusText);
+                        
+                        // Reload page if status changed significantly
+                        if (data.status_changed) {
+                            location.reload();
+                        }
+                    } else {
+                        alert('Ошибка загрузки статуса: ' + data.error);
+                    }
+                })
+                .catch(err => {
+                    alert('Произошла сетевая ошибка');
+                    console.error(err);
+                })
+                .finally(() => {
+                    // Stop spinning animation
+                    icon.classList.remove('fa-spin');
+                });
         });
     });
 });

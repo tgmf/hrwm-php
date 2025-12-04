@@ -25,7 +25,7 @@ class BulkMessagesModule extends Base
     }
     
     /**
-     * Get all campaigns for user
+     * Get all campaigns for user (exclude soft-deleted)
      */
     public function getAllCampaigns($id_user)
     {
@@ -42,6 +42,7 @@ class BulkMessagesModule extends Base
             FROM {$this->tableBulkMessages} bm
             LEFT JOIN subscriber_groups sg ON bm.group_id = sg.id
             WHERE bm.id_user = :id_user
+            AND bm.deleted_at IS NULL
             ORDER BY bm.created_at DESC
         ";
         
@@ -52,7 +53,7 @@ class BulkMessagesModule extends Base
     }
     
     /**
-     * Get single campaign by ID
+     * Get single campaign by ID (exclude soft-deleted)
      */
     public function getCampaign($id, $id_user)
     {
@@ -67,14 +68,17 @@ class BulkMessagesModule extends Base
                 sg.filter_criteria
             FROM {$this->tableBulkMessages} bm
             LEFT JOIN subscriber_groups sg ON bm.group_id = sg.id
-            WHERE bm.id = :id AND bm.id_user = :id_user
+            WHERE bm.id = :id 
+            AND bm.id_user = :id_user
+            AND bm.deleted_at IS NULL
             LIMIT 1
         ";
         
         $params = ['id' => $id, 'id_user' => $id_user];
         $res = $this->objDatabase->Query($query, $params, 1, 0);
         
-        return empty($res) ? '' : $res;
+        // Return single row or empty string
+        return empty($res) ? [] : $res[0];
     }
     
     /**
@@ -92,10 +96,8 @@ class BulkMessagesModule extends Base
         }
         
         // If scheduled, validate date/time
-        if ($send_type === 'scheduled') {
-            if (empty($scheduled_date) || empty($scheduled_time)) {
-                return false;
-            }
+        if ($send_type === 'scheduled' && (empty($scheduled_date) || empty($scheduled_time))) {
+            return false;
         }
         
         $query = "
@@ -118,7 +120,9 @@ class BulkMessagesModule extends Base
     }
     
     /**
-     * Update campaign (only if not activated yet)
+     * Update campaign
+     * If campaign has ready executions, they will be cancelled first
+     * Cannot edit if campaign has processing executions
      */
     public function updateCampaign($id, $id_user, $name, $group_id, $send_type, $scheduled_date = null, $scheduled_time = null)
     {
@@ -126,19 +130,35 @@ class BulkMessagesModule extends Base
             return false;
         }
         
-        // Check if campaign has executions (activated)
+        // Check if campaign has processing executions
         $check_query = "
             SELECT COUNT(*) as exec_count 
             FROM {$this->tableExecutions}
             WHERE id_bulk_messages = :id
+            AND status = 'processing'
         ";
         $check_result = $this->objDatabase->Query($check_query, ['id' => $id], 1, 0);
         
         if (!empty($check_result) && $check_result['exec_count'] > 0) {
-            // Campaign already activated - cannot edit
+            // Campaign is actively sending - cannot edit
             return false;
         }
         
+        // If campaign has READY executions, cancel them first
+        $ready_check = "
+            SELECT COUNT(*) as ready_count 
+            FROM {$this->tableExecutions}
+            WHERE id_bulk_messages = :id
+            AND status = 'ready'
+        ";
+        $ready_result = $this->objDatabase->Query($ready_check, ['id' => $id], 1, 0);
+        
+        if (!empty($ready_result) && $ready_result['ready_count'] > 0) {
+            // Auto-deactivate: cancel ready executions
+            $this->deactivateCampaign($id, $id_user);
+        }
+        
+        // Now update the campaign
         $query = "
             UPDATE {$this->tableBulkMessages}
             SET 
@@ -165,7 +185,10 @@ class BulkMessagesModule extends Base
     }
     
     /**
-     * Delete campaign (only if not activated)
+     * Delete campaign (soft delete)
+     * - Deletes ready executions (they haven't started yet)
+     * - Keeps processing/completed/failed executions (historical data)
+     * - Cannot delete if campaign is actively processing
      */
     public function deleteCampaign($id, $id_user)
     {
@@ -173,21 +196,32 @@ class BulkMessagesModule extends Base
             return false;
         }
         
-        // Check if campaign has executions
+        // Check if campaign has processing executions
         $check_query = "
             SELECT COUNT(*) as exec_count 
             FROM {$this->tableExecutions}
             WHERE id_bulk_messages = :id
+            AND status = 'processing'
         ";
         $check_result = $this->objDatabase->Query($check_query, ['id' => $id], 1, 0);
         
         if (!empty($check_result) && $check_result['exec_count'] > 0) {
-            // Campaign has executions - cannot delete
+            // Campaign is actively processing - cannot delete
             return false;
         }
         
+        // Delete READY executions (not yet started - no historical value)
+        $delete_ready = "
+            DELETE FROM {$this->tableExecutions}
+            WHERE id_bulk_messages = :id
+            AND status = 'ready'
+        ";
+        $this->objDatabase->Query($delete_ready, ['id' => $id], 0, 0);
+        
+        // Soft delete the campaign (keeps completed/failed executions for history)
         $query = "
-            DELETE FROM {$this->tableBulkMessages}
+            UPDATE {$this->tableBulkMessages}
+            SET deleted_at = NOW()
             WHERE id = :id AND id_user = :id_user
         ";
         
@@ -196,9 +230,32 @@ class BulkMessagesModule extends Base
     }
     
     /**
-     * Check if campaign is activated (has executions)
+     * Check if campaign has ACTIVE executions (ready or processing)
+     * Returns true if campaign is currently active/queued
+     * Returns false if never activated OR all executions completed/failed
      */
-    public function isActivated($id)
+    public function hasActiveExecutions($id)
+    {
+        if (empty($id)) {
+            return false;
+        }
+        
+        $query = "
+            SELECT COUNT(*) as active_count
+            FROM {$this->tableExecutions}
+            WHERE id_bulk_messages = :id
+            AND status IN ('ready', 'processing')
+        ";
+        
+        $result = $this->objDatabase->Query($query, ['id' => $id], 1, 0);
+        return !empty($result) && $result['active_count'] > 0;
+    }
+
+    /**
+     * Check if campaign was EVER activated (has any executions)
+     * Used for UI differentiation: "Activate" vs "Re-activate"
+     */
+    public function hasExecutions($id)
     {
         if (empty($id)) {
             return false;
@@ -226,21 +283,20 @@ class BulkMessagesModule extends Base
     public function activateCampaign($id_bulk_messages, $id_user, $objBots, $objSubscribers)
     {
         // Get campaign
-        $campaign_result = $this->getCampaign($id_bulk_messages, $id_user);
+        $campaign = $this->getCampaign($id_bulk_messages, $id_user);
         
-        if (empty($campaign_result)) {
+        if (empty($campaign)) {
             return ['success' => false, 'error' => 'Campaign not found'];
         }
-        
-        // Extract campaign from result (Query returns array with object at [0])
-        $campaign = $campaign_result[0];
-        
-        // Check if already activated
-        if ($this->isActivated($id_bulk_messages)) {
-            return ['success' => false, 'error' => 'Campaign already activated'];
+
+        if ($this->hasActiveExecutions($id_bulk_messages)) {
+            return [
+                'success' => false, 
+                'error' => 'Campaign already has active executions. Please wait or cancel them first.'
+            ];
         }
         
-        // Find all scenario connections
+        // Find all scenario connections (exclude deleted campaigns)
         $sql_connections = "
             SELECT 
                 fs.id_scenario,
@@ -250,9 +306,11 @@ class BulkMessagesModule extends Base
                 s.id_bot
             FROM fsm_states fs
             JOIN scenarios s ON fs.id_scenario = s.id_scenario
+            JOIN {$this->tableBulkMessages} bm ON fs.next_module_id = bm.id
             WHERE fs.module_key = 'bulkMessages'
             AND fs.next_module_id = :id_bulk_messages
             AND s.status IN ('Active', 'Подключен')
+            AND bm.deleted_at IS NULL
         ";
         
         $connections = $this->objDatabase->Query($sql_connections, [
@@ -332,6 +390,38 @@ class BulkMessagesModule extends Base
             'message' => "Campaign activated! Created {$executions_created} execution(s) for {$total_recipients} recipient(s).",
             'executions' => $executions_created,
             'recipients' => $total_recipients
+        ];
+    }
+
+    /**
+     * Deactivate campaign - cancel all ready executions
+     * (Does NOT cancel processing executions - those are mid-flight)
+     * 
+     * @param int $id_bulk_messages Campaign ID
+     * @param int $id_user User ID (for security)
+     * @return array Result with success/error
+     */
+    public function deactivateCampaign($id_bulk_messages, $id_user)
+    {
+        // Verify ownership
+        $campaign = $this->getCampaign($id_bulk_messages, $id_user);
+        
+        if (empty($campaign)) {
+            return ['success' => false, 'error' => 'Campaign not found'];
+        }
+        
+        // Delete only ready executions (and their recipients via CASCADE)
+        $sql = "
+            DELETE FROM {$this->tableExecutions}
+            WHERE id_bulk_messages = :id
+            AND status = 'ready'
+        ";
+        
+        $this->objDatabase->Query($sql, ['id' => $id_bulk_messages], 0, 0);
+        
+        return [
+            'success' => true,
+            'message' => 'Ready executions cancelled. Campaign is now inactive.'
         ];
     }
 

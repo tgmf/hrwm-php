@@ -64,7 +64,7 @@ if (isset($_POST['update_campaign'])) {
         );
         
         if ($result === false) {
-            $objToasts->insertToast($id_user, 'Невозможно редактировать активированную рассылку', 'danger');
+            $objToasts->insertToast($id_user, 'Невозможно редактировать рассылку во время отправки', 'danger');
         } else {
             $objToasts->insertToast($id_user, 'Рассылка успешно обновлена', 'success');
         }

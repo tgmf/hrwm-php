@@ -1,5 +1,5 @@
 <?php
-// deleteCampaign.php - AJAX endpoint for deleting campaign
+// deleteCampaign.php - AJAX endpoint for deleting campaign (soft delete)
 header('Content-Type: application/json; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');
@@ -22,7 +22,7 @@ if (empty($campaign_id)) {
 $result = $objBulkMessagesModule->deleteCampaign($campaign_id, $id_user);
 
 if ($result === false) {
-    echo json_encode(['success' => false, 'message' => 'Cannot delete activated campaign']);
+    echo json_encode(['success' => false, 'message' => 'Cannot delete campaign while actively processing']);
     exit;
 }
 
