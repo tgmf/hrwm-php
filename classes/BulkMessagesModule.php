@@ -226,11 +226,14 @@ class BulkMessagesModule extends Base
     public function activateCampaign($id_bulk_messages, $id_user, $objBots, $objSubscribers)
     {
         // Get campaign
-        $campaign = $this->getCampaign($id_bulk_messages, $id_user);
+        $campaign_result = $this->getCampaign($id_bulk_messages, $id_user);
         
-        if (empty($campaign)) {
+        if (empty($campaign_result)) {
             return ['success' => false, 'error' => 'Campaign not found'];
         }
+        
+        // Extract campaign from result (Query returns array with object at [0])
+        $campaign = $campaign_result[0];
         
         // Check if already activated
         if ($this->isActivated($id_bulk_messages)) {
@@ -243,12 +246,13 @@ class BulkMessagesModule extends Base
                 fs.id_scenario,
                 fs.state_key as module_state_key,
                 fs.next_state as target_step_key,
+                fs.next_module_id,
                 s.id_bot
             FROM fsm_states fs
             JOIN scenarios s ON fs.id_scenario = s.id_scenario
             WHERE fs.module_key = 'bulkMessages'
             AND fs.next_module_id = :id_bulk_messages
-            AND s.status = 'Active'
+            AND s.status IN ('Active', 'Подключен')
         ";
         
         $connections = $this->objDatabase->Query($sql_connections, [
@@ -278,7 +282,7 @@ class BulkMessagesModule extends Base
             
             // Get subscribers from group, filtered by this bot
             $subscribers = $this->getSubscribersForBot(
-                $campaign['group_id'],
+                $campaign->group_id,
                 $id_user,
                 $id_bot,
                 $objSubscribers
@@ -290,9 +294,9 @@ class BulkMessagesModule extends Base
             
             // Calculate scheduled_datetime in UTC
             $scheduled_datetime_utc = $this->calculateScheduledDatetimeUTC(
-                $campaign['send_type'],
-                $campaign['scheduled_date'],
-                $campaign['scheduled_time'],
+                $campaign->send_type,
+                $campaign->scheduled_date,
+                $campaign->scheduled_time,
                 $id_bot,
                 $objBots
             );
@@ -345,11 +349,14 @@ class BulkMessagesModule extends Base
         
         // Parse filter criteria and add bot filter
         $filter_criteria = json_decode($group['filter_criteria'], true);
+        if (!is_array($filter_criteria)) {
+            $filter_criteria = [];
+        }
         
         // Force filter by this specific bot
         $filter_criteria['id_bot'] = $id_bot;
         
-        // Get filtered subscribers
+        // Use existing Subscribers method to get filtered subscribers
         $subscribers = $objSubscribers->getFilteredSubscribers($id_user, $filter_criteria);
         
         return empty($subscribers) ? [] : $subscribers;
