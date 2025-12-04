@@ -158,12 +158,13 @@ if (isset($_POST['update_selections'])) {
 	if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
 		$_SESSION['selected_subscribers'] = array_map('intval', $_POST['selected_subscribers']);
 		$count = count($_SESSION['selected_subscribers']);
-		echo json_encode(['success' => true, 'count' => $count]);
 	} else {
 		// No selections - clear session
 		unset($_SESSION['selected_subscribers']);
-		echo json_encode(['success' => true, 'count' => 0]);
+		$count = 0;
 	}
+	
+	echo json_encode(['success' => true, 'count' => $count]);
 	exit;
 }
 

@@ -84,47 +84,70 @@ $loadGroupContent .= '</div>';
 // === EXPORT CSV MODAL CONTENT ===
 $selection_count = count($_SESSION['selected_subscribers'] ?? []);
 $has_selections = $selection_count > 0;
-if ($has_selections) {
-	$exportContent = '
-	<p>Экспортировать список подписчиков в CSV файл?</p>
-	<div class="alert alert-success mb-3">
-		<strong>✓ Будет экспортировано ' . $selection_count . ' выбранных подписчиков</strong>
+// if ($has_selections) {
+// 	$exportContent = '
+// 	<p>Экспортировать список подписчиков в CSV файл?</p>
+// 	<div class="alert alert-success mb-3">
+// 		<strong>✓ Будет экспортировано ' . $selection_count . ' выбранных подписчиков</strong>
+// 	</div>
+// 	<p class="text-muted">Всего в фильтре: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
+// 	<p class="text-muted small">💡 Чтобы экспортировать всех, снимите выделение (уберите галочку "Все") перед экспортом.</p>
+// 	';
+// } else {
+// 	$exportContent = '
+// 	<p>Экспортировать список подписчиков в CSV файл?</p>
+// 	<p class="text-muted">Будет экспортировано записей: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
+// 	<p class="text-muted small">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для экспорта только выбранных подписчиков.</p>
+// 	';
+// }
+
+$exportContent = '
+<div class="text-center text-muted">
+	<div class="spinner-border spinner-border-sm" role="status">
+		<span class="visually-hidden">Загрузка...</span>
 	</div>
-	<p class="text-muted">Всего в фильтре: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
-	<p class="text-muted small">💡 Чтобы экспортировать всех, снимите выделение (уберите галочку "Все") перед экспортом.</p>
-	';
-} else {
-	$exportContent = '
-	<p>Экспортировать список подписчиков в CSV файл?</p>
-	<p class="text-muted">Будет экспортировано записей: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
-	<p class="text-muted small">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для экспорта только выбранных подписчиков.</p>
-	';
-}
+	<p class="mt-2">Загрузка...</p>
+</div>
+';
 
 // === SEND MESSAGE MODAL CONTENT ===
+
+// $sendMessageContent = '
+// <div class="mb-3">
+// 	<label class="form-label">Сообщение <span class="text-danger">*</span></label>
+// 	<textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}" form="send_bulk_message"></textarea>
+// 	<small class="form-text text-muted">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
+// </div>';
+// if ($has_selections) {
+// 	$sendMessageContent .= 	'
+// 	<div class="alert alert-success">
+// 		<strong>✓ Сообщение будет отправлено ' . $selection_count . ' выбранным подписчикам</strong>
+// 	</div>
+// 	<p class="text-muted">Всего в фильтре: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
+// 	';
+// } else {
+// 	$sendMessageContent .= '
+// 	<div class="alert alert-warning">
+// 		<strong>Внимание!</strong> Сообщение будет отправлено всем подписчикам из текущего фильтра (' . $CountAllSubscribersByFiltStatus . ' чел.)
+// 	</div>
+// 	<p class="text-muted small">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для отправки только выбранным подписчикам.</p>
+// 	';
+// }
 
 $sendMessageContent = '
 <div class="mb-3">
 	<label class="form-label">Сообщение <span class="text-danger">*</span></label>
 	<textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}" form="send_bulk_message"></textarea>
 	<small class="form-text text-muted">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
-</div>';
-if ($has_selections) {
-	$sendMessageContent .= 	'
-	<div class="alert alert-success">
-		<strong>✓ Сообщение будет отправлено ' . $selection_count . ' выбранным подписчикам</strong>
+</div>
+<div class="text-center text-muted">
+	<div class="spinner-border spinner-border-sm" role="status">
+		<span class="visually-hidden">Загрузка...</span>
 	</div>
-	<p class="text-muted">Всего в фильтре: <strong>' . $CountAllSubscribersByFiltStatus . '</strong></p>
-	';
-} else {
-	$sendMessageContent .= '
-	<div class="alert alert-warning">
-		<strong>Внимание!</strong> Сообщение будет отправлено всем подписчикам из текущего фильтра (' . $CountAllSubscribersByFiltStatus . ' чел.)
-	</div>
-	<p class="text-muted small">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для отправки только выбранным подписчикам.</p>
-	';
-}
-echo 'console.log("selections are:");';
+	<p class="mt-2">Загрузка...</p>
+</div>
+';
+
 // === MODAL BUTTONS ===
 $objView->view_modal_buttons(
 	['💾 Сохранить группу', '📂 Загрузить группу', '📤 Экспорт CSV', '✉️ Отправить сообщение'],

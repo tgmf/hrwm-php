@@ -1326,6 +1326,9 @@ echo "<script>
 	// Selection management - initialize from PHP session
 	const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
 	
+	// Total filtered count from PHP
+	const totalFilteredCount =" . $CountAllSubscribersByFiltStatus . ";
+
 	// Debounce timer
 	let syncTimeout = null;
 
@@ -1414,7 +1417,9 @@ echo "<script>
 				clearTimeout(syncTimeout);
 				syncTimeout = null;
 			}
-			updateSessionSelections();
+			updateSessionSelections().then(function(data) {
+				updateModalContent(modalId, data.count);
+			});
 		}
 	});
 	
@@ -1433,7 +1438,7 @@ echo "<script>
 			});
 		}
 		
-		fetch('../../siteRouter.php', {
+		return fetch('../../siteRouter.php', {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/x-www-form-urlencoded',
@@ -1443,10 +1448,71 @@ echo "<script>
 		.then(response => response.json())
 		.then(data => {
 			console.log('Session updated with ' + data.count + ' selections');
+			return data; // Return for chaining
 		})
 		.catch(error => {
 			console.error('Error updating session:', error);
+			return { count: 0 };
 		});
+	}
+	
+	/**
+	 * Update modal content with current selection count
+	 */
+	function updateModalContent(modalId, selectionCount) {
+		const modal = document.getElementById(modalId);
+		if (!modal) return;
+		
+		const modalBody = modal.querySelector('.modal-body');
+		if (!modalBody) return;
+		
+		if (modalId === 'modalExportCSV') {
+			if (selectionCount > 0) {
+				modalBody.innerHTML = `
+					<div class=\"alert alert-success mb-3\">
+						<strong>✓ Будет экспортировано \${selectionCount} выбранных подписчиков</strong>
+					</div>
+					<p class=\"text-muted\">Всего в фильтре: <strong>\${totalFilteredCount}</strong></p>
+					<p class=\"text-muted small\">💡 Чтобы экспортировать всех, снимите выделение (уберите галочку \"Выбрать все\") перед экспортом.</p>
+				`;
+			} else {
+				modalBody.innerHTML = `
+					<p>Экспортировать список подписчиков в CSV файл?</p>
+					<p class=\"text-muted\">Будет экспортировано записей: <strong>\${totalFilteredCount}</strong></p>
+					<p class=\"text-muted small\">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для экспорта только выбранных подписчиков.</p>
+				`;
+			}
+		} else if (modalId === 'modalSendMessage') {
+			// Preserve the textarea value if it exists
+			const existingTextarea = modalBody.querySelector('textarea[name=\"message_template\"]');
+			const textareaValue = existingTextarea ? existingTextarea.value : '';
+			
+			if (selectionCount > 0) {
+				modalBody.innerHTML = `
+					<div class=\"mb-3\">
+						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
+						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_message\">\${textareaValue}</textarea>
+						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
+					</div>
+					<div class=\"alert alert-success\">
+						<strong>✓ Сообщение будет отправлено \${selectionCount} выбранным подписчикам</strong>
+					</div>
+					<p class=\"text-muted small\">Всего в фильтре: \${totalFilteredCount} чел.</p>
+				`;
+			} else {
+				modalBody.innerHTML = `
+					<div class=\"mb-3\">
+						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
+						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_message\">\${textareaValue}</textarea>
+						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
+					</div>
+					<div class=\"alert alert-warning\">
+						<strong>Внимание!</strong> Сообщение будет отправлено всем подписчикам из текущего фильтра (\${totalFilteredCount} чел.)
+					</div>
+					<p class=\"text-muted small\">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для отправки только выбранным подписчикам.</p>
+				`;
+			}
+		}
 	}
 
 	// Initialize when DOM is ready
