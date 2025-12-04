@@ -169,7 +169,7 @@ if (isset($_POST['update_selections'])) {
 }
 
 // ОТПРАВИТЬ МАССОВОЕ СООБЩЕНИЕ
-if (isset($_POST['send_bulk_message'])) {
+if (isset($_POST['send_bulk_messages'])) {
 	$message_template = isset($_POST['message_template']) ? trim($_POST['message_template']) : '';
 	
 	if ($message_template != '') {

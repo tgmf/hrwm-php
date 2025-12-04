@@ -1491,7 +1491,7 @@ echo "<script>
 				modalBody.innerHTML = `
 					<div class=\"mb-3\">
 						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
-						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_message\">\${textareaValue}</textarea>
+						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_messages\">\${textareaValue}</textarea>
 						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
 					</div>
 					<div class=\"alert alert-success\">
@@ -1503,7 +1503,7 @@ echo "<script>
 				modalBody.innerHTML = `
 					<div class=\"mb-3\">
 						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
-						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_message\">\${textareaValue}</textarea>
+						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_messages\">\${textareaValue}</textarea>
 						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
 					</div>
 					<div class=\"alert alert-warning\">
