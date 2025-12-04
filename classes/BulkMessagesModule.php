@@ -17,8 +17,8 @@ class BulkMessagesModule extends Base
         
         // Define tables from config
         $this->tableBulkMessages = $this->getFromConfig('tables.bulk_messages');
-        $this->tableExecutions = $this->getFromConfig('tables.bulk_message_executions');
-        $this->tableRecipients = $this->getFromConfig('tables.bulk_message_recipients');
+        $this->tableExecutions = $this->getFromConfig('tables.bulk_messages_executions');
+        $this->tableRecipients = $this->getFromConfig('tables.bulk_messages_recipients');
         
         // Define redirect URL for controller
         $this->URLBulkMessages = $this->getFromConfig('redirects.bulk_messages_controller_redirect_url');
@@ -38,7 +38,7 @@ class BulkMessagesModule extends Base
                 bm.*,
                 sg.group_name,
                 (SELECT COUNT(*) FROM {$this->tableExecutions} 
-                 WHERE id_bulk_message = bm.id) as execution_count
+                 WHERE id_bulk_messages = bm.id) as execution_count
             FROM {$this->tableBulkMessages} bm
             LEFT JOIN subscriber_groups sg ON bm.group_id = sg.id
             WHERE bm.id_user = :id_user
@@ -130,7 +130,7 @@ class BulkMessagesModule extends Base
         $check_query = "
             SELECT COUNT(*) as exec_count 
             FROM {$this->tableExecutions}
-            WHERE id_bulk_message = :id
+            WHERE id_bulk_messages = :id
         ";
         $check_result = $this->objDatabase->Query($check_query, ['id' => $id], 1, 0);
         
@@ -177,7 +177,7 @@ class BulkMessagesModule extends Base
         $check_query = "
             SELECT COUNT(*) as exec_count 
             FROM {$this->tableExecutions}
-            WHERE id_bulk_message = :id
+            WHERE id_bulk_messages = :id
         ";
         $check_result = $this->objDatabase->Query($check_query, ['id' => $id], 1, 0);
         
@@ -207,7 +207,7 @@ class BulkMessagesModule extends Base
         $query = "
             SELECT COUNT(*) as exec_count
             FROM {$this->tableExecutions}
-            WHERE id_bulk_message = :id
+            WHERE id_bulk_messages = :id
         ";
         
         $result = $this->objDatabase->Query($query, ['id' => $id], 1, 0);
@@ -217,23 +217,23 @@ class BulkMessagesModule extends Base
     /**
      * Activate campaign - create executions and queue recipients
      * 
-     * @param int $id_bulk_message Campaign ID
+     * @param int $id_bulk_messages Campaign ID
      * @param int $id_user User ID (for security)
      * @param object $objBots For timezone lookups
      * @param object $objSubscribers For getting group members
      * @return array Result with success/error/details
      */
-    public function activateCampaign($id_bulk_message, $id_user, $objBots, $objSubscribers)
+    public function activateCampaign($id_bulk_messages, $id_user, $objBots, $objSubscribers)
     {
         // Get campaign
-        $campaign = $this->getCampaign($id_bulk_message, $id_user);
+        $campaign = $this->getCampaign($id_bulk_messages, $id_user);
         
         if (empty($campaign)) {
             return ['success' => false, 'error' => 'Campaign not found'];
         }
         
         // Check if already activated
-        if ($this->isActivated($id_bulk_message)) {
+        if ($this->isActivated($id_bulk_messages)) {
             return ['success' => false, 'error' => 'Campaign already activated'];
         }
         
@@ -246,13 +246,13 @@ class BulkMessagesModule extends Base
                 s.id_bot
             FROM fsm_states fs
             JOIN scenarios s ON fs.id_scenario = s.id_scenario
-            WHERE fs.module_key = 'bulk_message'
-            AND fs.next_module_id = :id_bulk_message
+            WHERE fs.module_key = 'bulkMessages'
+            AND fs.next_module_id = :id_bulk_messages
             AND s.status = 'Active'
         ";
         
         $connections = $this->objDatabase->Query($sql_connections, [
-            'id_bulk_message' => $id_bulk_message
+            'id_bulk_messages' => $id_bulk_messages
         ], 1, 1);
         
         if (empty($connections)) {
@@ -299,7 +299,7 @@ class BulkMessagesModule extends Base
             
             // Create execution record
             $execution_id = $this->createExecution(
-                $id_bulk_message,
+                $id_bulk_messages,
                 $id_scenario,
                 $id_bot,
                 $target_step_key,
@@ -382,17 +382,17 @@ class BulkMessagesModule extends Base
     /**
      * Create execution record
      */
-    private function createExecution($id_bulk_message, $id_scenario, $id_bot, $target_step_key, $scheduled_datetime_utc, $total_recipients)
+    private function createExecution($id_bulk_messages, $id_scenario, $id_bot, $target_step_key, $scheduled_datetime_utc, $total_recipients)
     {
         $sql = "
             INSERT INTO {$this->tableExecutions}
-            (id_bulk_message, id_scenario, id_bot, target_step_key, status, scheduled_datetime, total_recipients)
+            (id_bulk_messages, id_scenario, id_bot, target_step_key, status, scheduled_datetime, total_recipients)
             VALUES
-            (:id_bulk_message, :id_scenario, :id_bot, :target_step_key, 'ready', :scheduled_datetime, :total_recipients)
+            (:id_bulk_messages, :id_scenario, :id_bot, :target_step_key, 'ready', :scheduled_datetime, :total_recipients)
         ";
         
         $params = [
-            'id_bulk_message' => $id_bulk_message,
+            'id_bulk_messages' => $id_bulk_messages,
             'id_scenario' => $id_scenario,
             'id_bot' => $id_bot,
             'target_step_key' => $target_step_key,
@@ -426,7 +426,7 @@ class BulkMessagesModule extends Base
         
         $sql = "
             INSERT INTO {$this->tableRecipients}
-            (id_bulk_message_execution, chat_id, status)
+            (id_bulk_messages_execution, chat_id, status)
             VALUES " . implode(', ', $values);
         
         return $this->objDatabase->Query($sql, $params, 0, 0);
@@ -435,9 +435,9 @@ class BulkMessagesModule extends Base
     /**
      * Get campaign execution status
      */
-    public function getCampaignStatus($id_bulk_message, $id_user)
+    public function getCampaignStatus($id_bulk_messages, $id_user)
     {
-        $campaign = $this->getCampaign($id_bulk_message, $id_user);
+        $campaign = $this->getCampaign($id_bulk_messages, $id_user);
         
         if (empty($campaign)) {
             return null;
@@ -452,11 +452,11 @@ class BulkMessagesModule extends Base
             FROM {$this->tableExecutions} e
             JOIN scenarios s ON e.id_scenario = s.id_scenario
             LEFT JOIN bots b ON e.id_bot = b.id_bot
-            WHERE e.id_bulk_message = :id_bulk_message
+            WHERE e.id_bulk_messages = :id_bulk_messages
             ORDER BY e.scheduled_datetime ASC
         ";
         
-        $executions = $this->objDatabase->Query($sql, ['id_bulk_message' => $id_bulk_message], 1, 1);
+        $executions = $this->objDatabase->Query($sql, ['id_bulk_messages' => $id_bulk_messages], 1, 1);
         
         return [
             'campaign' => $campaign,

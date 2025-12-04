@@ -80,7 +80,7 @@
                                                 <button class='btn btn-success btn-sm activate-campaign-btn' 
                                                         data-campaign-id='<?php echo $campaign['id']; ?>'
                                                         title='Активировать рассылку'>
-                                                    <i class='fa-solid fa-rocket'></i> Активировать
+                                                    <i class='fa-solid fa-rocket'></i>
                                                 </button>
                                                 <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
                                                         data-campaign-id='<?php echo $campaign['id']; ?>'
@@ -365,7 +365,7 @@ document.addEventListener('DOMContentLoaded', function() {
             
             if (confirm(`Активировать рассылку "${campaignName}"?\n\nПосле активации рассылка будет отправлена согласно расписанию. Отменить активацию будет невозможно.`)) {
                 button.disabled = true;
-                button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Активация...';
+                button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
                 
                 fetch('../../../processing/bulk_messages/activateCampaign.php', {
                     method: 'POST',
@@ -380,13 +380,13 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else {
                         alert('Ошибка активации: ' + data.error);
                         button.disabled = false;
-                        button.innerHTML = '<i class="fa-solid fa-rocket"></i> Активировать';
+                        button.innerHTML = '<i class="fa-solid fa-rocket"></i>';
                     }
                 })
                 .catch(err => {
                     alert('Произошла сетевая ошибка.');
                     button.disabled = false;
-                    button.innerHTML = '<i class="fa-solid fa-rocket"></i> Активировать';
+                    button.innerHTML = '<i class="fa-solid fa-rocket"></i>';
                 });
             }
         });
