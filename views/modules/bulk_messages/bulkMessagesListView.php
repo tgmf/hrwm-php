@@ -1,0 +1,351 @@
+<?php
+// bulkMessagesListView.php
+?>
+<!DOCTYPE html>
+<html lang='ru'>
+<head>
+    <meta charset='UTF-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0'>
+    <title>Массовые рассылки</title>
+    <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css' rel='stylesheet'>
+    <link rel='stylesheet' href='https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css'>
+    <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css'>
+</head>
+<body>
+<div class='container-fluid mt-4'>
+    <div class='row'>
+        <div class='col-12'>
+            <div class='d-flex justify-content-between align-items-center mb-4'>
+                <h2><i class='bi bi-megaphone'></i> Массовые рассылки</h2>
+                <button class='btn btn-primary' data-bs-toggle='modal' data-bs-target='#createCampaignModal'>
+                    <i class='bi bi-plus-circle'></i> Создать рассылку
+                </button>
+            </div>
+
+            <?php if (empty($campaignsList)): ?>
+                <div class='alert alert-info'>
+                    <i class='bi bi-info-circle'></i> У вас пока нет созданных рассылок. Нажмите кнопку выше, чтобы создать первую.
+                </div>
+            <?php else: ?>
+                <div class='table-responsive'>
+                    <table class='table table-hover'>
+                        <thead class='table-light'>
+                            <tr>
+                                <th>ID</th>
+                                <th>Название</th>
+                                <th>Группа</th>
+                                <th>Тип отправки</th>
+                                <th>Дата/Время</th>
+                                <th>Выполнений</th>
+                                <th>Создана</th>
+                                <th>Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($campaignsList as $campaign): ?>
+                                <?php
+                                $is_activated = $campaign['execution_count'] > 0;
+                                $row_class = $is_activated ? 'table-success' : '';
+                                $send_type_badge = $campaign['send_type'] === 'immediate' ? 'bg-success' : 'bg-info';
+                                $send_type_text = $campaign['send_type'] === 'immediate' ? 'Немедленно' : 'По расписанию';
+                                ?>
+                                <tr class='<?php echo $row_class; ?>' id='campaign-row-<?php echo $campaign['id']; ?>'>
+                                    <td><?php echo $campaign['id']; ?></td>
+                                    <td><strong><?php echo htmlspecialchars($campaign['name']); ?></strong></td>
+                                    <td><?php echo htmlspecialchars($campaign['group_name'] ?? 'Не указана'); ?></td>
+                                    <td><span class='badge <?php echo $send_type_badge; ?>'><?php echo $send_type_text; ?></span></td>
+                                    <td>
+                                        <?php if ($campaign['send_type'] === 'scheduled'): ?>
+                                            <?php echo date('d.m.Y', strtotime($campaign['scheduled_date'])); ?> 
+                                            <?php echo date('H:i', strtotime($campaign['scheduled_time'])); ?>
+                                        <?php else: ?>
+                                            —
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <?php if ($is_activated): ?>
+                                            <span class='badge bg-success'><?php echo $campaign['execution_count']; ?></span>
+                                        <?php else: ?>
+                                            <span class='badge bg-secondary'>Не активирована</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td><?php echo date('d.m.Y H:i', strtotime($campaign['created_at'])); ?></td>
+                                    <td>
+                                        <?php if (!$is_activated): ?>
+                                            <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
+                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                    title='Редактировать'>
+                                                <i class='fa-solid fa-edit'></i>
+                                            </button>
+                                            <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
+                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                    title='Удалить'>
+                                                <i class='fa-solid fa-trash'></i>
+                                            </button>
+                                        <?php else: ?>
+                                            <span class='text-muted'><i class='bi bi-lock'></i> Активирована</span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+
+<!-- CREATE CAMPAIGN MODAL -->
+<div class='modal fade' id='createCampaignModal' tabindex='-1' aria-hidden='true'>
+    <div class='modal-dialog'>
+        <div class='modal-content'>
+            <div class='modal-header'>
+                <h5 class='modal-title'>Создать рассылку</h5>
+                <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
+            </div>
+            <form method='POST' action='../../../siteRouter.php'>
+                <div class='modal-body'>
+                    <div class='mb-3'>
+                        <label for='campaign_name' class='form-label'>Название рассылки <span class='text-danger'>*</span></label>
+                        <input type='text' class='form-control' id='campaign_name' name='campaign_name' required 
+                               placeholder='Например: Акция на Новый Год'>
+                    </div>
+                    
+                    <div class='mb-3'>
+                        <label for='group_id' class='form-label'>Группа подписчиков <span class='text-danger'>*</span></label>
+                        <select class='form-select' id='group_id' name='group_id' required>
+                            <option value=''>Выберите группу...</option>
+                            <?php if (!empty($saved_groups)): ?>
+                                <?php foreach ($saved_groups as $group): ?>
+                                    <?php 
+                                    $is_system = ($group['id_user'] === null || $group['id_user'] === NULL);
+                                    $badge = $is_system ? '[Системная]' : '[Моя]';
+                                    ?>
+                                    <option value='<?php echo $group['id']; ?>'>
+                                        <?php echo htmlspecialchars($group['group_name']); ?> <?php echo $badge; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </select>
+                        <small class='form-text text-muted'>
+                            Группы создаются в разделе <a href='../../subscribers/subscribersController.php' target='_blank'>Подписчики</a>
+                        </small>
+                    </div>
+                    
+                    <div class='mb-3'>
+                        <label class='form-label'>Тип отправки <span class='text-danger'>*</span></label>
+                        <div>
+                            <div class='form-check'>
+                                <input class='form-check-input' type='radio' name='send_type' id='send_immediate' 
+                                       value='immediate' checked onchange='toggleScheduleFields()'>
+                                <label class='form-check-label' for='send_immediate'>
+                                    Отправить немедленно
+                                </label>
+                            </div>
+                            <div class='form-check'>
+                                <input class='form-check-input' type='radio' name='send_type' id='send_scheduled' 
+                                       value='scheduled' onchange='toggleScheduleFields()'>
+                                <label class='form-check-label' for='send_scheduled'>
+                                    Запланировать отправку
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id='schedule-fields' style='display:none;'>
+                        <div class='mb-3'>
+                            <label for='scheduled_date' class='form-label'>Дата отправки</label>
+                            <input type='date' class='form-control' id='scheduled_date' name='scheduled_date' 
+                                   min='<?php echo date('Y-m-d'); ?>'>
+                        </div>
+                        <div class='mb-3'>
+                            <label for='scheduled_time' class='form-label'>Время отправки (местное время каждого бота)</label>
+                            <input type='time' class='form-control' id='scheduled_time' name='scheduled_time' value='09:00'>
+                            <small class='form-text text-muted'>
+                                Для каждого бота сообщение будет отправлено в указанное время по его часовому поясу
+                            </small>
+                        </div>
+                    </div>
+                </div>
+                <div class='modal-footer'>
+                    <button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Отмена</button>
+                    <button type='submit' name='create_campaign' class='btn btn-primary'>Создать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- EDIT CAMPAIGN MODAL -->
+<div class='modal fade' id='editCampaignModal' tabindex='-1' aria-hidden='true'>
+    <div class='modal-dialog'>
+        <div class='modal-content'>
+            <div class='modal-header'>
+                <h5 class='modal-title'>Редактировать рассылку</h5>
+                <button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='Close'></button>
+            </div>
+            <form method='POST' action='../../../siteRouter.php' id='editCampaignForm'>
+                <input type='hidden' id='edit_campaign_id' name='campaign_id'>
+                <div class='modal-body'>
+                    <div class='mb-3'>
+                        <label for='edit_campaign_name' class='form-label'>Название рассылки</label>
+                        <input type='text' class='form-control' id='edit_campaign_name' name='campaign_name' required>
+                    </div>
+                    
+                    <div class='mb-3'>
+                        <label for='edit_group_id' class='form-label'>Группа подписчиков</label>
+                        <select class='form-select' id='edit_group_id' name='group_id' required>
+                            <?php if (!empty($saved_groups)): ?>
+                                <?php foreach ($saved_groups as $group): ?>
+                                    <?php 
+                                    $is_system = ($group['id_user'] === null || $group['id_user'] === NULL);
+                                    $badge = $is_system ? '[Системная]' : '[Моя]';
+                                    ?>
+                                    <option value='<?php echo $group['id']; ?>'>
+                                        <?php echo htmlspecialchars($group['group_name']); ?> <?php echo $badge; ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </select>
+                    </div>
+                    
+                    <div class='mb-3'>
+                        <label class='form-label'>Тип отправки</label>
+                        <div>
+                            <div class='form-check'>
+                                <input class='form-check-input' type='radio' name='send_type' id='edit_send_immediate' 
+                                       value='immediate' onchange='toggleEditScheduleFields()'>
+                                <label class='form-check-label' for='edit_send_immediate'>
+                                    Отправить немедленно
+                                </label>
+                            </div>
+                            <div class='form-check'>
+                                <input class='form-check-input' type='radio' name='send_type' id='edit_send_scheduled' 
+                                       value='scheduled' onchange='toggleEditScheduleFields()'>
+                                <label class='form-check-label' for='edit_send_scheduled'>
+                                    Запланировать отправку
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div id='edit-schedule-fields' style='display:none;'>
+                        <div class='mb-3'>
+                            <label for='edit_scheduled_date' class='form-label'>Дата отправки</label>
+                            <input type='date' class='form-control' id='edit_scheduled_date' name='scheduled_date'>
+                        </div>
+                        <div class='mb-3'>
+                            <label for='edit_scheduled_time' class='form-label'>Время отправки</label>
+                            <input type='time' class='form-control' id='edit_scheduled_time' name='scheduled_time'>
+                        </div>
+                    </div>
+                </div>
+                <div class='modal-footer'>
+                    <button type='button' class='btn btn-secondary' data-bs-dismiss='modal'>Отмена</button>
+                    <button type='submit' name='update_campaign' class='btn btn-primary'>Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src='https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js'></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Toggle schedule fields in create modal
+    window.toggleScheduleFields = function() {
+        const scheduleFields = document.getElementById('schedule-fields');
+        const isScheduled = document.getElementById('send_scheduled').checked;
+        scheduleFields.style.display = isScheduled ? 'block' : 'none';
+        
+        // Make fields required/optional based on selection
+        document.getElementById('scheduled_date').required = isScheduled;
+        document.getElementById('scheduled_time').required = isScheduled;
+    };
+    
+    // Toggle schedule fields in edit modal
+    window.toggleEditScheduleFields = function() {
+        const scheduleFields = document.getElementById('edit-schedule-fields');
+        const isScheduled = document.getElementById('edit_send_scheduled').checked;
+        scheduleFields.style.display = isScheduled ? 'block' : 'none';
+        
+        document.getElementById('edit_scheduled_date').required = isScheduled;
+        document.getElementById('edit_scheduled_time').required = isScheduled;
+    };
+    
+    // Edit campaign button
+    document.querySelectorAll('.edit-campaign-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const campaignId = this.dataset.campaignId;
+            
+            // Fetch campaign data via AJAX
+            fetch('../../../processing/bulk_messages/getCampaign.php?id=' + campaignId)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        const campaign = data.campaign;
+                        
+                        document.getElementById('edit_campaign_id').value = campaign.id;
+                        document.getElementById('edit_campaign_name').value = campaign.name;
+                        document.getElementById('edit_group_id').value = campaign.group_id;
+                        
+                        if (campaign.send_type === 'immediate') {
+                            document.getElementById('edit_send_immediate').checked = true;
+                        } else {
+                            document.getElementById('edit_send_scheduled').checked = true;
+                            document.getElementById('edit_scheduled_date').value = campaign.scheduled_date;
+                            document.getElementById('edit_scheduled_time').value = campaign.scheduled_time;
+                        }
+                        
+                        toggleEditScheduleFields();
+                        
+                        const editModal = new bootstrap.Modal(document.getElementById('editCampaignModal'));
+                        editModal.show();
+                    } else {
+                        alert('Ошибка загрузки данных: ' + data.message);
+                    }
+                })
+                .catch(err => {
+                    alert('Произошла ошибка при загрузке данных');
+                    console.error(err);
+                });
+        });
+    });
+    
+    // Delete campaign button
+    document.querySelectorAll('.delete-campaign-btn').forEach(button => {
+        button.addEventListener('click', function(event) {
+            event.preventDefault();
+            const campaignId = this.dataset.campaignId;
+            const campaignRow = document.getElementById('campaign-row-' + campaignId);
+            const campaignName = campaignRow.querySelector('strong').textContent.trim();
+            
+            if (confirm(`Вы уверены, что хотите удалить рассылку "${campaignName}"?\n\nЭто действие необратимо.`)) {
+                campaignRow.style.opacity = '0.5';
+                
+                fetch('../../../processing/bulk_messages/deleteCampaign.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ campaign_id: campaignId })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        campaignRow.remove();
+                    } else {
+                        alert('Ошибка удаления: ' + data.message);
+                        campaignRow.style.opacity = '1';
+                    }
+                })
+                .catch(err => {
+                    alert('Произошла сетевая ошибка удаления.');
+                    campaignRow.style.opacity = '1';
+                });
+            }
+        });
+    });
+});
+</script>
+</body>
+</html>

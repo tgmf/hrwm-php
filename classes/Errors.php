@@ -2,19 +2,24 @@
 
 class Errors extends Base
 {
-    public function __construct(array $config)
-    {
+	protected $tableRedirect;
+	protected $tableTry;
+	protected $tableTry_login;
+	protected $tableBlocked;
+
+	public function __construct(array $config)
+	{
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->tabletry = $this->getFromConfig('tables.try_log');
-		$this->tabletry_login = $this->getFromConfig('tables.try_login');
+		$this->tableTry = $this->getFromConfig('tables.try_log');
+		$this->tableTry_login = $this->getFromConfig('tables.try_login');
 		
-		$this->tableblocked = $this->getFromConfig('tables.blocked_ips');
+		$this->tableBlocked = $this->getFromConfig('tables.blocked_ips');
 		
 		// определяем редиректы из конфига 
-		$this->tableredirect = $this->getFromConfig('redirects.login_redirect_url');
+		$this->tableRedirect = $this->getFromConfig('redirects.login_redirect_url');
     }	
   
 		// зафиксировать логин пароль айпи адрес входящего и дату попытки
@@ -28,7 +33,7 @@ class Errors extends Base
 		// составляем запрос на фиксацию ошибки в бд {$tryLogTable}
 		$query = "
 							INSERT INTO 
-								{$this->tabletry}
+								{$this->tableTry}
 									(
 									ip, 
 									date_time_try_login,
@@ -68,7 +73,7 @@ class Errors extends Base
 						SELECT 
 							* 
 						FROM 
-							{$this->tabletry} 
+							{$this->tableTry} 
 						WHERE 
 							ip = :ip 							
 						ORDER BY 
@@ -113,7 +118,7 @@ class Errors extends Base
 						SELECT 
 							* 
 						FROM 
-							{$this->tabletry_login} 
+							{$this->tableTry_login} 
 						WHERE 
 							ip = :ip
 						AND
@@ -182,7 +187,7 @@ class Errors extends Base
 			// составляем запрос на фиксацию ошибки в бд {$tryLoginTable} 
 			$query = "
 					INSERT INTO 
-						{$this->tabletry_login}
+						{$this->tableTry_login}
 							(
 							ip,  
 							date_time_try_login,
@@ -208,7 +213,7 @@ class Errors extends Base
 			
 			// так как найдены ошибки, то возвращаем пользователя на страницу входа
 			// получаем ссылку для редиректа 
-			$url = $this->tableredirect; 			
+			$url = $this->tableRedirect; 			
 			
 			// так как блокируем, то возвращаем пользователя на страницу входа 
 			$this -> redirect($url);	
@@ -227,7 +232,7 @@ class Errors extends Base
 		// составляем запрос на удаление ошибок в бд {$tryLoginTable} по ip 
 			$query = "
 						DELETE FROM 
-							{$this->tabletry_login} 
+							{$this->tableTry_login} 
 						WHERE 
 							ip = :ip
 						AND

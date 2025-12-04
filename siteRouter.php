@@ -372,6 +372,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit; // Выходим после обработки POST
     }
 
+    // ============================================================================
+    // BULK MESSAGES MODULE ROUTES
+    // ============================================================================
+
+    // create_campaign создать рассылку
+    if (isset($_POST['create_campaign'])) {
+        require_once 'processing/bulk_messages/bulkMessagesProc.php';
+        exit;
+    }
+
+    // update_campaign обновить рассылку
+    if (isset($_POST['update_campaign'])) {
+        require_once 'processing/bulk_messages/bulkMessagesProc.php';
+        exit;
+    }
+
     // Если действие неизвестное
     echo 'Неизвестное действие';
     exit;

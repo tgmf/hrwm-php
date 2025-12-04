@@ -2026,12 +2026,15 @@ class View extends Base
 	{
 		print '
         <div class="list-group">
-            <form method="post" action="https://tgbot.tech/controllers/modules/tests/testsController.php">
+            <!-- form method="post" action="https://tgbot.tech/controllers/modules/tests/testsController.php">
                 <button type="submit" class="list-group-item list-group-item-action">Тесты</button>
-            </form>
-            <form method="post" action="">
+            </form -->
+            <form method="post" action="https://tgbot.tech/controllers/modules/schedules/schedulesListController.php">
                 <button type="submit" class="list-group-item list-group-item-action">Расписание</button>
             </form>
+			<form method="post" action="https://tgbot.tech/controllers/modules/bulk_messages/bulkMessagesListController.php">
+				<button type="submit" class="list-group-item list-group-item-action">Рассылки</button>
+			
         </div>
     ';
 	}

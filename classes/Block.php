@@ -1,20 +1,20 @@
 <?
 class Block extends Base
 {
-	protected $tabletry;
-	protected $tableblocked;
-	protected $tableredirect;
+	protected $tableTry;
+	protected $tableBlocked;
+	protected $tableRedirect;
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->tabletry = $this->getFromConfig('tables.try_login');
-		$this->tableblocked = $this->getFromConfig('tables.blocked_ips');
+		$this->tableTry = $this->getFromConfig('tables.try_login');
+		$this->tableBlocked = $this->getFromConfig('tables.blocked_ips');
 		
 		// определяем редиректы из конфига 
-		$this->tableredirect = $this->getFromConfig('redirects.login_redirect_url');
+		$this->tableRedirect = $this->getFromConfig('redirects.login_redirect_url');
     }	
 
 		// проверяем количество неверных вводов данных по айпи за количество минут $minutes
@@ -31,7 +31,7 @@ class Block extends Base
 			SELECT 
 				COUNT(ip) 
 			FROM 
-				{$this->tabletry}
+				{$this->tableTry}
 			WHERE 
 				ip = :ip
 			AND 
@@ -61,7 +61,7 @@ class Block extends Base
 				SELECT 
 					* 
 				FROM 
-					{$this->tableblocked}  
+					{$this->tableBlocked}  
 				WHERE 
 					ip = :ip
 				";
@@ -94,7 +94,7 @@ class Block extends Base
 				SELECT 
 					* 
 				FROM 
-					{$this->tableblocked} 
+					{$this->tableBlocked} 
 				WHERE 
 					ip = :ip
 				";
@@ -136,7 +136,7 @@ class Block extends Base
 				// запрос в бд
 			$query = "
 				INSERT INTO  
-					{$this->tableblocked} 
+					{$this->tableBlocked} 
 						 ( ip, status, date_time_blocked, minutes, status_view) 
 				VALUES 
 						( :ip, :status, :date_time_blocked, :minutes, :status_view)
@@ -154,7 +154,7 @@ class Block extends Base
 			$this -> objDatabase -> Query($query, $params , 0, 0);	 
 			
 			// получаем ссылку для редиректа 
-			$url = $this->tableredirect; 			
+			$url = $this->tableRedirect; 			
 			
 			// так как блокируем, то возвращаем пользователя на страницу входа 
 			$this -> redirect($url);
@@ -169,7 +169,7 @@ class Block extends Base
 				// запрос в бд
 			$query = "
 				UPDATE 
-					{$this->tableblocked} 
+					{$this->tableBlocked} 
 				SET
 					status = :status, 
 					minutes = :minutes, 
@@ -193,7 +193,7 @@ class Block extends Base
 			$this -> objDatabase -> Query($query, $params , 0, 0);	 
 			
 			// получаем ссылку для редиректа 
-			$url = $this->tableredirect; 			
+			$url = $this->tableRedirect; 			
 			
 			// так как блокируем, то возвращаем пользователя на страницу входа 
 			$this -> redirect($url);
@@ -212,7 +212,7 @@ class Block extends Base
 
 		// запрос в БД
 		$query = "
-			DELETE FROM {$this->tableblocked}
+			DELETE FROM {$this->tableBlocked}
 			WHERE TIMESTAMPDIFF(MINUTE, date_time_blocked, :current_time) >= :minutes
 		";		
 
@@ -224,7 +224,7 @@ class Block extends Base
 
 		// запрос в БД
 		$query = "
-			DELETE FROM {$this->tabletry}
+			DELETE FROM {$this->tableTry}
 			WHERE TIMESTAMPDIFF(MINUTE, date_time_try_login, :current_time) >= :minutes
 		";		
 
@@ -246,7 +246,7 @@ class Block extends Base
 				SELECT 
 					* 
 				FROM 
-					{$this->tableblocked} 
+					{$this->tableBlocked} 
 				WHERE 
 					ip = :ip
 				";
@@ -255,7 +255,7 @@ class Block extends Base
 							'ip' => $ip
 						];
 				 
-				// вставляем новую запись в таблицу {$this->tableblocked} новую запись
+				// вставляем новую запись в таблицу {$this->tableBlocked} новую запись
 			$resStatusViewBtnLogin = $this -> objDatabase -> Query($query, $params , 1, 1);	 
 			//var_dump($resCheckStatusBlockUserIP); echo '<br><br>'; 
 

@@ -13,7 +13,8 @@ $objView ->  view_universal_menu(
         ['Сценарии'], 
         [
 			'Модули',
-			'Тесты',
+			// 'Тесты',
+            'Рассылки',
 			'Расписание'
 		
 		], 
@@ -48,7 +49,8 @@ $objView ->  view_universal_menu(
         ['https://tgbot.tech/siteRouter.php?page=scenarios'], 
         [
 			'#',
-			'https://tgbot.tech/siteRouter.php?page=tests',
+			// 'https://tgbot.tech/siteRouter.php?page=tests',
+            'https://tgbot.tech/controllers/modules/bulk_messages/bulkMessagesListController.php',
 			'https://tgbot.tech/controllers/modules/schedules/schedulesListController.php'
 		
 		], 
