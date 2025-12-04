@@ -1,8 +1,4 @@
 <?php
-//phpinfo();
-
-echo 'Подключено';
-
 /**
  * ===================================================================
  *  Крон-скрипт для проверки и отправки триггерных сообщений.
@@ -18,15 +14,14 @@ require_once __DIR__ . '/log_rotation.php';
 $php_error_log = __DIR__ . '/php_cron_error.log';
 rotateLogIfNeeded($php_error_log, 1, 10);
 
+ini_set('log_errors', 1);
+ini_set('error_log', $php_error_log);
+error_reporting(E_ALL);
+require_once __DIR__ . '/logger.php';
+
 // ===================================================================
 // БЛОК 1: ПОДГОТОВКА К РАБОТЕ
 // ===================================================================
-
-ini_set('log_errors', 1);
-ini_set('error_log', __DIR__ . '/php_cron_error.log');
-error_reporting(E_ALL);
-
-require_once __DIR__ . '/logger.php';
 
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';
@@ -89,33 +84,7 @@ if (empty($stuck_users)) {
             continue;
         }
 
-        /* // ПРЕДОХРАНИТЕЛЬ №1: Проверяем, есть ли у пользователя активная бронь в этом сценарии
-        $sql_check_booking = "
-            SELECT b.id 
-            FROM schedule_bookings AS b
-            JOIN schedule_slots AS sl ON b.id_slot = sl.id
-            JOIN schedules AS s ON sl.id_schedule = s.id
-            WHERE b.chat_id = :chat_id 
-              AND b.status = 'active'
-              AND s.id_scenario = :id_scenario
-            LIMIT 1
-        ";
-        $active_booking = $objData->Query($sql_check_booking, [
-            'chat_id' => $user['chat_id'],
-            'id_scenario' => $user['id_scenario']
-        ], false, true);
-
-        if (empty($active_booking)) {
-            logEvent("Крон [БЛОК 2]: У 'залипшего' пользователя нет активной брони в текущем сценарии. Пропускаем.", [
-                'chat_id' => $user['chat_id'], 
-                'scenario_id' => $user['id_scenario']
-            ], 'DEBUG');
-            continue;
-        } */
-
-        //logEvent("Проверяем 'залипшего' пользователя", ['chat_id' => $user['chat_id'], 'stuck_on_step' => $user['stuck_state_key']], 'DEBUG');
-
-        $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key'], null, null);
+        $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key']);
         if (empty($stuck_step_data_array)) continue;
         $stuck_step_data = $stuck_step_data_array[0];
 
@@ -152,13 +121,11 @@ if (empty($stuck_users)) {
         }
 
         foreach ($possible_trigger_keys as $trigger_state_key) {
-            $trigger_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $trigger_state_key, null, null);
+            $trigger_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $trigger_state_key);
 
             if (empty($trigger_data_array) || $trigger_data_array[0]['type_text'] !== 'trigger') {
                 continue;
             }
-
-            //logEvent("Найден триггер '{$trigger_state_key}' после шага '{$user['stuck_state_key']}'. Проверяем условия.", [], 'DEBUG');
 
             $time_since_stuck = time() - strtotime($user['date_last_visit']);
             $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
@@ -284,10 +251,10 @@ if (empty($stuck_users)) {
 
             if ($best_notification_target) {
                 // logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
-                $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target, null, null);
+                $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target);
                 if (empty($notification_step_data_array)) continue;
 
-                // ================= НАЧАЛО ИСПРАВЛЕННОГО БЛОКА УДАЛЕНИЯ =================
+                // ================= НАЧАЛО БЛОКА УДАЛЕНИЯ =================
                 $message_to_delete = !empty($user['last_notification_message_id']) ? $user['last_notification_message_id'] : $user['last_bot_message_id'];
                 $delete_source = !empty($user['last_notification_message_id']) ? 'last_notification_message_id' : 'last_bot_message_id';
 
@@ -313,18 +280,34 @@ if (empty($stuck_users)) {
                 }
 
                 $step = $notification_step_data_array[0];
-
                 $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
+                $longestActionDuration = 0;
+                $after_send_actions = [];
+
+                // =========================================================================
+                // >>>>> ПЕРВЫЙ ПРОХОД ДЕЙСТВИЙ - ПРОПУСКАЕМ 'validate' И 'after_send' <<<<<
+                // =========================================================================
 
                 if (!empty($actions_to_execute)) {
-                    // logEvent("Крон: на целевом шаге '{$best_notification_target}' найдены действия. Выполняем.", ['actions_count' => count($actions_to_execute)]);
-
                     $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $user['token'], $objBots, $objVariableManager, $objScheduleModule);
 
                     foreach ($actions_to_execute as $action) {
-                        $functionName = isset($action['function']) ? $action['function'] : null;
+                        $hook = $action['hook'] ?? 'process';
+
+                        // Сохраняем after_send действия для второго прохода
+                        if ($hook === 'after_send') {
+                            $after_send_actions[] = $action;
+                            continue;
+                        }
+                        
+                        // Пропускаем validate - они будут выполнены в botIndex при ответе пользователя
+                        if ($hook === 'validate') {
+                            continue;
+                        }
+                        
+                        $functionName = $action['function'] ?? null;
                         if ($functionName && method_exists($actionHandler, $functionName)) {
-                            // logEvent("Крон: Выполняем действие '{$functionName}'", ['params' => isset($action['params']) ? $action['params'] : []]);
+                            $startTime = microtime(true);
 
                             $params_for_action = [
                                 'chat_id' => $user['chat_id'],
@@ -336,10 +319,22 @@ if (empty($stuck_users)) {
                             ];
 
                             $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                            
+                            $duration = microtime(true) - $startTime;
+                            $longestActionDuration = max($longestActionDuration, $duration);
+
                             // Merge action results into context (e.g., booking status, AI scores)
                             if (is_array($resultFromAction)) {
                                 $context = array_merge($context, $resultFromAction);
+                            }
+                    
+                            // Refresh connection immediately after a long action
+                            if ($duration > 10) {
+                                logEvent('Обновляем соединение с БД после долгого действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
+                                try {
+                                    $objData->pdo = $objData->getFreshConnection();
+                                } catch (Exception $e) {
+                                    logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
+                                }
                             }
 
                             if ($functionName === 'cancelBookingAction') {
@@ -347,11 +342,9 @@ if (empty($stuck_users)) {
                                 $task_to_cancel = $objData->Query($sql_find_task, ['chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']], false, true);
 
                                 if ($task_to_cancel) {
-                                    logEvent("Отменяем связанную задачу в trigger_queue.", ['task_id' => $task_to_cancel['id']]);
                                     $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task_to_cancel['id']]);
                                 }
 
-                                logEvent("Устанавливаем иммунитет к триггерам после автоотмены.", ['chat_id' => $user['chat_id']]);
                                 $immunity_date = date('Y-m-d H:i:s', strtotime('+1 year'));
                                 $sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
                                 $objData->Query($sql_set_immunity, ['immunity_date' => $immunity_date, 'chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
@@ -370,13 +363,51 @@ if (empty($stuck_users)) {
 
                 if ($sent_message && isset($sent_message['result']['message_id'])) {
                     $new_notification_id = $sent_message['result']['message_id'];
-                    logEvent("Уведомление для 'залипшего' успешно отправлено", ['chat_id' => $user['chat_id'], 'message_id' => $new_notification_id]);
 
                     // Добавляем UUID сработавшего условия в массив
                     $sent_notifications[] = $next_trigger_in_queue['uuid'];
                     
                     // Save to fsm_states_history
                     $notification_step_data = $notification_step_data_array[0];
+                    
+                    // ===========================================================
+                    // >>>>> ВТОРОЙ ПРОХОД - ВЫПОЛНЯЕМ 'after_send' ДЕЙСТВИЯ <<<<<
+                    // ===========================================================                        
+                    foreach ($after_send_actions as $action) {
+                        $functionName = $action['function'] ?? null;
+                        if ($functionName && method_exists($actionHandler, $functionName)) {
+                            $startTime = microtime(true);
+                            
+                            $params_for_action = [
+                                'chat_id' => $user['chat_id'],
+                                'id_bot' => $user['id_bot'],
+                                'id_scenario' => $user['id_scenario'],
+                                'stepData' => $step,
+                                'params' => $action['params'] ?? [],
+                                'context' => $context,
+                                'sent_message_id' => $new_notification_id
+                            ];
+                            
+                            $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                            
+                            $duration = microtime(true) - $startTime;
+                            $longestActionDuration = max($longestActionDuration, $duration);
+                            
+                            if (is_array($resultFromAction)) {
+                                $context = array_merge($context, $resultFromAction);
+                            }
+                            
+                            // Refresh connection immediately after a long action
+                            if ($duration > 10) {
+                                logEvent('Обновляем соединение с БД после долгого after_send действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
+                                try {
+                                    $objData->pdo = $objData->getFreshConnection();
+                                } catch (Exception $e) {
+                                    logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
+                                }
+                            }
+                        }
+                    }
 
                     // Get user's current FSM state for building history
                     $userStateCron = $objFSM->getCurrentState($user['chat_id'], $user['id_bot']);
@@ -468,15 +499,10 @@ if (empty($stuck_users)) {
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
-// logEvent("Начало проверки задач в очереди (абсолютные триггеры).");
-
 $sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq JOIN bots AS b ON tq.id_bot = b.id_bot WHERE tq.status = 'pending'";
 $tasks = $objData->Query($sql_tasks, [], true, true);
 
-if (empty($tasks)) {
-    // logEvent("Активных задач в очереди не найдено.");
-} else {
-    // logEvent("Найдено активных задач в очереди: " . count($tasks));
+if (!empty($tasks)) {
     $now = time();
 
     foreach ($tasks as $task) {
@@ -496,7 +522,7 @@ if (empty($tasks)) {
 
         $base_time = strtotime($booking['slot_time_start']);
 
-        $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key'], null, null);
+        $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key']);
         if (empty($trigger_data_array)) continue;
 
         $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
@@ -565,7 +591,7 @@ if (empty($tasks)) {
                             $objTGbot->deleteMessage($token, $task['chat_id'], $message_to_delete);
                         }
 
-                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target'], null, null);
+                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target']);
                         if (empty($notification_step_data_array)) continue;
 
                         $step = $notification_step_data_array[0];
@@ -587,50 +613,114 @@ if (empty($tasks)) {
                             $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
                             $context['google_location'] = $scenario_settings['google_location'] ?? null;
                         }
-                        
-                        // Execute actions on the target step (e.g., injectBookingStatus, notifyAdmins)
+                    
+                        // =========================================================================
+                        // >>>>> ПЕРВЫЙ ПРОХОД ДЕЙСТВИЙ - ПРОПУСКАЕМ 'validate' И 'after_send' <<<<<
+                        // =========================================================================
                         $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
+                        $longestActionDuration = 0;
+                        $after_send_actions = [];
+
                         if (!empty($actions_to_execute)) {
                             $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule);
-                            
+                        
                             foreach ($actions_to_execute as $action) {
-                                $functionName = isset($action['function']) ? $action['function'] : null;
+                                $hook = $action['hook'] ?? 'process';
+                                
+                                if ($hook === 'after_send') {
+                                    $after_send_actions[] = $action;  // Save for later
+                                    continue;
+                                }
+                                
+                                if ($hook === 'validate') {
+                                    continue;  // Skip - will run in botIndex on user input
+                                }
+                                
+                                $functionName = $action['function'] ?? null;
                                 if ($functionName && method_exists($actionHandler, $functionName)) {
+                                    $startTime = microtime(true);
                                     $params_for_action = [
                                         'chat_id' => $task['chat_id'],
                                         'id_bot' => $task['id_bot'],
                                         'id_scenario' => $task['id_scenario'],
                                         'stepData' => $step,
-                                        'params' => isset($action['params']) ? $action['params'] : [],
+                                        'params' => $action['params'] ?? [],
                                         'context' => $context
                                     ];
                                     
                                     $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                                    $duration = microtime(true) - $startTime;
+                                    $longestActionDuration = max($longestActionDuration, $duration);
                                     
                                     // Merge action results into context
                                     if (is_array($resultFromAction)) {
                                         $context = array_merge($context, $resultFromAction);
                                     }
+                    
+                                    // Refresh connection immediately after a long action
+                                    if ($duration > 10) {
+                                        logEvent('Обновляем соединение с БД после долгого действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
+                                        try {
+                                            $objData->pdo = $objData->getFreshConnection();
+                                        } catch (Exception $e) {
+                                            logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
+                                        }
+                                    }
                                 }
                             }
                         }
+                    
+                        // ==============================
+                        // >>>>> ОТПРАВКА СООБЩЕНИЯ <<<<<
+                        // ==============================
                         
                         $message_text = $objVariableManager->replaceVarsInText($step, $task['chat_id'], $context, $objSubscribers, $objHistory, $task['id_bot']);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
-
-                        logEvent('Отправляем absolute trigger напоминание', [
-                            'chat_id' => $task['chat_id'], 
-                            'target_step' => $condition['target'], 
-                            'original_text' => $step['message_text'],
-                            'replaced_text' => $message_text
-                        ]);
                         $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
 
                         if ($sent_message && isset($sent_message['result']['message_id'])) {
-                            logEvent('Напоминание успешно отправлено', ['chat_id' => $task['chat_id'], 'message_id' => $sent_message['result']['message_id']]);
                             $new_notification_id = $sent_message['result']['message_id'];
                             $target_step_key = $condition['target'];
                             
+                            // ===========================================================
+                            // >>>>> ВТОРОЙ ПРОХОД - ВЫПОЛНЯЕМ ДЕЙСТВИЯ 'after_send' <<<<<
+                            // ===========================================================
+
+                            foreach ($after_send_actions as $action) {
+                                $functionName = $action['function'] ?? null;
+                                if ($functionName && method_exists($actionHandler, $functionName)) {
+                                    $startTime = microtime(true);
+                                                                        
+                                    $params_for_action = [
+                                        'chat_id' => $task['chat_id'],
+                                        'id_bot' => $task['id_bot'],
+                                        'id_scenario' => $task['id_scenario'],
+                                        'stepData' => $step,
+                                        'params' => $action['params'] ?? [],
+                                        'context' => $context,
+                                        'sent_message_id' => $new_notification_id
+                                    ];
+                                    
+                                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                                    $duration = microtime(true) - $startTime;
+                                    $longestActionDuration = max($longestActionDuration, $duration);
+                                    
+                                    if (is_array($resultFromAction)) {
+                                        $context = array_merge($context, $resultFromAction);
+                                    }
+                                    
+                                    // Refresh connection immediately after a long action
+                                    if ($duration > 10) {
+                                        logEvent('Обновляем соединение с БД после долгого after_send действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
+                                        try {
+                                            $objData->pdo = $objData->getFreshConnection();
+                                        } catch (Exception $e) {
+                                            logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
+                                        }
+                                    }
+                                }
+                            }
+
                             // Get user's current FSM state
                             $userStateCron = $objFSM->getCurrentState($task['chat_id'], $task['id_bot']);
                             if (!empty($userStateCron[0])) {
@@ -736,7 +826,5 @@ if (empty($tasks)) {
     } // End foreach ($tasks as $task)
 }// End else block
 
-
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';
-// logEvent("--- [CRON END] Работа скрипта завершена. ---");

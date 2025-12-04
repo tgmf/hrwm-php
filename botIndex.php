@@ -477,8 +477,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     $hasSaveUserAnswer = false;
                     
                     foreach ($actionsOnExit as $action) {
-                        $hook = isset($action['hook']) ? $action['hook'] : 'process';
-                        if (($hook === 'process' || $hook === 'validate') && $action['function'] === 'saveUserAnswer') {
+                        if ($action['function'] === 'saveUserAnswer') {
                             $hasSaveUserAnswer = true;
                             break;
                         }
