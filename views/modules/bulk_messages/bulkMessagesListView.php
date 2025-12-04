@@ -77,15 +77,24 @@
                                                         title='Редактировать'>
                                                     <i class='fa-solid fa-edit'></i>
                                                 </button>
+                                                <button class='btn btn-success btn-sm activate-campaign-btn' 
+                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                        title='Активировать рассылку'>
+                                                    <i class='fa-solid fa-rocket'></i> Активировать
+                                                </button>
                                                 <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
                                                         data-campaign-id='<?php echo $campaign['id']; ?>'
                                                         title='Удалить'>
                                                     <i class='fa-solid fa-trash'></i>
                                                 </button>
                                             <?php else: ?>
-                                                <span class='text-muted'><i class='bi bi-lock'></i> Активирована</span>
+                                                <button class='btn btn-info btn-sm view-status-btn' 
+                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                        title='Смотреть статус'>
+                                                    <i class='fa-solid fa-chart-bar'></i> Статус
+                                                </button>
                                             <?php endif; ?>
-                                        </td>
+                                    </td>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>
@@ -343,6 +352,41 @@ document.addEventListener('DOMContentLoaded', function() {
                 .catch(err => {
                     alert('Произошла сетевая ошибка удаления.');
                     campaignRow.style.opacity = '1';
+                });
+            }
+        });
+    });
+
+    document.querySelectorAll('.activate-campaign-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const campaignId = this.dataset.campaignId;
+            const campaignRow = document.getElementById('campaign-row-' + campaignId);
+            const campaignName = campaignRow.querySelector('strong').textContent.trim();
+            
+            if (confirm(`Активировать рассылку "${campaignName}"?\n\nПосле активации рассылка будет отправлена согласно расписанию. Отменить активацию будет невозможно.`)) {
+                button.disabled = true;
+                button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Активация...';
+                
+                fetch('../../../processing/bulk_messages/activateCampaign.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ campaign_id: campaignId })
+                })
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('Успешно активировано!\n\n' + data.message);
+                        location.reload(); // Refresh to show updated status
+                    } else {
+                        alert('Ошибка активации: ' + data.error);
+                        button.disabled = false;
+                        button.innerHTML = '<i class="fa-solid fa-rocket"></i> Активировать';
+                    }
+                })
+                .catch(err => {
+                    alert('Произошла сетевая ошибка.');
+                    button.disabled = false;
+                    button.innerHTML = '<i class="fa-solid fa-rocket"></i> Активировать';
                 });
             }
         });

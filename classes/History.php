@@ -79,7 +79,6 @@ class History extends Base
             preg_match($pattern, $question_text, $matches);
             
             if (isset($matches[1])) {
-                // ИСПРАВЛЕНИЕ: Сначала trim в переменную, потом empty
                 $trimmed_match = trim($matches[1]);
                 if (!empty($trimmed_match)) {
                     $data['text_answer'] = $trimmed_match;
