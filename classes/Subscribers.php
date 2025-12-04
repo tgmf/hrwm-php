@@ -1793,16 +1793,16 @@ public function createSubscriber(
 	 * @param int|null $id_bot Optional: bot ID (used to derive id_user if not provided)
 	 * @return array ['success' => int, 'failed' => int, 'total' => int]
 	 */
-	public function sendBulkMessage($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $selected_ids = null, $id_bot = null)
+	public function sendBulkMessages($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $selected_ids = null, $id_bot = null)
 	{
 		// If id_user is empty but id_bot is provided, derive id_user from bot
 		if ((empty($id_user) || $id_user == 'action') && !empty($id_bot)) {
 			$bot_info = $objBots->getAllAboutBot($id_bot);
 			if (!empty($bot_info) && isset($bot_info[0]['id_user'])) {
 				$id_user = $bot_info[0]['id_user'];
-				log_to_file('[sendBulkMessage] Derived id_user=' . $id_user . ' from id_bot=' . $id_bot);
+				log_to_file('[sendBulkMessages] Derived id_user=' . $id_user . ' from id_bot=' . $id_bot);
 			} else {
-				log_to_file('[sendBulkMessage] Не удалось получить id_user из id_bot=' . $id_bot);
+				log_to_file('[sendBulkMessages] Не удалось получить id_user из id_bot=' . $id_bot);
 				return ['success' => 0, 'failed' => 0, 'total' => 0];
 			}
 		}
@@ -1815,9 +1815,9 @@ public function createSubscriber(
 			$group = $this->getGroup($id_user, $group_id);
 			if (!empty($group)) {
 				$filter_criteria = json_decode($group['filter_criteria'], true);
-				log_to_file('[sendBulkMessage] Используется группа: ' . $group['group_name'] . ' (id=' . $group_id . ')');
+				log_to_file('[sendBulkMessages] Используется группа: ' . $group['group_name'] . ' (id=' . $group_id . ')');
 			} else {
-				log_to_file('[sendBulkMessage] Группа не найдена: id=' . $group_id);
+				log_to_file('[sendBulkMessages] Группа не найдена: id=' . $group_id);
 				return ['success' => 0, 'failed' => 0, 'total' => 0];
 			}
 		}
@@ -1831,13 +1831,13 @@ public function createSubscriber(
 				return in_array($sub['id'], $selected_ids);
 			});
 			
-			log_to_file('[sendBulkMessage] Sending to ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
+			log_to_file('[sendBulkMessages] Sending to ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
 		} else {
-			log_to_file('[sendBulkMessage] Sending to ' . count($subscribers) . ' filtered subscribers');
+			log_to_file('[sendBulkMessages] Sending to ' . count($subscribers) . ' filtered subscribers');
 		}
 
 		if (empty($subscribers)) {
-			log_to_file('[sendBulkMessage] Нет подписчиков для рассылки');
+			log_to_file('[sendBulkMessages] Нет подписчиков для рассылки');
 			return ['success' => 0, 'failed' => 0, 'total' => 0];
 		}
 		
@@ -1852,7 +1852,7 @@ public function createSubscriber(
 		$objHistory = new History($this->config);
 		$objHistory->getObjDatabase($this->objDatabase);
 		
-		log_to_file('[sendBulkMessage] Начало рассылки для ' . $total_count . ' подписчиков');
+		log_to_file('[sendBulkMessages] Начало рассылки для ' . $total_count . ' подписчиков');
 		
 		// Send to each subscriber
 		foreach ($subscribers as $sub) {
@@ -1864,13 +1864,13 @@ public function createSubscriber(
 				$bot_info = $objBots->getAllAboutBot($bot_id);
 				
 				if (empty($bot_info) || !isset($bot_info[0]['token'])) {
-					log_to_file('[sendBulkMessage] Бот не найден: id_bot=' . $bot_id);
+					log_to_file('[sendBulkMessages] Бот не найден: id_bot=' . $bot_id);
 					$failed_count++;
 					continue;
 				}
 				
 				$bot_tokens[$bot_id] = $bot_info[0]['token'];
-				log_to_file('[sendBulkMessage] Загружен токен для бота id=' . $bot_id);
+				log_to_file('[sendBulkMessages] Загружен токен для бота id=' . $bot_id);
 			}
 			
 			$token = $bot_tokens[$bot_id];
@@ -1901,14 +1901,14 @@ public function createSubscriber(
 				$success_count++;
 			} catch (Exception $e) {
 				$failed_count++;
-				log_to_file('[sendBulkMessage] Ошибка отправки chat_id=' . $chat_id . ', id_bot=' . $bot_id . ': ' . $e->getMessage());
+				log_to_file('[sendBulkMessages] Ошибка отправки chat_id=' . $chat_id . ', id_bot=' . $bot_id . ': ' . $e->getMessage());
 			}
 			
 			// Rate limiting (avoid Telegram spam filters)
 			usleep(50000); // 50ms delay between messages
 		}
 		
-		log_to_file('[sendBulkMessage] Завершено. Success: ' . $success_count . ', Failed: ' . $failed_count);
+		log_to_file('[sendBulkMessages] Завершено. Success: ' . $success_count . ', Failed: ' . $failed_count);
 		
 		return [
 			'success' => $success_count,

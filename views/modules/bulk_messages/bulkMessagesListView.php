@@ -12,86 +12,88 @@
     <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css'>
 </head>
 <body>
-<div class='container-fluid mt-4'>
+<div class="container mt-5">
     <div class='row'>
         <div class='col-12'>
-            <div class='d-flex justify-content-between align-items-center mb-4'>
-                <h2><i class='bi bi-megaphone'></i> Массовые рассылки</h2>
-                <button class='btn btn-primary' data-bs-toggle='modal' data-bs-target='#createCampaignModal'>
-                    <i class='bi bi-plus-circle'></i> Создать рассылку
-                </button>
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h2><i class='bi bi-megaphone'></i> Массовые рассылки</h2>
+                    <button class='btn btn-primary' data-bs-toggle='modal' data-bs-target='#createCampaignModal'>
+                        <i class='bi bi-plus-circle'></i> Создать рассылку
+                    </button>
             </div>
-
-            <?php if (empty($campaignsList)): ?>
-                <div class='alert alert-info'>
-                    <i class='bi bi-info-circle'></i> У вас пока нет созданных рассылок. Нажмите кнопку выше, чтобы создать первую.
-                </div>
-            <?php else: ?>
-                <div class='table-responsive'>
-                    <table class='table table-hover'>
-                        <thead class='table-light'>
-                            <tr>
-                                <th>ID</th>
-                                <th>Название</th>
-                                <th>Группа</th>
-                                <th>Тип отправки</th>
-                                <th>Дата/Время</th>
-                                <th>Выполнений</th>
-                                <th>Создана</th>
-                                <th>Действия</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($campaignsList as $campaign): ?>
-                                <?php
-                                $is_activated = $campaign['execution_count'] > 0;
-                                $row_class = $is_activated ? 'table-success' : '';
-                                $send_type_badge = $campaign['send_type'] === 'immediate' ? 'bg-success' : 'bg-info';
-                                $send_type_text = $campaign['send_type'] === 'immediate' ? 'Немедленно' : 'По расписанию';
-                                ?>
-                                <tr class='<?php echo $row_class; ?>' id='campaign-row-<?php echo $campaign['id']; ?>'>
-                                    <td><?php echo $campaign['id']; ?></td>
-                                    <td><strong><?php echo htmlspecialchars($campaign['name']); ?></strong></td>
-                                    <td><?php echo htmlspecialchars($campaign['group_name'] ?? 'Не указана'); ?></td>
-                                    <td><span class='badge <?php echo $send_type_badge; ?>'><?php echo $send_type_text; ?></span></td>
-                                    <td>
-                                        <?php if ($campaign['send_type'] === 'scheduled'): ?>
-                                            <?php echo date('d.m.Y', strtotime($campaign['scheduled_date'])); ?> 
-                                            <?php echo date('H:i', strtotime($campaign['scheduled_time'])); ?>
-                                        <?php else: ?>
-                                            —
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <?php if ($is_activated): ?>
-                                            <span class='badge bg-success'><?php echo $campaign['execution_count']; ?></span>
-                                        <?php else: ?>
-                                            <span class='badge bg-secondary'>Не активирована</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td><?php echo date('d.m.Y H:i', strtotime($campaign['created_at'])); ?></td>
-                                    <td>
-                                        <?php if (!$is_activated): ?>
-                                            <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
-                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                    title='Редактировать'>
-                                                <i class='fa-solid fa-edit'></i>
-                                            </button>
-                                            <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
-                                                    data-campaign-id='<?php echo $campaign['id']; ?>'
-                                                    title='Удалить'>
-                                                <i class='fa-solid fa-trash'></i>
-                                            </button>
-                                        <?php else: ?>
-                                            <span class='text-muted'><i class='bi bi-lock'></i> Активирована</span>
-                                        <?php endif; ?>
-                                    </td>
+                <?php if (empty($campaignsList)): ?>
+                    <div class='alert alert-info'>
+                        <i class='bi bi-info-circle'></i> У вас пока нет созданных рассылок. Нажмите кнопку выше, чтобы создать первую.
+                    </div>
+                <?php else: ?>
+                    <div class='table-responsive'>
+                        <table class='table table-hover'>
+                            <thead class='table-light'>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Название</th>
+                                    <th>Группа</th>
+                                    <th>Тип отправки</th>
+                                    <th>Дата/Время</th>
+                                    <th>Выполнений</th>
+                                    <th>Создана</th>
+                                    <th>Действия</th>
                                 </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($campaignsList as $campaign): ?>
+                                    <?php
+                                    $is_activated = $campaign['execution_count'] > 0;
+                                    $row_class = $is_activated ? 'table-success' : '';
+                                    $send_type_badge = $campaign['send_type'] === 'immediate' ? 'bg-success' : 'bg-info';
+                                    $send_type_text = $campaign['send_type'] === 'immediate' ? 'Немедленно' : 'По расписанию';
+                                    ?>
+                                    <tr class='<?php echo $row_class; ?>' id='campaign-row-<?php echo $campaign['id']; ?>'>
+                                        <td><?php echo $campaign['id']; ?></td>
+                                        <td><strong><?php echo htmlspecialchars($campaign['name']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($campaign['group_name'] ?? 'Не указана'); ?></td>
+                                        <td><span class='badge <?php echo $send_type_badge; ?>'><?php echo $send_type_text; ?></span></td>
+                                        <td>
+                                            <?php if ($campaign['send_type'] === 'scheduled'): ?>
+                                                <?php echo date('d.m.Y', strtotime($campaign['scheduled_date'])); ?> 
+                                                <?php echo date('H:i', strtotime($campaign['scheduled_time'])); ?>
+                                            <?php else: ?>
+                                                —
+                                            <?php endif; ?>
+                                        </td>
+                                        <td>
+                                            <?php if ($is_activated): ?>
+                                                <span class='badge bg-success'><?php echo $campaign['execution_count']; ?></span>
+                                            <?php else: ?>
+                                                <span class='badge bg-secondary'>Не активирована</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td><?php echo date('d.m.Y H:i', strtotime($campaign['created_at'])); ?></td>
+                                        <td>
+                                            <?php if (!$is_activated): ?>
+                                                <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
+                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                        title='Редактировать'>
+                                                    <i class='fa-solid fa-edit'></i>
+                                                </button>
+                                                <button class='btn btn-outline-danger btn-sm delete-campaign-btn' 
+                                                        data-campaign-id='<?php echo $campaign['id']; ?>'
+                                                        title='Удалить'>
+                                                    <i class='fa-solid fa-trash'></i>
+                                                </button>
+                                            <?php else: ?>
+                                                <span class='text-muted'><i class='bi bi-lock'></i> Активирована</span>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
                 </div>
-            <?php endif; ?>
+            </div>
         </div>
     </div>
 </div>

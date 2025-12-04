@@ -1,6 +1,6 @@
 <?php
 /**
- * BulkMessages.php
+ * BulkMessagesModule.php
  * Class for managing bulk message campaigns (CRUD operations)
  */
 
@@ -48,7 +48,7 @@ class BulkMessagesModule extends Base
         $params = ['id_user' => $id_user];
         $res = $this->objDatabase->Query($query, $params, 1, 1);
         
-        return empty($res) ? '' : $res;
+        return empty($res) ? [] : $res;
     }
     
     /**

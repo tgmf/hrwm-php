@@ -11,7 +11,7 @@ $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $_SESSION['id_user'];
 
 $objToasts->getObjDatabase($objData);
-$objBulkMessages->getObjDatabase($objData);
+$objBulkMessagesModule->getObjDatabase($objData);
 
 // CREATE CAMPAIGN
 if (isset($_POST['create_campaign'])) {
@@ -24,7 +24,7 @@ if (isset($_POST['create_campaign'])) {
     if (empty($campaign_name) || empty($group_id)) {
         $objToasts->insertToast($id_user, 'Заполните все обязательные поля', 'danger');
     } else {
-        $result = $objBulkMessages->createCampaign(
+        $result = $objBulkMessagesModule->createCampaign(
             $id_user,
             $campaign_name,
             $group_id,
@@ -53,7 +53,7 @@ if (isset($_POST['update_campaign'])) {
     if (empty($campaign_id) || empty($campaign_name) || empty($group_id)) {
         $objToasts->insertToast($id_user, 'Заполните все обязательные поля', 'danger');
     } else {
-        $result = $objBulkMessages->updateCampaign(
+        $result = $objBulkMessagesModule->updateCampaign(
             $campaign_id,
             $id_user,
             $campaign_name,

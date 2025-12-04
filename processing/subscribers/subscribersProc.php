@@ -187,8 +187,8 @@ if (isset($_POST['send_bulk_message'])) {
 		// Initialize VariableManager with database
 		$objVariableManager->getObjDatabase($objData);
 		
-		// Call sendBulkMessage with all required objects
-		$result = $objSubscribers->sendBulkMessage(
+		// Call sendBulkMessages with all required objects
+		$result = $objSubscribers->sendBulkMessages(
 			$id_user,
 			$message_template,
 			$objTGbot,           // Already initialized at top of file

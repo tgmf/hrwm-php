@@ -9,7 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $_SESSION['id_user'];
-$objBulkMessages->getObjDatabase($objData);
+$objBulkMessagesModule->getObjDatabase($objData);
 
 $campaign_id = isset($_GET['id']) ? $_GET['id'] : null;
 
@@ -18,7 +18,7 @@ if (empty($campaign_id)) {
     exit;
 }
 
-$campaign = $objBulkMessages->getCampaign($campaign_id, $id_user);
+$campaign = $objBulkMessagesModule->getCampaign($campaign_id, $id_user);
 
 if (empty($campaign)) {
     echo json_encode(['success' => false, 'message' => 'Campaign not found']);

@@ -9,7 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $_SESSION['id_user'];
-$objBulkMessages->getObjDatabase($objData);
+$objBulkMessagesModule->getObjDatabase($objData);
 
 $input = json_decode(file_get_contents('php://input'), true);
 $campaign_id = isset($input['campaign_id']) ? $input['campaign_id'] : null;
@@ -19,7 +19,7 @@ if (empty($campaign_id)) {
     exit;
 }
 
-$result = $objBulkMessages->deleteCampaign($campaign_id, $id_user);
+$result = $objBulkMessagesModule->deleteCampaign($campaign_id, $id_user);
 
 if ($result === false) {
     echo json_encode(['success' => false, 'message' => 'Cannot delete activated campaign']);
