@@ -131,7 +131,6 @@ class Login extends Base
 
 			// получаем из массива данных пароль
 		$passFromBase = $res[0]['password'];
-		// echo 'logFromBase '.$logFromBase.'<br>';
 		
 			// проверяем пароль на совпадение
 		if($passFromBase != $pass and $returnOrExit == "return")
@@ -140,19 +139,13 @@ class Login extends Base
 				$error = 'errorCheckPassword';
 				
 				// если нужно показать результат выполнения метода $veiwRes = view и была ошибка
-				if( $veiwRes == 'viewError')
-				{
-					// показываем ошибку для отладки
-					//echo "errorCheckPassword = Error";
-					
-					// выходим
-					exit();
-				}					
+				if( $veiwRes == 'viewError') exit();
+
 			// возвращаем ошибку
 			return $error;
 		}	
 
-			// если было выбрано выйти из скрипта exit
+		// если было выбрано выйти из скрипта exit
 		if($passFromBase != $pass and $returnOrExit == "exit")
 		{				
 			// прекращаем выполнение скрипта
@@ -160,7 +153,7 @@ class Login extends Base
 		} 		
 	}	
 	
-		// проверяем на совпадение логин
+	// проверяем на совпадение логин
 	public function checkLogin(
 			$log,			// логин
 			$returnOrExit,	// return возврат ошибки, exıt прерывание и выход из скрипта 
@@ -168,11 +161,7 @@ class Login extends Base
 			)
 	{
 		
-
-		// таблица с пользователями сайта 
-		//$users = $this->getFromConfig('tables.users');	
-		
-			// делаем запрос в БД по логину что ввел пользователь
+		// делаем запрос в БД по логину что ввел пользователь
 		$query = "
 				SELECT * 
 				FROM 
@@ -184,7 +173,7 @@ class Login extends Base
 						'login' => $log 
 					];
 			 
-			// проверяем пользователя в базе данных по логину
+		// проверяем пользователя в базе данных по логину
 		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
 		//var_dump($res); echo '<br><br>'; 
   
@@ -218,20 +207,15 @@ class Login extends Base
 			// прекращаем выполнение скрипта
 			exit();
 		} 
- 	 			
 	}	
 	
-		// обновляем ip
+	// обновляем ip
 	public function updateIp(
 			$log,		// логин
 			$ip			// ip
 	)
-	{
-
-		// таблица с пользователями сайта 
-		//$users = $this->getFromConfig('tables.users');	
-		
-			// делаем запрос в БД по логину что ввел пользователь
+	{	
+		// делаем запрос в БД по логину что ввел пользователь
 		$query = "
 				UPDATE 
 					{$this->table}
@@ -367,14 +351,12 @@ class Login extends Base
 		{
 			return false; 
 		}
-
-	}	
-
-
- 		
-	 
+	}
 	
-	
+	// перенаправление на страницу логина
+	public function redirectToLogin()
+	{
+		header('Location: ' . $this->getFromConfig('redirects.login_redirect_url'));
+		exit;
+	}
 }	
-	
-	

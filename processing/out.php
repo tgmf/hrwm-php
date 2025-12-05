@@ -9,4 +9,7 @@ $objSession -> startSession();
 
 // уничтожаем сессию
 $objSession -> closeSession();
+
+// перенаправляем на страницу логина
+$objLogin -> redirectToLogin();
 ?>

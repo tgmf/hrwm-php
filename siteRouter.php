@@ -394,7 +394,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Если это GET-запрос — обрабатываем страницу
-$page = isset($_GET['page']) ? $_GET['page'] : 'logout';
+$page = $_GET['page'] ?? 'logout';
 
 switch ($page) {
     // basket_delete_bots контроллер страницы удаленных ботов (КОРЗИНА)
