@@ -119,8 +119,7 @@ $available_bulk_messages_modules = [];
 // Используем ваш существующий метод, который получает все расписания по id_user.
 $schedules_for_actions_from_db = $objSchedules->getSchedulesForUser($id_user);
 
-$all_schedules_for_actions = []; // Инициализируем пустой массив
-
+$all_schedules_for_actions = ['0' => 'Не выбран'];
 // Преобразуем массив в нужный нам формат "id" => "name"
 if (!empty($schedules_for_actions_from_db)) {
     foreach ($schedules_for_actions_from_db as $schedule_item) {
@@ -144,7 +143,8 @@ if (!empty($id_scenario_to_edit)) {
 // === BULK MESSAGES FOR MODULE BLOCKS ===
 $all_bulk_campaigns = $objBulkMessagesModule->getAllCampaigns($id_user);
 
-$available_bulk_messages_for_module = array();
+// Start with empty option using a key that will stay first
+$available_bulk_messages_for_module =['0' => 'Не выбран'];
 if (!empty($all_bulk_campaigns)) {
     foreach ($all_bulk_campaigns as $campaign) {
         $available_bulk_messages_for_module[$campaign['id']] = $campaign['name'];
@@ -155,6 +155,7 @@ if (!empty($all_bulk_campaigns)) {
 $tests_from_db = $objTests->getAllTestsForUser($id_user);
 
 // Ручная замена для array_column
+$available_tests_for_module = ['0' => 'Не выбран'];
 if (!empty($tests_from_db)) {
     foreach ($tests_from_db as $test_item) {
         $available_tests_for_module[$test_item['id_test']] = $test_item['name'];
