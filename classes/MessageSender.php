@@ -78,11 +78,11 @@ class MessageSender extends Base
             ? json_decode($step['actions_json'], true)
             : [];
         
-        $after_send_actions = [];  // Collect for second pass
+        $after_send_actions = [];
+        $longestActionDuration = 0;
         
         if (!empty($actions)) {
             require_once __DIR__ . '/ActionHandler.php';
-            
             $actionHandler = new ActionHandler(
                 $objData,
                 $objHistory,
@@ -96,14 +96,14 @@ class MessageSender extends Base
             foreach ($actions as $action) {
                 $hook = $action['hook'] ?? 'process';
                 
-                // Save after_send actions for later
-                if ($hook === 'after_send') {
-                    $after_send_actions[] = $action;
+                // Skip validate (only for botIndex on user input)
+                if ($hook === 'validate') {
                     continue;
                 }
                 
-                // Skip validate actions - only execute in botIndex on user input
-                if ($hook === 'validate') {
+                // Save after_send actions for later
+                if ($hook === 'after_send') {
+                    $after_send_actions[] = $action;
                     continue;
                 }
                 
@@ -111,6 +111,8 @@ class MessageSender extends Base
                 $functionName = $action['function'] ?? null;
                 
                 if ($functionName && method_exists($actionHandler, $functionName)) {
+                    $startTime = microtime(true);
+
                     $params_for_action = [
                         'chat_id' => $chat_id,
                         'id_bot' => $id_bot,
@@ -122,9 +124,29 @@ class MessageSender extends Base
                     
                     $resultFromAction = $actionHandler->{$functionName}($params_for_action);
                     
+                    $duration = microtime(true) - $startTime;
+                    $longestActionDuration = max($longestActionDuration, $duration);
+                    
                     // Merge action results into context
                     if (is_array($resultFromAction)) {
                         $context = array_merge($context, $resultFromAction);
+                    }
+                    
+                    // Refresh DB connection after long-running actions (e.g., AI API calls)
+                    if ($duration > 10) {
+                        if (function_exists('logEvent')) {
+                            logEvent('[MessageSender] Refreshing DB connection after long action', [
+                                'action' => $functionName,
+                                'duration' => $duration
+                            ]);
+                        }
+                        try {
+                            $objData->pdo = $objData->getFreshConnection();
+                        } catch (Exception $e) {
+                            if (function_exists('logEvent')) {
+                                logEvent('[MessageSender] DB refresh error: ' . $e->getMessage(), [], 'ERROR');
+                            }
+                        }
                     }
                 }
             }
@@ -165,25 +187,22 @@ class MessageSender extends Base
         // ====================================================================
         // STEP 6: SEND MESSAGE VIA TELEGRAM API
         // ====================================================================
-        // Sanitize message text to ensure proper UTF-8 encoding
-        $sanitized_message_text = $this->sanitizeForTelegram($message_replaced['message_text']);
+        // Get message text from variable replacement
+        
 
-        // Sanitize keyboard to ensure all text is UTF-8 safe
-        $keyboard_array = $this->sanitizeKeyboard($keyboard_array);
-
-        // Validate that we have actual text to send
-        if (empty($message_text)) {
+        // Validate that we have text to send
+        if (!isset($message_replaced)) {
             return [
                 'success' => false,
                 'message_id' => null,
-                'error' => 'Message text is empty after sanitization'
+                'error' => 'Message text is empty after variable replacement'
             ];
         }
 
         $sent_message = $objTGbot->sendMessage(
             $token,
             $chat_id,
-            $sanitized_message_text,
+            $message_replaced,
             $keyboard_array,
             ['parse_mode' => 'HTML']
         );
@@ -197,6 +216,7 @@ class MessageSender extends Base
             } elseif (isset($sent_message['error_code'])) {
                 $error_message = 'Error code: ' . $sent_message['error_code'];
             }
+
             return [
                 'success' => false,
                 'message_id' => null,
@@ -214,6 +234,8 @@ class MessageSender extends Base
                 $functionName = $action['function'] ?? null;
                 
                 if ($functionName && method_exists($actionHandler, $functionName)) {
+                    $startTime = microtime(true);
+
                     $params_for_action = [
                         'chat_id' => $chat_id,
                         'id_bot' => $id_bot,
@@ -224,7 +246,32 @@ class MessageSender extends Base
                         'sent_message_id' => $message_id
                     ];
                     
-                    $actionHandler->{$functionName}($params_for_action);
+                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
+                    
+                    $duration = microtime(true) - $startTime;
+                    $longestActionDuration = max($longestActionDuration, $duration);
+                    
+                    // Merge action results into context
+                    if (is_array($resultFromAction)) {
+                        $context = array_merge($context, $resultFromAction);
+                    }
+                    
+                    // Refresh DB connection after long-running actions
+                    if ($duration > 10) {
+                        if (function_exists('logEvent')) {
+                            logEvent('[MessageSender] Refreshing DB connection after long after_send action', [
+                                'action' => $functionName,
+                                'duration' => $duration
+                            ]);
+                        }
+                        try {
+                            $objData->pdo = $objData->getFreshConnection();
+                        } catch (Exception $e) {
+                            if (function_exists('logEvent')) {
+                                logEvent('[MessageSender] DB refresh error: ' . $e->getMessage(), [], 'ERROR');
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -283,58 +330,5 @@ class MessageSender extends Base
             'message_id' => $message_id,
             'error' => null
         ];
-    }
-
-    /**
-     * Sanitize text content to ensure proper UTF-8 encoding for Telegram API
-     * Fixes malformed UTF-8 characters that cause "text must be encoded in UTF-8" errors
-     * 
-     * @param string $text The text to sanitize
-     * @return string Sanitized text safe for Telegram API
-     */
-    private function sanitizeForTelegram($text)
-    {
-        if (empty($text)) {
-            return $text;
-        }
-        
-        // Convert to UTF-8 if not already properly encoded
-        if (!mb_check_encoding($text, 'UTF-8')) {
-            $text = mb_convert_encoding($text, 'UTF-8', 'auto');
-        }
-        
-        // Remove null bytes and control characters except newlines, tabs, and carriage returns
-        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $text);
-        
-        // Fix any remaining encoding issues by re-encoding as UTF-8
-        $text = mb_convert_encoding($text, 'UTF-8', 'UTF-8');
-        
-        // Final cleanup - remove any invalid UTF-8 sequences
-        $text = @iconv('UTF-8', 'UTF-8//IGNORE', $text);
-        
-        return $text ?: ''; // Return empty string if conversion failed
-    }
-
-    /**
-     * Recursively sanitize keyboard array to ensure UTF-8 encoding
-     * 
-     * @param array $keyboard Keyboard array
-     * @return array Sanitized keyboard array
-     */
-    private function sanitizeKeyboard($keyboard)
-    {
-        if (!is_array($keyboard)) {
-            return $keyboard;
-        }
-        
-        foreach ($keyboard as $key => $value) {
-            if (is_string($value)) {
-                $keyboard[$key] = $this->sanitizeForTelegram($value);
-            } elseif (is_array($value)) {
-                $keyboard[$key] = $this->sanitizeKeyboard($value);
-            }
-        }
-        
-        return $keyboard;
     }
 }

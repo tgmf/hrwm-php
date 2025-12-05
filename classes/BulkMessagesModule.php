@@ -121,7 +121,8 @@ class BulkMessagesModule extends Base
     
     /**
      * Update campaign
-     * If campaign has ready executions, they will be cancelled first
+     * If campaign has ready executions, they will be cancelled
+     * User must re-activate to apply changes
      * Cannot edit if campaign has processing executions
      */
     public function updateCampaign($id, $id_user, $name, $group_id, $send_type, $scheduled_date = null, $scheduled_time = null)
@@ -144,21 +145,11 @@ class BulkMessagesModule extends Base
             return false;
         }
         
-        // If campaign has READY executions, cancel them first
-        $ready_check = "
-            SELECT COUNT(*) as ready_count 
-            FROM {$this->tableExecutions}
-            WHERE id_bulk_messages = :id
-            AND status = 'ready'
-        ";
-        $ready_result = $this->objDatabase->Query($ready_check, ['id' => $id], 1, 0);
+        // If campaign has READY executions, cancel them
+        // User will need to re-activate to apply the changes
+        $this->deactivateCampaign($id, $id_user);
         
-        if (!empty($ready_result) && $ready_result['ready_count'] > 0) {
-            // Auto-deactivate: cancel ready executions
-            $this->deactivateCampaign($id, $id_user);
-        }
-        
-        // Now update the campaign
+        // Update the campaign
         $query = "
             UPDATE {$this->tableBulkMessages}
             SET 
@@ -184,10 +175,11 @@ class BulkMessagesModule extends Base
         return $this->objDatabase->Query($query, $params, 0, 0);
     }
     
-    /**
+        /**
      * Delete campaign (soft delete)
      * - Deletes ready executions (they haven't started yet)
      * - Keeps processing/completed/failed executions (historical data)
+     * - Cleans up FSM states pointing to this campaign (sets next_module_id to NULL)
      * - Cannot delete if campaign is actively processing
      */
     public function deleteCampaign($id, $id_user)
@@ -217,6 +209,16 @@ class BulkMessagesModule extends Base
             AND status = 'ready'
         ";
         $this->objDatabase->Query($delete_ready, ['id' => $id], 0, 0);
+        
+        // Clean up FSM states - set next_module_id to NULL for orphaned blocks
+        // This prevents "Не выбран" error and allows users to select a new campaign
+        $cleanup_fsm = "
+            UPDATE fsm_states
+            SET next_module_id = NULL
+            WHERE module_key = 'bulkMessages'
+            AND next_module_id = :id
+        ";
+        $this->objDatabase->Query($cleanup_fsm, ['id' => $id], 0, 0);
         
         // Soft delete the campaign (keeps completed/failed executions for history)
         $query = "

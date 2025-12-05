@@ -30,15 +30,15 @@ if (empty($campaign)) {
 $sql = "
     SELECT 
         COUNT(*) as total_executions,
-        SUM(CASE WHEN status = 'ready' THEN 1 ELSE 0 END) as ready_count,
-        SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END) as processing_count,
-        SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_count,
-        SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed_count
+        COALESCE(SUM(CASE WHEN status = 'ready' THEN 1 ELSE 0 END), 0) as ready_count,
+        COALESCE(SUM(CASE WHEN status = 'processing' THEN 1 ELSE 0 END), 0) as processing_count,
+        COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) as completed_count,
+        COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) as failed_count
     FROM bulk_messages_executions
     WHERE id_bulk_messages = :id
 ";
 
-$status = $objData->Query($sql, ['id' => $campaign_id], 1, 0);
+$status = $objData->Query($sql, ['id' => $campaign_id], false, true);
 
 // Status changed = no more active executions
 $status_changed = ($status['processing_count'] == 0 && $status['ready_count'] == 0);

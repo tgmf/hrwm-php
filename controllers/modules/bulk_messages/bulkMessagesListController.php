@@ -32,10 +32,10 @@ if (!empty($campaignsList)) {
     $sql_exec_status = "
         SELECT 
             e.id_bulk_messages,
-            SUM(CASE WHEN e.status = 'ready' THEN 1 ELSE 0 END) as ready_count,
-            SUM(CASE WHEN e.status = 'processing' THEN 1 ELSE 0 END) as processing_count,
-            SUM(CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END) as completed_count,
-            SUM(CASE WHEN e.status = 'failed' THEN 1 ELSE 0 END) as failed_count
+            COALESCE(SUM(CASE WHEN e.status = 'ready' THEN 1 ELSE 0 END), 0) as ready_count,
+            COALESCE(SUM(CASE WHEN e.status = 'processing' THEN 1 ELSE 0 END), 0) as processing_count,
+            COALESCE(SUM(CASE WHEN e.status = 'completed' THEN 1 ELSE 0 END), 0) as completed_count,
+            COALESCE(SUM(CASE WHEN e.status = 'failed' THEN 1 ELSE 0 END), 0) as failed_count
         FROM bulk_messages_executions e
         JOIN bulk_messages bm ON e.id_bulk_messages = bm.id
         WHERE e.id_bulk_messages IN ($placeholders)

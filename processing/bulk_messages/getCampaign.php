@@ -18,11 +18,12 @@ if (empty($campaign_id)) {
     exit;
 }
 
-$campaign_result = $objBulkMessagesModule->getCampaign($campaign_id, $id_user);
+// getCampaign() returns single row directly, not array of rows
+$campaign = $objBulkMessagesModule->getCampaign($campaign_id, $id_user);
 
-if (empty($campaign_result)) {
+if (empty($campaign)) {
     echo json_encode(['success' => false, 'message' => 'Campaign not found']);
     exit;
 }
 
-echo json_encode(['success' => true, 'campaign' => $campaign_result[0]]);
+echo json_encode(['success' => true, 'campaign' => $campaign]);
