@@ -426,6 +426,11 @@ switch ($page) {
     case 'scenarios':
         header('Location: controllers/scenarios/scenariosController.php');
         break;
+    
+    // settings_scenario - redirect after saving scenario settings
+    case 'settings_scenario':
+        header('Location: controllers/scenarios/scenariosController.php');
+        break;
 
     // logout 
     case 'logout':
