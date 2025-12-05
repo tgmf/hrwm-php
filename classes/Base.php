@@ -26,6 +26,12 @@ abstract class Base
     // Метод для редиректа
 	public function redirect($url) 
 	{
+		// Проверяем, не были ли уже отправлены заголовки
+		if (!headers_sent()) {
+			header('Location: ' . $url);
+			exit();
+		}
+		// Если заголовки уже отправлены, используем JavaScript
 		echo "<script> window.setTimeout(function() { window.location = '{$url}'; }, 1); </script>";
 		exit();
 	}	
