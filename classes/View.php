@@ -1871,6 +1871,22 @@ class View extends Base
 				100      				// Максимальная длина ввода
 			);
 
+			$thread_ids = $this->viewTextarea(
+				'thread_ids',
+				12,  // col
+				12,  // field width
+				0,   // offset
+				4,   // rows
+				'settings_scenario' . $id_scenario,  // form
+				'thread_ids',  // name
+				false,  // required
+				'Thread IDs (JSON, опционально)',  // label
+				'Для forum supergroups. Формат: {"analytics": 123, "reports": 456}',  // description
+				'font-monospace',  // class
+				'return',  // view_or_return
+				$value_thread_ids  // value
+			);
+
 			// инпут Google Credentials (JSON)
 			$google_credentials = $this->viewTextarea(
 				'google_credentials',

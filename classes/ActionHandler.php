@@ -775,6 +775,7 @@ class ActionHandler
         $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
         $chat_ids_from_params = $processed_params['chat_ids'];
         $message_to_send = $processed_params['message_template'] ?? '';
+        $thread_id = $processed_params['thread_id'] ?? null; 
 
         // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
@@ -816,7 +817,13 @@ class ActionHandler
                     }
                     
                     $final_chunk = $chunk_header . $chunk . $chunk_footer;
-                    $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, ['parse_mode' => 'HTML']);
+
+                    $send_options = ['parse_mode' => 'HTML'];
+                    
+                    if (!empty($thread_id) && is_numeric($thread_id)) {
+                        $send_options['message_thread_id'] = (int)$thread_id;
+                    }
+                    $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, $send_options);
                     
                     // Небольшая пауза между сообщениями, чтобы избежать rate limiting
                     if (count($message_chunks) > 1 && $chunk_index < count($message_chunks) - 1) {
