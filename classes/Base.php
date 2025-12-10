@@ -26,11 +26,25 @@ abstract class Base
     // Метод для редиректа
 	public function redirect($url) 
 	{
-		// Проверяем, не были ли уже отправлены заголовки
+		// Очищаем буфер вывода если он есть
+		while (ob_get_level()) {
+			ob_end_clean();
+		}
+		
+		// Принудительно сбрасываем любые оставшиеся буферы
+		if (function_exists('ob_flush')) {
+			@ob_flush();
+		}
+		if (function_exists('flush')) {
+			@flush();
+		}
+		
+		// Пробуем использовать HTTP заголовок
 		if (!headers_sent()) {
 			header('Location: ' . $url);
 			exit();
 		}
+		
 		// Если заголовки уже отправлены, используем JavaScript
 		echo "<script> window.setTimeout(function() { window.location = '{$url}'; }, 1); </script>";
 		exit();

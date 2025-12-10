@@ -1,17 +1,19 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
-session_start();
+
+// подключаем файл конфигурации  
+$config = require_once 'config.php';
+// подгружаем классы
+require_once 'classes/requireClasses.php';
+
+// Стартуем сессию через класс
+$objSession->startSession();
 
 // Проверка авторизации
 if (!isset($_SESSION['login'])) {
     header('Location: login.php');
     exit;
 }
-
-// подключаем файл конфигурации  
-$config = require_once 'config.php';
-// подгружаем классы
-require_once 'classes/requireClasses.php';
 
 
 $id_user = $_SESSION['id_user'];
@@ -222,7 +224,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['settings_scenario'])) {
         // маркируем 
         $marker_settings_scenario = 'settings_scenario';
-        //echo 'settings_scenario<br>';	 
         // получаем id_scenario
         $id_scenario = $_POST['id_scenario'];
         // получаем group_chat_id
