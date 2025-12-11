@@ -1,8 +1,22 @@
 <?
 /*
 Scenarios.php
+Note: This class requires Base.php, which is loaded via requireClasses.php
 */
- 
+
+/**
+ * @extends Base
+ * @property Data $objDatabase
+ * @property Bots $objBots
+ * @property TGbot $objTGbot
+ * @property History $objHistory
+ * @property VariableManager $objVariableManager
+ * @property ScheduleModule $objScheduleModule
+ * @property Toasts $objToasts
+ * @property array $config
+ * @method void redirect(string $url)
+ * @method mixed getFromConfig(string $key)
+ */
 class Scenarios extends Base
 {
 	protected $tableScenarios;
@@ -514,10 +528,11 @@ public function getAllScenariosForUser($id_user)
 	public function setSettingsScenario(
 		$group_chat_id,          // group_chat_id
 		$chat_ids,               // chat_ids
+		$thread_ids = null,         // thread_ids
 		$google_credentials,     // google_credentials (JSON text)
 		$google_location,        // google_location
 		$id_scenario,            // id_scenario
-		$save_all_steps_to_history = 0    // save_all_steps_to_history flag (default 0)
+		$save_all_steps_to_history = 0   // save_all_steps_to_history flag (default 0)
 	)
 	{
 		// проверка
@@ -528,6 +543,7 @@ public function getAllScenariosForUser($id_user)
 						SET
 							chat_ids = :chat_ids,
 							group_chat_id = :group_chat_id,
+                			thread_ids = :thread_ids,
 							google_credentials = :google_credentials,
 							google_location = :google_location,
 							save_all_steps_to_history = :save_all_steps_to_history
@@ -537,6 +553,7 @@ public function getAllScenariosForUser($id_user)
 			$params = [
 							'chat_ids' => $chat_ids,
 							'group_chat_id' => $group_chat_id,
+            				'thread_ids' => $thread_ids,
 							'google_credentials' => $google_credentials,
 							'google_location' => $google_location,
 							'save_all_steps_to_history' => (int)$save_all_steps_to_history,

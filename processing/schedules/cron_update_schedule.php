@@ -36,14 +36,15 @@ $objBots->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData); // objHistory нужен для ScheduleReporter
 
 try {
-    // 1. Находим все уникальные группы, для которых настроены отчеты,
-    // а также ботов, которые к этим расписаниям привязаны.
-    // Это гарантирует, что мы будем обновлять отчеты для всех, а не для одной конкретной группы.
-    $sql_tasks = "SELECT DISTINCT s.reporting_group_id, sc.id_bot 
+    // 1. Находим все уникальные группы, для которых настроены отчеты.
+    // Берем любой (первый) бот для каждой группы, т.к. generateReportForGroup 
+    // уже обрабатывает ВСЕ расписания для группы внутри себя.
+    $sql_tasks = "SELECT s.reporting_group_id, MIN(sc.id_bot) as id_bot
                   FROM schedules s
                   JOIN scenarios sc ON s.id_scenario = sc.id_scenario
                   WHERE s.reporting_group_id IS NOT NULL 
-                  AND sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'";
+                  AND sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'
+                  GROUP BY s.reporting_group_id";
                   
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 
@@ -52,12 +53,12 @@ try {
         exit;
     }
 
-    cron_log("Найдено задач на обновление: " . count($report_tasks));
+    cron_log("Найдено уникальных групп для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего отчетника ОДИН РАЗ
     $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot);
 
-    // 3. Проходим в цикле по каждой найденной задаче (группа + бот)
+    // 3. Проходим в цикле по каждой уникальной группе
     foreach ($report_tasks as $task) {
         $group_id = $task['reporting_group_id'];
         $id_bot = $task['id_bot'];
@@ -76,6 +77,8 @@ try {
 
         try {
             // 5. Вызываем наш главный метод из ScheduleReporter, который сделает всю работу
+            // Метод сам найдет ВСЕ расписания для этой группы и создаст отчет для каждого
+            cron_log("Обработка группы {$group_id} с ботом {$id_bot}");
             $reporter->generateReportForGroup($token, $group_id, 'week');
         } catch (Exception $e) {
             cron_log("ОШИБКА при генерации отчета для группы {$group_id}: " . $e->getMessage());

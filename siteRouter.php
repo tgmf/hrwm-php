@@ -222,19 +222,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // settings_scenario Настройки сценария
     if (isset($_POST['settings_scenario'])) {
-        // маркируем 
         $marker_settings_scenario = 'settings_scenario';
-        // получаем id_scenario
         $id_scenario = $_POST['id_scenario'];
-        // получаем group_chat_id
         $group_chat_id = $_POST['group_chat_id'];
-        // получаем chat_ids
         $chat_ids = $_POST['chat_ids'];
-        // получаем google_credentials
+        $thread_ids = isset($_POST['thread_ids']) && trim($_POST['thread_ids']) !== '' 
+            ? trim($_POST['thread_ids']) 
+            : null;
         $google_credentials = $_POST['google_credentials'];
-        // получаем google_location
         $google_location = $_POST['google_location'];
-        // получаем save_all_steps_to_history (checkbox returns 1 if checked, null if unchecked)
         $save_all_steps_to_history = isset($_POST['save_all_steps_to_history']) ? 1 : 0;
 
         // Подключаем обработчик отключения бота

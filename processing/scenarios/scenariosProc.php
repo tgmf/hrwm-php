@@ -58,10 +58,11 @@ if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
 	$objScenarios->setSettingsScenario(
 		$group_chat_id,          // group_chat_id
 		$chat_ids,               // chat_ids
+		$thread_ids,
 		$google_credentials,     // google_credentials
 		$google_location,        // google_location
 		$id_scenario,            // id_scenario
-		$save_all_steps_to_history        // save_all_steps_to_history
+		$save_all_steps_to_history,        // save_all_steps_to_history  
 	);			
 }
 

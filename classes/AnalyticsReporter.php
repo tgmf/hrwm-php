@@ -1,6 +1,8 @@
 <?php
 // Файл: classes/AnalyticsReporter.php (Финальная, полная и СОВМЕСТИМАЯ со старыми версиями PHP)
 
+require_once __DIR__ . '/../logger.php';
+
 class AnalyticsReporter
 {
     private $objData;
@@ -29,6 +31,16 @@ class AnalyticsReporter
 		$id_user			// id владельца бота 
 	)
     {
+        // Load thread_id from scenario
+        $sql_thread = 'SELECT thread_ids FROM scenarios WHERE id_bot = :id_bot LIMIT 1';
+        $thread_data = $this->objData->Query($sql_thread, ['id_bot' => $id_bot], false, true);
+        
+        $analytics_thread_id = null;
+        if (!empty($thread_data['thread_ids'])) {
+            $thread_ids_array = json_decode($thread_data['thread_ids'], true);
+            $analytics_thread_id = $thread_ids_array['analytics'] ?? null;
+        }
+
 		// генерировать дашборды 
         $report_text = $this->generateAnalyticsText(
 			$id_bot, 
@@ -37,7 +49,7 @@ class AnalyticsReporter
 		//echo 'report_text: '.$report_text.'<br><br>';
 		
         $message_type = 'analytics_report_' . $id_bot;
-		$this->postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $report_text);
+		$this->postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $report_text, $analytics_thread_id);
     }
 
 
@@ -319,8 +331,23 @@ class AnalyticsReporter
         return $header . $body;
     }
 
-    private function postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $text)
+    /**
+     * Публикует или обновляет сообщение с отчетом
+     * 
+     * @param string $bot_token Bot token
+     * @param string $group_chat_id Group chat ID
+     * @param string $message_type Unique message type identifier
+     * @param string $text Message text
+     * @param int|null $thread_id Optional thread ID for forum supergroups
+     */
+    private function postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $text, $thread_id = null)
     {
+        logEvent("[AnalyticsReporter] Looking for existing message", [
+            'group_chat_id' => $group_chat_id, 
+            'group_chat_id_type' => gettype($group_chat_id),
+            'message_type' => $message_type
+        ], 'DEBUG');
+        
         $sql_find = "SELECT 
 						message_id 
 					FROM 
@@ -333,38 +360,90 @@ class AnalyticsReporter
 						1";
 						
         $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), 1, 1);
-		//print_r($result);
+		
+        logEvent("[AnalyticsReporter] Database lookup result", [
+            'result' => $result,
+            'found' => !empty($result)
+        ], 'DEBUG');
 		
         $message_id_to_edit = (is_array($result) && isset($result[0]['message_id'])) ? $result[0]['message_id'] : null;
-		//echo 'message_id_to_edit: '.$message_id_to_edit.'<br>';
+        
+        logEvent("[AnalyticsReporter] Extracted message_id_to_edit", [
+            'message_id_to_edit' => $message_id_to_edit,
+            'is_null' => ($message_id_to_edit === null),
+            'is_empty' => empty($message_id_to_edit)
+        ], 'DEBUG');
 		
+        // Build options with thread_id if provided
+        $options = array(
+            'parse_mode' => 'HTML', 
+            'disable_web_page_preview' => true
+        );
+        
+        if (!empty($thread_id) && is_numeric($thread_id)) {
+            $options['message_thread_id'] = (int)$thread_id;
+        }
 		
         if ($message_id_to_edit) {
-				$this->objTGbot->editMessageText(
-					$bot_token, 
-					$group_chat_id, 
-					$message_id_to_edit, 
-					$text, 
-					null, 
-					array('parse_mode' => 'HTML', 'disable_web_page_preview' => true)
+            logEvent("[AnalyticsReporter] Attempting to update existing message", [
+                'message_id_to_edit' => $message_id_to_edit,
+                'group_chat_id' => $group_chat_id
+            ], 'DEBUG');
+            
+			$update_result = $this->objTGbot->editMessageText(
+				$bot_token, 
+				$group_chat_id, 
+				$message_id_to_edit, 
+				$text, 
+				null, 
+				$options
 			);
 			
-            return;
+            // Check if update failed because message was deleted
+            if (isset($update_result['ok']) && $update_result['ok'] === false) {
+                if (isset($update_result['description']) && 
+                    (strpos($update_result['description'], 'message to edit not found') !== false ||
+                     strpos($update_result['description'], 'message not found') !== false)) {
+                    
+                    // Delete the stale record from database
+                    $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?";
+                    $this->objData->Query($sql_delete, array($group_chat_id, $message_type), false, false);
+                    
+                    // Set to null so we create a new message below
+                    $message_id_to_edit = null;
+                } else {
+                    // Different error, just return
+                    return;
+                }
+            } else {
+                // Update was successful, return
+                return;
+            }
         }
         
-		$response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, array('parse_mode' => 'HTML', 'disable_web_page_preview' => true));
-		file_put_contents(__DIR__ . '/../processing/analytics/telegram_api_log.txt', date('Y-m-d H:i:s') . " | Group: {$group_chat_id} | Response: " . json_encode($response, JSON_UNESCAPED_UNICODE) . "\n\n", FILE_APPEND);
+        // Send new message with HTML formatting (either no message_id or update failed due to deleted message)
+        if (!$message_id_to_edit) {
+            logEvent("[AnalyticsReporter] Creating new message", ['group_chat_id' => $group_chat_id, 'message_type' => $message_type], 'DEBUG');
+			$response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
 
-
-        
-		if (isset($response['ok']) && $response['ok'] === true) {
-            $new_message_id = $response['result']['message_id'];
-            $this->objData->Query("DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?", array($group_chat_id, $message_type), false, false);
-            $this->objData->Query("INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)", array($group_chat_id, $message_type, $new_message_id), false, false);
+			if (isset($response['ok']) && $response['ok'] === true) {
+                $new_message_id = $response['result']['message_id'];
+                logEvent("[AnalyticsReporter] New message created, inserting to DB", [
+                    'message_id' => $new_message_id, 
+                    'group_chat_id' => $group_chat_id, 
+                    'message_type' => $message_type
+                ], 'DEBUG');
+                
+                $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)";
+                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
+                
+                logEvent("[AnalyticsReporter] DB insert result", ['insert_result' => $insert_result], 'DEBUG');
+            } else {
+                logEvent("[AnalyticsReporter] ERROR: Failed to send new message", ['response' => $response], 'ERROR');
+            }
         }
     }
     
-    // --- [НОВЫЙ МЕТОД] ---
     private function getActivityAndBookingStats($id_bot, $offset_hours)
     {
         $bot_hour_8 = (8 - $offset_hours + 24) % 24; // Convert 8 AM bot time to server time

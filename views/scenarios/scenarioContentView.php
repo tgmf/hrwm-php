@@ -2086,7 +2086,7 @@ function renderActionStack() {
                     </div>
                     <div class="mb-2">
                         <label class="form-label form-label-sm">Thread ID (опционально, для forum supergroups)</label>
-                        <input type="text" class="form-control form-control-sm" data-param-name="thread_id" value="${action.params.thread_id || ''}" placeholder="Например: 123 или {analytics_thread_id}">
+                        <input type="text" class="form-control form-control-sm" data-param-name="message_thread_id" value="${action.params.message_thread_id || ''}" placeholder="Например: 123 или {analytics_thread_id}">
                         <small class="form-text text-muted">Оставьте пустым для отправки в основной чат. Можно использовать переменные.</small>
                     </div>
                     <div>

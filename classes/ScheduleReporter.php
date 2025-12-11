@@ -1,6 +1,8 @@
 <?php
 // Файл: classes/ScheduleReporter.php - ВЕРСИЯ С ПОДДЕРЖКОЙ ЧАСОВЫХ ПОЯСОВ
 
+require_once __DIR__ . '/../logger.php';
+
 class ScheduleReporter
 {
     private $objData;
@@ -31,6 +33,21 @@ class ScheduleReporter
                 return;
             }
 
+            // Get thread_id from first schedule's scenario
+            $schedule_thread_id = null;
+            if (!empty($schedules[0]['id'])) {
+                $sql_get_thread = 'SELECT s.thread_ids 
+                                FROM schedules sch 
+                                JOIN scenarios s ON sch.id_scenario = s.id_scenario 
+                                WHERE sch.id = :schedule_id LIMIT 1';
+                $thread_data = $this->objData->Query($sql_get_thread, [':schedule_id' => $schedules[0]['id']], false, true);
+                
+                if (!empty($thread_data['thread_ids'])) {
+                    $thread_ids_array = json_decode($thread_data['thread_ids'], true);
+                    $schedule_thread_id = $thread_ids_array['schedule'] ?? null;
+                }
+            }
+
             // 2. Для КАЖДОГО найденного расписания генерируем и публикуем свой отчет.
             foreach ($schedules as $schedule) {
                 $schedule_id = $schedule['id'];
@@ -42,15 +59,15 @@ class ScheduleReporter
                     $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name);
 
                     // 4. Публикуем или обновляем отчет
-                    $this->postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $report_text);
+                    $this->postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $report_text, $schedule_thread_id);
                 } catch (Exception $e) {
                     // Log error but continue with other schedules
-                    error_log("Error generating report for schedule {$schedule_id}: " . $e->getMessage());
+                    logEvent("Error generating report for schedule", ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');
                     throw $e; // Re-throw to be caught by outer handler
                 }
             }
         } catch (Exception $e) {
-            error_log("Error in generateReportForGroup for group {$group_chat_id}: " . $e->getMessage());
+            logEvent("Error in generateReportForGroup", ['group_chat_id' => $group_chat_id, 'error' => $e->getMessage()], 'ERROR');
             throw $e;
         }
     }
@@ -240,7 +257,7 @@ class ScheduleReporter
                             } catch (Exception $e) {
                                 // If score fetching fails, just show user without score
                                 $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
-                                error_log("Error fetching scores for user {$chat_id_user}: " . $e->getMessage());
+                                logEvent("Error fetching scores for user", ['chat_id' => $chat_id_user, 'error' => $e->getMessage()], 'ERROR');
                             }
                         } else {
                             // No scenario/bot configured, show user without score
@@ -274,46 +291,112 @@ class ScheduleReporter
     }
 
     /**
-     * Публикует или обновляет сообщение с отчетом
-     */
-    private function postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $text)
+    * Публикует или обновляет сообщение с отчетом
+    * 
+    * @param string $bot_token Bot token
+    * @param string $group_chat_id Group chat ID
+    * @param string $message_type Unique message type identifier
+    * @param string $text Message text
+    * @param int|null $thread_id Optional thread ID for forum supergroups
+    */
+    private function postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $text, $thread_id = null)
     {
+        logEvent("[ScheduleReporter] Looking for existing message", [
+            'group_chat_id' => $group_chat_id, 
+            'group_chat_id_type' => gettype($group_chat_id),
+            'message_type' => $message_type
+        ], 'DEBUG');
+        
         $sql_find = "SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? LIMIT 1";
         $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), false, true);
         
+        logEvent("[ScheduleReporter] Database lookup result", [
+            'result' => $result,
+            'found' => !empty($result)
+        ], 'DEBUG');
+        
         $message_id_to_edit = (is_array($result) && isset($result['message_id'])) ? $result['message_id'] : null;
+        
+        logEvent("[ScheduleReporter] Extracted message_id_to_edit", [
+            'message_id_to_edit' => $message_id_to_edit,
+            'is_null' => ($message_id_to_edit === null),
+            'is_empty' => empty($message_id_to_edit)
+        ], 'DEBUG');
+
+        // Build options with thread_id if provided
+        $options = array(
+            'parse_mode' => 'HTML', 
+            'disable_web_page_preview' => true
+        );
+
+        if (!empty($thread_id) && is_numeric($thread_id)) {
+            $options['message_thread_id'] = (int)$thread_id;
+        }
 
         if ($message_id_to_edit) {
+            logEvent("[ScheduleReporter] Attempting to update existing message", [
+                'message_id_to_edit' => $message_id_to_edit,
+                'group_chat_id' => $group_chat_id
+            ], 'DEBUG');
+            
             // ✅ Update existing message with HTML formatting
-            $this->objTGbot->editMessageText(
+            $update_result = $this->objTGbot->editMessageText(
                 $bot_token, 
                 $group_chat_id, 
                 $message_id_to_edit, 
                 $text, 
                 null, 
-                array('parse_mode' => 'HTML', 'disable_web_page_preview' => true)
+                $options
             );
-            return;
+            
+            // Check if update failed because message was deleted
+            if (isset($update_result['ok']) && $update_result['ok'] === false) {
+                if (isset($update_result['description']) && 
+                    (strpos($update_result['description'], 'message to edit not found') !== false ||
+                     strpos($update_result['description'], 'message not found') !== false)) {
+                    
+                    // Delete the stale record from database
+                    $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?";
+                    $this->objData->Query($sql_delete, array($group_chat_id, $message_type), false, false);
+                    
+                    // Set to null so we create a new message below
+                    $message_id_to_edit = null;
+                } else {
+                    // Different error, just return
+                    return;
+                }
+            } else {
+                // Update was successful, return
+                return;
+            }
         }
         
-        // Send new message with HTML formatting
-        $response = $this->objTGbot->sendMessage(
-            $bot_token, 
-            $group_chat_id, 
-            $text, 
-            null, 
-            array('parse_mode' => 'HTML', 'disable_web_page_preview' => true)
-        );
+        // Send new message with HTML formatting (either no message_id or update failed due to deleted message)
+        if (!$message_id_to_edit) {
+            logEvent("[ScheduleReporter] Creating new message", ['group_chat_id' => $group_chat_id, 'message_type' => $message_type], 'DEBUG');
+            $response = $this->objTGbot->sendMessage(
+                $bot_token, 
+                $group_chat_id, 
+                $text, 
+                null, 
+                $options
+            );
 
-        if (isset($response['ok']) && $response['ok'] === true) {
-            $new_message_id = $response['result']['message_id'];
-            
-            // DELETE old record first (prevents duplicates if message_type changed)
-            $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?";
-            $this->objData->Query($sql_delete, array($group_chat_id, $message_type), false, false);
+            if (isset($response['ok']) && $response['ok'] === true) {
+                $new_message_id = $response['result']['message_id'];
+                logEvent("[ScheduleReporter] New message created, inserting to DB", [
+                    'message_id' => $new_message_id, 
+                    'group_chat_id' => $group_chat_id, 
+                    'message_type' => $message_type
+                ], 'DEBUG');
 
-            $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)";
-            $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
+                $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)";
+                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
+                
+                logEvent("[ScheduleReporter] DB insert result", ['insert_result' => $insert_result], 'DEBUG');
+            } else {
+                logEvent("[ScheduleReporter] ERROR: Failed to send new message", ['response' => $response], 'ERROR');
+            }
         }
     }
 }

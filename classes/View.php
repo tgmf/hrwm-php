@@ -1688,6 +1688,9 @@ class View extends Base
 			// group_chat_id   
 			$value_group_chat_id = htmlspecialchars($row['group_chat_id']);
 
+			// thread_ids
+			$value_thread_ids = isset($row['thread_ids']) ? $row['thread_ids'] : '';
+
 			// google_credentials
 			$value_google_credentials = isset($row['google_credentials']) ? $row['google_credentials'] : '';
 
@@ -1952,7 +1955,7 @@ class View extends Base
 				'success',                // Цвет
 				'settings_scenario.' . $id_scenario,           // ID модалки
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
-				$chat_ids . $group_chat_id . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox,  // Содержимое
+				$chat_ids . $group_chat_id . $thread_ids . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox,  // Содержимое
 
 				'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">

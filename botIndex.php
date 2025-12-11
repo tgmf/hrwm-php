@@ -530,7 +530,8 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $basic_scenario_data = array_filter([
             'group_chat_id' => $scenario_data['group_chat_id'] ?? null,
             'chat_ids' => $scenario_data['chat_ids'] ?? null,
-            'google_location' => $scenario_data['google_location'] ?? null
+            'google_location' => $scenario_data['google_location'] ?? null,
+            'thread_ids' => $scenario_data['thread_ids'] ?? null
         ]);
         $context = array_merge($context, $basic_scenario_data);
         $context['google_credentials'] = $scenario_data['google_credentials'] ?? null;

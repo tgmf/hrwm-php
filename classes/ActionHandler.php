@@ -387,7 +387,6 @@ class ActionHandler
     
     public function saveUserAnswer($params_for_action)
     {
-        log_to_file("[Action: saveUserAnswer] Fired." . json_encode($params_for_action));
         if (empty($params_for_action['historyData'])) {
             return false;
         }
@@ -775,7 +774,7 @@ class ActionHandler
         $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
         $chat_ids_from_params = $processed_params['chat_ids'];
         $message_to_send = $processed_params['message_template'] ?? '';
-        $thread_id = $processed_params['thread_id'] ?? null; 
+        $message_thread_id = $processed_params['message_thread_id'] ?? null; 
 
         // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
         // Резервируем место для заголовков и индикаторов продолжения
@@ -820,8 +819,8 @@ class ActionHandler
 
                     $send_options = ['parse_mode' => 'HTML'];
                     
-                    if (!empty($thread_id) && is_numeric($thread_id)) {
-                        $send_options['message_thread_id'] = (int)$thread_id;
+                    if (!empty($message_thread_id) && is_numeric($message_thread_id)) {
+                        $send_options['message_thread_id'] = (int)$message_thread_id;
                     }
                     $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, $send_options);
                     

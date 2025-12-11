@@ -270,13 +270,14 @@ if (empty($stuck_users)) {
                 $context['id_scenario'] = $user['id_scenario'];
                 
                 // Load scenario settings for actions that need them (e.g., notifyAdmins)
-                $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+                $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location, thread_ids FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
                 $scenario_settings = $objData->Query($sql_scenario_settings, ['id_scenario' => $user['id_scenario']], false, true);
                 if ($scenario_settings) {
                     $context['group_chat_id'] = $scenario_settings['group_chat_id'] ?? null;
                     $context['chat_ids'] = $scenario_settings['chat_ids'] ?? null;
                     $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
                     $context['google_location'] = $scenario_settings['google_location'] ?? null;
+                    $context['thread_ids'] = $scenario_settings['thread_ids'] ?? null;
                 }
 
                 $step = $notification_step_data_array[0];
@@ -605,13 +606,14 @@ if (!empty($tasks)) {
                         ]);
                         
                         // Load scenario settings for actions that need them (e.g., notifyAdmins)
-                        $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
+                        $sql_scenario_settings = "SELECT group_chat_id, chat_ids, google_credentials, google_location, thread_ids FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
                         $scenario_settings = $objData->Query($sql_scenario_settings, ['id_scenario' => $task['id_scenario']], false, true);
                         if ($scenario_settings) {
                             $context['group_chat_id'] = $scenario_settings['group_chat_id'] ?? null;
                             $context['chat_ids'] = $scenario_settings['chat_ids'] ?? null;
                             $context['google_credentials'] = $scenario_settings['google_credentials'] ?? null;
                             $context['google_location'] = $scenario_settings['google_location'] ?? null;
+                            $context['thread_ids'] = $scenario_settings['thread_ids'] ?? null;
                         }
                     
                         // =========================================================================

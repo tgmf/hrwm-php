@@ -47,15 +47,16 @@ $objAnalytics = new Analytics($config);
 $objAnalytics->getObjDatabase($objData);
 
 try {
-    // 1. Используем ту же логику для поиска задач:
-    // находим все группы, куда уже отправляются отчеты по расписаниям.
-    // Запрос также вернет нам id_bot и id_user.
-    $sql_tasks = "SELECT DISTINCT s.reporting_group_id, sc.id_bot, sc.id_user 
+    // 1. Находим все уникальные группы для отчетов по аналитике.
+    // Используем GROUP BY чтобы каждая группа обрабатывалась только ОДИН РАЗ,
+    // независимо от количества сценариев, которые отправляют в нее отчеты.
+    $sql_tasks = "SELECT s.reporting_group_id, MIN(sc.id_bot) as id_bot, MIN(sc.id_user) as id_user
                   FROM schedules s
                   JOIN scenarios sc ON s.id_scenario = sc.id_scenario
                   WHERE s.reporting_group_id IS NOT NULL 
                   AND sc.id_bot IS NOT NULL 
-				  AND sc.id_bot != 'disconnect'";
+                  AND sc.id_bot != 'disconnect'
+                  GROUP BY s.reporting_group_id";
                   
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 
@@ -64,12 +65,12 @@ try {
         exit;
     }
 
-    analytics_cron_log("Найдено задач на обновление: " . count($report_tasks));
+    analytics_cron_log("Найдено уникальных групп для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего нового репортера
     $reporter = new AnalyticsReporter($config, $objData, $objAnalytics, $objBots, $objTGbot);
 
-    // 3. Проходим в цикле по каждой найденной задаче
+    // 3. Проходим в цикле по каждой уникальной группе
     foreach ($report_tasks as $task) {
         $group_id = $task['reporting_group_id'];
         $id_bot = $task['id_bot'];
@@ -89,6 +90,7 @@ try {
         }
 
         // 5. Вызываем главный метод из AnalyticsReporter
+        analytics_cron_log("Обработка группы {$group_id} с ботом {$id_bot}");
 
 		//echo 'token: '.$token.'<br>';		
 		// echo 'group_id: '.$group_id.'<br>';
