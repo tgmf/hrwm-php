@@ -518,7 +518,8 @@ function processStep($state_key, $module_key, $module_id, $context = [])
             group_chat_id, 
             chat_ids, 
             google_credentials,
-            google_location 
+            google_location, 
+            thread_ids
         FROM scenarios 
         WHERE id_scenario = :id_scenario 
         LIMIT 1
@@ -544,7 +545,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $context['first_name'] = $user_info['first_name'] ?? '';
         $context['last_name'] = $user_info['last_name'] ?? '';
         $context['username'] = $user_info['username'] ?? '';
-        $context['chat_id'] = $chat_id; // Already extracted earlier
     }
 
     // ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ
