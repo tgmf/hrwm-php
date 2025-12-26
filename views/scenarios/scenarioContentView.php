@@ -1,5 +1,5 @@
 <?
-// scenarioContentView.php
+// /views/scenarios/scenarioContentView.php
 // Формируем структуру данных для JavaScript.
 $modules_data_for_js = array( // Используем синтаксис array()
     // Добавляем наш новый модуль
@@ -23,7 +23,6 @@ $modules_data_for_js = array( // Используем синтаксис array()
 // Кодируем финальную структуру в JSON для безопасной передачи в JavaScript.
 $modules_data_json = json_encode($modules_data_for_js, JSON_UNESCAPED_UNICODE);
 
-
 // В будущем это можно будет брать из настроек, а пока просто для примера
 $date_variables_for_trigger = array(
     'Записи' => array( // Группа
@@ -41,89 +40,87 @@ echo '
         <h5 class="offcanvas-title" id="sidebarTitle">Редактирование блока</h5> 
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
       </div>
-
       <div class="offcanvas-body d-flex flex-column">
-      
-<div class="row">
-    
- <!-- ========================================================= -->
-<!-- [КОЛОНКА 1] Левая: Действия -->
-<!-- ========================================================= -->
-<div class="col-md-4 border-end" id="sidebar-settings-column">
-    <div id="additionalSettingsGroup">
-        <h6>Действия
-			<a href="https://helpseller.ru/__HR/help.php" target="_blank" title="Открыть справочник по действиям">
-				<i class="fa-solid fa-circle-question"></i> <!-- Иконка знака вопроса -->
-			</a>
-		</h6>		
-        <small class="form-text text-muted mb-2 d-block">
-            Действия выполняются по порядку, сверху вниз.
-        </small>
+    <div class="row">
         
-        <!-- Сюда JavaScript будет динамически добавлять карточки действий -->
-        <div id="actionStackList" class="mb-3"></div>
+    <!-- ========================================================= -->
+    <!-- [КОЛОНКА 1] Левая: Действия -->
+    <!-- ========================================================= -->
+    <div class="col-md-4 border-end" id="sidebar-settings-column">
+        <div id="additionalSettingsGroup">
+            <h6>Действия
+                <a href="https://helpseller.ru/__HR/help.php" target="_blank" title="Открыть справочник по действиям">
+                    <i class="fa-solid fa-circle-question"></i> <!-- Иконка знака вопроса -->
+                </a>
+            </h6>		
+            <small class="form-text text-muted mb-2 d-block">
+                Действия выполняются по порядку, сверху вниз.
+            </small>
+            
+            <!-- Сюда JavaScript будет динамически добавлять карточки действий -->
+            <div id="actionStackList" class="mb-3"></div>
 
-        <!-- Выпадающий список для добавления нового действия -->
-        <div class="input-group input-group-sm">
-            <select class="form-select" id="selectNewAction">
-                <option value="" disabled selected>+ Добавить действие...</option>
-                
-                <!-- ======================================================= -->
-                <!-- ОБЩИЕ ДЕЙСТВИЯ (ДЛЯ ВСЕХ ТИПОВ БЛОКОВ) -->
-                <!-- ======================================================= -->
-                <optgroup label="Общие действия">
-                    <option value="banTGUser" data-hook="process" data-type="all">Заблокировать пользователя</option>
-                    <option value="notifyAdmins" data-hook="process" data-type="all">Отправить сообщение (уход с шага)</option>
-                </optgroup>
-                
-                <optgroup label="Управление записями">
-                    <option value="cancelBookingAction" data-hook="process" data-type="all">Отменить запись (счетчик)</option>
-                    <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик)</option>
-                </optgroup>
+            <!-- Выпадающий список для добавления нового действия -->
+            <div class="input-group input-group-sm">
+                <select class="form-select" id="selectNewAction">
+                    <option value="" disabled selected>+ Добавить действие...</option>
+                    
+                    <!-- ======================================================= -->
+                    <!-- ОБЩИЕ ДЕЙСТВИЯ (ДЛЯ ВСЕХ ТИПОВ БЛОКОВ) -->
+                    <!-- ======================================================= -->
+                    <optgroup label="Общие действия">
+                        <option value="banTGUser" data-hook="process" data-type="all">Заблокировать пользователя</option>
+                        <option value="notifyAdmins" data-hook="process" data-type="all">Отправить сообщение (уход с шага)</option>
+                    </optgroup>
+                    
+                    <optgroup label="Управление записями">
+                        <option value="cancelBookingAction" data-hook="process" data-type="all">Отменить запись (счетчик)</option>
+                        <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик)</option>
+                    </optgroup>
 
-                <!-- ======================================================= -->
-                <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ РОУТЕРОВ (ОБОГАЩЕНИЕ КОНТЕКСТА) -->
-                <!-- ======================================================= -->
-                <optgroup label="Действия для Роутера">
-                    <option value="injectBookingStatus" data-hook="process" data-type="router">Проверить статус записи</option>
-                    <option value="injectUserCounters" data-hook="process" data-type="router">Проверить счетчики отмен</option>
-                </optgroup>
+                    <!-- ======================================================= -->
+                    <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ РОУТЕРОВ (ОБОГАЩЕНИЕ КОНТЕКСТА) -->
+                    <!-- ======================================================= -->
+                    <optgroup label="Действия для Роутера">
+                        <option value="injectBookingStatus" data-hook="process" data-type="router">Проверить статус записи</option>
+                        <option value="injectUserCounters" data-hook="process" data-type="router">Проверить счетчики отмен</option>
+                    </optgroup>
 
-                <!-- ======================================================= -->
-                <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ ОБЫЧНЫХ БЛОКОВ -->
-                <!-- ======================================================= -->
-                <optgroup label="Управление попытками">
-                    <option value="incrementAttemptCounter" data-hook="begin_attempt" data-type="scenario">Начать новую попытку</option>
-                    <option value="endAttempt" data-hook="end_attempt" data-type="scenario">Завершить попытку (Стоп)</option>
-                </optgroup>
-                
-                <optgroup label="Обработка ответа">
-                    <option value="saveUserAnswer" data-hook="process" data-type="scenario">Сохранить ответ пользователя</option>
-                    <option value="parseHhResume" data-hook="process" data-type="scenario">Распарсить резюме HH.ru</option>
-                </optgroup>
-                
-                <optgroup label="Валидация (проверка ответа)">
-                    <option value="validate_fio" data-hook="validate" data-type="scenario">Валидация: ФИО</option>
-                    <option value="validate_phone" data-hook="validate" data-type="scenario">Валидация: Телефон</option>
-                    <option value="validate_email" data-hook="validate" data-type="scenario">Валидация: Email</option>
-                    <option value="validate_url" data-hook="validate" data-type="scenario">Валидация: Ссылка (URL)</option>
-                    <option value="validate_hh_resume" data-hook="validate" data-type="scenario">Валидация: Ссылка на hh.ru</option>
-                    <option value="validate_integer_only" data-hook="validate" data-type="scenario">Валидация: Целое число</option>
-                    <option value="validate_text_only" data-hook="validate" data-type="scenario">Валидация: Только текст</option>
-                </optgroup>
-                
-                <optgroup label="Подсчет и результаты">
-                    <option value="assessQuestionnaireWithAi" data-hook="after_send" data-type="all">Оценить анкету с помощью ИИ</option>
-                    <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
-                    <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
-                    <option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
-                </optgroup>
+                    <!-- ======================================================= -->
+                    <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ ОБЫЧНЫХ БЛОКОВ -->
+                    <!-- ======================================================= -->
+                    <optgroup label="Управление попытками">
+                        <option value="incrementAttemptCounter" data-hook="begin_attempt" data-type="scenario">Начать новую попытку</option>
+                        <option value="endAttempt" data-hook="end_attempt" data-type="scenario">Завершить попытку (Стоп)</option>
+                    </optgroup>
+                    
+                    <optgroup label="Обработка ответа">
+                        <option value="saveUserAnswer" data-hook="process" data-type="scenario">Сохранить ответ пользователя</option>
+                        <option value="parseHhResume" data-hook="process" data-type="scenario">Распарсить резюме HH.ru</option>
+                    </optgroup>
+                    
+                    <optgroup label="Валидация (проверка ответа)">
+                        <option value="validate_fio" data-hook="validate" data-type="scenario">Валидация: ФИО</option>
+                        <option value="validate_phone" data-hook="validate" data-type="scenario">Валидация: Телефон</option>
+                        <option value="validate_email" data-hook="validate" data-type="scenario">Валидация: Email</option>
+                        <option value="validate_url" data-hook="validate" data-type="scenario">Валидация: Ссылка (URL)</option>
+                        <option value="validate_hh_resume" data-hook="validate" data-type="scenario">Валидация: Ссылка на hh.ru</option>
+                        <option value="validate_integer_only" data-hook="validate" data-type="scenario">Валидация: Целое число</option>
+                        <option value="validate_text_only" data-hook="validate" data-type="scenario">Валидация: Только текст</option>
+                    </optgroup>
+                    
+                    <optgroup label="Подсчет и результаты">
+                        <option value="assessQuestionnaireWithAi" data-hook="after_send" data-type="all">Оценить анкету с помощью ИИ</option>
+                        <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
+                        <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
+                        <option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
+                    </optgroup>
 
-            </select>
-            <button class="btn btn-primary" id="addActionStackButton" title="Добавить выбранное действие в стек">+</button>
+                </select>
+                <button class="btn btn-primary" id="addActionStackButton" title="Добавить выбранное действие в стек">+</button>
+            </div>
         </div>
-    </div>
-</div> <!-- Конец левой колонки -->
+    </div> <!-- Конец левой колонки -->
 
     <!-- ========================================================= -->
     <!-- [КОЛОНКА 2] Центральная: Текст, Кнопки, Модули -->
@@ -822,6 +819,12 @@ function addBlockToDOM(blockData) {
     blockEl.style.left = blockData.x + 'px';
     blockEl.style.top = blockData.y + 'px';
 
+    if (blockData.colorMark === 'red') {
+        blockEl.classList.add('marked-red');
+    } else if (blockData.colorMark === 'green') {
+        blockEl.classList.add('marked-green');
+    }
+
     // Добавляем специальный класс для стартового блока
     if (blockData.id === 'start') {
         blockEl.classList.add('start-block');
@@ -851,7 +854,7 @@ function addBlockToDOM(blockData) {
             `;
             break;      
         
- case 'router':
+        case 'router':
             blockEl.classList.add('router-block');
             innerHTML = `
                 <div class="block-inner-container"> 
@@ -949,6 +952,27 @@ function addBlockToDOM(blockData) {
 
     // Вызываем функцию, которая отрисует все выходные порты для этого блока
     updateBlockOutputs(blockEl, blockData);
+
+    blockEl.addEventListener('click', function(e) {
+        if (e.target.closest('.delete-btn, .router-port-handle, textarea, .bot-button, input, select, button')) {
+            return;
+        }
+        
+        if (!blockData.colorMark || blockData.colorMark === 'none') {
+            blockData.colorMark = 'red';
+            blockEl.classList.remove('marked-green');
+            blockEl.classList.add('marked-red');
+        } else if (blockData.colorMark === 'red') {
+            blockData.colorMark = 'green';
+            blockEl.classList.remove('marked-red');
+            blockEl.classList.add('marked-green');
+        } else {
+            blockData.colorMark = 'none';
+            blockEl.classList.remove('marked-red', 'marked-green');
+        }
+        
+        saveAllBlocks();
+    });
 }
 
 document.getElementById('editBlockText').oninput = function () { 

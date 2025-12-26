@@ -1,8 +1,8 @@
 <?
-    // описание сценария: вид страницы scenarios
-    // имя файла: scenarioView.php
+// описание сценария: вид страницы scenarios
+// имя файла: scenarioView.php
 
-print' 
+print ' 
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -39,6 +39,7 @@ print'
 #canvas { position: relative; width: 10000px; height: 10000px; transform-origin: 0 0; background-color: #f4f7fa; background-image: linear-gradient(to right, #e0e6eb 1px, transparent 1px), linear-gradient(to bottom, #e0e6eb 1px, transparent 1px); background-size: 20px 20px; }
 .block { position: absolute; width: 240px; background: #ffffff; border: 1px solid #d0d7de; padding: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); border-radius: 16px; transition: box-shadow 0.2s ease; }
 .block:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
+
 textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; resize: vertical; border: 1px solid #cfd8dc; border-radius: 6px; font-size: 14px; font-family: inherit; background: #fefefe; }
 .offcanvas-body textarea { height: auto; min-height: 60px; }
 .delete-btn {
@@ -115,6 +116,23 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 .block-source-point { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; background-color: #6c757d; border: 2px solid white; border-radius: 50%; cursor: pointer; z-index: 10; box-shadow: 0 0 5px rgba(0,0,0,0.2); }
 .block-source-point:hover { background-color: #0d6efd; }
 .block.module-block { background-color: #e0f7fa; border-color: #00bcd4; }
+
+/* Block color marking states */
+.block.marked-red {
+    background-color: #fee2e2 !important; /* Light red */
+    border-color: #ef4444 !important;
+}
+
+.block.marked-green {
+    background-color: #dcfce7 !important; /* Light green */
+    border-color: #22c55e !important;
+}
+
+/* Smooth transition for color changes */
+.block {
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+    
 .module-content { padding: 10px; text-align: center; }
 .module-content .module-icon { font-size: 24px; color: #00838f; margin-bottom: 8px; }
 .module-content .module-type { font-weight: bold; color: #006064; font-size: 14px; }
@@ -257,7 +275,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 
 /*
 ======================================================================
-  !!! ГЛАВНЫЕ ИСПРАВЛЕНИЯ ЗДЕСЬ !!!
   Стили для Процессора и Триггера
 ======================================================================
 */
@@ -267,8 +284,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 .router-icon, .trigger-icon { font-size: 12px; margin-bottom: 8px; }
 .router-title, .trigger-title { font-weight: bold; font-size: 1.1rem; }
 .router-ports-container { margin-top: auto; }
-
-/* !!! ИСПРАВЛЕНИЕ ШРИФТА И ВИДИМОСТИ ПОРТОВ !!! */
 .router-port {
     font-size: 11px !important; /* Жестко задаем маленький шрифт */
     font-weight: normal !important; /* Убираем жирность, если она наследуется */
@@ -286,7 +301,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 .router-port-handle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; cursor: pointer; }
 
 
-/* --- ЦВЕТОВАЯ СХЕМА ДЛЯ ПРОЦЕССОРА (ЖЕЛТЫЙ) --- */
+/* --- ЦВЕТОВАЯ СХЕМА ДЛЯ РОУТЕРА (ЖЕЛТЫЙ) --- */
 .router-block { 
     /* !!! МЕНЯЙТЕ ШИРИНУ ТРИГГЕРА ЗДЕСЬ !!! */
     width: 180px !important;
@@ -347,12 +362,6 @@ button[onclick="addTriggerBlock()"]:hover {
     margin-top: 8px; /* !!! ГЛАВНОЕ ПРАВИЛО: добавляет отступ сверху !!! */
 }
 
-
-
-
-
-
-
 </style>
 
 </head>
@@ -366,7 +375,7 @@ require_once '../../views/menuView.php';
 require_once '../../views/scenarios/scenarioContentView.php';
 require_once '../../views/scenarios/scenarioButtonsView.php';
 
-print' 
+print ' 
 
     </body>
 </html>';
