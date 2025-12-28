@@ -953,25 +953,54 @@ function addBlockToDOM(blockData) {
     // Вызываем функцию, которая отрисует все выходные порты для этого блока
     updateBlockOutputs(blockEl, blockData);
 
-    blockEl.addEventListener('click', function(e) {
-        if (e.target.closest('.delete-btn, .router-port-handle, textarea, .bot-button, input, select, button')) {
-            return;
+    // Add color marking toggle on block click (with drag detection)
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    blockEl.addEventListener('mousedown', function(e) {
+        isDragging = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+    });
+
+    blockEl.addEventListener('mousemove', function(e) {
+        const deltaX = Math.abs(e.clientX - dragStartX);
+        const deltaY = Math.abs(e.clientY - dragStartY);
+        
+        // If mouse moved more than 5 pixels, it's a drag
+        if (deltaX > 5 || deltaY > 5) {
+            isDragging = true;
+        }
+    });
+
+    blockEl.addEventListener('mouseup', function(e) {
+        // Only toggle color if it was a click (not a drag)
+        if (!isDragging) {
+            // Don't trigger if clicking interactive elements OR elements that open sidebar
+            if (e.target.closest('.delete-btn, .router-port-handle, textarea, .bot-button, input, select, button, .module-content, .router-content, .trigger-content')) {
+                return;
+            }
+            
+            // Cycle through states: none -> red -> green -> none
+            if (!blockData.colorMark || blockData.colorMark === 'none') {
+                blockData.colorMark = 'red';
+                blockEl.classList.remove('marked-green');
+                blockEl.classList.add('marked-red');
+            } else if (blockData.colorMark === 'red') {
+                blockData.colorMark = 'green';
+                blockEl.classList.remove('marked-red');
+                blockEl.classList.add('marked-green');
+            } else {
+                blockData.colorMark = 'none';
+                blockEl.classList.remove('marked-red', 'marked-green');
+            }
+            
+            saveAllBlocks();
         }
         
-        if (!blockData.colorMark || blockData.colorMark === 'none') {
-            blockData.colorMark = 'red';
-            blockEl.classList.remove('marked-green');
-            blockEl.classList.add('marked-red');
-        } else if (blockData.colorMark === 'red') {
-            blockData.colorMark = 'green';
-            blockEl.classList.remove('marked-red');
-            blockEl.classList.add('marked-green');
-        } else {
-            blockData.colorMark = 'none';
-            blockEl.classList.remove('marked-red', 'marked-green');
-        }
-        
-        saveAllBlocks();
+        // Reset drag detection
+        isDragging = false;
     });
 }
 
