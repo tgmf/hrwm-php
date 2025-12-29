@@ -231,6 +231,7 @@ echo '
 
     <div id="canvasContainer">
       <div id="canvas"></div>
+        <div id="selection-box"></div>
     </div>
 
     <div id="zoom-controls">
@@ -275,18 +276,23 @@ const emojiList = [
     '✅', '❌', '➡️', '⬅️', '⬆️', '⬇️', '👇', '👉', '👈', '🔔', '📌', '🔗', '💡', '❗', '❓', '🔹', '▪️', 
     '💰', '💸', '📈', '📉', '💼', '💳', '🎁', '🚀', '🎯', '⚙️', '💻', '📱', '⌨️', '✏️', '📄', '📅', 
     '⏰', '📞', '📧', '🔍', '🌍', '🏠', '🛠️', '⚙️', '✨', '☕️', '🍔', 
-    '🔒', '🔓', '🔐', '🔑', '🚫', // Иконки блокировки
-    '🔄', '🗓️', '🕰️', '⇄'      // <<<< ВОТ НОВЫЕ ИКОНКИ ДЛЯ ПЕРЕНОСА/ОБНОВЛЕНИЯ
+    '🔒', '🔓', '🔐', '🔑', '🚫',
+    '🔄', '🗓️', '🕰️', '⇄'
 ];
 let blocks = [];
 let blockCount = 0; 
 let currentEditingBlockId = null;
-let currentEditingToken = null; // <<<<<<< ДОБАВИТЬ ЭТУ СТРОКУ
-let currentScenarioId = null;   // <<<<<<< И ЭТУ ТОЖЕ, для надежности
+let currentEditingToken = null;
+let currentScenarioId = null;
 const gridSize = 20;
 let currentScale = 1.0;
 let isPanning = false;
 let lastMouseX, lastMouseY;
+// Selection box variables
+let isBoxSelecting = false;
+let boxSelectStartX = 0;
+let boxSelectStartY = 0;
+let selectedBlocks = new Set(); // Store selected block IDs
 const availableModules = <?php echo $modules_data_json; ?>;
 // Кодируем PHP-массив с расписаниями в безопасный JSON и передаем его в JS-переменную
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
@@ -402,12 +408,15 @@ function publishScenario() {
 // ===================================================================
 // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
 // ===================================================================
+let canvas;
+let canvasContainer;
+let jsp;
 
 document.addEventListener("DOMContentLoaded", () => {
     // --- Инициализация jsPlumb (без изменений) ---
-    const canvas = document.getElementById('canvas'); 
-    const canvasContainer = document.getElementById('canvasContainer'); 
-    const jsp = jsPlumb.getInstance({ 
+    canvas = document.getElementById('canvas'); 
+    canvasContainer = document.getElementById('canvasContainer'); 
+    jsp = jsPlumb.getInstance({ 
         Connector: ["StateMachine", { cornerRadius: 10, margin: 5, proximityLimit: 80 }], 
         Endpoint: ["Dot", { radius: 9 }], 
         EndpointStyle: { fill: "#0d6efd", stroke: "#ffffff", strokeWidth: 3 }, 
@@ -509,12 +518,14 @@ document.addEventListener("DOMContentLoaded", () => {
 			document.getElementById('insertVariableButton').addEventListener('click', insertVariableIntoText);
 
             const contextMenu = document.getElementById('canvas-context-menu');
-            const canvasContainer = document.getElementById('canvasContainer');
             let lastRightClickCoords = { x: 0, y: 0 };
 
             canvasContainer.addEventListener('contextmenu', (e) => {
                 if (e.target.id !== 'canvas') return;
+
                 e.preventDefault();
+                if (isPanning || isBoxSelecting) return;
+
                 const rect = canvasContainer.getBoundingClientRect();
                 const clickX = e.clientX;
                 const clickY = e.clientY;
@@ -576,12 +587,12 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
     });
 
-    jsp.bind("dblclick", conn => { 
-        const sourceBlockEl = conn.source.closest('.block'); 
-        if (!sourceBlockEl) return; 
-        const sourceBlockId = sourceBlockEl.id; 
-        const sourceBlockData = blocks.find(b => b.id == sourceBlockId); 
-        if (!sourceBlockData) return; 
+    jsp.bind("dblclick", conn => {
+        const sourceBlockEl = conn.source.closest('.block');
+        if (!sourceBlockEl) return;
+        const sourceBlockId = sourceBlockEl.id;
+        const sourceBlockData = blocks.find(b => b.id == sourceBlockId);
+        if (!sourceBlockData) return;
 
         if (sourceBlockData.type === 'router' || sourceBlockData.type === 'trigger') {
             if (conn.sourceId.startsWith('else-')) {
@@ -591,15 +602,15 @@ document.addEventListener("DOMContentLoaded", () => {
                 if (condition) condition.target = null;
             }
         } else {
-            const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === conn.sourceId); 
+            const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === conn.sourceId);
             if (sourceBtn) {
                 sourceBtn.target = null;
             } else {
                 sourceBlockData.target = null;
-            } 
+            }
         }
-        jsp.deleteConnection(conn); 
-        saveAllBlocks(); 
+        jsp.deleteConnection(conn);
+        saveAllBlocks();
     });
 
     function setZoom(scale) { 
@@ -611,10 +622,132 @@ document.addEventListener("DOMContentLoaded", () => {
 	document.getElementById('zoom-in-btn').onclick = () => setZoom(currentScale + 0.1); 
     document.getElementById('zoom-out-btn').onclick = () => setZoom(currentScale - 0.1); 
     document.getElementById('zoom-reset-btn').onclick = () => setZoom(1.0); 
-    canvasContainer.addEventListener('mousedown', (e) => { if (e.target.id === 'canvas') { isPanning = true; canvasContainer.style.cursor = 'grabbing'; lastMouseX = e.clientX; lastMouseY = e.clientY; e.preventDefault(); } }); 
-    canvasContainer.addEventListener('mousemove', (e) => { if (!isPanning) return; const dx = e.clientX - lastMouseX; const dy = e.clientY - lastMouseY; canvasContainer.scrollLeft -= dx; canvasContainer.scrollTop -= dy; lastMouseX = e.clientX; lastMouseY = e.clientY; }); 
-    canvasContainer.addEventListener('mouseup', () => { isPanning = false; canvasContainer.style.cursor = 'grab'; }); 
-    canvasContainer.addEventListener('mouseleave', () => { isPanning = false; canvasContainer.style.cursor = 'grab'; }); 
+    canvasContainer.addEventListener('mousedown', (e) => {
+        if (e.target.id === 'canvas' || e.target.id === 'canvasContainer') {
+            
+            // LEFT BUTTON (0) = Box Selection
+            if (e.button === 0) {
+                // Clear previous selection unless Ctrl/Cmd is pressed
+                if (!e.ctrlKey && !e.metaKey) {
+                    clearSelection();
+                }
+
+                isBoxSelecting = true;
+                const rect = canvasContainer.getBoundingClientRect();
+                boxSelectStartX = e.clientX - rect.left + canvasContainer.scrollLeft;
+                boxSelectStartY = e.clientY - rect.top + canvasContainer.scrollTop;
+                
+                const selectionBox = document.getElementById('selection-box');
+                selectionBox.style.left = boxSelectStartX + 'px';
+                selectionBox.style.top = boxSelectStartY + 'px';
+                selectionBox.style.width = '0px';
+                selectionBox.style.height = '0px';
+                selectionBox.style.display = 'block';
+                
+                e.preventDefault();
+            }
+            
+            // MIDDLE BUTTON (1) or RIGHT BUTTON (2) = Panning
+            if (e.button === 1 || e.button === 2) {
+                clearSelection(); // Clear selections when starting to pan
+                isPanning = true;
+                canvasContainer.style.cursor = 'grabbing';
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                e.preventDefault();
+            }
+        }
+    });
+
+    canvasContainer.addEventListener('mousemove', (e) => {
+        if (isBoxSelecting) {
+            const rect = canvasContainer.getBoundingClientRect();
+            const currentX = e.clientX - rect.left + canvasContainer.scrollLeft;
+            const currentY = e.clientY - rect.top + canvasContainer.scrollTop;
+            
+            const selectionBox = document.getElementById('selection-box');
+            const width = currentX - boxSelectStartX;
+            const height = currentY - boxSelectStartY;
+            
+            // Handle negative dimensions (dragging left/up)
+            if (width < 0) {
+                selectionBox.style.left = (boxSelectStartX + width) + 'px';
+                selectionBox.style.width = Math.abs(width) + 'px';
+            } else {
+                selectionBox.style.left = boxSelectStartX + 'px';
+                selectionBox.style.width = width + 'px';
+            }
+            
+            if (height < 0) {
+                selectionBox.style.top = (boxSelectStartY + height) + 'px';
+                selectionBox.style.height = Math.abs(height) + 'px';
+            } else {
+                selectionBox.style.top = boxSelectStartY + 'px';
+                selectionBox.style.height = height + 'px';
+            }
+            
+            e.preventDefault();
+        } else if (isPanning) {
+            const dx = e.clientX - lastMouseX;
+            const dy = e.clientY - lastMouseY;
+            canvasContainer.scrollLeft -= dx;
+            canvasContainer.scrollTop -= dy;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+        }
+    });
+
+    canvasContainer.addEventListener('mouseup', () => {
+        if (isBoxSelecting) {
+            // Calculate selection box bounds (accounting for zoom)
+            const selectionBox = document.getElementById('selection-box');
+            const boxRect = {
+                left: parseInt(selectionBox.style.left) / currentScale,
+                top: parseInt(selectionBox.style.top) / currentScale,
+                right: (parseInt(selectionBox.style.left) + parseInt(selectionBox.style.width)) / currentScale,
+                bottom: (parseInt(selectionBox.style.top) + parseInt(selectionBox.style.height)) / currentScale
+            };
+            
+            // Check which blocks intersect with selection box
+            blocks.forEach(block => {
+                const blockEl = document.getElementById(String(block.id));
+                if (!blockEl) return;
+                
+                const blockRect = {
+                    left: block.x,
+                    top: block.y,
+                    right: block.x + blockEl.offsetWidth,
+                    bottom: block.y + blockEl.offsetHeight
+                };
+                
+                // Check if rectangles intersect
+                if (!(blockRect.right < boxRect.left || 
+                    blockRect.left > boxRect.right || 
+                    blockRect.bottom < boxRect.top || 
+                    blockRect.top > boxRect.bottom)) {
+                    selectBlock(block.id);
+                }
+            });
+            
+            selectionBox.style.display = 'none';
+            isBoxSelecting = false;
+        }
+        
+        if (isPanning) {
+            isPanning = false;
+            canvasContainer.style.cursor = 'grab';
+        }
+    }); 
+    canvasContainer.addEventListener('mouseleave', () => {
+        if (isBoxSelecting) {
+            document.getElementById('selection-box').style.display = 'none';
+            isBoxSelecting = false;
+        }
+        if (isPanning) {
+            isPanning = false;
+            canvasContainer.style.cursor = 'grab';
+        }
+    }); 
     
     document.getElementById('publish-btn').onclick = publishScenario;
 
@@ -642,6 +775,52 @@ document.addEventListener("DOMContentLoaded", () => {
         select.selectedIndex = 0;
     });
 });
+
+/**
+ * Select a block
+ */
+function selectBlock(blockId) {
+    selectedBlocks.add(blockId);
+    const blockEl = document.getElementById(String(blockId));
+    if (blockEl) {
+        blockEl.classList.add('selected');
+    }
+}
+
+/**
+ * Deselect a block
+ */
+function deselectBlock(blockId) {
+    selectedBlocks.delete(blockId);
+    const blockEl = document.getElementById(String(blockId));
+    if (blockEl) {
+        blockEl.classList.remove('selected');
+    }
+}
+
+/**
+ * Clear all selections
+ */
+function clearSelection() {
+    selectedBlocks.forEach(blockId => {
+        const blockEl = document.getElementById(String(blockId));
+        if (blockEl) {
+            blockEl.classList.remove('selected');
+        }
+    });
+    selectedBlocks.clear();
+}
+
+/**
+ * Toggle block selection (for Ctrl+Click)
+ */
+function toggleBlockSelection(blockId) {
+    if (selectedBlocks.has(blockId)) {
+        deselectBlock(blockId);
+    } else {
+        selectBlock(blockId);
+    }
+}
 
 /**
  * Добавляет на холст новый блок-триггер.
@@ -903,6 +1082,49 @@ function addBlockToDOM(blockData) {
     // --- ОБЩАЯ ЛОГИКА ДЛЯ ВСЕХ БЛОКОВ ---
 
     jsp.draggable(blockEl, {
+        start: (e) => {
+            // Store initial positions of all selected blocks
+            if (selectedBlocks.has(blockData.id)) {
+                // If dragging a selected block, prepare to move all selected blocks
+                selectedBlocks.forEach(selectedId => {
+                    const selectedBlock = blocks.find(b => b.id == selectedId);
+                    if (selectedBlock) {
+                        // Store original position for calculating delta
+                        selectedBlock._dragStartX = selectedBlock.x;
+                        selectedBlock._dragStartY = selectedBlock.y;
+                    }
+                });
+            }
+        },
+        drag: (e) => {
+            // Only do group dragging if this block is selected
+            if (selectedBlocks.has(blockData.id) && selectedBlocks.size > 1) {
+                // Calculate how much the current block has moved
+                const currentX = e.pos[0];
+                const currentY = e.pos[1];
+                const deltaX = currentX - (blockData._dragStartX || blockData.x);
+                const deltaY = currentY - (blockData._dragStartY || blockData.y);
+                
+                // Move all other selected blocks by the same delta
+                selectedBlocks.forEach(selectedId => {
+                    if (selectedId === blockData.id) return; // Skip the block being dragged
+                    
+                    const selectedBlock = blocks.find(b => b.id == selectedId);
+                    const selectedBlockEl = document.getElementById(String(selectedId));
+                    
+                    if (selectedBlock && selectedBlockEl) {
+                        const newX = (selectedBlock._dragStartX || selectedBlock.x) + deltaX;
+                        const newY = (selectedBlock._dragStartY || selectedBlock.y) + deltaY;
+                        
+                        selectedBlockEl.style.left = newX + 'px';
+                        selectedBlockEl.style.top = newY + 'px';
+                        
+                        // Update jsPlumb connections for this block
+                        jsp.revalidate(selectedBlockEl);
+                    }
+                });
+            }
+        },
         stop: (e) => {
             const snappedX = Math.round(e.pos[0] / gridSize) * gridSize;
             const snappedY = Math.round(e.pos[1] / gridSize) * gridSize;
@@ -910,6 +1132,40 @@ function addBlockToDOM(blockData) {
             blockEl.style.top = snappedY + 'px';
             blockData.x = snappedX;
             blockData.y = snappedY;
+            
+            // If this was a group drag, update all selected blocks
+            if (selectedBlocks.has(blockData.id) && selectedBlocks.size > 1) {
+                const deltaX = snappedX - (blockData._dragStartX || blockData.x);
+                const deltaY = snappedY - (blockData._dragStartY || blockData.y);
+                
+                selectedBlocks.forEach(selectedId => {
+                    if (selectedId === blockData.id) return; // Skip current block
+                    
+                    const selectedBlock = blocks.find(b => b.id == selectedId);
+                    const selectedBlockEl = document.getElementById(String(selectedId));
+                    
+                    if (selectedBlock && selectedBlockEl) {
+                        const finalX = Math.round(((selectedBlock._dragStartX || selectedBlock.x) + deltaX) / gridSize) * gridSize;
+                        const finalY = Math.round(((selectedBlock._dragStartY || selectedBlock.y) + deltaY) / gridSize) * gridSize;
+                        
+                        selectedBlockEl.style.left = finalX + 'px';
+                        selectedBlockEl.style.top = finalY + 'px';
+                        selectedBlock.x = finalX;
+                        selectedBlock.y = finalY;
+                        
+                        jsp.revalidate(selectedBlockEl);
+                        
+                        // Clean up temporary drag start positions
+                        delete selectedBlock._dragStartX;
+                        delete selectedBlock._dragStartY;
+                    }
+                });
+            }
+            
+            // Clean up drag start position for the dragged block
+            delete blockData._dragStartX;
+            delete blockData._dragStartY;
+            
             jsp.revalidate(blockEl);
             saveAllBlocks();
         }
@@ -977,6 +1233,12 @@ function addBlockToDOM(blockData) {
     blockEl.addEventListener('mouseup', function(e) {
         // Only toggle color if it was a click (not a drag)
         if (!isDragging) {
+            // Check if Ctrl/Cmd key is pressed for multi-select
+            if (e.ctrlKey || e.metaKey) {
+                toggleBlockSelection(blockData.id);
+                return;
+            }
+
             // Don't trigger if clicking interactive elements OR elements that open sidebar
             if (e.target.closest('.delete-btn, .router-port-handle, textarea, .bot-button, input, select, button, .module-content, .router-content, .trigger-content')) {
                 return;

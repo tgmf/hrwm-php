@@ -35,8 +35,8 @@ print '
 
 
 /* --- Ваши базовые стили (без изменений) --- */
-#canvasContainer { width: 100%; height: 90vh; overflow: auto; border: 1px solid #ccc; }
-#canvas { position: relative; width: 10000px; height: 10000px; transform-origin: 0 0; background-color: #f4f7fa; background-image: linear-gradient(to right, #e0e6eb 1px, transparent 1px), linear-gradient(to bottom, #e0e6eb 1px, transparent 1px); background-size: 20px 20px; }
+#canvasContainer { position: relative; width: 100%; height: 90vh; overflow: auto; border: 1px solid #ccc; }
+#canvas { position: relative; width: 48000px; height: 48000px; transform-origin: 0 0; background-color: #f4f7fa; background-image: linear-gradient(to right, #e0e6eb 1px, transparent 1px), linear-gradient(to bottom, #e0e6eb 1px, transparent 1px); background-size: 20px 20px; }
 .block { position: absolute; width: 240px; background: #ffffff; border: 1px solid #d0d7de; padding: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); border-radius: 16px; transition: box-shadow 0.2s ease; }
 .block:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
 
@@ -362,13 +362,26 @@ button[onclick="addTriggerBlock()"]:hover {
     margin-top: 8px; /* !!! ГЛАВНОЕ ПРАВИЛО: добавляет отступ сверху !!! */
 }
 
+/* Selection box */
+#selection-box {
+    position: absolute;
+    border: 2px dashed #0d6efd;
+    background-color: rgba(13, 110, 253, 0.1);
+    pointer-events: none;
+    display: none;
+    z-index: 1000;
+}
+
+/* Selected block highlight */
+.block.selected {
+    box-shadow: 0 0 0 3px #0d6efd !important;
+    z-index: 10;
+}
+
 </style>
 
 </head>
 <body>
-
-
-
 ';
 
 require_once '../../views/menuView.php';
