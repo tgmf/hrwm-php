@@ -250,24 +250,31 @@ echo '
     </button>       
 </div>
 ';
-
-
-
 ?>
 
-<!-- ========================================================= -->
+<!-- ================================= -->
 <!-- НОВОЕ КОНТЕКСТНОЕ МЕНЮ ДЛЯ ХОЛСТА -->
-<!-- ========================================================= -->
+<!-- ================================= -->
 <ul id="canvas-context-menu" class="dropdown-menu">
     <li><a class="dropdown-item" href="#" data-type="scenario"><i class="fa-solid fa-square-plus me-2"></i>Добавить Блок</a></li>
     <li><a class="dropdown-item" href="#" data-type="module"><i class="fa-solid fa-puzzle-piece me-2"></i>Добавить Модуль</a></li>
     <li><a class="dropdown-item" href="#" data-type="router"><i class="fa-solid fa-sitemap me-2"></i>Добавить Роутер</a></li>
     <li><a class="dropdown-item" href="#" data-type="trigger"><i class="fa-solid fa-hourglass-start me-2"></i>Добавить Триггер</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item" href="#" data-action="paste"><i class="fa-solid fa-paste me-2"></i>Вставить</a></li>
+</ul>
+
+<!-- Block Context Menu -->
+<ul id="block-context-menu" class="dropdown-menu">
+    <li><a class="dropdown-item" href="#" data-action="copy"><i class="fa-solid fa-copy me-2"></i>Копировать</a></li>
+    <li><a class="dropdown-item" href="#" data-action="duplicate"><i class="fa-solid fa-clone me-2"></i>Дублировать</a></li>
+    <li><hr class="dropdown-divider"></li>
+    <li><a class="dropdown-item text-danger" href="#" data-action="delete"><i class="fa-solid fa-trash me-2"></i>Удалить</a></li>
 </ul>
 <script>
-// ===================================================================
+// =========================================
 // БЛОК 1: ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И КОНСТАНТЫ
-// ===================================================================
+// =========================================
 // Для выпадающего списка в текстовом редакторе (получает упрощенную структуру)
 const availableVariables = <?php echo $variables_json; ?>;
 const routerAvailableVariables = <?php echo $variables_for_router_json; ?>;
@@ -287,6 +294,8 @@ let currentScenarioId = null;
 const gridSize = 20;
 let currentScale = 1.0;
 let isPanning = false;
+let wasPanning = false;
+let totalPanDistance = 0;
 let lastMouseX, lastMouseY;
 // Selection box variables
 let isBoxSelecting = false;
@@ -297,10 +306,12 @@ const availableModules = <?php echo $modules_data_json; ?>;
 // Кодируем PHP-массив с расписаниями в безопасный JSON и передаем его в JS-переменную
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
 const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>;
+// Block context menu handling
+let blockContextMenuTarget = null;
 
-// ===================================================================
+// ===========================================================
 // БЛОК 2: ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
-// ===================================================================
+// ===========================================================
 
 // Сохранение всех блоков (отправка на сервер для временного сохранения)
 function saveAllBlocks() { 
@@ -404,6 +415,57 @@ function publishScenario() {
     }); 
 }
 
+// ====================================
+// TOAST NOTIFICATIONS
+// ====================================
+
+function showToast(message, type = 'success') {
+    
+    var container = document.getElementById('customToastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'customToastContainer';
+        container.className = 'custom-toast-container';
+        document.body.appendChild(container);
+    }
+    
+    var icons = {
+        'success': '✓',
+        'warning': '⚠️',
+        'error': '✕'
+    };
+    
+    var toast = document.createElement('div');
+    toast.className = 'custom-toast custom-toast-' + type;
+    toast.innerHTML = 
+        '<div class="custom-toast-icon">' + icons[type] + '</div>' +
+        '<div class="custom-toast-message">' + message + '</div>' +
+        '<button class="custom-toast-close" aria-label="Close">×</button>';
+    
+    var closeBtn = toast.querySelector('.custom-toast-close');
+    closeBtn.addEventListener('click', function() {
+        removeToast(toast);
+    });
+    
+    container.appendChild(toast);
+    
+    setTimeout(function() {
+        toast.classList.add('custom-toast-show');
+    }, 10);
+    
+    setTimeout(function() {
+        removeToast(toast);
+    }, 3000);
+}
+
+function removeToast(toast) {
+    toast.classList.remove('custom-toast-show');
+    setTimeout(function() {
+        if (toast.parentElement) {
+            toast.remove();
+        }
+    }, 300);
+}
 
 // ===================================================================
 // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ СТРАНИЦЫ
@@ -421,8 +483,8 @@ document.addEventListener("DOMContentLoaded", () => {
         Endpoint: ["Dot", { radius: 9 }], 
         EndpointStyle: { fill: "#0d6efd", stroke: "#ffffff", strokeWidth: 3 }, 
         EndpointHoverStyle: { fill: "#0b5ed7" }, 
-        PaintStyle: { stroke: "#adb5bd", strokeWidth: 2 }, 
-        HoverPaintStyle: { stroke: "#0d6efd", strokeWidth: 3 }, 
+        PaintStyle: { stroke: "#adb5bd", strokeWidth: 2, outlineWidth: 10, outlineStroke: "transparent" }, 
+        HoverPaintStyle: { stroke: "#0d6efd", strokeWidth: 3, outlineWidth: 10, outlineStroke: "transparent" }, 
         Container: "canvas" 
     }); 
     window.jsp = jsp; 
@@ -448,7 +510,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (currentEditingBlockId === null) return;
         const currentBlock = blocks.find(b => b.id == currentEditingBlockId);
         if (!currentBlock || currentBlock.type !== 'router') return;
-        
+
         currentBlock.conditions.push({
             uuid: 'cond_' + Date.now() + Math.random(),
             variable: '{total_score}',
@@ -461,7 +523,85 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
     };
 
-    // Дальше идет ваш существующий код загрузки (без изменений)
+    // ====================================
+    // CONTEXT MENU SETUP
+    // ====================================
+    const contextMenu = document.getElementById('canvas-context-menu');
+    const blockContextMenu = document.getElementById('block-context-menu');
+    let lastRightClickCoords = { x: 0, y: 0 };
+
+    // Canvas right-click handler
+    canvasContainer.addEventListener('contextmenu', (e) => {
+        if (e.target.id !== 'canvas') return;
+
+        e.preventDefault();
+        if (isPanning || isBoxSelecting || wasPanning) return;
+
+        const rect = canvasContainer.getBoundingClientRect();
+        const clickX = e.clientX;
+        const clickY = e.clientY;
+        contextMenu.style.left = `${clickX}px`;
+        contextMenu.style.top = `${clickY}px`;
+        contextMenu.style.display = 'block';
+        const canvasX = (clickX - rect.left + canvasContainer.scrollLeft) / currentScale;
+        const canvasY = (clickY - rect.top + canvasContainer.scrollTop) / currentScale;
+        lastRightClickCoords.x = Math.round(canvasX / gridSize) * gridSize;
+        lastRightClickCoords.y = Math.round(canvasY / gridSize) * gridSize;
+    });
+
+    // Global click to close menus
+    window.addEventListener('click', () => {
+        if (contextMenu.style.display === 'block') contextMenu.style.display = 'none';
+        if (blockContextMenu && blockContextMenu.style.display === 'block') {
+            blockContextMenu.style.display = 'none';
+        }
+    });
+
+    // Canvas context menu click handler
+    contextMenu.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const targetItem = e.target.closest('.dropdown-item');
+        if (!targetItem) return;
+        
+        const action = targetItem.dataset.action;
+        const blockType = targetItem.dataset.type;
+        const { x, y } = lastRightClickCoords;
+        
+        if (action === 'paste') {
+            await pasteBlocks(x, y);
+        } else {
+            switch (blockType) {
+                case 'scenario': addBlock(x, y); break;
+                case 'module': addModuleBlock(x, y); break;
+                case 'router': addRouterBlock(x, y); break;
+                case 'trigger': addTriggerBlock(x, y); break;
+            }
+        }
+    });
+
+    // Block context menu click handler
+    blockContextMenu.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const targetItem = e.target.closest('.dropdown-item');
+        if (!targetItem) return;
+        
+        const action = targetItem.dataset.action;
+        
+        switch (action) {
+            case 'copy':
+                await copyBlocks();
+                break;
+            case 'duplicate':
+                await duplicateBlocks();
+                break;
+            case 'delete':
+                deleteSelectedBlocks();
+                break;
+        }
+        
+        blockContextMenu.style.display = 'none';
+    });
+
     const urlParams = new URLSearchParams(window.location.search);
     const scenarioIdFromUrl = urlParams.get('id_scenario');
     if (!scenarioIdFromUrl) {
@@ -475,7 +615,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!response.ok) throw new Error(`Ошибка сети: ${response.statusText}`);
             return response.json();
         })
-        .then(data => { 
+        .then(data => {
             currentEditingToken = data.editingToken || null;
             if (!currentEditingToken) {
                 console.error("Токен редактирования не был получен от сервера!");
@@ -494,8 +634,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }); 
             const numericIds = blocks.map(b => parseInt(b.id, 10)).filter(id => !isNaN(id)); 
             blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0; 
-            blocks.forEach(b => addBlockToDOM(b)); 
-            
+            blocks.forEach(b => addBlockToDOM(b));
+
             jsp.batch(() => { 
                 blocks.forEach(block => { 
                     if (block.target && (!block.buttons || block.buttons.flat().length === 0)) { 
@@ -513,48 +653,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     } 
                 }); 
             }); 
-			
+
 			populateVariableSelector();
 			document.getElementById('insertVariableButton').addEventListener('click', insertVariableIntoText);
-
-            const contextMenu = document.getElementById('canvas-context-menu');
-            let lastRightClickCoords = { x: 0, y: 0 };
-
-            canvasContainer.addEventListener('contextmenu', (e) => {
-                if (e.target.id !== 'canvas') return;
-
-                e.preventDefault();
-                if (isPanning || isBoxSelecting) return;
-
-                const rect = canvasContainer.getBoundingClientRect();
-                const clickX = e.clientX;
-                const clickY = e.clientY;
-                contextMenu.style.left = `${clickX}px`;
-                contextMenu.style.top = `${clickY}px`;
-                contextMenu.style.display = 'block';
-                const canvasX = (clickX - rect.left + canvasContainer.scrollLeft) / currentScale;
-                const canvasY = (clickY - rect.top + canvasContainer.scrollTop) / currentScale;
-                lastRightClickCoords.x = Math.round(canvasX / gridSize) * gridSize;
-                lastRightClickCoords.y = Math.round(canvasY / gridSize) * gridSize;
-            });
-
-            window.addEventListener('click', () => {
-                if (contextMenu.style.display === 'block') contextMenu.style.display = 'none';
-            });
-
-            contextMenu.addEventListener('click', (e) => {
-                e.preventDefault();
-                const targetItem = e.target.closest('.dropdown-item');
-                if (!targetItem) return;
-                const blockType = targetItem.dataset.type;
-                const { x, y } = lastRightClickCoords;
-                switch (blockType) {
-                    case 'scenario': addBlock(x, y); break;
-                    case 'module': addModuleBlock(x, y); break;
-                    case 'router': addRouterBlock(x, y); break;
-                    case 'trigger': addTriggerBlock(x, y); break; // Добавлена поддержка триггера
-                }
-            });
         })
         .catch(error => {
             console.error('Не удалось загрузить данные сценария:', error);
@@ -621,7 +722,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 	document.getElementById('zoom-in-btn').onclick = () => setZoom(currentScale + 0.1); 
     document.getElementById('zoom-out-btn').onclick = () => setZoom(currentScale - 0.1); 
-    document.getElementById('zoom-reset-btn').onclick = () => setZoom(1.0); 
+    document.getElementById('zoom-reset-btn').onclick = () => setZoom(1.0);
+
+    // ====================================
+    // CANVAS INTERACTION (PAN + BOX SELECT)
+    // ====================================
     canvasContainer.addEventListener('mousedown', (e) => {
         if (e.target.id === 'canvas' || e.target.id === 'canvasContainer') {
             
@@ -634,6 +739,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 isBoxSelecting = true;
                 const rect = canvasContainer.getBoundingClientRect();
+
                 boxSelectStartX = e.clientX - rect.left + canvasContainer.scrollLeft;
                 boxSelectStartY = e.clientY - rect.top + canvasContainer.scrollTop;
                 
@@ -651,6 +757,8 @@ document.addEventListener("DOMContentLoaded", () => {
             if (e.button === 1 || e.button === 2) {
                 clearSelection(); // Clear selections when starting to pan
                 isPanning = true;
+                wasPanning = false; // Reset the flag when starting new pan
+                totalPanDistance = 0; // Reset distance tracker
                 canvasContainer.style.cursor = 'grabbing';
                 lastMouseX = e.clientX;
                 lastMouseY = e.clientY;
@@ -694,6 +802,13 @@ document.addEventListener("DOMContentLoaded", () => {
             canvasContainer.scrollTop -= dy;
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
+            
+            // Accumulate total distance moved
+            totalPanDistance += Math.abs(dx) + Math.abs(dy);
+            // Only set wasPanning if we've moved more than 5 pixels total
+            if (totalPanDistance > 5) {
+                wasPanning = true;
+            }
         }
     });
 
@@ -722,9 +837,9 @@ document.addEventListener("DOMContentLoaded", () => {
                 
                 // Check if rectangles intersect
                 if (!(blockRect.right < boxRect.left || 
-                    blockRect.left > boxRect.right || 
-                    blockRect.bottom < boxRect.top || 
-                    blockRect.top > boxRect.bottom)) {
+                      blockRect.left > boxRect.right || 
+                      blockRect.bottom < boxRect.top || 
+                      blockRect.top > boxRect.bottom)) {
                     selectBlock(block.id);
                 }
             });
@@ -736,8 +851,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (isPanning) {
             isPanning = false;
             canvasContainer.style.cursor = 'grab';
+            // Clear the flag after a short delay to allow context menu to check it
+            setTimeout(() => { wasPanning = false; }, 100);
         }
-    }); 
+    });
+
     canvasContainer.addEventListener('mouseleave', () => {
         if (isBoxSelecting) {
             document.getElementById('selection-box').style.display = 'none';
@@ -745,12 +863,58 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (isPanning) {
             isPanning = false;
+            wasPanning = false; // Clear the flag if mouse leaves
             canvasContainer.style.cursor = 'grab';
         }
     }); 
     
+    // ====================================
+    // KEYBOARD SHORTCUTS
+    // ====================================
+    document.addEventListener('keydown', async (e) => {
+        // Only trigger if canvas container is focused or no input is focused
+        const activeElement = document.activeElement;
+        const isInputFocused = activeElement.tagName === 'INPUT' || 
+                              activeElement.tagName === 'TEXTAREA' ||
+                              activeElement.isContentEditable;
+        
+        if (isInputFocused) return;
+        
+        // Ctrl+C / Cmd+C - Copy
+        if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selectedBlocks.size > 0) {
+            e.preventDefault();
+            await copyBlocks();
+        }
+        
+        // Ctrl+V / Cmd+V - Paste at center of viewport
+        if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
+            e.preventDefault();
+            const rect = canvasContainer.getBoundingClientRect();
+            const centerX = (canvasContainer.scrollLeft + rect.width / 2) / currentScale;
+            const centerY = (canvasContainer.scrollTop + rect.height / 2) / currentScale;
+            await pasteBlocks(
+                Math.round(centerX / gridSize) * gridSize,
+                Math.round(centerY / gridSize) * gridSize
+            );
+        }
+        
+        // Delete key - Delete selected blocks
+        if (e.key === 'Delete' && selectedBlocks.size > 0) {
+            e.preventDefault();
+            deleteSelectedBlocks();
+        }
+        
+        // Ctrl+D / Cmd+D - Duplicate
+        if ((e.ctrlKey || e.metaKey) && e.key === 'd' && selectedBlocks.size > 0) {
+            e.preventDefault();
+            await duplicateBlocks();
+        }
+    });
+    
+    // PUBLISH BUTTON
     document.getElementById('publish-btn').onclick = publishScenario;
 
+    // ACTION STACK BUTTON
     document.getElementById('addActionStackButton').addEventListener('click', function() {
         if (currentEditingBlockId === null) return;
         const blockIndex = blocks.findIndex(b => b.id == currentEditingBlockId);
@@ -774,6 +938,8 @@ document.addEventListener("DOMContentLoaded", () => {
         saveAllBlocks();
         select.selectedIndex = 0;
     });
+
+
 });
 
 /**
@@ -821,6 +987,8 @@ function toggleBlockSelection(blockId) {
         selectBlock(blockId);
     }
 }
+
+
 
 /**
  * Добавляет на холст новый блок-триггер.
@@ -1209,6 +1377,27 @@ function addBlockToDOM(blockData) {
     // Вызываем функцию, которая отрисует все выходные порты для этого блока
     updateBlockOutputs(blockEl, blockData);
 
+    blockEl.addEventListener('contextmenu', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        // If right-clicking a non-selected block, select only that block
+        if (!selectedBlocks.has(blockData.id)) {
+            clearSelection();
+            selectBlock(blockData.id);
+        }
+        
+        blockContextMenuTarget = blockData.id;
+        
+        const blockContextMenu = document.getElementById('block-context-menu');
+        blockContextMenu.style.left = `${e.clientX}px`;
+        blockContextMenu.style.top = `${e.clientY}px`;
+        blockContextMenu.style.display = 'block';
+        
+        // Hide canvas context menu if open
+        document.getElementById('canvas-context-menu').style.display = 'none';
+    });
+
     // Add color marking toggle on block click (with drag detection)
     let isDragging = false;
     let dragStartX = 0;
@@ -1231,8 +1420,8 @@ function addBlockToDOM(blockData) {
     });
 
     blockEl.addEventListener('mouseup', function(e) {
-        // Only toggle color if it was a click (not a drag)
-        if (!isDragging) {
+        // Only toggle color if it was a click (not a drag) and left button
+        if (!isDragging && e.button === 0) {
             // Check if Ctrl/Cmd key is pressed for multi-select
             if (e.ctrlKey || e.metaKey) {
                 toggleBlockSelection(blockData.id);
@@ -2571,6 +2760,227 @@ function renderVerdictEditorForAction(container, action) {
     `;
 
     container.innerHTML = verdictsHtml;
+}
+
+/**
+ * Copy selected blocks to clipboard
+ */
+async function copyBlocks() {
+    let blocksToCopy;
+    
+    if (selectedBlocks.size > 0) {
+        // Copy selected blocks
+        blocksToCopy = blocks.filter(b => selectedBlocks.has(b.id));
+    } else {
+        // Should not happen, but fallback
+        return;
+    }
+    
+    if (blocksToCopy.length === 0) {
+        return;
+    }
+    
+    // Deep clone to avoid reference issues
+    const clonedBlocks = JSON.parse(JSON.stringify(blocksToCopy));
+    
+    // Create clipboard data with metadata
+    const clipboardData = {
+        version: 1,
+        source_scenario: currentScenarioId,
+        timestamp: Date.now(),
+        blocks: clonedBlocks
+    };
+    
+    const jsonString = JSON.stringify(clipboardData);
+    
+    // Try Clipboard API first
+    try {
+        await navigator.clipboard.writeText(jsonString);
+        showToast(`${blocksToCopy.length} block(s) copied`, 'success');
+    } catch (err) {
+        // Fallback to sessionStorage
+        sessionStorage.setItem('copiedBlocks', jsonString);
+        showToast(`${blocksToCopy.length} block(s) copied (local)`, 'info');
+    }
+}
+
+/**
+ * Paste blocks from clipboard at specified position
+ */
+async function pasteBlocks(x, y) {
+    let clipboardData;
+    
+    // Try Clipboard API first
+    try {
+        const text = await navigator.clipboard.readText();
+        clipboardData = JSON.parse(text);
+    } catch (err) {
+        // Fallback to sessionStorage
+        const stored = sessionStorage.getItem('copiedBlocks');
+        if (!stored) {
+            showToast('Nothing to paste', 'warning');
+            return;
+        }
+        clipboardData = JSON.parse(stored);
+    }
+    
+    // Validate clipboard data
+    if (!clipboardData || !clipboardData.blocks || !Array.isArray(clipboardData.blocks)) {
+        showToast('Invalid clipboard data', 'error');
+        return;
+    }
+    
+    // Calculate offset for positioning
+    const sourceBlocks = clipboardData.blocks;
+    if (sourceBlocks.length === 0) return;
+    
+    // Find bounding box of source blocks
+    const minX = Math.min(...sourceBlocks.map(b => b.x));
+    const minY = Math.min(...sourceBlocks.map(b => b.y));
+    
+    // Create ID mapping for remapping references
+    const idMap = new Map();
+    const newBlocks = [];
+    
+    // First pass: Create new blocks with new IDs
+    sourceBlocks.forEach(sourceBlock => {
+        blockCount++;
+        const newId = blockCount;
+        idMap.set(sourceBlock.id, newId);
+        
+        // Deep clone the block
+        const newBlock = JSON.parse(JSON.stringify(sourceBlock));
+        newBlock.id = newId;
+        
+        // Adjust position relative to paste location
+        newBlock.x = x + (sourceBlock.x - minX);
+        newBlock.y = y + (sourceBlock.y - minY);
+        
+        // Clear all targets (will remap internal connections in second pass)
+        newBlock.target = null;
+        if (newBlock.target_else) newBlock.target_else = null;
+        
+        // Regenerate UUIDs for buttons
+        if (newBlock.buttons) {
+            newBlock.buttons = newBlock.buttons.map(row => 
+                row.map(btn => ({
+                    ...btn,
+                    uuid: 'btn_' + Date.now() + Math.random(),
+                    target: null // Clear target, will remap if internal
+                }))
+            );
+        }
+        
+        // Regenerate UUIDs for conditions (router/trigger)
+        if (newBlock.conditions) {
+            newBlock.conditions = newBlock.conditions.map(cond => ({
+                ...cond,
+                uuid: 'cond_' + Date.now() + Math.random(),
+                target: null // Clear target, will remap if internal
+            }));
+        }
+        
+        newBlocks.push(newBlock);
+    });
+    
+    // Second pass: Remap internal connections
+    newBlocks.forEach((newBlock, index) => {
+        const sourceBlock = sourceBlocks[index];
+        
+        // Remap main target if it was internal
+        if (sourceBlock.target && idMap.has(sourceBlock.target)) {
+            newBlock.target = idMap.get(sourceBlock.target);
+        }
+        
+        // Remap target_else if it was internal
+        if (sourceBlock.target_else && idMap.has(sourceBlock.target_else)) {
+            newBlock.target_else = idMap.get(sourceBlock.target_else);
+        }
+        
+        // Remap button targets if they were internal
+        if (newBlock.buttons && sourceBlock.buttons) {
+            newBlock.buttons.forEach((row, rowIdx) => {
+                row.forEach((btn, btnIdx) => {
+                    const sourceBtn = sourceBlock.buttons[rowIdx][btnIdx];
+                    if (sourceBtn.target && idMap.has(sourceBtn.target)) {
+                        btn.target = idMap.get(sourceBtn.target);
+                    }
+                });
+            });
+        }
+        
+        // Remap condition targets if they were internal
+        if (newBlock.conditions && sourceBlock.conditions) {
+            newBlock.conditions.forEach((cond, condIdx) => {
+                const sourceCond = sourceBlock.conditions[condIdx];
+                if (sourceCond.target && idMap.has(sourceCond.target)) {
+                    cond.target = idMap.get(sourceCond.target);
+                }
+            });
+        }
+    });
+    
+    // Add new blocks to canvas
+    newBlocks.forEach(block => {
+        blocks.push(block);
+        addBlockToDOM(block);
+    });
+    
+    // Select the newly pasted blocks
+    clearSelection();
+    newBlocks.forEach(block => selectBlock(block.id));
+    
+    // Redraw connections
+    redrawEntireCanvas();
+    
+    // Save
+    saveAllBlocks();
+    
+    showToast(`${newBlocks.length} block(s) pasted`, 'success');
+}
+
+/**
+ * Duplicate selected blocks (paste at offset location)
+ */
+async function duplicateBlocks() {
+    if (selectedBlocks.size === 0) return;
+    
+    // First, copy the selected blocks to clipboard
+    await copyBlocks();
+    
+    const blocksToDuplicate = blocks.filter(b => selectedBlocks.has(b.id));
+    const avgX = blocksToDuplicate.reduce((sum, b) => sum + b.x, 0) / blocksToDuplicate.length;
+    const avgY = blocksToDuplicate.reduce((sum, b) => sum + b.y, 0) / blocksToDuplicate.length;
+    
+    // Paste 50px offset from original position
+    pasteBlocks(avgX + 50, avgY + 50);
+}
+
+/**
+ * Delete selected blocks
+ */
+function deleteSelectedBlocks() {
+    if (selectedBlocks.size === 0) return;
+    
+    const count = selectedBlocks.size;
+    const hasStart = selectedBlocks.has('start');
+    
+    if (hasStart) {
+        showToast('Cannot delete start block', 'error');
+        return;
+    }
+    
+    if (!confirm(`Delete ${count} block(s)?`)) return;
+    
+    // Convert to array to avoid Set modification during iteration
+    const blocksToDelete = Array.from(selectedBlocks);
+    
+    blocksToDelete.forEach(id => {
+        deleteBlock(id);
+    });
+    
+    clearSelection();
+    showToast(`${count} block(s) deleted`, 'success');
 }
 
 function deleteBlock(id) {

@@ -378,6 +378,91 @@ button[onclick="addTriggerBlock()"]:hover {
     z-index: 10;
 }
 
+.custom-toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 9999;
+    pointer-events: none;
+}
+
+.custom-toast {
+    min-width: 300px;
+    max-width: 500px;
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    gap: 12px;
+    margin-top: 10px;
+    opacity: 0;
+    transform: translateX(400px);
+    transition: all 0.3s ease;
+    pointer-events: auto;
+}
+
+.custom-toast-show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.custom-toast-success {
+    border-left: 4px solid #0d6efd;
+}
+
+.custom-toast-warning {
+    border-left: 4px solid #ffc107;
+}
+
+.custom-toast-error {
+    border-left: 4px solid #dc3545;
+}
+
+.custom-toast-icon {
+    font-size: 24px;
+    font-weight: bold;
+    flex-shrink: 0;
+}
+
+.custom-toast-success .custom-toast-icon {
+    color: #0d6efd;
+}
+
+.custom-toast-warning .custom-toast-icon {
+    color: #ffc107;
+}
+
+.custom-toast-error .custom-toast-icon {
+    color: #dc3545;
+}
+
+.custom-toast-message {
+    flex: 1;
+    color: #333;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.custom-toast-close {
+    background: none;
+    border: none;
+    font-size: 24px;
+    color: #999;
+    cursor: pointer;
+    padding: 0;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    line-height: 1;
+    transition: color 0.2s;
+}
+
+.custom-toast-close:hover {
+    color: #333;
+}
+
 </style>
 
 </head>
