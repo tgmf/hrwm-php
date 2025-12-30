@@ -1381,6 +1381,9 @@ function addBlockToDOM(blockData) {
         e.preventDefault();
         e.stopPropagation();
         
+        // Don't show menu if we just finished panning
+        if (wasPanning) return;
+        
         // If right-clicking a non-selected block, select only that block
         if (!selectedBlocks.has(blockData.id)) {
             clearSelection();
