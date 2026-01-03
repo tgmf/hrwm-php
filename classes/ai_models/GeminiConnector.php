@@ -48,7 +48,7 @@ class GeminiConnector
         }
         
         // Use location from DB if provided, otherwise use default
-        $this->location = ($location !== null && !empty(trim($location))) ? $location : 'us-central1';
+        $this->location = ($location !== null && !empty(trim($location))) ? $location : 'europe-west1';
         
         // Model version
         $this->model = 'gemini-2.5-pro';
