@@ -292,40 +292,40 @@ class AnalyticsReporter
             }
         }
         
-        if (!empty($stuck_steps_raw)) {
-            $body .= "\n\n<b>📌 Шаги, на которых застряли кандидаты:</b>\n";
-            $count = 0;
-            foreach ($stuck_steps_raw as $item) {
-                if ($count >= 5) break;
+//         if (!empty($stuck_steps_raw)) {
+//             $body .= "\n\n<b>📌 Шаги, на которых застряли кандидаты:</b>\n";
+//             $count = 0;
+//             foreach ($stuck_steps_raw as $item) {
+//                 if ($count >= 5) break;
                 
-                $step_text = $item['step_text'];
-                $stuck_count = $item['stuck_count'];
+//                 $step_text = $item['step_text'];
+//                 $stuck_count = $item['stuck_count'];
                 
-                $clean_text = trim(preg_replace('/\s+/', ' ', strip_tags($step_text)));
-                if (empty($clean_text)) {
-                    $clean_text = "Шаг без текста";
-                }
+//                 $clean_text = trim(preg_replace('/\s+/', ' ', strip_tags($step_text)));
+//                 if (empty($clean_text)) {
+//                     $clean_text = "Шаг без текста";
+//                 }
                 
-                if (mb_strlen($clean_text, 'UTF-8') > 60) {
-                    $clean_text = mb_substr($clean_text, 0, 60, 'UTF-8') . '...';
-                }
+//                 if (mb_strlen($clean_text, 'UTF-8') > 60) {
+//                     $clean_text = mb_substr($clean_text, 0, 60, 'UTF-8') . '...';
+//                 }
                 
-                $body .= "• \"" . htmlspecialchars($clean_text, ENT_QUOTES, 'UTF-8') . "\"";
-                $body .= " - <b>" . $stuck_count . "</b> чел.\n";
-                $count++;
-            }
+//                 $body .= "• \"" . htmlspecialchars($clean_text, ENT_QUOTES, 'UTF-8') . "\"";
+//                 $body .= " - <b>" . $stuck_count . "</b> чел.\n";
+//                 $count++;
+//             }
             
-/*             // Добавляем список chat_id для "Шаг старт и расписание"
-            $step_not_found_chat_ids = $this->getStepNotFoundChatIds($id_bot);
-            if (!empty($step_not_found_chat_ids)) {
-                $body .= "\n<b>🔍 Chat ID пользователей на шаге \"Шаг старт и расписание\":</b>\n";
-                $chat_id_list = array();
-                foreach ($step_not_found_chat_ids as $chat_data) {
-                    $chat_id_list[] = $chat_data['chat_id'];
-                }
-                $body .= "<code>" . implode(", ", $chat_id_list) ."</code>\n";
-            } */
-        }
+// /*             // Добавляем список chat_id для "Шаг старт и расписание"
+//             $step_not_found_chat_ids = $this->getStepNotFoundChatIds($id_bot);
+//             if (!empty($step_not_found_chat_ids)) {
+//                 $body .= "\n<b>🔍 Chat ID пользователей на шаге \"Шаг старт и расписание\":</b>\n";
+//                 $chat_id_list = array();
+//                 foreach ($step_not_found_chat_ids as $chat_data) {
+//                     $chat_id_list[] = $chat_data['chat_id'];
+//                 }
+//                 $body .= "<code>" . implode(", ", $chat_id_list) ."</code>\n";
+//             } */
+//         }
         
 		
         return $header . $body;
