@@ -74,14 +74,20 @@ class VariableManager extends Base
     /**
      * Replace variables in message text
      * 
-     * Smart loading:
-     * 1. Check context first (free, already in memory)
-     * 2. Load from DB only if needed variables missing
-     * 3. Return updated context (for possible routers downstream)
-     * 
      * Supports two syntaxes:
-     * - {variable_name} - Uses current tag scope
-     * - {tag_name:variable_name} - Explicit tag scope (cross-tag access)
+     * - {variable_name} - Uses current tag scope, falls back to scenario settings
+     * - {tag_name:variable_name} - Explicit tag scope, falls back to scenario settings
+     * 
+     * Resolution order for {variable}:
+     * 1. User variables for current tag (scenario_variables[current_tag][variable])
+     * 2. Scenario settings (scenarios.settings[variable])
+     * 3. System columns (subscribers.first_name, etc.)
+     * 4. Empty string
+     * 
+     * Resolution order for {tag:variable}:
+     * 1. User variables for specified tag (scenario_variables[tag][variable])
+     * 2. Scenario settings (scenarios.settings[variable])
+     * 3. Empty string
      * 
      * @param array $stepData Step containing 'message_text'
      * @param string $chat_id User's chat ID
@@ -110,9 +116,17 @@ class VariableManager extends Base
         $tag_matches = [];
         $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
-        // Ensure simple variables are in context: {variable_name}      
+        // Handle simple variables: {variable_name}
         if (!empty($needed_simple_keys)) {
-           $this->ensureVarsInContext($needed_simple_keys, $context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory);
+            $this->ensureVarsInContext(
+                $needed_simple_keys, 
+                $context, 
+                $chat_id, 
+                $id_bot, 
+                $stepData, 
+                $objSubscribers, 
+                $objHistory
+            );
         
             // Build replacements from context
             foreach ($needed_simple_keys as $key) {
@@ -125,17 +139,38 @@ class VariableManager extends Base
             }
         }
 
-        // Handle tagged variables: {tag:variable_name}
+        // Handle cross-tag variables: {tag:variable_name}
         if (!empty($tag_matches[0])) {
-            $all_vars = $this->readVarsFromDB($chat_id, $id_bot); // Get vars for all tags
+            $all_vars = $this->readVarsFromDB($chat_id, $id_bot);
             
             for ($i = 0; $i < count($tag_matches[0]); $i++) {
-                $full_match = $tag_matches[0][$i]; // '{first_quiz:total_score}'
-                $tag = $tag_matches[1][$i];         // 'first_quiz'
-                $var_name = $tag_matches[2][$i];    // 'total_score'
+                $full_match = $tag_matches[0][$i]; // '{quiz_1:manager_email}'
+                $tag = $tag_matches[1][$i];         // 'quiz_1'
+                $var_name = $tag_matches[2][$i];    // 'manager_email'
                 
-                $value = isset($all_vars[$tag][$var_name]) ? $all_vars[$tag][$var_name] : '';
+                // Resolution order for cross-tag variables:
+                // 1. User variable for specified tag
+                // 2. Scenario setting (from context)
+                // 3. Empty string
                 
+                $value = null;
+                
+                // Check user variable for specified tag
+                if (!empty($all_vars) && isset($all_vars[$tag][$var_name])) {
+                    $value = $all_vars[$tag][$var_name];
+                }
+                
+                // Fall back to scenario setting (from context)
+                if ($value === null && isset($context[$var_name])) {
+                    $value = $context[$var_name];
+                }
+                
+                // Default to empty string
+                if ($value === null) {
+                    $value = '';
+                }
+                
+                // Handle special formatting for username
                 if ($var_name === 'username' && !empty($value)) {
                     $replacements[$full_match] = $this->tgUsername($value);
                 } else {
@@ -254,48 +289,57 @@ class VariableManager extends Base
      * Ensure context has all needed variables
      * Loads from DB if any are missing
      * 
-     * NOTE: In webhook context (botIndex), system vars are pre-populated from $update
-     * to avoid DB query. This method only queries DB when:
-     * 1. Running in cron/triggered context (no webhook data)
-     * 2. System vars missing from context
+     * Resolution priority (highest to lowest):
+     * 1. System variables (first_name, last_name, username, chat_id) - from subscribers table
+     * 2. User scenario variables (tag-scoped) - from fsm_subscribers.scenario_variables[tag]
+     * 3. Scenario settings - already in context (loaded by caller from scenarios.settings)
+     * 4. Empty string
+     * 
+     * Key principle: User variables OVERRIDE scenario settings, but NOT system variables
      * 
      * @param array $needed_keys Variable keys (without braces)
-     * @param array $context Current context (passed by reference)
+     * @param array $context Current context (passed by reference, will be updated)
      * @param string $chat_id User's chat ID
      * @param int $id_bot Bot ID
      * @param array $stepData Step data for tag resolution
      * @param Subscribers $objSubscribers Subscribers object (null in webhook context)
-     * @param History $objHistory History object
+     * @param History $objHistory History object for tag resolution
      * @return array Updated context
      */
-    private function ensureVarsInContext($needed_keys, &$context, $chat_id, $id_bot, $stepData, $objSubscribers, $objHistory)
+    private function ensureVarsInContext(
+        $needed_keys, 
+        &$context, 
+        $chat_id, 
+        $id_bot, 
+        $stepData, 
+        $objSubscribers, 
+        $objHistory
+    )
     {
         $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id'];
         
-        // === SYSTEM VARIABLES ===
-        
+        // === LAYER 1: SYSTEM VARIABLES ===
         // Check if ANY system vars are missing
         $needs_system_vars = false;
         foreach ($needed_keys as $key) {
             if (in_array($key, $system_var_keys) && !isset($context[$key])) {
                 $needs_system_vars = true;
-                break;  // One missing = need to query
+                break;
             }
         }
         
-        // Query once, set all (no individual checks when setting)
+        // Query once, set all
         if ($needs_system_vars && $objSubscribers) {
             $subscriber_data = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot);
             if (!empty($subscriber_data)) {
                 $d = $subscriber_data[0];
                 
-                // Set ALL system vars (overwrite even if some existed)
                 $context['first_name'] = $d['first_name'] ?? '';
                 $context['last_name'] = $d['last_name'] ?? '';
                 $context['username'] = $d['user_name'] ?? '';
                 $context['chat_id'] = $chat_id;
                 
-                // Custom variables
+                // Custom variables from subscribers table (if any)
                 if (!empty($d['custom_variables'])) {
                     $custom_vars = json_decode($d['custom_variables'], true);
                     if (is_array($custom_vars)) {
@@ -307,23 +351,44 @@ class VariableManager extends Base
             }
         }
         
-        // === SCENARIO VARIABLES ===
-        
-        // Check if ANY scenario vars are missing
-        $need_db = false;
+        // === LAYER 2: USER SCENARIO VARIABLES (TAG-SCOPED) ===
+        // User variables override scenario settings but not system variables
+        // Only load if we have variables that aren't system vars
+        $has_non_system_vars = false;
         foreach ($needed_keys as $key) {
-            if (!in_array($key, $system_var_keys) && !isset($context[$key])) {
-                $need_db = true;
-                break;  // One missing = need to query
+            if (!in_array($key, $system_var_keys)) {
+                $has_non_system_vars = true;
+                break;
             }
         }
         
-        // Load all for tag, merge all (no individual checks)
-        if ($need_db && $objHistory) {
+        if ($has_non_system_vars && $objHistory) {
+            // Determine which tag namespace to use:
+            // - If block has block_tags (e.g., ['quiz_1']) → use 'quiz_1'
+            // - If block has NO block_tags → use 'default'
             $tag = $objHistory->resolveTag($stepData);
-            $db_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
-            $context = array_merge($db_vars, $context);
+            
+            // Load ONLY this tag's variables (efficient for most common case)
+            $tag_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
+            
+            if (!empty($tag_vars) && is_array($tag_vars)) {
+                // Merge into context
+                // IMPORTANT: Override scenario settings, but preserve system vars
+                foreach ($tag_vars as $key => $value) {
+                    // Don't override system variables
+                    if (!in_array($key, $system_var_keys)) {
+                        $context[$key] = $value;  // This WILL override scenario settings (correct!)
+                    }
+                }
+            }
         }
+        
+        // === LAYER 3: SCENARIO SETTINGS ===
+        // Scenario settings are already in context (loaded by caller via $objScenarios->getSettings())
+        // They act as fallback automatically:
+        // - If user variable exists for current tag → it already overwrote the setting above
+        // - If user variable doesn't exist → setting remains in context unchanged
+        // No action needed here!
         
         return $context;
     }

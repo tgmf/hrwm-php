@@ -78,6 +78,10 @@ echo '
                         <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик)</option>
                     </optgroup>
 
+                    <optgroup label="Переменные">
+                        <option value="setVariables" data-type="all">Установить переменные</option>
+                    </optgroup>
+
                     <!-- ======================================================= -->
                     <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ РОУТЕРОВ (ОБОГАЩЕНИЕ КОНТЕКСТА) -->
                     <!-- ======================================================= -->
@@ -2603,6 +2607,48 @@ function renderActionStack() {
                     </div>
                 `;
                 break;
+
+            case 'setVariables':
+                // Build variables HTML
+                let variablesHtml = '';
+                const variables = action.params.variables || {};
+                for (const [key, value] of Object.entries(variables)) {
+                    variablesHtml += `
+                        <div class="row mb-2 variable-row" data-var-key="${key}">
+                            <div class="col-md-4">
+                                <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable_name">
+                            </div>
+                            <div class="col-md-7">
+                                <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="value">
+                            </div>
+                            <div class="col-md-1">
+                                <button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                paramsHtml = `
+                    <div class="mb-2">
+                        <label class="form-label form-label-sm">Переменные</label>
+                        <small class="form-text text-muted d-block mb-2">Установите переменные для этого пользователя. Они переопределят настройки сценария.</small>
+                        <div class="variables-container" data-action-index="${index}">
+                            ${variablesHtml}
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm add-var-btn" data-action-index="${index}">
+                            <i class="fa-solid fa-plus me-1"></i>Добавить переменную
+                        </button>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label form-label-sm">Тег (опционально)</label>
+                        <input type="text" class="form-control form-control-sm" data-param-name="tag" value="${action.params.tag || ''}" placeholder="default">
+                        <small class="form-text text-muted">Оставьте пустым для использования тега блока.</small>
+                    </div>
+                `;
+    
+                // Attach event listeners after render
+                setTimeout(() => initSetVariablesListeners(index), 100);
+                break;
             
             case 'calculateAndShowResults':
                 paramsHtml = `<div class="verdict-editor-container"></div>`;
@@ -3093,6 +3139,63 @@ function insertVariableIntoText() {
     // Сбрасываем селект и вызываем событие input для сохранения
     select.selectedIndex = 0;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// Функция для добавления event listeners к действию setVariables
+function initSetVariablesListeners(actionIndex) {
+    const container = document.querySelector(`[data-action-index="${actionIndex}"] .variables-container`);
+    const addBtn = document.querySelector(`[data-action-index="${actionIndex}"] .add-var-btn`);
+    
+    if (!container || !addBtn) return;
+    
+    // Add new variable row
+    addBtn.addEventListener('click', () => {
+        const row = document.createElement('div');
+        row.className = 'row mb-2 variable-row';
+        row.innerHTML = `
+            <div class="col-md-4">
+                <input type="text" class="form-control form-control-sm var-key" placeholder="variable_name">
+            </div>
+            <div class="col-md-7">
+                <input type="text" class="form-control form-control-sm var-value" placeholder="value">
+            </div>
+            <div class="col-md-1">
+                <button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
+            </div>
+        `;
+        container.appendChild(row);
+        updateVariablesParam();
+    });
+    
+    // Delete variable row
+    container.addEventListener('click', (e) => {
+        if (e.target.closest('.delete-var-btn')) {
+            e.target.closest('.variable-row').remove();
+            updateVariablesParam();
+        }
+    });
+    
+    // Update on input change
+    container.addEventListener('input', updateVariablesParam);
+    
+    // Update action params with current variables
+    function updateVariablesParam() {
+        const vars = {};
+        const rows = container.querySelectorAll('.variable-row');
+        
+        rows.forEach(row => {
+            const key = row.querySelector('.var-key').value.trim();
+            const value = row.querySelector('.var-value').value;
+            if (key) vars[key] = value;
+        });
+        
+        // Update action in blocks array
+        const block = blocks.find(b => b.id == currentEditingBlockId);
+        if (block && block.actions[actionIndex]) {
+            block.actions[actionIndex].params.variables = vars;
+            saveAllBlocks();
+        }
+    }
 }
 
 // --- Управление модулями и Emodji (без изменений) ---

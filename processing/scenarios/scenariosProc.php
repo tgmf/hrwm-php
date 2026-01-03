@@ -53,17 +53,39 @@ if( $choice_bot != '' and $id_scenario != '' )
 }	
 
 // НАСТРОЙКИ СЦЕНАРИЯ
-if( $id_scenario != '' and $marker_settings_scenario == 'settings_scenario' )
+if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
 {
-	$objScenarios->setSettingsScenario(
-		$group_chat_id,          // group_chat_id
-		$chat_ids,               // chat_ids
-		$thread_ids,
-		$google_credentials,     // google_credentials
-		$google_location,        // google_location
-		$id_scenario,            // id_scenario
-		$save_all_steps_to_history,        // save_all_steps_to_history  
-	);			
+	// Collect all settings from POST
+    $settings = [];
+	// System settings (known fields)
+    $settings['chat_ids'] = $chat_ids;
+    $settings['group_chat_id'] = $group_chat_id;
+    $settings['thread_ids'] = $thread_ids;
+    $settings['google_credentials'] = $google_credentials;
+    $settings['google_location'] = $google_location;
+    $settings['save_all_steps_to_history'] = $save_all_steps_to_history;
+
+	// Custom variable settings (dynamic fields)
+	foreach ($custom_scenario_keys as $index => $key) {
+		$key = trim($key);
+		if (!empty($key) && isset($custom_scenario_values[$index])) {
+			$settings[$key] = $custom_scenario_values[$index];
+		}
+	}
+    
+    // Save all settings to JSON
+    $objScenarios->setSettings($id_scenario, $settings);
+	
+	//legacy way
+	// $objScenarios->setSettingsScenario(
+	// 	$group_chat_id,          // group_chat_id
+	// 	$chat_ids,               // chat_ids
+	// 	$thread_ids,
+	// 	$google_credentials,     // google_credentials
+	// 	$google_location,        // google_location
+	// 	$id_scenario,            // id_scenario
+	// 	$save_all_steps_to_history,        // save_all_steps_to_history  
+	// );			
 }
 
 // ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 

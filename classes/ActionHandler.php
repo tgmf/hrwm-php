@@ -927,6 +927,63 @@ class ActionHandler
         }
     }
 
+    /**
+     * Set Variables action - Store user-specific variables
+     * 
+     * Saves variables to fsm_subscribers.scenario_variables under tag scope
+     * These override scenario settings for this specific user
+     * 
+     * @param array $params_for_action Action parameters
+     * @return array Saved variables (for context merge)
+     */
+    public function setVariables($params_for_action)
+    {
+        $chat_id = $params_for_action['chat_id'];
+        $id_bot = $params_for_action['id_bot'];
+        $stepData = $params_for_action['stepData'] ?? null;
+        $variables = $params_for_action['params']['variables'] ?? [];
+        $explicit_tag = $params_for_action['params']['tag'] ?? null;
+        $context = $params_for_action['context'] ?? [];
+        
+        if (empty($variables) || !is_array($variables)) {
+            logEvent('[setVariables] No variables provided', [
+                'chat_id' => $chat_id,
+                'id_bot' => $id_bot
+            ], 'WARNING');
+            return [];
+        }
+        
+        // Resolve tag from block_tags or explicit parameter
+        $tag = $explicit_tag ?? $this->objHistory->resolveTag($stepData) ?? 'default';
+        
+        // Process variable values (support {variable} interpolation in values)
+        $processed_vars = [];
+        foreach ($variables as $key => $value) {
+            // Support interpolation: "manager_email": "{default_manager}"
+            if (is_string($value) && strpos($value, '{') !== false) {
+                $processed_vars[$key] = $this->objVariableManager->replaceVarsInText(
+                    ['message_text' => $value],
+                    $chat_id,
+                    $context,
+                    null,
+                    $this->objHistory,
+                    $id_bot
+                );
+            } else {
+                $processed_vars[$key] = $value;
+            }
+        }
+        
+        logEvent('[setVariables] Setting variables', [
+            'chat_id' => $chat_id,
+            'tag' => $tag,
+            'variables' => array_keys($processed_vars)
+        ]);
+        
+        // Save to user's scenario_variables (overrides scenario defaults)
+        return $this->objVariableManager->set($processed_vars, $chat_id, $id_bot, $tag);
+    }
+
     // ===================================================================
     // ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя)
     // ===================================================================

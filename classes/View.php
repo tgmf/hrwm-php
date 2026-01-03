@@ -1915,7 +1915,7 @@ class View extends Base
 				false,      		                    // $required
 				'Google API Location',     	        // $label
 				'Регион API (например: us-central1, europe-west1)', // $small
-				'us-central1',   		            // $placeholder
+				'europe-west1',   		            // $placeholder
 				'',      		            // $position
 				'',        			            // $class
 				false,      		            // $disabled
@@ -1948,6 +1948,130 @@ class View extends Base
 				'<small class="form-text text-muted d-block mt-1">Если включено, все шаги будут сохраняться в историю. Если выключено, сохраняются только шаги с действием "Сохранить ответ пользователя".</small></div></div>',
 				$save_all_steps_to_history_checkbox
 			);
+			
+			// Load settings JSON and extract custom variables
+			$settings_json = isset($row['settings']) ? $row['settings'] : '{}';
+			$all_settings = json_decode($settings_json, true);
+			if (!is_array($all_settings)) {
+				$all_settings = [];
+			}
+
+			// Known system keys
+			$known_system_keys = ['chat_ids', 'group_chat_id', 'thread_ids', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+
+			// Build custom variables section
+			$custom_vars_html = '<div class="mb-4">';
+			$custom_vars_html .= '<hr class="my-4">';
+			$custom_vars_html .= '<h6 class="text-success mb-3"><i class="fa-solid fa-code me-2"></i>Пользовательские переменные</h6>';
+			$custom_vars_html .= '<small class="form-text text-muted d-block mb-3">Создайте переменные для использования в сценарии через {variable_name}</small>';
+			$custom_vars_html .= '<div id="custom-vars-list-' . $id_scenario . '">';
+
+			// Add existing custom variables using viewInput()
+			foreach ($all_settings as $key => $value) {
+				if (!in_array($key, $known_system_keys)) {
+					$custom_vars_html .= '<div class="row mb-2 custom-var-row">';
+					
+					// Key input
+					$custom_vars_html .= '<div class="col-md-4">';
+					$custom_vars_html .= $this->viewInput(
+						'custom_var_key_' . $id_scenario . '_' . $key,
+						12,
+						0,
+						false,
+						'',
+						'',
+						'variable_name',
+						'',
+						'form-control-sm',
+						false,
+						$key,
+						'text',
+						'',
+						'return',
+						'settings_scenario' . $id_scenario,
+						'custom_var_keys[]',
+						100
+					);
+					$custom_vars_html .= '</div>';
+					
+					// Value input
+					$custom_vars_html .= '<div class="col-md-7">';
+					$custom_vars_html .= $this->viewInput(
+						'custom_var_value_' . $id_scenario . '_' . $key,
+						12,
+						0,
+						false,
+						'',
+						'',
+						'value',
+						'',
+						'form-control-sm',
+						false,
+						$value,
+						'text',
+						'',
+						'return',
+						'settings_scenario' . $id_scenario,
+						'custom_var_values[]',
+						500
+					);
+					$custom_vars_html .= '</div>';
+					
+					// Delete button
+					$custom_vars_html .= '<div class="col-md-1">';
+					$custom_vars_html .= '<button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>';
+					$custom_vars_html .= '</div>';
+					
+					$custom_vars_html .= '</div>'; // Close row
+				}
+			}
+
+			$custom_vars_html .= '</div>'; // Close list
+			$custom_vars_html .= '<button type="button" class="btn btn-secondary btn-sm mt-2 add-var-btn" data-scenario="' . $id_scenario . '"><i class="fa-solid fa-plus me-1"></i>Добавить переменную</button>';
+			$custom_vars_html .= '</div>'; // Close section
+
+			// JavaScript for dynamic add/remove
+			$custom_vars_html .= '
+			<script>
+			(function() {
+				const sid = ' . $id_scenario . ';
+				const list = document.getElementById("custom-vars-list-" + sid);
+				const addBtn = document.querySelector(\'.add-var-btn[data-scenario="\' + sid + \'"]\');
+				
+				if (addBtn) {
+					addBtn.addEventListener("click", function(e) {
+						e.preventDefault();
+						const row = document.createElement("div");
+						row.className = "row mb-2 custom-var-row";
+						row.innerHTML = `
+							<div class="col-md-4">
+								<div class="col-md-12">
+									<input class="form-control form-control-sm" type="text" name="custom_var_keys[]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
+								</div>
+							</div>
+							<div class="col-md-7">
+								<div class="col-md-12">
+									<input class="form-control form-control-sm" type="text" name="custom_var_values[]" placeholder="value" maxlength="500" form="settings_scenario' . $id_scenario . '">
+								</div>
+							</div>
+							<div class="col-md-1">
+								<button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>
+							</div>
+						`;
+						list.appendChild(row);
+					});
+				}
+				
+				if (list) {
+					list.addEventListener("click", function(e) {
+						if (e.target.closest(".delete-var-btn")) {
+							e.preventDefault();
+							e.target.closest(".custom-var-row").remove();
+						}
+					});
+				}
+			})();
+			</script>';
 
 			// модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.)
 			$this->view_modal_icon_button(
@@ -1955,7 +2079,7 @@ class View extends Base
 				'success',                // Цвет
 				'settings_scenario.' . $id_scenario,           // ID модалки
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
-				$chat_ids . $group_chat_id . $thread_ids . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox,  // Содержимое
+				$chat_ids . $group_chat_id . $thread_ids . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $custom_vars_html, // Содержимое
 
 				'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">

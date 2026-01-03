@@ -203,11 +203,7 @@ public function getAllScenariosForUser($id_user)
 													 
 		// Выполняем
 		$this -> objDatabase -> Query($query, $params, 0, 0);	
-
-			
-			
 		}	
-	
 	}  
  	
 	// создать сценарий  
@@ -216,13 +212,7 @@ public function getAllScenariosForUser($id_user)
 			$status,					// Создан 
 			$name				// имя сценария  
 	)
-	{ 
- 		//echo '<br><br>';
-		//echo 'id_user: '.$id_user.'<br>';
-		//echo 'status: '.$status.'<br>';
-		//echo 'name: '.$name.'<br>'; 
-		//echo 'name: '.$this->tableScenarios.'<br>'; 
-
+	{
 		// проверяем переменные id_user id_bot status name, если они пустые, то мы не можем создать сценарий 
 		if( $id_user != '' AND $status != '' AND $name != '' )
 		{ 
@@ -256,12 +246,11 @@ public function getAllScenariosForUser($id_user)
 								'id_bot' => 'disconnect',
 								'date_time_created' => date('Y-m-d H:i:s')
 							];
-												 
+			 
 				// Выполняем
 				$this -> objDatabase -> Query($query, $params, 0, 0);	 
 		}		
 	} 
-
 
 	//КЛОНИРОВАТЬ СЦЕНАРИЙ 
 	public function cloneScenario(
@@ -525,6 +514,7 @@ public function getAllScenariosForUser($id_user)
 	}
 
 	// НАСТРОЙКИ СЦЕНАРИЯ
+	// legacy function, may be deprecated in future
 	public function setSettingsScenario(
 		$group_chat_id,          // group_chat_id
 		$chat_ids,               // chat_ids
@@ -561,6 +551,91 @@ public function getAllScenariosForUser($id_user)
 						];
 			$this -> objDatabase -> Query($query, $params, 0, 0);
 		}
+	}
+
+	// New settings methods using JSON storage
+	/**
+	 * Get all scenario settings (system + custom variables)
+	 * 
+	 * @param int $id_scenario Scenario ID
+	 * @return array Settings array or empty array if not found
+	 */
+	public function getSettings($id_scenario)
+	{
+		if (empty($id_scenario)) {
+			return [];
+		}
+		
+		$query = 'SELECT settings FROM ' . $this->tableScenarios . ' 
+				WHERE id_scenario = :id_scenario LIMIT 1';
+		
+		$result = $this->objDatabase->Query($query, ['id_scenario' => $id_scenario], false, true);
+		
+		if (empty($result['settings'])) {
+			return [];
+		}
+		
+		$settings = json_decode($result['settings'], true);
+		
+		return is_array($settings) ? $settings : [];
+	}
+
+	/**
+	 * Save all scenario settings (system + custom variables)
+	 * 
+	 * @param int $id_scenario Scenario ID
+	 * @param array $settings_array Complete settings array
+	 * @return bool Success
+	 */
+	public function setSettings($id_scenario, $settings_array)
+	{
+		if (empty($id_scenario) || !is_array($settings_array)) {
+			return false;
+		}
+		
+		$settings_json = json_encode($settings_array, JSON_UNESCAPED_UNICODE);
+		
+		$query = 'UPDATE ' . $this->tableScenarios . ' 
+				SET settings = :settings 
+				WHERE id_scenario = :id_scenario';
+		
+		$this->objDatabase->Query($query, [
+			'settings' => $settings_json,
+			'id_scenario' => $id_scenario
+		], 0, 0);
+
+		return true;
+	}
+
+	/**
+	 * Get single setting value by key
+	 * 
+	 * @param int $id_scenario Scenario ID
+	 * @param string $key Setting key
+	 * @param mixed $default Default value if not found
+	 * @return mixed Setting value or default
+	 */
+	public function getSetting($id_scenario, $key, $default = null)
+	{
+		$settings = $this->getSettings($id_scenario);
+
+		return isset($settings[$key]) ? $settings[$key] : $default;
+	}
+
+	/**
+	 * Set single setting value by key
+	 * 
+	 * @param int $id_scenario Scenario ID
+	 * @param string $key Setting key
+	 * @param mixed $value Setting value
+	 * @return bool Success
+	 */
+	public function setSetting($id_scenario, $key, $value)
+	{
+		$settings = $this->getSettings($id_scenario);
+		$settings[$key] = $value;
+		
+		return $this->setSettings($id_scenario, $settings);
 	}
 
 	// получаем какой сценарий связан с ботом, по id_bot для ботиндекса, например

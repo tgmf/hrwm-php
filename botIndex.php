@@ -428,7 +428,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 {
     global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
         $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
-        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager;
+        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
     // =========================================================================
@@ -513,29 +513,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     $context['id_bot'] = $id_bot_from_webhook;
 
     // Добавляем переменные из самого сценария ({group_chat_id}, {chat_ids}, Google credentials)
-    $sql_scenario_vars = "
-        SELECT 
-            group_chat_id, 
-            chat_ids, 
-            google_credentials,
-            google_location, 
-            thread_ids
-        FROM scenarios 
-        WHERE id_scenario = :id_scenario 
-        LIMIT 1
-    ";
-    $scenario_data = $objData->Query($sql_scenario_vars, ['id_scenario' => $id_scenario], false, true);
-
-    if ($scenario_data) {
-        // Сливаем основные данные с контекстом (без Google credentials, чтобы не светить в логах)
-        $basic_scenario_data = array_filter([
-            'group_chat_id' => $scenario_data['group_chat_id'] ?? null,
-            'chat_ids' => $scenario_data['chat_ids'] ?? null,
-            'google_location' => $scenario_data['google_location'] ?? null,
-            'thread_ids' => $scenario_data['thread_ids'] ?? null
-        ]);
-        $context = array_merge($context, $basic_scenario_data);
-        $context['google_credentials'] = $scenario_data['google_credentials'] ?? null;
+    $scenario_settings = $objScenarios->getSettings($id_scenario);
+    if (!empty($scenario_settings)) {
+        $context = array_merge($context, $scenario_settings);
     }
     
     // Pre-populate system variables from webhook to avoid DB query in VariableManager

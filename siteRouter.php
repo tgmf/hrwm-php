@@ -233,6 +233,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $google_location = $_POST['google_location'];
         $save_all_steps_to_history = isset($_POST['save_all_steps_to_history']) ? 1 : 0;
 
+        if (isset($_POST['custom_var_keys']) && is_array($_POST['custom_var_keys'])) {
+            $custom_scenario_keys = $_POST['custom_var_keys'];
+            $custom_scenario_values = $_POST['custom_var_values'] ?? [];
+        } else {
+            $custom_scenario_keys = [];
+            $custom_scenario_values = [];
+        }
+
         // Подключаем обработчик отключения бота
         require_once 'processing/scenarios/scenariosProc.php';
         exit; // Выходим после обработки POST
