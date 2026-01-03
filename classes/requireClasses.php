@@ -20,6 +20,7 @@ require_once 'Base.php';
 require_once 'Bots.php';
 require_once 'Data.php';
 require_once 'Errors.php';
+require_once 'Login.php';
 
 require_once 'ActionHandler.php';
 require_once 'Analytics.php';
@@ -29,7 +30,6 @@ require_once 'BulkMessagesModule.php';
 require_once 'FSM_states.php';
 require_once 'FSM.php';
 require_once 'History.php';
-require_once 'Login.php';
 require_once 'MessageSender.php';
 require_once 'Profile.php';
 require_once 'Scenario.php';
