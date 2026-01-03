@@ -1891,7 +1891,7 @@ public function createSubscriber(
 				$chat_id,
 				$context,
 				$this,
-				$objHistory, // Now we pass History for tag support
+				$objHistory,
 				$bot_id
 			);
 			
