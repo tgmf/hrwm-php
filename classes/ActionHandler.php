@@ -932,7 +932,6 @@ class ActionHandler
         $id_bot = $params_for_action['id_bot'];
         $stepData = $params_for_action['stepData'] ?? null;
         $variables = $params_for_action['params']['variables'] ?? [];
-        $explicit_tag = $params_for_action['params']['tag'] ?? null;
         $context = $params_for_action['context'] ?? [];
         
         if (empty($variables) || !is_array($variables)) {
@@ -942,36 +941,74 @@ class ActionHandler
             ], 'WARNING');
             return [];
         }
-        
-        // Resolve tag from block_tags or explicit parameter
-        $tag = $explicit_tag ?? $this->objHistory->resolveTag($stepData) ?? 'default';
+    
+        // Get default tag from block (used for variables without explicit tag)
+        $block_tag = $this->objHistory->resolveTag($stepData);
+    
+        // Group variables by tag
+        $vars_by_tag = [];
         
         // Process variable values (support {variable} interpolation in values)
         $processed_vars = [];
         foreach ($variables as $key => $value) {
-            // Support interpolation: "manager_email": "{default_manager}"
-            if (is_string($value) && strpos($value, '{') !== false) {
-                $processed_vars[$key] = $this->objVariableManager->replaceVarsInText(
-                    ['message_text' => $value],
-                    $chat_id,
-                    $context,
-                    null,
-                    $this->objHistory,
-                    $id_bot
-                );
+            // Parse key for tag:variable syntax
+            if (strpos($key, ':') !== false) {
+                // Explicit tag: "quiz_1:score" → tag='quiz_1', var='score'
+                list($tag, $var_name) = explode(':', $key, 2);
+                $tag = trim($tag);
+                $var_name = trim($var_name);
             } else {
-                $processed_vars[$key] = $value;
+                // No explicit tag: "manager_email" → use default tag
+                $tag = $block_tag;
+                $var_name = trim($key);
+            }
+            
+            // Skip empty variable names
+            if (empty($var_name)) {
+                continue;
+            }
+            
+            // Group by tag
+            if (!isset($vars_by_tag[$tag])) {
+                $vars_by_tag[$tag] = [];
+            }
+            $vars_by_tag[$tag][$var_name] = $value;
+        }
+
+        // Process and save variables for each tag
+        $current_tag_vars = [];
+        foreach ($vars_by_tag as $tag => $vars) {
+            // Process variable values (support {variable} interpolation)
+            $processed_vars = [];
+            foreach ($vars as $var_name => $value) {
+                if (is_string($value) && strpos($value, '{') !== false) {
+                    $processed_vars[$var_name] = $this->objVariableManager->replaceVarsInText(
+                        ['message_text' => $value],
+                        $chat_id,
+                        $context,
+                        null,
+                        $this->objHistory,
+                        $id_bot
+                    );
+                } else {
+                    $processed_vars[$var_name] = $value;
+                }
+            }
+            
+            logEvent('[setVariables] Setting variables', [
+                'chat_id' => $chat_id,
+                'tag' => $tag,
+                'variables' => array_keys($processed_vars)
+            ]);
+            
+            $saved_vars = $this->objVariableManager->set($processed_vars, $chat_id, $id_bot, $tag);
+            
+            if ($tag === $block_tag) {
+                $current_tag_vars = $saved_vars;
             }
         }
         
-        logEvent('[setVariables] Setting variables', [
-            'chat_id' => $chat_id,
-            'tag' => $tag,
-            'variables' => array_keys($processed_vars)
-        ]);
-        
-        // Save to user's scenario_variables (overrides scenario defaults)
-        return $this->objVariableManager->set($processed_vars, $chat_id, $id_bot, $tag);
+        return $current_tag_vars;
     }
 
     // ===================================================================
