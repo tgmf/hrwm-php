@@ -848,13 +848,9 @@ class ActionHandler
         try {
             // Send typing action to Telegram to indicate processing
             $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
-            
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: START for chat_id=' . $chat_id . ', id_scenario=' . $id_scenario);
-            
+                        
             // Get user's answers from history
-            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true, $stepData);
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: getUserAnswers returned ' . count($userAnswers) . ' answers');
-            
+            $userAnswers = $this->getUserAnswers($chat_id, $id_scenario, true, $stepData);            
             if (empty($userAnswers)) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - No user answers found.');
                 return ['ai_assessment_error' => 'No answers to assess'];
@@ -901,8 +897,6 @@ class ActionHandler
             // Flatten data for easy variable access in scenarios
             $flattenedData = $this->objHistory->flattenAssessmentData($assessmentData);
             
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: flattenedData keys=' . implode(', ', array_keys($flattenedData)));
-            
             // Save flattened AI assessment data to scenario_variables
             $tag = $this->objHistory->resolveTag($stepData);
             
@@ -910,13 +904,9 @@ class ActionHandler
                 ['ai_assessment_success' => true],
                 $flattenedData
             );
-            
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: About to save vars_to_set with keys=' . implode(', ', array_keys($vars_to_set)) . ' for tag=' . $tag);
-            
+                        
             $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
-            
-            log_to_file('[ActionHandler] assessQuestionnaireWithAi: VariableManager returned keys=' . implode(', ', array_keys($saved_vars ?: [])));
-            
+                        
             // IMPORTANT: Return the variables so botIndex can merge into context
             return $saved_vars;
             
