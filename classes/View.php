@@ -1682,23 +1682,22 @@ class View extends Base
 			$date_time_created = htmlspecialchars($row['date_time_created']);
 			$date_time_created =  formatHumanDate($date_time_created);
 
-			// chat_ids   
-			$value_chat_ids = htmlspecialchars($row['chat_ids']);
+			// Load ALL settings from JSON column
+			$settings_json = isset($row['settings']) ? $row['settings'] : '{}';
+			$all_settings = json_decode($settings_json, true);
+			if (!is_array($all_settings)) {
+				$all_settings = [];
+			}
 
-			// group_chat_id   
-			$value_group_chat_id = htmlspecialchars($row['group_chat_id']);
+			$known_system_keys = ['chat_ids', 'group_chat_id', 'thread_ids', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
 
-			// thread_ids
-			$value_thread_ids = isset($row['thread_ids']) ? $row['thread_ids'] : '';
-
-			// google_credentials
-			$value_google_credentials = isset($row['google_credentials']) ? $row['google_credentials'] : '';
-
-			// google_location
-			$value_google_location = htmlspecialchars($row['google_location']);
-
-			// save_all_steps_to_history
-			$value_save_all_steps_to_history = isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0;
+			// Extract system settings from JSON (with fallback to old columns for migration)
+			$value_chat_ids = htmlspecialchars($all_settings['chat_ids'] ?? $row['chat_ids'] ?? '');
+			$value_group_chat_id = htmlspecialchars($all_settings['group_chat_id'] ?? $row['group_chat_id'] ?? '');
+			$value_thread_ids = $all_settings['thread_ids'] ?? $row['thread_ids'] ?? '';
+			$value_google_credentials = $all_settings['google_credentials'] ?? $row['google_credentials'] ?? '';
+			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? $row['google_location'] ?? '');
+			$value_save_all_steps_to_history = (isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0);
 
 			if (!empty($AllGetBots) && is_array($AllGetBots)) {
 				foreach ($AllGetBots as $row) {
@@ -1948,16 +1947,6 @@ class View extends Base
 				'<small class="form-text text-muted d-block mt-1">Если включено, все шаги будут сохраняться в историю. Если выключено, сохраняются только шаги с действием "Сохранить ответ пользователя".</small></div></div>',
 				$save_all_steps_to_history_checkbox
 			);
-			
-			// Load settings JSON and extract custom variables
-			$settings_json = isset($row['settings']) ? $row['settings'] : '{}';
-			$all_settings = json_decode($settings_json, true);
-			if (!is_array($all_settings)) {
-				$all_settings = [];
-			}
-
-			// Known system keys
-			$known_system_keys = ['chat_ids', 'group_chat_id', 'thread_ids', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
 
 			// Build custom variables section
 			$custom_vars_html = '<div class="mb-4">';
