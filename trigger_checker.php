@@ -38,6 +38,7 @@ $objFSMstates->getObjDatabase($objData);
 $objSubscribers->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objBots->getObjDatabase($objData);
+$objScenarios->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
 
@@ -199,7 +200,6 @@ if (empty($stuck_users)) {
                             break;
                     }
                 }
-
                 return $a_seconds - $b_seconds;
             });
 
