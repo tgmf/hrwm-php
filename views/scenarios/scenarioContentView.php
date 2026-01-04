@@ -79,7 +79,7 @@ echo '
                     </optgroup>
 
                     <optgroup label="Переменные">
-                        <option value="setVariables" data-type="all">Установить переменные</option>
+                        <option value="setVariables" data-hook="process" data-type="all">Установить переменные</option>
                     </optgroup>
 
                     <!-- ======================================================= -->
@@ -2616,7 +2616,7 @@ function renderActionStack() {
                     variablesHtml += `
                         <div class="row mb-2 variable-row" data-var-key="${key}">
                             <div class="col-md-4">
-                                <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable_name">
+                                <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable или tag:variable">
                             </div>
                             <div class="col-md-7">
                                 <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="value">
@@ -2631,18 +2631,19 @@ function renderActionStack() {
                 paramsHtml = `
                     <div class="mb-2">
                         <label class="form-label form-label-sm">Переменные</label>
-                        <small class="form-text text-muted d-block mb-2">Установите переменные для этого пользователя. Они переопределят настройки сценария.</small>
+                        <small class="form-text text-muted d-block mb-2">
+                            Установите переменные для этого пользователя (в том числе и настройки сценария).<br/>
+                            <strong>Синтаксис:</strong><br>
+                            • <code>variable_name</code> - использует тег блока или 'default'<br>
+                            • <code>tag:variable_name</code> - явно указывает тег<br>
+                            <strong>Примеры:</strong> <code>manager_email</code>, <code>quiz_1:score</code>, <code>vip:discount</code>
+                        </small>
                         <div class="variables-container" data-action-index="${index}">
                             ${variablesHtml}
                         </div>
                         <button type="button" class="btn btn-secondary btn-sm add-var-btn" data-action-index="${index}">
                             <i class="fa-solid fa-plus me-1"></i>Добавить переменную
                         </button>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label form-label-sm">Тег (опционально)</label>
-                        <input type="text" class="form-control form-control-sm" data-param-name="tag" value="${action.params.tag || ''}" placeholder="default">
-                        <small class="form-text text-muted">Оставьте пустым для использования тега блока.</small>
                     </div>
                 `;
     
@@ -3154,7 +3155,7 @@ function initSetVariablesListeners(actionIndex) {
         row.className = 'row mb-2 variable-row';
         row.innerHTML = `
             <div class="col-md-4">
-                <input type="text" class="form-control form-control-sm var-key" placeholder="variable_name">
+                <input type="text" class="form-control form-control-sm var-key" placeholder="variable или tag:variable">
             </div>
             <div class="col-md-7">
                 <input type="text" class="form-control form-control-sm var-value" placeholder="value">
