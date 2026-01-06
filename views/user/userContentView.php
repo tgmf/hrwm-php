@@ -45,6 +45,7 @@ echo '<div class="container mt-4">';
 			// Поле "id клиента"
 			$objView->viewInput(
 				'id_user',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required
@@ -67,6 +68,7 @@ echo '<div class="container mt-4">';
 			// Поле "Права"
 			$objView->viewInput(
 				'rights',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required
@@ -89,6 +91,7 @@ echo '<div class="container mt-4">';
 			// Поле "Ip-адрес"
 			$objView->viewInput(
 				'ip',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required
@@ -110,6 +113,7 @@ echo '<div class="container mt-4">';
 			// Строка с login
 			$objView->viewInput(
 				'login',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required
@@ -133,6 +137,7 @@ echo '<div class="container mt-4">';
 			// Строка с password
 			$objView->viewInput(
 				'password',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required
@@ -154,6 +159,7 @@ echo '<div class="container mt-4">';
 			// Поле "id_user_tg"
 			$objView->viewInput(
 				'id_user_tg',   // id_input
+				true,
 				6,             // col (на половину строки)
 				'',            // offset
 				'',    // required

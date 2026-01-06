@@ -7,6 +7,7 @@
 // 1. Контент для модального окна "Создать тест"
 $test_name_input = $objView->viewInput(
     'test_name',					// ID элемента (атрибут id)
+    true,
     12,								// Количество колонок Bootstrap (от 1 до 12), занимаемое input'ом		
     0,								// Сдвиг колонки вправо (Bootstrap offset)
     'required',						// Обязательно ли заполнение поля (true/false)

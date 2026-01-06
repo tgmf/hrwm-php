@@ -55,6 +55,7 @@ print '<div class="mb-2">';
 	// вид инпута логин
 $objView -> viewInput(
 						$id_input,			//  id элемента для опознования js
+						true,
 						'12', 				// 
 						'0',			// 
 						'required', 			// 
@@ -79,6 +80,7 @@ print '<div class="mb-2">';
 	// вид инпута пароль
 $objView -> viewInput(
 						$id_input,			//  id элемента для опознования js
+						true,
 						'12', 				// 
 						'0',				// 
 						'required', 		// 

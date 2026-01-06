@@ -101,6 +101,7 @@ class View extends Base
 	 *****************************************************************************************************************/
 	function viewInput(
 		$id_input,
+		$row,
 		$col,
 		$offset,
 		$required,
@@ -125,10 +126,30 @@ class View extends Base
 		$alignClass = $position !== "" ? $position : "";
 
 		// Начало обёртки input'а: строка и колонка Bootstrap
-		$output = '
-    <div class="row ' . htmlspecialchars($alignClass) . '">
-        <div class="col-md-' . intval($col) . ' ' . htmlspecialchars($offsetClass) . '">
-            <div class="mb-3">';
+		if ($row) {
+			if ($col !== false && $col !== 'false') {
+				// С оберткой row и col
+				$output = '
+			<div class="row ' . htmlspecialchars($alignClass) . '">
+				<div class="mb-3 col-md-' . intval($col) . ' ' . htmlspecialchars($offsetClass) . '">
+			';
+			} else {
+				// С оберткой row но без col
+				$output = '
+			<div class="row ' . htmlspecialchars($alignClass) . '">
+			';
+			}
+		} else {
+			if ($col !== false && $col !== 'false') {
+				// Без обертки row, alignClass переносится на col
+				$output = '
+				<div class="col-md-' . intval($col) . ' ' . htmlspecialchars($offsetClass) . ' ' . htmlspecialchars($alignClass) . '">
+			';
+			} else {
+				// Без row и без col
+				$output = '';
+			}
+		}
 
 		// Если задан label — выводим его жирным шрифтом
 		if ($label !== "") {
@@ -138,10 +159,11 @@ class View extends Base
 		}
 
 		// Сам input
+		$inputAlignClass = ($col === false || $col === 'false') ? $alignClass : '';
 		$output .= '
                 <input 
                     type="' . htmlspecialchars($type) . '" 
-                    class="form-control ' . htmlspecialchars($class) . '" 
+                    class="form-control ' . htmlspecialchars($class) . ' ' . htmlspecialchars($inputAlignClass) . '" 
                     id="' . htmlspecialchars($id_input) . '" 
                     name="' . htmlspecialchars($name) . '" 
                     form="' . htmlspecialchars($form) . '" 
@@ -159,10 +181,25 @@ class View extends Base
 		}
 
 		// Закрываем блоки
-		$output .= '
+		if ($row) {
+			if ($col !== false && $col !== 'false') {
+				// С оберткой row и col
+				$output .= '
             </div>
-        </div>
-    </div>';
+        </div>';
+			} else {
+				// С оберткой row но без col
+				$output .= '
+        </div>';
+			}
+		} else {
+			if ($col !== false && $col !== 'false') {
+				// Без обертки row
+				$output .= '
+            </div>';
+			}
+			// Без row и без col - ничего не закрываем
+		}
 
 		// Если режим 'return' — возвращаем строку, иначе выводим сразу
 		if ($view_or_return === "return") {
@@ -355,55 +392,113 @@ class View extends Base
 	// Метод для вывода или возврата текстового поля <textarea> с параметрами оформления под Bootstrap 5.3
 	function viewTextarea(
 		$id_area,         // ID элемента
-		$col,             // Сколько колонок Bootstrap будет занимать весь блок (контейнер) с полем
-		$coltextarea,     // Сколько колонок Bootstrap будет занимать само поле <textarea>
+		$row,      // Обернуть ли в div.row (по умолчанию true)
+		$col,             // Сколько колонок Bootstrap будет занимать весь блок (контейнер) с полем, или false чтобы пропустить col
 		$offset,          // Сколько колонок пропустить слева (отступ) у контейнера
 		$rows,            // Количество строк высоты текстового поля
 		$form,            // Название формы, к которой принадлежит текстовое поле
 		$name,            // Название текстового поля (атрибут name для отправки в POST)
 		$required,        // Атрибут required (обязательное заполнение или нет)
 		$label,           // Подпись над полем
+		$small,           // Маленький поясняющий текст под textarea
 		$placeholder,     // Текст-подсказка внутри поля
+		$position,        // Класс позиционирования (например, text-center)
 		$class,           // Дополнительный класс для оформления текстового поля
+		$disabled,        // Отключённое поле или нет (true/false)
+		$text_class,            // Класс для описания (например, text-muted)
 		$return_or_view,  // Режим работы: сразу вывести (view) или вернуть строку HTML (return)
 		$value            // Значение текстового поля
 	) {
-		// Генерация разметки для поля
-		$textarea = '';
+		// Класс отступа слева, если offset указан
+		$offsetClass = $offset !== "" ? "offset-md-$offset" : "";
 
-		// Начинаем контейнер блока
-		$textarea .= '<div class="col-md-' . $col . ' offset-md-' . $offset . ' mb-3">';
+		// Класс выравнивания строки (например, text-center)
+		$alignClass = $position !== "" ? $position : "";
 
-		// Если указан заголовок (label), добавляем его
-		if (!empty($label)) {
-			$textarea .= '<label for="id_' . htmlspecialchars($id_area) . '" class="form-label">' . htmlspecialchars($label) . '</label>';
+		// Начало обёртки textarea: строка и колонка Bootstrap
+		if ($row) {
+			if ($col !== false && $col !== 'false') {
+				// С оберткой row и col
+				$output = '
+			<div class="row ' . htmlspecialchars($alignClass) . '">
+				<div class="mb-3 col-md-' . intval($col) . ' ' . htmlspecialchars($offsetClass) . '">
+			';
+			} else {
+				// С оберткой row но без col
+				$output = '
+			<div class="row ' . htmlspecialchars($alignClass) . '">
+			';
+			}
+		} else {
+			if ($col !== false && $col !== 'false') {
+				// Без обертки row, alignClass переносится на col
+				$output = '
+				<div class="col-md-' . intval($col) . ' ' . htmlspecialchars($offsetClass) . ' ' . htmlspecialchars($alignClass) . '">
+			';
+			} else {
+				// Без row и без col
+				$output = '';
+			}
 		}
 
-		// Генерация самого поля <textarea>
-		$textarea .= '
+		// Если задан label — выводим его жирным шрифтом
+		if ($label !== "") {
+			$output .= '
+                <label for="' . htmlspecialchars($id_area) . '" class="form-label fw-semibold">'
+				. htmlspecialchars($label) . '</label>';
+		}
+
+		// Само textarea
+		$textareaAlignClass = ($col === false || $col === 'false') ? $alignClass : '';
+		$output .= '
         <textarea
-            class="form-control col-md-' . intval($coltextarea) . ' ' . htmlspecialchars($class) . '"
-            id="id_' . htmlspecialchars($id_area) . '"
+            class="form-control ' . htmlspecialchars($class) . ' ' . htmlspecialchars($textareaAlignClass) . '"
+            id="' . htmlspecialchars($id_area) . '"
             name="' . htmlspecialchars($name) . '"
             placeholder="' . htmlspecialchars($placeholder) . '"
             rows="' . intval($rows) . '"
-            form="' . htmlspecialchars($form) . '" ' . ($required ? 'required' : '') . '
-        >' . htmlspecialchars($value) . '</textarea>
-    ';
+            form="' . htmlspecialchars($form) . '" 
+            ' . ($required ? 'required' : '') . ' 
+            ' . ($disabled ? 'disabled' : '') . '
+        >' . htmlspecialchars($value) . '</textarea>';
 
-		// Закрываем контейнер
-		$textarea .= '</div>';
+		// Маленький текст под полем через Bootstrap form-text
+		if ($small !== "") {
+			$output .= '
+                <div class="form-text ' . htmlspecialchars($text_class) . '">' . $small . '</div>';
+		}
+
+		// Закрываем блоки
+		if ($row) {
+			if ($col !== false && $col !== 'false') {
+				// С оберткой row и col
+				$output .= '
+            </div>
+        </div>';
+			} else {
+				// С оберткой row но без col
+				$output .= '
+        </div>';
+			}
+		} else {
+			if ($col !== false && $col !== 'false') {
+				// Без обертки row
+				$output .= '
+            </div>';
+			}
+			// Без row и без col - ничего не закрываем
+		}
 
 		// Возвращаем или выводим результат в зависимости от параметра
 		if ($return_or_view === "return") {
-			return $textarea;
+			return $output;
 		} elseif ($return_or_view === "view") {
-			echo $textarea;
+			echo $output;
 		}
 	}
 
 	/**
-	 * Вывод обычной текстовой кнопки, открывающей модальное окно.
+	 * Вывод кнопки с текстом, открывающей модальное окно.
 	 *
 	 * @param string $text Текст кнопки
 	 * @param string $btn_class Класс Bootstrap-кнопки (например, 'danger', 'primary')
@@ -848,6 +943,7 @@ class View extends Base
 				// формируем инпут с токеном 
 				$token_ınp_play_bot = $this->viewInput(
 					'token',      // ID элемента
+					true,			// row включен
 					12,           	// Сколько колонок Bootstrap будет занимать контейнер
 					0,        // Сколько колонок пропустить слева (отступ)
 					'required',      // Атрибут required (обязательно к заполнению или нет)
@@ -928,6 +1024,7 @@ class View extends Base
 				// формируем инпут с токеном 
 				$token_ınp_refresh_bot = $this->viewInput(
 					'token',      // ID элемента
+					true,			// row включен
 					12,           	// Сколько колонок Bootstrap будет занимать контейнер
 					0,        // Сколько колонок пропустить слева (отступ)
 					'required',      // Атрибут required (обязательно к заполнению или нет)
@@ -1734,6 +1831,7 @@ class View extends Base
 
 			$scenario_name = $this->viewInput(
 				'scenario_name',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				'required',      		// Атрибут required (обязательно к заполнению или нет)
@@ -1755,6 +1853,7 @@ class View extends Base
 
 			$comment = $this->viewInput(
 				'comment',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)
@@ -1834,6 +1933,7 @@ class View extends Base
 			// инпут ЛС chat_ids модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
 			$chat_ids = $this->viewInput(
 				'chat_ids',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)
@@ -1855,6 +1955,7 @@ class View extends Base
 			// инпут группа group_chat_id модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
 			$group_chat_id = $this->viewInput(
 				'group_chat_id',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)
@@ -1875,16 +1976,20 @@ class View extends Base
 
 			$thread_ids = $this->viewTextarea(
 				'thread_ids',
+				true,  // row
 				12,  // col
-				12,  // field width
 				0,   // offset
 				4,   // rows
 				'settings_scenario' . $id_scenario,  // form
 				'thread_ids',  // name
 				false,  // required
 				'Thread IDs (JSON, опционально)',  // label
-				'Для forum supergroups. Формат: {"analytics": 123, "reports": 456}',  // description
+				'', 	// small
+				'Для forum supergroups. Формат: {"analytics": 123, "reports": 456}',  // placeholder
+				'', // position
 				'font-monospace',  // class
+				false,  // disabled
+				'',  // text_class
 				'return',  // view_or_return
 				$value_thread_ids  // value
 			);
@@ -1892,7 +1997,7 @@ class View extends Base
 			// инпут Google Credentials (JSON)
 			$google_credentials = $this->viewTextarea(
 				'google_credentials',
-				12,
+				true,
 				12,
 				0,
 				8,
@@ -1900,8 +2005,12 @@ class View extends Base
 				'google_credentials',
 				false,
 				'Google Service Account Credentials (JSON)',
+				'Создайте сервисный аккаунт в Google Cloud Console и вставьте сюда его JSON-ключ.',
 				'Вставьте содержимое JSON-файла сервисного аккаунта Google',
+				'',
 				'font-monospace',
+				false,
+				'',
 				'return',
 				$value_google_credentials
 			);
@@ -1909,6 +2018,7 @@ class View extends Base
 			// инпут Google Location
 			$google_location_input = $this->viewInput(
 				'google_location',      	        // $id_input
+				true,			// row включен
 				12,           			            // $col
 				0,        				            // $offset
 				false,      		                    // $required
@@ -1958,13 +2068,13 @@ class View extends Base
 			// Add existing custom variables using viewInput()
 			foreach ($all_settings as $key => $value) {
 				if (!in_array($key, $known_system_keys)) {
-					$custom_vars_html .= '<div class="row mb-2 custom-var-row">';
+					$custom_vars_html .= '<div class="mb-2 custom-var-row input-group input-group-sm">';
 					
 					// Key input
-					$custom_vars_html .= '<div class="col-md-4">';
 					$custom_vars_html .= $this->viewInput(
 						'custom_var_key_' . $id_scenario . '_' . $key,
-						12,
+						false,
+						false,
 						0,
 						false,
 						'',
@@ -1981,35 +2091,30 @@ class View extends Base
 						'custom_var_keys[]',
 						100
 					);
-					$custom_vars_html .= '</div>';
 					
-					// Value input
-					$custom_vars_html .= '<div class="col-md-7">';
-					$custom_vars_html .= $this->viewInput(
-						'custom_var_value_' . $id_scenario . '_' . $key,
-						12,
-						0,
-						false,
-						'',
-						'',
-						'value',
-						'',
-						'form-control-sm',
-						false,
-						$value,
-						'text',
-						'',
-						'return',
-						'settings_scenario' . $id_scenario,
-						'custom_var_values[]',
-						500
+				// Value textarea
+				$custom_vars_html .= $this->viewTextarea(
+					'custom_var_value_' . $id_scenario . '_' . $key, // ID элемента
+					false, 			// row включен
+					false, 			// col
+					0, 	  		// offset
+					2, 			// rows
+					'settings_scenario' . $id_scenario, 	// form
+					'custom_var_values[]', // name
+					false,	 		// required
+					'',  				// label
+					'', 			// small
+					'value', 		// placeholder
+					'', 				// position
+					'form-control-sm', 	// class
+					false, 		// disabled
+					'',
+					'return',
+					$value
 					);
-					$custom_vars_html .= '</div>';
 					
 					// Delete button
-					$custom_vars_html .= '<div class="col-md-1">';
-					$custom_vars_html .= '<button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>';
-					$custom_vars_html .= '</div>';
+					$custom_vars_html .= '<button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>';
 					
 					$custom_vars_html .= '</div>'; // Close row
 				}
@@ -2031,21 +2136,11 @@ class View extends Base
 					addBtn.addEventListener("click", function(e) {
 						e.preventDefault();
 						const row = document.createElement("div");
-						row.className = "row mb-2 custom-var-row";
+						row.className = "mb-2 custom-var-row input-group input-group-sm";
 						row.innerHTML = `
-							<div class="col-md-4">
-								<div class="col-md-12">
-									<input class="form-control form-control-sm" type="text" name="custom_var_keys[]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
-								</div>
-							</div>
-							<div class="col-md-7">
-								<div class="col-md-12">
-									<input class="form-control form-control-sm" type="text" name="custom_var_values[]" placeholder="value" maxlength="500" form="settings_scenario' . $id_scenario . '">
-								</div>
-							</div>
-							<div class="col-md-1">
-								<button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>
-							</div>
+								<input class="form-control form-control-sm" type="text" name="custom_var_keys[]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
+								<textarea class="form-control form-control-sm" name="custom_var_values[]" placeholder="value" rows="2" form="settings_scenario' . $id_scenario . '"></textarea>
+								<button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>
 						`;
 						list.appendChild(row);
 					});
@@ -2303,6 +2398,7 @@ class View extends Base
 
 			$test_name = $this->viewInput(
 				'test_name',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				'required',      		// Атрибут required (обязательно к заполнению или нет)
@@ -2323,6 +2419,7 @@ class View extends Base
 
 			$comment = $this->viewInput(
 				'comment',      	// ID элемента
+				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)

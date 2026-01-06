@@ -50,7 +50,8 @@ echo '<div class="container mt-4">';
 			// Поле "Имя"
 			$objView->viewInput(
 				'first_name_user',   // id_input
-				12,              // col (на половину строки)
+				true,
+				12,              // col
 				'',             // offset
 				'',     // required
 				'Имя',          // label
@@ -74,7 +75,8 @@ echo '<div class="container mt-4">';
 			// Поле "Название компании"
 			$objView->viewInput(
 				'company_name_user',   // id_input
-				12,              // col (на половину строки)
+				true,
+				12,              // col
 				'',             // offset
 				'',     // required
 				'Название компании',          // label
@@ -102,7 +104,8 @@ echo '<div class="container mt-4">';
 			// Поле "Фамилия"
 			$objView->viewInput(
 				'last_name_user',    // id_input
-				12,              // col (вторая половина строки)
+				true,
+				12,              // col
 				'',             // offset
 				'',     // required
 				'Фамилия',      // label
@@ -126,6 +129,7 @@ echo '<div class="container mt-4">';
 			// Поле "Сфера деятельности"
 			$objView->viewInput(
 				'company_field_of_activity',   // id_input
+				true,
 				12,              // col (на половину строки)
 				'',             // offset
 				'',     // required
@@ -154,6 +158,7 @@ echo '<div class="container mt-4">';
 			// Поле "Email"
 			$objView->viewInput(
 				'email',        
+				true,
 				12,              
 				'',             
 				'',     
@@ -185,6 +190,7 @@ echo '<div class="container mt-4">';
 			// Поле "Мобильный"
 			$objView->viewInput(
 				'phone',   // id_input
+				true,
 				12,              // col (на половину строки)
 				'',             // offset
 				'',     // required
