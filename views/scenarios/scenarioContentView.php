@@ -317,23 +317,21 @@ let blockContextMenuTarget = null;
 // БЛОК 2: ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
 
-/**
- *  Сохранение всех блоков (отправка на сервер для временного сохранения)
- *  @param {boolean} updateVariables - If true, also update available_variables column
- *
- *  @return void
- */ 
-function saveAllBlocks(updateVariables = false) { 
+// Сохранение всех блоков (отправка на сервер для временного сохранения)
+function saveAllBlocks() { 
     if (window.saveTimeout) clearTimeout(window.saveTimeout); 
     
-    window.saveTimeout = setTimeout(() => {
+    window.saveTimeout = setTimeout(() => { 
+        // 1. Создаем объект, который будем отправлять.
+        // Он сразу содержит все нужные нам ключи верхнего уровня.
         const dataToSend = {
             id_scenario: currentScenarioId,
             blocks: JSON.parse(JSON.stringify(blocks)), // Глубокая копия блоков
-            editingToken: currentEditingToken,
-            updateVariables: updateVariables 
+            editingToken: currentEditingToken
         };
 
+        // 2. Теперь проходимся по блокам ВНУТРИ нашего нового объекта dataToSend
+        // и подготавливаем их к отправке.
         dataToSend.blocks.forEach(block => {
             // Transform block_tags from comma-separated string to array
             if (block.block_tags && typeof block.block_tags === 'string') {
@@ -3184,73 +3182,8 @@ function initSetVariablesListeners(actionIndex) {
         const block = blocks.find(b => b.id == currentEditingBlockId);
         if (block && block.actions[actionIndex]) {
             block.actions[actionIndex].params.variables = vars;
-            
-            // Update dropdowns immediately (client-side)
-            updateAvailableVariablesFromBlocks();
-
-            // Save changes
-            saveAllBlocks(true);
+            saveAllBlocks();
         }
-    }
-}
-
-/**
- * Extract all variables from setVariables actions across all blocks
- * Updates routerAvailableVariables and availableVariables in real-time
- */
-function updateAvailableVariablesFromBlocks() {
-    const dynamicVars = new Set();
-    
-    blocks.forEach(block => {
-        if (block.actions) {
-            block.actions.forEach(action => {
-                if (action.function === 'setVariables' && action.params.variables) {
-                    Object.keys(action.params.variables).forEach(key => {
-                        let varName;
-                        if (key.includes(':')) {
-                            const parts = key.split(':');
-                            varName = parts[1].trim();
-                        } else {
-                            varName = key.trim();
-                        }
-                        if (varName) {
-                            dynamicVars.add(varName);
-                        }
-                    });
-                }
-            });
-        }
-    });
-    
-    // Update routerAvailableVariables
-    if (dynamicVars.size > 0) {
-        if (routerAvailableVariables['Переменные из действий']) {
-            delete routerAvailableVariables['Переменные из действий'];
-        }
-        
-        routerAvailableVariables['Переменные из действий'] = {};
-        dynamicVars.forEach(varName => {
-            routerAvailableVariables['Переменные из действий']['{' + varName + '}'] = {
-                label: varName,
-                type: 'string'
-            };
-        });
-    } else {
-        delete routerAvailableVariables['Переменные из действий'];
-    }
-    
-    // Update availableVariables
-    if (dynamicVars.size > 0) {
-        if (availableVariables['Переменные из действий']) {
-            delete availableVariables['Переменные из действий'];
-        }
-        
-        availableVariables['Переменные из действий'] = {};
-        dynamicVars.forEach(varName => {
-            availableVariables['Переменные из действий']['{' + varName + '}'] = varName;
-        });
-    } else {
-        delete availableVariables['Переменные из действий'];
     }
 }
 

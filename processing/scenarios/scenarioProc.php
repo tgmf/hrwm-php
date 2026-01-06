@@ -37,7 +37,9 @@ if (!$data) {
 }
 
 $id_scenario = isset($data['id_scenario']) ? (int)$data['id_scenario'] : 0;
-$received_token = isset($data['editingToken']) ? $data['editingToken'] : null;
+$blocks = $data['blocks'] ?? [];
+$received_token = $data['editingToken'] ?? null;
+$update_variables = $data['updateVariables'] ?? false;
 
 if (empty($id_scenario) || $received_token === null) {
     http_response_code(400);

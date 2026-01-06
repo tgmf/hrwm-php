@@ -1,6 +1,6 @@
 <?
 /*
-Scenario.php
+/classes/Scenario.php
 
 */
 
@@ -34,11 +34,7 @@ class Scenario extends Base
         }
     }
 
-
-// Класс Scenario, файл Scenario.php
-
     /**
-     * [НАДЕЖНАЯ ВЕРСИЯ БЕЗ ИЗМЕНЕНИЯ МЕТОДА QUERY]
      * Сохраняет JSON-структуру и возвращает результат операции.
      *
      * @param int $id_user
@@ -73,19 +69,11 @@ class Scenario extends Base
                 'id_user'       => $id_user
             ];
 
-            // Шаг 1: Готовим запрос
             $statement = $pdo->prepare($query);
-
-            // Шаг 2: Выполняем запрос
             $statement->execute($params);
 
-            // Шаг 3: Возвращаем количество затронутых строк.
-            // Это самый надежный способ проверить, сработал ли UPDATE.
             return $statement->rowCount();
         } catch (PDOException $e) {
-            // Если произойдет реальная ошибка базы данных, мы ее здесь поймаем
-            // и можем залогировать.
-            // error_log("Ошибка в saveScenario: " . $e->getMessage());
             return 0; // В случае ошибки возвращаем 0
         }
     }

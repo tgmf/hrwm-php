@@ -78,7 +78,6 @@ $objScenarios->setActiveScenarioInScenarios(
 
 // передаём объект objData в другие классы
 $objBots->getObjDatabase($objData);
-$objScenarios->getObjDatabase($objData);
 $objScenario->getObjDatabase($objData); 
 $objTests->getObjDatabase($objData);  
 $objSchedules->getObjDatabase($objData);
