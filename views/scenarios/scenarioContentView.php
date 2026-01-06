@@ -317,21 +317,23 @@ let blockContextMenuTarget = null;
 // БЛОК 2: ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
 
-// Сохранение всех блоков (отправка на сервер для временного сохранения)
-function saveAllBlocks() { 
+/**
+ *  Сохранение всех блоков (отправка на сервер для временного сохранения)
+ *  @param {boolean} updateVariables - If true, also update available_variables column
+ *
+ *  @return void
+ */ 
+function saveAllBlocks(updateVariables = false) { 
     if (window.saveTimeout) clearTimeout(window.saveTimeout); 
     
-    window.saveTimeout = setTimeout(() => { 
-        // 1. Создаем объект, который будем отправлять.
-        // Он сразу содержит все нужные нам ключи верхнего уровня.
+    window.saveTimeout = setTimeout(() => {
         const dataToSend = {
             id_scenario: currentScenarioId,
             blocks: JSON.parse(JSON.stringify(blocks)), // Глубокая копия блоков
-            editingToken: currentEditingToken
+            editingToken: currentEditingToken,
+            updateVariables: updateVariables 
         };
 
-        // 2. Теперь проходимся по блокам ВНУТРИ нашего нового объекта dataToSend
-        // и подготавливаем их к отправке.
         dataToSend.blocks.forEach(block => {
             // Transform block_tags from comma-separated string to array
             if (block.block_tags && typeof block.block_tags === 'string') {
@@ -368,13 +370,13 @@ function saveAllBlocks() {
                 if(window.saveTimeout) clearTimeout(window.saveTimeout); // Останавливаем дальнейшие автосохранения
                 throw new Error('Conflict: Stale editing session.');
             }
-            if (!response.ok) {
-                 throw new Error('Network response was not ok.');
-            }
             return response.json();
         })
+        .then(data => {
+            console.log('Scenario saved:', data);
+        })
         .catch(err => console.error("Ошибка сохранения:", err)); 
-    }, 500);
+    }, 1000);
 }
 
 
@@ -1183,7 +1185,7 @@ function addBlockToDOM(blockData) {
 
     let innerHTML = '';
     const deleteButtonHtml = blockData.id !== 'start' 
-        ? `<button class="delete-btn" title="Удалить блок">×</button>` 
+        ? `<button class="delete-btn" title="Удалить блок"><i class="fa-solid fa-times"></i></button>` 
         : '';
 
     switch (blockData.type) {
@@ -2081,7 +2083,7 @@ function renderSidebarRouter() {
         inputGroupDiv.className = 'input-group input-group-sm mt-2 condition-inputs';
         inputGroupDiv.innerHTML = `
             ${conditionFieldsHtml}
-            <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">×</button>
+            <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
         `;
         
         group.appendChild(groupWrapper);
@@ -2351,7 +2353,7 @@ function renderSidebarTrigger() {
                 <div class="input-group input-group-sm mt-2">
                     <span class="input-group-text">даты из переменной</span>
                     <select class="form-select date-variable">${variableOptions}</select>
-                    <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">×</button>
+                    <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
                 </div>
             `;
         } else {
@@ -2373,7 +2375,7 @@ function renderSidebarTrigger() {
                         <option value="hours" ${timeUnit === 'hours' ? 'selected' : ''}>часов</option>
                         <option value="days" ${timeUnit === 'days' ? 'selected' : ''}>дней</option>
                     </select>
-                    <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">×</button>
+                    <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
                 </div>
             `;
         }
@@ -2501,7 +2503,7 @@ document.getElementById('uploadPhotoInput').addEventListener('change', function(
 });
 
 // --- Управление кнопками в сайдбаре ---
-function renderSidebarButtons() { if (currentEditingBlockId === null) return; const blockData = blocks.find(b => b.id == currentEditingBlockId); if (!blockData) return; const container = document.getElementById('editBlockButtons'); container.innerHTML = ''; if (!blockData.buttons) blockData.buttons = []; const isAdaptive = blockData.buttons.length > 0 && blockData.buttons[0].length > 1; document.getElementById('layoutAdaptive').checked = isAdaptive; document.getElementById('layoutStack').checked = !isAdaptive; const flatButtons = blockData.buttons.flat(); flatButtons.forEach(btnData => { const group = document.createElement('div'); group.className = 'input-group mb-2'; const textInput = document.createElement('input'); textInput.type = 'text'; textInput.className = 'form-control'; textInput.placeholder = 'Текст ответа'; textInput.value = btnData.text || ''; textInput.oninput = () => { btnData.text = textInput.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); }; const pointsLabel = document.createElement('span'); pointsLabel.className = 'input-group-text points-label'; pointsLabel.textContent = 'Балл'; const pointsInput = document.createElement('input'); pointsInput.type = 'number'; pointsInput.className = 'form-control points-input'; pointsInput.value = btnData.points || 0; pointsInput.oninput = () => { btnData.points = parseInt(pointsInput.value, 10) || 0; saveAllBlocks(); }; const deleteBtn = document.createElement('button'); deleteBtn.className = 'btn btn-outline-danger'; deleteBtn.innerHTML = '×'; deleteBtn.title = 'Удалить кнопку'; deleteBtn.onclick = () => { const allButtons = blockData.buttons.flat(); const indexToRemove = allButtons.findIndex(btn => btn.uuid === btnData.uuid); if (indexToRemove > -1) { allButtons.splice(indexToRemove, 1); handleLayoutChange(blockData, allButtons, true); } }; group.appendChild(textInput); group.appendChild(pointsLabel); group.appendChild(pointsInput); group.appendChild(deleteBtn); container.appendChild(group); }); }
+function renderSidebarButtons() { if (currentEditingBlockId === null) return; const blockData = blocks.find(b => b.id == currentEditingBlockId); if (!blockData) return; const container = document.getElementById('editBlockButtons'); container.innerHTML = ''; if (!blockData.buttons) blockData.buttons = []; const isAdaptive = blockData.buttons.length > 0 && blockData.buttons[0].length > 1; document.getElementById('layoutAdaptive').checked = isAdaptive; document.getElementById('layoutStack').checked = !isAdaptive; const flatButtons = blockData.buttons.flat(); flatButtons.forEach(btnData => { const group = document.createElement('div'); group.className = 'input-group mb-2'; const textInput = document.createElement('input'); textInput.type = 'text'; textInput.className = 'form-control'; textInput.placeholder = 'Текст ответа'; textInput.value = btnData.text || ''; textInput.oninput = () => { btnData.text = textInput.value; updateBlockOutputs(document.getElementById(String(blockData.id)), blockData); saveAllBlocks(); }; const pointsLabel = document.createElement('span'); pointsLabel.className = 'input-group-text points-label'; pointsLabel.textContent = 'Балл'; const pointsInput = document.createElement('input'); pointsInput.type = 'number'; pointsInput.className = 'form-control points-input'; pointsInput.value = btnData.points || 0; pointsInput.oninput = () => { btnData.points = parseInt(pointsInput.value, 10) || 0; saveAllBlocks(); }; const deleteBtn = document.createElement('button'); deleteBtn.className = 'btn btn-outline-danger'; deleteBtn.innerHTML = '<i class="fa-solid fa-times"></i>'; deleteBtn.title = 'Удалить кнопку'; deleteBtn.onclick = () => { const allButtons = blockData.buttons.flat(); const indexToRemove = allButtons.findIndex(btn => btn.uuid === btnData.uuid); if (indexToRemove > -1) { allButtons.splice(indexToRemove, 1); handleLayoutChange(blockData, allButtons, true); } }; group.appendChild(textInput); group.appendChild(pointsLabel); group.appendChild(pointsInput); group.appendChild(deleteBtn); container.appendChild(group); }); }
 function renumberButtons(flatButtons) { flatButtons.forEach((btn, index) => { btn.callback_data = String(index + 1); }); }
 
 // --- Полностью переписанная логика управления раскладкой ---
@@ -2614,16 +2616,10 @@ function renderActionStack() {
                 const variables = action.params.variables || {};
                 for (const [key, value] of Object.entries(variables)) {
                     variablesHtml += `
-                        <div class="row mb-2 variable-row" data-var-key="${key}">
-                            <div class="col-md-4">
+                        <div class="mb-2 variable-row input-group input-group-sm" data-var-key="${key}">
                                 <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable или tag:variable">
-                            </div>
-                            <div class="col-md-7">
                                 <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="value">
-                            </div>
-                            <div class="col-md-1">
-                                <button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
-                            </div>
+                                <button type="button" class="btn btn-outline-danger delete-var-btn"><i class="fa-solid fa-times"></i></button>
                         </div>
                     `;
                 }
@@ -2757,7 +2753,7 @@ function renderActionStack() {
                     <div class="action-controls">
                         <button class="btn btn-sm btn-outline-secondary move-up-btn" title="Поднять">↑</button>
                         <button class="btn btn-sm btn-outline-secondary move-down-btn" title="Опустить">↓</button>
-                        <button class="btn btn-sm btn-outline-danger remove-action-btn" title="Удалить">×</button>
+                        <button class="btn btn-sm btn-outline-danger remove-action-btn" title="Удалить"><i class="fa-solid fa-times"></i></button>
                     </div>
                 </div>
                 <div class="action-params mt-2 border-top pt-2">${paramsHtml}</div> 
@@ -2799,7 +2795,7 @@ function renderVerdictEditorForAction(container, action) {
                 <input type="number" class="form-control verdict-score-from" placeholder="Балл" value="${verdict.from || 0}">
                 <span class="input-group-text">Текст</span>
                 <input type="text" class="form-control verdict-text" placeholder="Текст вердикта" value="${verdict.text || ''}">
-                <button class="btn btn-outline-danger delete-verdict-btn" title="Удалить вердикт">×</button>
+                <button class="btn btn-outline-danger delete-verdict-btn" title="Удалить вердикт"><i class="fa-solid fa-times"></i></button>
             </div>
         `;
     });
@@ -3152,17 +3148,11 @@ function initSetVariablesListeners(actionIndex) {
     // Add new variable row
     addBtn.addEventListener('click', () => {
         const row = document.createElement('div');
-        row.className = 'row mb-2 variable-row';
+        row.className = 'mb-2 variable-row input-group input-group-sm';
         row.innerHTML = `
-            <div class="col-md-4">
-                <input type="text" class="form-control form-control-sm var-key" placeholder="variable или tag:variable">
-            </div>
-            <div class="col-md-7">
-                <input type="text" class="form-control form-control-sm var-value" placeholder="value">
-            </div>
-            <div class="col-md-1">
-                <button type="button" class="btn btn-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
-            </div>
+            <input type="text" class="form-control form-control-sm var-key" placeholder="variable или tag:variable">
+            <input type="text" class="form-control form-control-sm var-value" placeholder="value">
+            <button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
         `;
         container.appendChild(row);
         updateVariablesParam();
@@ -3194,8 +3184,73 @@ function initSetVariablesListeners(actionIndex) {
         const block = blocks.find(b => b.id == currentEditingBlockId);
         if (block && block.actions[actionIndex]) {
             block.actions[actionIndex].params.variables = vars;
-            saveAllBlocks();
+            
+            // Update dropdowns immediately (client-side)
+            updateAvailableVariablesFromBlocks();
+
+            // Save changes
+            saveAllBlocks(true);
         }
+    }
+}
+
+/**
+ * Extract all variables from setVariables actions across all blocks
+ * Updates routerAvailableVariables and availableVariables in real-time
+ */
+function updateAvailableVariablesFromBlocks() {
+    const dynamicVars = new Set();
+    
+    blocks.forEach(block => {
+        if (block.actions) {
+            block.actions.forEach(action => {
+                if (action.function === 'setVariables' && action.params.variables) {
+                    Object.keys(action.params.variables).forEach(key => {
+                        let varName;
+                        if (key.includes(':')) {
+                            const parts = key.split(':');
+                            varName = parts[1].trim();
+                        } else {
+                            varName = key.trim();
+                        }
+                        if (varName) {
+                            dynamicVars.add(varName);
+                        }
+                    });
+                }
+            });
+        }
+    });
+    
+    // Update routerAvailableVariables
+    if (dynamicVars.size > 0) {
+        if (routerAvailableVariables['Переменные из действий']) {
+            delete routerAvailableVariables['Переменные из действий'];
+        }
+        
+        routerAvailableVariables['Переменные из действий'] = {};
+        dynamicVars.forEach(varName => {
+            routerAvailableVariables['Переменные из действий']['{' + varName + '}'] = {
+                label: varName,
+                type: 'string'
+            };
+        });
+    } else {
+        delete routerAvailableVariables['Переменные из действий'];
+    }
+    
+    // Update availableVariables
+    if (dynamicVars.size > 0) {
+        if (availableVariables['Переменные из действий']) {
+            delete availableVariables['Переменные из действий'];
+        }
+        
+        availableVariables['Переменные из действий'] = {};
+        dynamicVars.forEach(varName => {
+            availableVariables['Переменные из действий']['{' + varName + '}'] = varName;
+        });
+    } else {
+        delete availableVariables['Переменные из действий'];
     }
 }
 
