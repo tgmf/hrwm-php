@@ -39,7 +39,6 @@ if (!$data) {
 $id_scenario = isset($data['id_scenario']) ? (int)$data['id_scenario'] : 0;
 $blocks = $data['blocks'] ?? [];
 $received_token = $data['editingToken'] ?? null;
-$update_variables = $data['updateVariables'] ?? false;
 
 if (empty($id_scenario) || $received_token === null) {
     http_response_code(400);
@@ -84,7 +83,7 @@ if ($received_token !== $current_db_token) {
 // =========================================================
 // >>>>> ШАГ 3: Сохранение сценария <<<<<
 // =========================================================
-$json_to_save = json_encode(['blocks' => $data['blocks']], JSON_UNESCAPED_UNICODE);
+$json_to_save = json_encode(['blocks' => $blocks], JSON_UNESCAPED_UNICODE);
 
 try {
     $objScenario->saveScenario(

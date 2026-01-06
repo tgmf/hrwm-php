@@ -628,6 +628,10 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             blocks = data.blocks || []; 
+
+            const numericIds = blocks.map(b => parseInt(b.id, 10)).filter(id => !isNaN(id)); 
+            blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0; 
+
             blocks.forEach(block => { 
                 if (!block.actions) block.actions = [];
                 if (block.buttons) { 
@@ -635,10 +639,8 @@ document.addEventListener("DOMContentLoaded", () => {
                         if (!btn.uuid) btn.uuid = 'btn_' + Date.now() + Math.random(); 
                     }); 
                 } 
-            }); 
-            const numericIds = blocks.map(b => parseInt(b.id, 10)).filter(id => !isNaN(id)); 
-            blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0; 
-            blocks.forEach(b => addBlockToDOM(b));
+                addBlockToDOM(block);
+            });
 
             jsp.batch(() => { 
                 blocks.forEach(block => { 

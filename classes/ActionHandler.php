@@ -977,6 +977,7 @@ class ActionHandler
 
         // Process and save variables for each tag
         $current_tag_vars = [];
+        
         foreach ($vars_by_tag as $tag => $vars) {
             // Process variable values (support {variable} interpolation)
             $processed_vars = [];
