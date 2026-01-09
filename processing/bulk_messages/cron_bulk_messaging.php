@@ -18,7 +18,6 @@ date_default_timezone_set('UTC');
 // Load config and classes
 $config = require(__DIR__ . '/../../config.php');
 require_once __DIR__ . '/../../classes/requireClasses.php';
-require_once __DIR__ . '/../../logger.php';
 
 // Initialize dependencies
 $objData->getPDO();

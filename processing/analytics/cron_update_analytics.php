@@ -28,7 +28,6 @@ register_shutdown_function(function () {
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
-require_once __DIR__ . '/../../log_rotation.php';
 
 // Ротация лога перед началом работы
 rotateLogIfNeeded(__DIR__ . '/analytics_cron_log.txt', 1, 10);

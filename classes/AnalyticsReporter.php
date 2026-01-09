@@ -1,7 +1,5 @@
 <?php
-// Файл: classes/AnalyticsReporter.php (Финальная, полная и СОВМЕСТИМАЯ со старыми версиями PHP)
-
-require_once __DIR__ . '/../logger.php';
+// classes/AnalyticsReporter.php
 
 class AnalyticsReporter
 {

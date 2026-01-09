@@ -10,7 +10,7 @@
 // БЛОК 0: РОТАЦИЯ ЛОГОВ
 // ===================================================================
 
-require_once __DIR__ . '/log_rotation.php';
+require_once __DIR__ . '/logger.php';
 
 $php_error_log = __DIR__ . '/php_cron_error.log';
 rotateLogIfNeeded($php_error_log, 1, 10);
@@ -18,7 +18,6 @@ rotateLogIfNeeded($php_error_log, 1, 10);
 ini_set('log_errors', 1);
 ini_set('error_log', $php_error_log);
 error_reporting(E_ALL);
-require_once __DIR__ . '/logger.php';
 
 // ===================================================================
 // БЛОК 1: ПОДГОТОВКА К РАБОТЕ

@@ -1,9 +1,14 @@
 <?php
 // classes/requireClasses.php
 
+
+// Подключаем logger.php ДО загрузки классов, которые его используют
+if (!function_exists('logEvent')) {
+    require_once __DIR__ . '/../logger.php';
+}
+
 if (!function_exists('log_to_file')) {
     function log_to_file($message) {
-        require_once __DIR__ . '/../log_rotation.php';
         // Указываем путь к лог-файлу относительно папки, где лежит requireClasses.php
         $log_file = __DIR__ . '/../debug_log.txt'; 
         
