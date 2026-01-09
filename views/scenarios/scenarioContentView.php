@@ -312,6 +312,15 @@ const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>
 // Block context menu handling
 let blockContextMenuTarget = null;
 
+function escapeHtml(text) {
+    return text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 // ===========================================================
 // ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
@@ -1674,29 +1683,53 @@ function updateBlockOutputs(blockEl, blockData) {
                 let label = 'Ошибка: правило не настроено';
                 if (cond.variable) {
                     let varLabel = cond.variable;
-                    let varType = 'any';
-                    for (const group of Object.values(routerAvailableVariables)) {
-                        if (group[cond.variable]) {
-                            varLabel = group[cond.variable].label;
-                            varType = group[cond.variable].type;
-                            break;
-                        }
+                    
+                    // Direct lookup in flat structure!
+                    if (allVariables[cond.variable]) {
+                        varLabel = allVariables[cond.variable].label;
                     }
-                    if (varType === 'number') {
-                        const from = (cond.from !== null && cond.from !== undefined && cond.from !== '') ? cond.from : '-∞';
-                        const to = (cond.to !== null && cond.to !== undefined && cond.to !== '') ? cond.to : '+∞';
+        
+                    // Check if this condition uses range format (backward compatibility)
+                    const usesRange = cond.operator === 'range' || 
+                                    (cond.from !== undefined || cond.to !== undefined);
+
+                    if (usesRange) {
+                        // Range display: "Score: [0 .. 100]"
+                        const from = (cond.from !== null && cond.from !== undefined && cond.from !== '') 
+                            ? cond.from : '-∞';
+                        const to = (cond.to !== null && cond.to !== undefined && cond.to !== '') 
+                            ? cond.to : '+∞';
                         label = `${varLabel}: [${from} .. ${to}]`;
+                    } else if (cond.operator === 'is_empty') {
+                        label = `${varLabel} пусто`;
+                    } else if (cond.operator === 'is_not_empty') {
+                        label = `${varLabel} не пусто`;
+                    } else if (cond.operator && cond.value !== undefined) {
+                        // Operator display with readable operator text
+                        const operatorText = {
+                            '==': '=',
+                            '!=': '≠',
+                            '>': '>',
+                            '>=': '≥',
+                            '<': '<',
+                            '<=': '≤',
+                            'contains': 'содержит',
+                            'not_contains': 'не содержит',
+                            'starts_with': 'начинается с',
+                            'ends_with': 'заканчивается на',
+                            'in': 'входит в',
+                            'not_in': 'не входит в'
+                        }[cond.operator] || cond.operator;
+                        
+                        label = `${varLabel} ${operatorText} "${cond.value}"`;
                     } else {
-                        if (cond.operator === 'is_empty' || cond.operator === 'is_not_empty') {
-                            label = `${varLabel} ${cond.operator === 'is_empty' ? 'пусто' : 'не пусто'}`;
-                        } else {
-                            label = `${varLabel} ${cond.operator || ''} "${cond.value || ''}"`;
-                        }
+                        label = `${varLabel} (не настроено)`;
                     }
                 }
                 const condPortRow = document.createElement('div');
+                
                 condPortRow.className = 'router-port';
-                condPortRow.innerHTML = `<span class="router-port-text" title="${label}">${label}</span><div id="${cond.uuid}" class="router-port-handle"></div>`;
+                condPortRow.innerHTML = `<span class="router-port-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span><div id="${cond.uuid}" class="router-port-handle"></div>`;
                 portsContainer.appendChild(condPortRow);
                 jsp.makeSource(cond.uuid, { anchor: "Right", maxConnections: 1, connector: ["StateMachine", { stub: [50, 0] }], connectionOverlays: [["Arrow", { width: 10, length: 10, location: 1 }], ["Label", { label, location: 0.3, cssClass: "link-label" }]] });
             });
