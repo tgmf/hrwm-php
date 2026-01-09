@@ -277,11 +277,10 @@ echo '
 </ul>
 <script>
 // =========================================
-// БЛОК 1: ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И КОНСТАНТЫ
+// ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И КОНСТАНТЫ
 // =========================================
-// Для выпадающего списка в текстовом редакторе (получает упрощенную структуру)
-const availableVariables = <?php echo $variables_json; ?>;
-const routerAvailableVariables = <?php echo $variables_for_router_json; ?>;
+// Единая структура для всех переменных (text editor, router, triggers)
+const allVariables = <?php echo $variables_json; ?>;
 const emojiList = [ 
     '👋', '👍', '❤️', '😂', '😊', '😍', '🤔', '🎉', '🔥', '💯', '👏', '🙏', '🤝', '🥳', '🤯', '🤩', 
     '✅', '❌', '➡️', '⬅️', '⬆️', '⬇️', '👇', '👉', '👈', '🔔', '📌', '🔗', '💡', '❗', '❓', '🔹', '▪️', 
@@ -314,7 +313,7 @@ const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>
 let blockContextMenuTarget = null;
 
 // ===========================================================
-// БЛОК 2: ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
+// ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
 
 // Сохранение всех блоков (отправка на сервер для временного сохранения)
@@ -628,19 +627,55 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             blocks = data.blocks || []; 
+            const numericIds = [];
 
-            const numericIds = blocks.map(b => parseInt(b.id, 10)).filter(id => !isNaN(id)); 
-            blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0; 
-
-            blocks.forEach(block => { 
+            // Prepare data, render, and track variables
+            blocks.forEach(block => {
+                // Initialize missing data
                 if (!block.actions) block.actions = [];
                 if (block.buttons) { 
                     block.buttons.flat().forEach(btn => { 
                         if (!btn.uuid) btn.uuid = 'btn_' + Date.now() + Math.random(); 
                     }); 
-                } 
+                }
+                
+                // Collect numeric IDs
+                const numericId = parseInt(block.id, 10);
+                if (!isNaN(numericId)) {
+                    numericIds.push(numericId);
+                }
+                
+                // Render block to DOM
                 addBlockToDOM(block);
+                
+                // Track variables from setVariables actions (FLAT!)
+                if (block.actions) {
+                    block.actions.forEach(action => {
+                        if (action.function === 'setVariables' && action.params.variables) {
+                            Object.keys(action.params.variables).forEach(key => {
+                                // Parse "tag:variable" or "variable" syntax
+                                const varName = key.includes(':') ? key.split(':', 2)[1] : key;
+                                const trimmedName = varName.trim();
+                                const varKey = '{' + trimmedName + '}';
+                                
+                                // Add or increment count (FLAT!)
+                                if (!allVariables[varKey]) {
+                                    allVariables[varKey] = {
+                                        label: trimmedName,
+                                        type: 'string',
+                                        count: 1,
+                                        group: 'Переменные из действий'
+                                    };
+                                } else {
+                                    allVariables[varKey].count++;
+                                }
+                            });
+                        }
+                    });
+                }
             });
+            
+            blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0;
 
             jsp.batch(() => { 
                 blocks.forEach(block => { 
@@ -660,7 +695,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 }); 
             }); 
 
-			populateVariableSelector();
+			populateTextEditorVariables();
 			document.getElementById('insertVariableButton').addEventListener('click', insertVariableIntoText);
         })
         .catch(error => {
@@ -1045,6 +1080,22 @@ document.getElementById('actionStackList').addEventListener('click', function(e)
 
     // --- Логика для кнопок управления карточкой (удалить, вверх, вниз) ---
     if (e.target.classList.contains('remove-action-btn')) {
+        // If it's a setVariables action, decrement variable counts
+        if (action.function === 'setVariables' && action.params.variables) {
+            Object.keys(action.params.variables).forEach(key => {
+                const varName = key.includes(':') ? key.split(':', 2)[1] : key;
+                const trimmedName = varName.trim();
+                const varKey = '{' + trimmedName + '}';
+                
+                if (allVariables[varKey]) {
+                    allVariables[varKey].count--;
+                    if (allVariables[varKey].count <= 0) {
+                        delete allVariables[varKey];
+                    }
+                }
+            });
+        }
+        
         blockData.actions.splice(actionIndex, 1);
         needsRender = true;
     } else if (e.target.classList.contains('move-up-btn') && actionIndex > 0) {
@@ -2199,87 +2250,95 @@ function createVariableAutocomplete(selectedValue, onChange) {
     const input = container.querySelector('.variable-autocomplete-input');
     const dropdown = container.querySelector('.variable-autocomplete-dropdown');
     
-    // Build flat list of all variables for filtering
-    const allVariables = [];
-    for (const groupName in routerAvailableVariables) {
-        for (const varName in routerAvailableVariables[groupName]) {
-            const varData = routerAvailableVariables[groupName][varName];
-            allVariables.push({
-                key: varName,
-                label: varData.label,
-                group: groupName
-            });
-        }
-    }
-    
     // Render dropdown with filtered results
-    function renderDropdown(filterText = '') {
+    function renderRouterConditionVariables(filterText) {
         const filter = filterText.toLowerCase().trim();
         dropdown.innerHTML = '';
         
-        let currentGroup = null;
-        let hasResults = false;
+        // Strip tag prefix from search term if present
+        let searchTerm = filter;
+        if (searchTerm.includes(':')) {
+            searchTerm = searchTerm.split(':')[1]; // 'quiz_1:score' → 'score'
+        }
         
-        allVariables.forEach(varItem => {
-            // Search in both key and label
-            const keyWithoutBraces = varItem.key.slice(1, -1); // Remove {}
-            const matchesKey = keyWithoutBraces.toLowerCase().includes(filter);
-            const matchesLabel = varItem.label.toLowerCase().includes(filter);
+        // Group variables with filtering
+        const grouped = {};
+        for (const varKey in allVariables) {
+            const varData = allVariables[varKey];
+            const keyWithoutBraces = varKey.slice(1, -1); // '{score}' → 'score'
+            const matchesKey = keyWithoutBraces.toLowerCase().includes(searchTerm);
+            const matchesLabel = varData.label.toLowerCase().includes(searchTerm);
             
+            // Only include if matches filter (or no filter)
             if (!filter || matchesKey || matchesLabel) {
-                // Add group header if needed
-                if (currentGroup !== varItem.group) {
-                    currentGroup = varItem.group;
-                    const groupHeader = document.createElement('div');
-                    groupHeader.className = 'px-2 py-1 bg-light border-bottom small fw-bold text-muted';
-                    groupHeader.textContent = currentGroup;
-                    dropdown.appendChild(groupHeader);
+                const groupName = varData.group;
+                if (!grouped[groupName]) {
+                    grouped[groupName] = [];
                 }
-                
-                // Add variable option
-                const option = document.createElement('div');
-                option.className = 'px-2 py-1 variable-autocomplete-option';
-                option.style.cursor = 'pointer';
-                option.innerHTML = `
-                    <div class="small">${varItem.label}</div>
-                    <div class="text-muted" style="font-size: 0.75rem;">${keyWithoutBraces}</div>
-                `;
-                option.dataset.varKey = keyWithoutBraces;
-                
-                // Hover effect
-                option.onmouseenter = () => option.classList.add('bg-light');
-                option.onmouseleave = () => option.classList.remove('bg-light');
-                
-                // Click handler
-                option.onclick = () => {
-                    input.value = keyWithoutBraces;
-                    dropdown.style.display = 'none';
-                    onChange('{' + keyWithoutBraces + '}');
-                };
-                
-                dropdown.appendChild(option);
-                hasResults = true;
+                grouped[groupName].push({
+                    key: varKey,
+                    keyWithoutBraces: keyWithoutBraces,
+                    label: varData.label
+                });
             }
-        });
+        }
         
-        // Show "no results" message if needed
-        if (!hasResults && filter) {
+        // Check if we have results
+        const hasResults = Object.keys(grouped).length > 0;
+        
+        if (hasResults) {
+            // Render grouped dropdown
+            for (const groupName in grouped) {
+                // Group header
+                const groupHeader = document.createElement('div');
+                groupHeader.className = 'px-2 py-1 bg-light border-bottom small fw-bold text-muted';
+                groupHeader.textContent = groupName;
+                dropdown.appendChild(groupHeader);
+                
+                // Variables in group
+                grouped[groupName].forEach(v => {
+                    const option = document.createElement('div');
+                    option.className = 'px-2 py-1 variable-autocomplete-option';
+                    option.style.cursor = 'pointer';
+                    option.innerHTML = `
+                        <div class="small">${v.label}</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">${v.keyWithoutBraces}</div>
+                    `;
+                    option.dataset.varKey = v.keyWithoutBraces;
+                    
+                    option.onmouseenter = () => option.classList.add('bg-light');
+                    option.onmouseleave = () => option.classList.remove('bg-light');
+                    
+                    option.onclick = () => {
+                        input.value = v.keyWithoutBraces;
+                        dropdown.style.display = 'none';
+                        onChange('{' + v.keyWithoutBraces + '}');
+                    };
+                    
+                    dropdown.appendChild(option);
+                });
+            }
+        } else if (filter) {
+            // Show "no results" message
             const noResults = document.createElement('div');
             noResults.className = 'px-2 py-2 text-muted small';
-            noResults.textContent = 'Нет совпадений. Введите кастомную переменную.';
+            noResults.innerHTML = `
+                <div>Нет совпадений.</div>
+                <div class="mt-1" style="font-size: 0.7rem;">Используйте существующую переменную или создайте новую через действие <strong>setVariables</strong></div>
+            `;
             dropdown.appendChild(noResults);
         }
     }
     
     // Show dropdown on focus
     input.onfocus = () => {
-        renderDropdown(input.value);
+        renderRouterConditionVariables(input.value);
         dropdown.style.display = 'block';
     };
     
     // Filter on input
     input.oninput = () => {
-        renderDropdown(input.value);
+        renderRouterConditionVariables(input.value);
         dropdown.style.display = 'block';
     };
     
@@ -3097,19 +3156,34 @@ function redrawEntireCanvas() {
 }
 
 // Функция для заполнения выпадающего списка переменных
-function populateVariableSelector() {
+function populateTextEditorVariables() {
     const select = document.getElementById('insertVariableSelect');
-    select.innerHTML = '<option value="">Выбрать переменную...</option>'; // Очищаем
+    select.innerHTML = '<option value="">Выбрать переменную...</option>';
 
-    for (const groupName in availableVariables) {
+    // Group variables by group property (FLAT!)
+    const grouped = {};
+    for (const varKey in allVariables) {
+        const varData = allVariables[varKey];
+        const groupName = varData.group;
+        
+        if (!grouped[groupName]) {
+            grouped[groupName] = [];
+        }
+        grouped[groupName].push({key: varKey, label: varData.label});
+    }
+    
+    // Render grouped dropdown
+    for (const groupName in grouped) {
         const optgroup = document.createElement('optgroup');
         optgroup.label = groupName;
-        for (const varName in availableVariables[groupName]) {
+        
+        grouped[groupName].forEach(v => {
             const option = document.createElement('option');
-            option.value = varName;
-            option.textContent = availableVariables[groupName][varName] + ` (${varName})`;
+            option.value = v.key;
+            option.textContent = v.label + ` (${v.key})`;
             optgroup.appendChild(option);
-        }
+        });
+        
         select.appendChild(optgroup);
     }
 }
@@ -3171,21 +3245,62 @@ function initSetVariablesListeners(actionIndex) {
     
     // Update action params with current variables
     function updateVariablesParam() {
-        const vars = {};
+        const block = blocks.find(b => b.id == currentEditingBlockId);
+        if (!block || !block.actions[actionIndex]) return;
+        
+        const action = block.actions[actionIndex];
         const rows = container.querySelectorAll('.variable-row');
         
+        // Get old variables (before update)
+        const oldVars = action.params.variables || {};
+        
+        // Get new variables (from UI)
+        const newVars = {};
         rows.forEach(row => {
             const key = row.querySelector('.var-key').value.trim();
             const value = row.querySelector('.var-value').value;
-            if (key) vars[key] = value;
+            if (key) newVars[key] = value;
         });
         
-        // Update action in blocks array
-        const block = blocks.find(b => b.id == currentEditingBlockId);
-        if (block && block.actions[actionIndex]) {
-            block.actions[actionIndex].params.variables = vars;
-            saveAllBlocks();
-        }
+        // Decrement count for removed variables (FLAT!)
+        Object.keys(oldVars).forEach(key => {
+            if (!newVars[key]) {
+                const varName = key.includes(':') ? key.split(':', 2)[1] : key;
+                const trimmedName = varName.trim();
+                const varKey = '{' + trimmedName + '}';
+                
+                if (allVariables[varKey]) {
+                    allVariables[varKey].count--;
+                    if (allVariables[varKey].count <= 0) {
+                        delete allVariables[varKey];
+                    }
+                }
+            }
+        });
+        
+        // Increment count for added variables (FLAT!)
+        Object.keys(newVars).forEach(key => {
+            if (!oldVars[key]) {
+                const varName = key.includes(':') ? key.split(':', 2)[1] : key;
+                const trimmedName = varName.trim();
+                const varKey = '{' + trimmedName + '}';
+                
+                if (!allVariables[varKey]) {
+                    allVariables[varKey] = {
+                        label: trimmedName,
+                        type: 'string',
+                        count: 1,
+                        group: 'Переменные из действий'
+                    };
+                } else {
+                    allVariables[varKey].count++;
+                }
+            }
+        });
+        
+        // Update action params
+        action.params.variables = newVars;
+        saveAllBlocks();
     }
 }
 

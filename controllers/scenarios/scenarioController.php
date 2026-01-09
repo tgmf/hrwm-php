@@ -87,26 +87,47 @@ $objBulkMessagesModule->getObjDatabase($objData);
 // ПОЛУЧАЕМ ЕДИНЫЙ СПИСОК ВСЕХ ПЕРЕМЕННЫХ ИЗ ОДНОГО ИСТОЧНИКА
 $all_variables = VariableRegistry::getAvailableVariables();
 
-// Роутеру нужна полная структура с типом данных, поэтому просто кодируем.
-$variables_for_router_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
+// Добавляем переменные из настроек сценария
+$scenario_settings = $objScenarios->getSettings($id_scenario_to_edit);
 
-// ГОТОВИМ ДАННЫЕ ДЛЯ ВЫПАДАЮЩЕГО СПИСКА В ТЕКСТОВОМ РЕДАКТОРЕ
-// Ему нужна упрощенная структура: только ключ и название (label).
-$variables_for_text_editor = [];
-foreach ($all_variables as $group_name => $group_data) {
-    $simplified_group = [];
-    foreach ($group_data as $variable_key => $variable_details) {
-        // Из массива ['label' => 'Имя', 'type' => 'string']
-        // берем только 'label'
-        $simplified_group[$variable_key] = $variable_details['label'];
+if (!empty($scenario_settings) && is_array($scenario_settings)) {
+    // Системные ключи, которые не должны быть переменными
+    $system_keys = ['chat_ids', 'group_chat_id', 'thread_ids', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+    
+    foreach ($scenario_settings as $key => $value) {
+        // Пропускаем системные ключи
+        if (in_array($key, $system_keys)) {
+            continue;
+        }
+        
+        // Добавляем пользовательские переменные из настроек (flat!)
+        $all_variables['{' . $key . '}'] = [
+            'label' => $key,
+            'type' => 'string',
+            'count' => 1,
+            'group' => 'Настройки сценария'
+        ];
     }
-    $variables_for_text_editor[$group_name] = $simplified_group;
 }
-// Кодируем упрощенную структуру в JSON
-$variables_json = json_encode($variables_for_text_editor, JSON_UNESCAPED_UNICODE);
 
-// Получаем ID активного сценария
-$id_scenario_to_edit = $objScenario->getActiveScenario($id_user);
+// // Роутеру нужна полная структура с типом данных, поэтому просто кодируем.
+// $variables_for_router_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
+
+// // ГОТОВИМ ДАННЫЕ ДЛЯ ВЫПАДАЮЩЕГО СПИСКА В ТЕКСТОВОМ РЕДАКТОРЕ
+// // Ему нужна упрощенная структура: только ключ и название (label).
+// $variables_for_text_editor = [];
+// foreach ($all_variables as $group_name => $group_data) {
+//     $simplified_group = [];
+//     foreach ($group_data as $variable_key => $variable_details) {
+//         // Из массива ['label' => 'Имя', 'type' => 'string']
+//         // берем только 'label'
+//         $simplified_group[$variable_key] = $variable_details['label'];
+//     }
+//     $variables_for_text_editor[$group_name] = $simplified_group;
+// }
+
+// Кодируем упрощенную структуру в JSON
+$variables_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
 
 // Готовим данные для модулей
 $available_schedules_for_module = [];
