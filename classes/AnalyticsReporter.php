@@ -360,19 +360,7 @@ class AnalyticsReporter
 						1";
 						
         $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), 1, 1);
-		
-        logEvent("[AnalyticsReporter] Database lookup result", [
-            'result' => $result,
-            'found' => !empty($result)
-        ], 'DEBUG');
-		
         $message_id_to_edit = (is_array($result) && isset($result[0]['message_id'])) ? $result[0]['message_id'] : null;
-        
-        logEvent("[AnalyticsReporter] Extracted message_id_to_edit", [
-            'message_id_to_edit' => $message_id_to_edit,
-            'is_null' => ($message_id_to_edit === null),
-            'is_empty' => empty($message_id_to_edit)
-        ], 'DEBUG');
 		
         // Build options with thread_id if provided
         $options = array(
@@ -385,11 +373,6 @@ class AnalyticsReporter
         }
 		
         if ($message_id_to_edit) {
-            logEvent("[AnalyticsReporter] Attempting to update existing message", [
-                'message_id_to_edit' => $message_id_to_edit,
-                'group_chat_id' => $group_chat_id
-            ], 'DEBUG');
-            
 			$update_result = $this->objTGbot->editMessageText(
 				$bot_token, 
 				$group_chat_id, 
