@@ -1,5 +1,5 @@
 <?php
-// Файл: classes/ScheduleReporter.php - ВЕРСИЯ С ПОДДЕРЖКОЙ ЧАСОВЫХ ПОЯСОВ
+// classes/ScheduleReporter.php
 
 require_once __DIR__ . '/../logger.php';
 
@@ -99,7 +99,7 @@ class ScheduleReporter
         );
 
         $date_from = date('Y-m-d');
-        $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+6 days'));
+        $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+30 days'));
         
         $sql = '
             SELECT 
@@ -129,6 +129,7 @@ class ScheduleReporter
             WHERE 
                 DATE(s.slot_time_start) BETWEEN :date_from AND :date_to
                 AND s.id_schedule = :schedule_id
+                AND s.current_bookings > 0
             GROUP BY 
                 s.id
             ORDER BY 
@@ -140,16 +141,38 @@ class ScheduleReporter
             ':date_to' => $date_to,
             ':schedule_id' => $schedule_id
         ];
-
-        $slots = $this->objData->Query($sql, $params, true, true);
-
         $period_text = ($period === 'day') ? 'на сегодня' : 'на неделю';
         $header = "<b>{$schedule_name}: расписание {$period_text}</b>";
         $header .= "\n<i>Отчет обновлен: " . $current_time_in_bot_tz . "</i>";
 
+        $slots = $this->objData->Query($sql, $params, true, true);
+
         if (empty($slots)) {
             return $header . "\n\nНа выбранный период нет слотов.";
         }
+
+        $unique_dates = array();
+        $filtered_slots = array();
+        
+        foreach ($slots as $slot) {
+            $slot_dt_start = TimezoneHelper::convertToBotTimezone($slot['slot_time_start'], $bot_timezone);
+            if ($slot_dt_start === null) {
+                $slot_dt_start = new DateTime($slot['slot_time_start']);
+            }
+            
+            $slot_date = $slot_dt_start->format('Y-m-d');
+            
+            if (!in_array($slot_date, $unique_dates)) {
+                if (count($unique_dates) >= 7) {
+                    break; // Stop after 7 days
+                }
+                $unique_dates[] = $slot_date;
+            }
+            
+            $filtered_slots[] = $slot;
+        }
+        
+        $slots = $filtered_slots;
         
         $report_lines = array();
         $current_date = '';
