@@ -1,4 +1,4 @@
-<?
+<?php
 
 class Login extends Base
 {
