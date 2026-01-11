@@ -847,7 +847,7 @@ function handleRouterLogic($stepData, $context)
         // Use replace to resolve variable references (including {tag:variable})
         $variableName = $condition['variable'];
         $actualValue = $objVariableManager->replaceVarsInText(
-            ['message_text' => $variableName],
+            array_merge($stepData, ['message_text' => $variableName]),
             $context['chat_id'],
             $context,
             $objSubscribers,
@@ -857,7 +857,10 @@ function handleRouterLogic($stepData, $context)
 
         logEvent(
             "Роутер: Проверка правила для переменной '{$condition['variable']}'",
-            ['actual_value' => $actualValue, 'rule' => $condition]
+            ['actual_value' => $actualValue, 'rule' => $condition, 
+            'stepData_block_tags' => $stepData['block_tags'] ?? 'NOT SET',
+            'resolved_tag' => $objHistory->resolveTag($stepData),
+            'condition_variable' => $condition['variable']]
         );
 
         $ruleMatched = false;
@@ -880,7 +883,7 @@ function handleRouterLogic($stepData, $context)
             
             // Resolve valueToCompare if it contains variables
             $valueToCompare = $objVariableManager->replaceVarsInText(
-                ['message_text' => $valueToCompare],
+                array_merge($stepData, ['message_text' => $valueToCompare]),
                 $context['chat_id'],
                 $context,
                 $objSubscribers,
