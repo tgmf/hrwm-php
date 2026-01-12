@@ -1,5 +1,6 @@
 <?php
 /*
+    classes/TGbot.php
     Класс для работы с Telegram Bot API
     Использует cURL для всех запросов.
 */
@@ -22,55 +23,54 @@ class TGbot extends Base
      * @param array $data - Массив с параметрами запроса.
      * @return array|null - Ответ от Telegram в виде массива или null в случае ошибки.
      */
-// classes/TGbot.php
-private function apiRequest($method, $token, $data = array())
-{
-    // --- НАЧАЛО ИСПРАВЛЕНИЙ ---
+    private function apiRequest($method, $token, $data = array())
+    {
+        // --- НАЧАЛО ИСПРАВЛЕНИЙ ---
 
-    // 1. Готовим URL и параметры для лога.
-    // Если в $data есть клавиатура, она может быть слишком большой для лога, сократим её.
-    $log_data = $data;
-    if (isset($log_data['reply_markup'])) {
-        $log_data['reply_markup'] = '...keyboard_data...'; // Сокращаем клавиатуру
-    }
+        // 1. Готовим URL и параметры для лога.
+        // Если в $data есть клавиатура, она может быть слишком большой для лога, сократим её.
+        $log_data = $data;
+        if (isset($log_data['reply_markup'])) {
+            $log_data['reply_markup'] = '...keyboard_data...'; // Сокращаем клавиатуру
+        }
 
 
-    $url = $this->apiUrl . $token . '/' . $method;
-    
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
-    
-    // Оставляем адекватные таймауты
-    curl_setopt($ch, CURLOPT_TIMEOUT, 10); 
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-
-    $response_body = curl_exec($ch);
-    
-    // 2. САМАЯ ВАЖНАЯ ЧАСТЬ: Проверяем и логируем ошибки cURL
-    if ($response_body === false) {
-        $curl_error_message = curl_error($ch);
-        $curl_error_code = curl_errno($ch);
+        $url = $this->apiUrl . $token . '/' . $method;
         
-        // Пишем критическую ошибку в основной лог
-        logEvent("КРИТИЧЕСКАЯ ОШИБКА cURL при запросе к Telegram!", [
-            'curl_errno' => $curl_error_code,
-            'curl_error' => $curl_error_message,
-            'method' => $method
-        ], 'ERROR'); // Уровень ERROR, так как это критично
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        
+        // Оставляем адекватные таймауты
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10); 
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
 
+        $response_body = curl_exec($ch);
+        
+        // 2. САМАЯ ВАЖНАЯ ЧАСТЬ: Проверяем и логируем ошибки cURL
+        if ($response_body === false) {
+            $curl_error_message = curl_error($ch);
+            $curl_error_code = curl_errno($ch);
+            
+            // Пишем критическую ошибку в основной лог
+            logEvent("КРИТИЧЕСКАЯ ОШИБКА cURL при запросе к Telegram!", [
+                'curl_errno' => $curl_error_code,
+                'curl_error' => $curl_error_message,
+                'method' => $method
+            ], 'ERROR'); // Уровень ERROR, так как это критично
+
+            curl_close($ch);
+            return null; // Возвращаем null, чтобы код выше понял, что произошла ошибка
+        }
+        
         curl_close($ch);
-        return null; // Возвращаем null, чтобы код выше понял, что произошла ошибка
+
+
+        return json_decode($response_body, true);
+        
+        // --- КОНЕЦ ИСПРАВЛЕНИЙ ---
     }
-    
-    curl_close($ch);
-
-
-    return json_decode($response_body, true);
-    
-    // --- КОНЕЦ ИСПРАВЛЕНИЙ ---
-}
 
     // Установить Webhook
     public function setWebhook($token, $idBot)

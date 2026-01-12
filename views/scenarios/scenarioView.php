@@ -471,7 +471,6 @@ button[onclick="addTriggerBlock()"]:hover {
 
 require_once '../../views/menuView.php';
 require_once '../../views/scenarios/scenarioContentView.php';
-require_once '../../views/scenarios/scenarioButtonsView.php';
 
 print ' 
 
