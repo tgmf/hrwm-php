@@ -129,7 +129,6 @@ class ScheduleReporter
             WHERE 
                 DATE(s.slot_time_start) BETWEEN :date_from AND :date_to
                 AND s.id_schedule = :schedule_id
-                AND s.current_bookings > 0
             GROUP BY 
                 s.id
             ORDER BY 
