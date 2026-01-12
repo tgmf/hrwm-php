@@ -9,7 +9,7 @@ echo '<pre>'; */
 $typeTable = '';
 
 // Контейнер всей формы
-echo '<div class="container mt-4">'; 
+echo '<div class="container mb-5 pb-5">'; 
 	
 $objView-> viewScenariosTable(
 		$AllScenarios, 			// массив СО СЦЕНАРИЯМИ
