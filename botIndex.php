@@ -94,13 +94,6 @@ if (empty($chat_id)) {
     exit('Error: No chat_id found.');
 }
 
-logEvent("Запрос обработан", [
-    'chat_id' => $chat_id,
-    'is_callback' => $is_callback,
-    'text' => $user_input_text,
-    'callback' => $callback_data
-]);
-
 // =========================================================
 // СБРОС ИММУНИТЕТА
 // =========================================================
@@ -159,8 +152,6 @@ if ($user_input_text === '/start') {
 
     if ($prefix === 'Sch') {
         // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
-        logEvent("Вход в обработчик модуля Расписания.", ['callback' => $callback_data]);
-
         // Set bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
@@ -379,7 +370,6 @@ if ($user_input_text === '/start') {
     }
 
     $userState = $userStateArr[0];
-    logEvent("Текущее состояние пользователя: '{$userState['current_state']}'. Обрабатываем текстовый ввод.");
 
     $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $userState['current_state']);
     if (empty($currentStepDataArray)) {
@@ -404,7 +394,6 @@ if ($user_input_text === '/start') {
 
     if ($validation_passed) {
         $target_state_key = isset($currentStepData['next_state']) ? $currentStepData['next_state'] : null;
-        logEvent("Валидация прошла успешно.", ['next_state' => $target_state_key], 'INFO');
     }
 }
 
@@ -485,6 +474,59 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     if ($hasSaveUserAnswer || $save_all_steps_to_history) {
                         $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $userLeavingState, $id_user, $id_bot_from_webhook, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
+                        
+                        // Create q_[state_key] and a_[state_key] variables for easy access in scenarios
+                        if (!empty($historyData['state_key']) && !empty($historyData['is_answer'])) {
+                            $state_key_for_var = $historyData['state_key'];
+                            
+                            // Extract clean question text (skip motivational text before first <b>)
+                            $full_block_text = $historyData['text_info_block'] ?? '';
+                            $question_start_pos = strpos($full_block_text, '<b>');
+                            if ($question_start_pos !== false) {
+                                $question_part = substr($full_block_text, $question_start_pos);
+                            } else {
+                                $question_part = $full_block_text;
+                            }
+                            $raw_question_text = strip_tags($question_part);
+                            
+                            $user_choice_number = trim($historyData['answer'] ?? '');
+                            $user_answer_text = trim($historyData['text_answer'] ?? '');
+                            
+                            // Handle text vs numeric answers
+                            if (!is_numeric($user_choice_number)) {
+                                // Text answer - question is everything
+                                $question_text = trim($raw_question_text);
+                                $answer_text = $user_answer_text;
+                            } else {
+                                // Numeric answer - separate question from options
+                                $first_option_pos = -1;
+                                if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) {
+                                    $first_option_pos = $matches[0][1];
+                                }
+                                $question_text = ($first_option_pos !== -1) 
+                                    ? trim(substr($raw_question_text, 0, $first_option_pos)) 
+                                    : trim($raw_question_text);
+                                
+                                // Find text of selected option
+                                $answer_text = $user_choice_number;
+                                $lines = explode("\n", $question_part);
+                                foreach ($lines as $line) {
+                                    $trimmed_line = trim(strip_tags($line));
+                                    if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
+                                        $answer_text = trim($match[1]);
+                                        break;
+                                    }
+                                }
+                            }
+                            
+                            // Resolve tag and save variables
+                            $tag = $objHistory->resolveTag($lastStepData);
+                            $vars_to_set = [
+                                "q_{$state_key_for_var}" => $question_text,
+                                "a_{$state_key_for_var}" => $answer_text
+                            ];
+                            $objVariableManager->set($vars_to_set, $chat_id, $id_bot_from_webhook, $tag);
+                        }
                     }
                 }
             }
@@ -557,31 +599,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                 $duration = microtime(true) - $startTime; // Calculate duration
                 $longestActionDuration = max($longestActionDuration, $duration); // Track longest
                 
-                if ($duration > 10) { // Log slow actions
-                    logEvent(
-                        "Действие '{$functionName}' выполнялось долго: {$duration} секунд",
-                        ['hook' => $hook, 'duration' => $duration],
-                        'WARNING'
-                    );
-                }
                 if (is_array($resultFromAction)) {
-                    logEvent(
-                        "Действие '{$functionName}' вернуло результат. Обновляем контекст.",
-                        ['returned_keys' => array_keys($resultFromAction), 'returned_count' => count($resultFromAction)]
-                    );
                     $context = array_merge($context, $resultFromAction);
-                    logEvent(
-                        "Контекст после merge содержит ключи: " . implode(', ', array_keys($context)),
-                        ['context_count' => count($context)]
-                    );
                 }
-            }
-        } else {
-            // Log that we're skipping validate and after_send
-            if ($hook === 'validate') {
-                logEvent("Пропускаем действие с хуком 'validate' внутри processStep. Оно будет выполнено в главном роутере.", [], 'DEBUG');
-            } elseif ($hook === 'after_send') {
-                logEvent("Пропускаем действие с хуком 'after_send'. Оно будет выполнено после отправки сообщения.", [], 'DEBUG');
             }
         }
         
@@ -601,11 +621,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     if ($step_type === 'router') {
         $nextStep = handleRouterLogic($newStep, $context);
         if ($nextStep) {
-            logEvent("Роутер определил следующий шаг: '{$nextStep}'", [
-                'router_step_key' => $state_key,
-                'context_has_ai_assessment' => isset($context['ai_assessment']),
-                'context_ai_assessment_length' => isset($context['ai_assessment']) ? strlen($context['ai_assessment']) : 0
-            ]);
             processStep($nextStep, 'scenario', null, $context);
         } else {
             logEvent("Роутер не определил следующий шаг. Выполнение остановлено.", ['router_step_key' => $state_key], 'WARNING');
@@ -616,10 +631,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         // Триггер в рамках вебхука - это всегда "проходной двор".
         // Логика "залипания" и "напоминаний" полностью лежит на крон-скрипте.
         $default_target = isset($newStep['next_state']) ? $newStep['next_state'] : null;
-        logEvent("Обрабатываем мгновенный триггер.", ['trigger_step_key' => $state_key, 'default_target' => $default_target], 'DEBUG');
 
         if ($default_target) {
-            logEvent("Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
+            // logEvent(message: "Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
             processStep($default_target, 'scenario', null, $context);
         } else {
             logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $state_key], 'WARNING');
@@ -740,11 +754,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                 $functionName = isset($action['function']) ? $action['function'] : null;
                 if ($functionName && method_exists($actionHandler, $functionName)) {
                     $startTime = microtime(true);
-
-                    logEvent(
-                        "Выполняем действие 'after_send': '{$functionName}'",
-                        ['params' => isset($action['params']) ? $action['params'] : []]
-                    );
                     
                     $params_for_action = [
                         'chat_id' => $chat_id, 
@@ -763,10 +772,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     $longestActionDuration = max($longestActionDuration, $duration); // Update longest
                     
                     if (is_array($resultFromAction)) {
-                        logEvent(
-                            "Действие 'after_send' '{$functionName}' вернуло результат. Обновляем контекст.",
-                            ['has_ai_assessment' => isset($resultFromAction['ai_assessment']), 'ai_assessment_length' => isset($resultFromAction['ai_assessment']) ? strlen($resultFromAction['ai_assessment']) : 0]
-                        );
+                        // logEvent(
+                        //     "Действие 'after_send' '{$functionName}' вернуло результат. Обновляем контекст.",
+                        //     ['has_ai_assessment' => isset($resultFromAction['ai_assessment']), 'ai_assessment_length' => isset($resultFromAction['ai_assessment']) ? strlen($resultFromAction['ai_assessment']) : 0]
+                        // );
                         $context = array_merge($context, $resultFromAction);
                     }
                 }
@@ -776,14 +785,8 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 
     // NEW: Refresh connection if any action took more than 10 seconds
     if ($longestActionDuration > 10) {
-        logEvent(
-            "Обновляем соединение с БД после длительных операций",
-            ['longest_action_duration' => $longestActionDuration],
-            'DEBUG'
-        );
         try {
             $objData->pdo = $objData->getFreshConnection();
-            logEvent("Соединение с БД успешно обновлено", [], 'DEBUG');
         } catch (Exception $e) {
             logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
         }
@@ -827,9 +830,6 @@ function handleRouterLogic($stepData, $context)
     global $objVariableManager, $objSubscribers, $objHistory;
 
     // TODO: check why assessQuestionnaireWithAi doesn't work here!!! 
-
-    logEvent('Роутер: Начало обработки.');
-
     // Проверяем, что условия существуют и являются массивом
     $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
     if (!is_array($conditions)) {
@@ -855,13 +855,10 @@ function handleRouterLogic($stepData, $context)
             $context['id_bot']
         );
 
-        logEvent(
-            "Роутер: Проверка правила для переменной '{$condition['variable']}'",
-            ['actual_value' => $actualValue, 'rule' => $condition, 
-            'stepData_block_tags' => $stepData['block_tags'] ?? 'NOT SET',
-            'resolved_tag' => $objHistory->resolveTag($stepData),
-            'condition_variable' => $condition['variable']]
-        );
+        // logEvent(
+        //     "Роутер: Проверка правила для переменной '{$condition['variable']}'",
+        //     ['actual_value' => $actualValue, 'rule' => $condition,]
+        // );
 
         $ruleMatched = false;
 
