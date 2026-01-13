@@ -70,7 +70,7 @@ $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
 $filename = uniqid('media_') . '_' . time() . '.' . $ext;
 
 // Get paths from config
-$upload_dir = $_SERVER['DOCUMENT_ROOT'] . $config['multimedia']['media_storage_path'];
+$upload_dir = $_SERVER['DOCUMENT_ROOT'] . '/' . $config['multimedia']['media_storage_path'];
 $upload_path = $upload_dir . $filename;
 $storage_url = $config['multimedia']['media_storage_url'] . $filename;
 
