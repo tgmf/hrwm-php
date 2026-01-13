@@ -103,10 +103,10 @@ class Scenario extends Base
 
         // --- 2. ПЕРВЫЙ ПРОХОД: ВСТАВЛЯЕМ ВСЕ ШАГИ ---
         $query_insert = "
-        INSERT INTO {$this->fsmStates}
-        (id_scenario, state_key, message_text, photo, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
-        VALUES
-        (:id_scenario, :state_key, :message_text, :photo, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
+            INSERT INTO {$this->fsmStates}
+            (id_scenario, state_key, message_text, media_id, media_url, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
+            VALUES
+            (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
 
         foreach ($data['blocks'] as $block) {
 
@@ -114,7 +114,8 @@ class Scenario extends Base
                 'id_scenario'     => $id_scenario,
                 'state_key'       => $block['id'],
                 'message_text'    => null,
-                'photo'           => null,
+                'media_id'        => null,
+                'media_url'       => null,
                 'next_state'      => null,
                 'actions_json'    => null,
                 'type_text'       => null,
@@ -171,7 +172,8 @@ class Scenario extends Base
                 default: // 'scenario'
                     $params['type_text'] = 'scenario';
                     $params['message_text'] = isset($block['text']) ? $block['text'] : '';
-                    $params['photo'] = isset($block['photo']) && !empty($block['photo']) ? $block['photo'] : null;
+                    $params['media_id'] = isset($block['media_id']) && !empty($block['media_id']) ? $block['media_id'] : null;
+                    $params['media_url'] = isset($block['media_url']) && !empty($block['media_url']) ? $block['media_url'] : null; 
                     if (empty($block['buttons']) && isset($block['target'])) {
                         $params['next_state'] = $block['target'];
                     }

@@ -342,7 +342,8 @@ logEvent('Debug message', ['data' => $value], 'INFO');
 - state_key: Unique state identifier
 - id_scenario: Parent scenario
 - message_text: Message to send
-- photo: Optional photo URL
+- media_id: Media file ID (Telegram)
+- media_url: Media URL
 - keyboard_json: Button configuration
 - actions_json: Actions to execute on step
 - next_state: Default next state

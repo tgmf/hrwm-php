@@ -171,7 +171,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     box-shadow: 0 2px 4px rgba(0,0,0,0.2); /* Тень для объема */
 }
 
-#photoPreview {
+#mediaPreview {
     width: 100%; /* Занимать всю доступную ширину колонки */
     height: auto; /* Высота будет подстраиваться автоматически, сохраняя пропорции */
     max-width: 400px; /* Можно задать максимальную ширину на всякий случай */
@@ -231,7 +231,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 }
 
 /* ЗАМЕНИТЕ СТАРЫЕ СТИЛИ НА ЭТИ */
-.block-photo-preview {
+.block-media-preview {
     height: 100px; /* Можно сделать чуть повыше */
     background-color: #e9ecef;
     background-size: cover;

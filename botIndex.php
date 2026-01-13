@@ -693,36 +693,44 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $id_bot_from_webhook,
     );
     $keyboard = !empty($newStep['keyboard_json']) ? json_decode($newStep['keyboard_json'], true) : null;
+    
+    $has_text = !empty($message_text);
+    $has_media = !empty($newStep['media_id']);
+    $should_send_message = $has_text || $has_media;
 
     $sent_message = null;
-    if (!empty($newStep['photo'])) {
-        if ($is_callback && $message_id) {
-            $objTGbot->deleteMessage($token, $chat_id, $message_id);
-        }
-        $sent_message = $objTGbot->sendPhoto($token, $chat_id, $newStep['photo'], $message_text, $keyboard, ['parse_mode' => 'HTML']);
+
+    if ($should_send_message) {
+        $sent_message = $objTGbot->sendStepMessage(
+            $objData,
+            $token,
+            $chat_id,
+            $id_bot_from_webhook,
+            $newStep,
+            $message_text,
+            $keyboard,
+            $is_callback,
+            $message_id
+        );
+
         // Улика: Удалось ли достучаться до Telegram?
         if (!$sent_message || (isset($sent_message['ok']) && !$sent_message['ok'])) {
-            // Мы логируем только неудачу, т.к. удачных отправок будет слишком много.
             logEvent(
                 "Не удалось отправить сообщение в Telegram!",
-                ['reason' => isset($sent_message['description']) ? $sent_message['description'] : 'Unknown error', 'request_data' => ['text' => $message_text]],
+                [
+                    'reason' => $sent_message['description'] ?? 'Unknown error',
+                    'request_data' => ['text' => $message_text],
+                    'full_response' => $sent_message,  // ADD THIS
+                    'has_media' => !empty($newStep['media_id']),
+                    'media_id' => $newStep['media_id'] ?? null,
+                    'media_url' => $newStep['media_url'] ?? null
+                ],
                 'ERROR'
             );
         }
     } else {
-        if ($is_callback && $message_id) {
-            $sent_message = $objTGbot->editMessageText($token, $chat_id, $message_id, $message_text, $keyboard, ['parse_mode' => 'HTML']);
-        } else {
-            $sent_message = $objTGbot->sendMessage($token, $chat_id, $message_text, $keyboard, ['parse_mode' => 'HTML']);        // Улика: Удалось ли достучаться до Telegram?
-            if (!$sent_message || (isset($sent_message['ok']) && !$sent_message['ok'])) {
-                // Мы логируем только неудачу, т.к. удачных отправок будет слишком много.
-                logEvent(
-                    "Не удалось отправить сообщение в Telegram!",
-                    ['reason' => isset($sent_message['description']) ? $sent_message['description'] : 'Unknown error', 'request_data' => ['text' => $message_text]],
-                    'ERROR'
-                );
-            }
-        }
+        // No message to send - just execute actions and move on
+        logEvent("Блок без текста/медиа - только действия", ['state_key' => $state_key]);
     }
 
     if ($sent_message && isset($sent_message['result']['message_id'])) {

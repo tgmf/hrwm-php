@@ -197,32 +197,32 @@ echo '
     </div> <!-- Конец центральной колонки -->
     
     <!-- ========================================================= -->
-    <!-- [КОЛОНКА 3] Правая: Фотография -->
+    <!-- [КОЛОНКА 3] Правая: Медиа -->
     <!-- ========================================================= -->
-    <div class="col-md-4" id="sidebar-photo-column">
-        <div id="photoEditorGroup">
-            <h6>Изображение</h6>
+    <div class="col-md-4" id="sidebar-media-column">
+        <div id="mediaEditorGroup">
+            <h6>Медиа</h6>
             
 <!-- Область для предпросмотра -->
-<div class="mb-3" id="photoPreviewContainer" style="display: none;">
-    <img id="photoPreview" src="" alt="Предпросмотр" class="img-fluid rounded mb-2">
+<div class="mb-3" id="mediaPreviewContainer" style="display: none;">
+    <img id="mediaPreview" src="" alt="Предпросмотр" class="img-fluid rounded mb-2">
     <div class="d-grid"> <!-- Используем d-grid для кнопки на всю ширину -->
-        <button id="deletePhotoButton" class="btn btn-outline-danger">
-            <i class="bi bi-trash me-2"></i>Удалить изображение
+        <button id="deleteMediaButton" class="btn btn-outline-danger">
+            <i class="bi bi-trash me-2"></i>Удалить медиа
         </button>
     </div>
 </div>
 
             <!-- Поле для вставки URL -->
             <div class="mb-3">
-                <label for="editBlockPhotoUrl" class="form-label">Ссылка (URL) на изображение</label>
-                <input type="text" class="form-control" id="editBlockPhotoUrl" placeholder="https://example.com/image.jpg">
+                <label for="editBlockMediaUrl" class="form-label">Ссылка (URL) на медиа</label>
+                <input type="text" class="form-control" id="editBlockMediaUrl" placeholder="https://example.com/image.jpg">
             </div>
 
             <!-- Кнопка для загрузки файла -->
             <div class="mb-3">
-                <label for="uploadPhotoButton" class="form-label">Или загрузите с компьютера</label>
-                <input class="form-control" type="file" id="uploadPhotoInput" accept="image/jpeg, image/png, image/gif">
+                <label for="uploadMediaButton" class="form-label">Или загрузите с компьютера</label>
+                <input class="form-control" type="file" id="uploadMediaInput" accept="image/jpeg, image/png, image/gif, video/mp4, video/webm, audio/mpeg, audio/ogg">
                 <div id="uploadStatus" class="form-text"></div>
             </div>
         </div>
@@ -294,6 +294,7 @@ let blockCount = 0;
 let currentEditingBlockId = null;
 let currentEditingToken = null;
 let currentScenarioId = null;
+let currentBotId = null;
 const gridSize = 20;
 let currentScale = 1.0;
 let isPanning = false;
@@ -629,6 +630,7 @@ document.addEventListener("DOMContentLoaded", () => {
         })
         .then(data => {
             currentEditingToken = data.editingToken || null;
+            currentBotId = data.id_bot || null;
             if (!currentEditingToken) {
                 console.error("Токен редактирования не был получен от сервера!");
                 alert("Критическая ошибка: не удалось начать сессию редактирования. Пожалуйста, перезагрузите страницу.");
@@ -1913,7 +1915,7 @@ function openSidebar(blockId) {
     const moduleEditor = document.getElementById('moduleEditorGroup');
     const buttonEditor = document.getElementById('buttonEditorGroup');
     const additionalSettings = document.getElementById('additionalSettingsGroup');
-    const photoEditor = document.getElementById('photoEditorGroup');
+    const mediaEditor = document.getElementById('mediaEditorGroup');
     const routerEditor = document.getElementById('routerEditorGroup');
     
     // Сбрасываем состояние сайдбара
@@ -1923,7 +1925,7 @@ function openSidebar(blockId) {
     buttonEditor.classList.add('d-none');
     additionalSettings.classList.add('d-none');
     routerEditor.classList.add('d-none');
-    photoEditor.classList.add('d-none');
+    mediaEditor.classList.add('d-none');
     document.getElementById('actionStackList').innerHTML = '';
     document.getElementById('editBlockConditions').innerHTML = '';
     document.getElementById('editBlockButtons').innerHTML = '';
@@ -2037,8 +2039,8 @@ function openSidebar(blockId) {
             textEditor.classList.remove('d-none');
             buttonEditor.classList.remove('d-none');
             additionalSettings.classList.remove('d-none');
-            photoEditor.classList.remove('d-none');
-            renderPhotoEditor(blockData.photo);
+            mediaEditor.classList.remove('d-none');
+            renderMediaEditor(blockData);
             document.getElementById('editBlockText').value = blockData.text || '';
             renderSidebarButtons();
             renderActionStack();
@@ -2515,47 +2517,176 @@ function renderSidebarTrigger() {
     });
 }
 
-// Функция для обновления интерфейса редактора фото
-function renderPhotoEditor(photoUrl) {
-    const previewContainer = document.getElementById('photoPreviewContainer');
-    const previewImage = document.getElementById('photoPreview');
-    const urlInput = document.getElementById('editBlockPhotoUrl');
+// Функция для добавления медиа
+function renderMediaEditor(mediaUrlOrBlockData) {
+    const previewContainer = document.getElementById('mediaPreviewContainer');
+    const previewImage = document.getElementById('mediaPreview');
+    const urlInput = document.getElementById('editBlockMediaUrl');
 
-    if (photoUrl) {
-        previewImage.src = photoUrl;
-        previewContainer.style.display = 'block';
-        urlInput.value = photoUrl;
-    } else {
+    // Handle both old calls (just URL) and new calls (full block data)
+    let mediaUrl = null;
+    let mediaType = 'photo';
+    let blockData = null;
+    
+    if (typeof mediaUrlOrBlockData === 'string') {
+        // Old style: just URL passed
+        mediaUrl = mediaUrlOrBlockData;
+    } else if (mediaUrlOrBlockData && typeof mediaUrlOrBlockData === 'object') {
+        // New style: block data passed
+        blockData = mediaUrlOrBlockData;
+        mediaUrl = blockData.media_url;
+        mediaType = blockData.media_type || 'photo';
+    }
+
+    // No media - hide preview
+    if (!mediaUrl) {
         previewImage.src = '';
         previewContainer.style.display = 'none';
         urlInput.value = '';
+        return;
     }
+
+    // Show preview container
+    previewContainer.style.display = 'block';
+    urlInput.value = mediaUrl;
+
+    // Generate preview based on media type
+    let previewHtml = '';
+    
+    switch(mediaType) {
+        case 'photo':
+        case 'animation':
+            previewHtml = `
+                <img id="mediaPreview" src="${mediaUrl}" alt="Предпросмотр" class="img-fluid rounded mb-2">
+                <div class="d-grid">
+                    <button id="deleteMediaButton" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-2"></i>Удалить картинку
+                    </button>
+                </div>
+            `;
+            break;
+            
+        case 'video':
+            previewHtml = `
+                <video controls class="w-100 rounded mb-2" style="max-height: 200px;">
+                    <source src="${mediaUrl}" type="video/mp4">
+                    Ваш браузер не поддерживает видео.
+                </video>
+                <div class="d-grid">
+                    <button id="deleteMediaButton" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-2"></i>Удалить видео
+                    </button>
+                </div>
+            `;
+            break;
+            
+        case 'audio':
+        case 'voice':
+            const filename = blockData?.original_filename || 'Аудиофайл';
+            previewHtml = `
+                <div class="alert alert-info mb-2">
+                    <audio controls class="w-100">
+                        <source src="${mediaUrl}">
+                        Ваш браузер не поддерживает аудио.
+                    </audio>
+                    <div class="text-muted small mt-2">🎵 ${filename}</div>
+                </div>
+                <div class="d-grid">
+                    <button id="deleteMediaButton" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-2"></i>Удалить аудио
+                    </button>
+                </div>
+            `;
+            break;
+            
+        case 'document':
+            const docFilename = blockData?.original_filename || 'Документ';
+            const fileSize = blockData?.file_size ? formatFileSize(blockData.file_size) : '';
+            previewHtml = `
+                <div class="alert alert-info mb-2">
+                    <i class="bi bi-file-earmark-pdf me-2"></i>
+                    <strong>${docFilename}</strong>
+                    ${fileSize ? `<br><small class="text-muted">${fileSize}</small>` : ''}
+                </div>
+                <div class="d-grid">
+                    <button id="deleteMediaButton" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-2"></i>Удалить документ
+                    </button>
+                </div>
+            `;
+            break;
+            
+        default:
+            // Fallback for unknown types - treat as image
+            previewHtml = `
+                <img id="mediaPreview" src="${mediaUrl}" alt="Предпросмотр" class="img-fluid rounded mb-2">
+                <div class="d-grid">
+                    <button id="deleteMediaButton" class="btn btn-outline-danger">
+                        <i class="bi bi-trash me-2"></i>Удалить медиа
+                    </button>
+                </div>
+            `;
+    }
+    
+    previewContainer.innerHTML = previewHtml;
+    
+    // Re-attach delete button handler (since we replaced the HTML)
+    document.getElementById('deleteMediaButton').addEventListener('click', function() {
+        if (currentEditingBlockId === null) return;
+        const blockData = blocks.find(b => b.id == currentEditingBlockId);
+        if (!blockData) return;
+
+        // Clear all media fields
+        delete blockData.media_id;
+        delete blockData.media_url;
+        delete blockData.media_type;
+        
+        renderMediaEditor(null);
+        saveAllBlocks();
+    });
 }
 
 // Обработчик для поля ввода URL
-document.getElementById('editBlockPhotoUrl').addEventListener('input', function() {
+document.getElementById('editBlockMediaUrl').addEventListener('input', function() {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (!blockData) return;
 
-    blockData.photo = this.value.trim();
-    renderPhotoEditor(blockData.photo);
+    const url = this.value.trim();
+    
+    if (url) {
+        // Set media_url (assume photo type for URL-based)
+        blockData.media_url = url;
+        blockData.media_type = 'photo';  // Default to photo for URL input
+        // Note: media_id stays undefined for URL-based media
+    } else {
+        // Clear if empty
+        delete blockData.media_id;
+        delete blockData.media_url;
+        delete blockData.media_type;
+    }
+    
+    renderMediaEditor(blockData);
     saveAllBlocks();
 });
 
-// Обработчик для кнопки удаления фото
-document.getElementById('deletePhotoButton').addEventListener('click', function() {
+// Обработчик для кнопки удаления медиа
+document.getElementById('deleteMediaButton').addEventListener('click', function() {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (!blockData) return;
 
-    blockData.photo = ''; // Очищаем поле в данных
-    renderPhotoEditor(null);
+    // Clear all media fields
+    delete blockData.media_id;
+    delete blockData.media_url;
+    delete blockData.media_type;
+    
+    renderMediaEditor(null);
     saveAllBlocks();
 });
 
 // Обработчик для поля выбора файла
-document.getElementById('uploadPhotoInput').addEventListener('change', function(event) {
+document.getElementById('uploadMediaInput').addEventListener('change', function(event) {
     if (currentEditingBlockId === null) return;
     const file = event.target.files[0];
     if (!file) return;
@@ -2564,33 +2695,37 @@ document.getElementById('uploadPhotoInput').addEventListener('change', function(
     statusDiv.textContent = 'Загрузка...';
 
     const formData = new FormData();
-    formData.append('photoFile', file);
+    formData.append('mediaFile', file);  // Changed from 'photoFile'
+    formData.append('id_bot', currentBotId);
 
-    fetch('../../processing/scenarios/uploadPhoto.php', {
+    fetch('../../processing/scenarios/uploadMedia.php', {  // Changed endpoint
         method: 'POST',
         body: formData
     })
     .then(response => response.json())
     .then(data => {
-        if (data.status === 'success' && data.url) {
+        if (data.status === 'success') {
             statusDiv.textContent = 'Загрузка успешна!';
             const blockData = blocks.find(b => b.id == currentEditingBlockId);
             if(blockData) {
-                blockData.photo = data.url;
-                renderPhotoEditor(data.url);
+                // Store new media fields
+                blockData.media_id = data.media_id;
+                blockData.media_url = data.storage_url;
+                blockData.media_type = data.media_type;
+                
+                renderMediaEditor(blockData);  // This will still work for previews
                 saveAllBlocks();
             }
+            
+            // Clear input
+            event.target.value = '';
         } else {
             throw new Error(data.message || 'Ошибка на сервере.');
         }
     })
     .catch(error => {
-        statusDiv.textContent = 'Ошибка загрузки: ' + error.message;
-        console.error('Upload error:', error);
-    })
-    .finally(() => {
-        // Очищаем поле выбора файла, чтобы можно было загрузить тот же файл снова
-        event.target.value = ''; 
+        statusDiv.textContent = 'Ошибка: ' + error.message;
+        console.error('Ошибка загрузки:', error);
     });
 });
 
@@ -3335,6 +3470,17 @@ function initSetVariablesListeners(actionIndex) {
         action.params.variables = newVars;
         saveAllBlocks();
     }
+}
+
+// Helper function to format file size
+function formatFileSize(bytes) {
+    if (!bytes || bytes === 0) return '';
+    
+    const kb = bytes / 1024;
+    if (kb < 1024) return kb.toFixed(1) + ' KB';
+    
+    const mb = kb / 1024;
+    return mb.toFixed(1) + ' MB';
 }
 
 // --- Управление модулями и Emodji (без изменений) ---

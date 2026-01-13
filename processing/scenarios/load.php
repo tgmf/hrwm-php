@@ -66,7 +66,8 @@ try {
 // Отправляем на фронтенд
 echo json_encode([
     'blocks' => isset($json_scenario_data['blocks']) ? $json_scenario_data['blocks'] : [],
-    'editingToken' => $new_token
+    'editingToken' => $new_token,
+    'id_bot' => $DataScenario[0]['id_bot'] ?? null 
 ]);
 
 ?>

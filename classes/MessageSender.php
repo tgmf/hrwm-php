@@ -199,12 +199,16 @@ class MessageSender extends Base
             ];
         }
 
-        $sent_message = $objTGbot->sendMessage(
+        $sent_message = $objTGbot->sendStepMessage(
+            $objData,
             $token,
             $chat_id,
+            $id_bot,
+            $step,  // Contains media_id if attached
             $message_replaced,
             $keyboard_array,
-            ['parse_mode' => 'HTML']
+            false,  // never callback in bulk messaging
+            null    // no previous message to edit
         );
         
         // Check if send was successful

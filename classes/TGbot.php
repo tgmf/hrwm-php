@@ -23,7 +23,7 @@ class TGbot extends Base
      * @param array $data - Массив с параметрами запроса.
      * @return array|null - Ответ от Telegram в виде массива или null в случае ошибки.
      */
-    private function apiRequest($method, $token, $data = array())
+    private function apiRequest($method, $token, $data = [])
     {
         // --- НАЧАЛО ИСПРАВЛЕНИЙ ---
 
@@ -34,9 +34,7 @@ class TGbot extends Base
             $log_data['reply_markup'] = '...keyboard_data...'; // Сокращаем клавиатуру
         }
 
-
         $url = $this->apiUrl . $token . '/' . $method;
-        
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
@@ -75,7 +73,7 @@ class TGbot extends Base
     // Установить Webhook
     public function setWebhook($token, $idBot)
     {
-        $response = $this->apiRequest('setWebhook', $token, array('url' => $this->indexUrl . '?id=' . $idBot));
+        $response = $this->apiRequest('setWebhook', $token, ['url' => $this->indexUrl . '?id=' . $idBot]);
         return (isset($response['ok']) && $response['ok']);
     }
 
@@ -87,10 +85,10 @@ class TGbot extends Base
     }
 
     // Отправка сообщения
-    public function sendMessage($token, $chat_id, $text, $keyboard = null, $options = array())
+    public function sendMessage($token, $chat_id, $text, $keyboard = null, $options = [])
     {
         $data = array_merge(
-            array('chat_id' => $chat_id, 'text' => $text),
+            ['chat_id' => $chat_id, 'text' => $text],
             $options
         );
         if ($keyboard) {
@@ -100,10 +98,10 @@ class TGbot extends Base
     }
 
     // Редактирование сообщения
-    public function editMessageText($token, $chat_id, $message_id, $text, $keyboard = null, $options = array())
+    public function editMessageText($token, $chat_id, $message_id, $text, $keyboard = null, $options = [])
     {
         $data = array_merge(
-            array('chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text),
+            ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text],
             $options
         );
         if ($keyboard) {
@@ -115,11 +113,11 @@ class TGbot extends Base
     // Ответ на callback-запрос
     public function answerCallbackQuery($token, $callback_query_id, $text = '', $show_alert = false)
     {
-        return $this->apiRequest('answerCallbackQuery', $token, array(
+        return $this->apiRequest('answerCallbackQuery', $token, [
             'callback_query_id' => $callback_query_id,
             'text' => $text,
             'show_alert' => $show_alert
-        ));
+        ]);
     }
 
     /**
@@ -133,10 +131,10 @@ class TGbot extends Base
      */
     public function sendChatAction($token, $chat_id, $action = 'typing')
     {
-        return $this->apiRequest('sendChatAction', $token, array(
+        return $this->apiRequest('sendChatAction', $token, [
             'chat_id' => $chat_id,
             'action' => $action
-        ));
+        ]);
     }
 	
 	/**
@@ -151,10 +149,10 @@ class TGbot extends Base
     public function deleteMessage($token, $chat_id, $message_id)
     {
         // Готовим массив с параметрами для удаления
-        $data = array(
+        $data = [
             'chat_id' => $chat_id,
             'message_id' => $message_id,
-        );
+        ];
 
         // Вызываем наш универсальный метод apiRequest с методом 'deleteMessage'
         return $this->apiRequest('deleteMessage', $token, $data);
@@ -171,11 +169,10 @@ class TGbot extends Base
     public function sendSticker($token, $chat_id, $file_id)
     {
         // Готовим массив с параметрами для отправки
-        $data = array(
+        $data = [
             'chat_id' => $chat_id,
             'sticker' => $file_id,
-        );
-
+        ];
         // Вызываем наш универсальный метод apiRequest с методом 'sendSticker'
         return $this->apiRequest('sendSticker', $token, $data);
     }	
@@ -191,14 +188,14 @@ class TGbot extends Base
      * @param array $options Дополнительные параметры (например, parse_mode).
      * @return array|null Ответ от Telegram API.
      */
-    public function sendPhoto($token, $chat_id, $photo, $caption = null, $keyboard = null, $options = array())
+    public function sendPhoto($token, $chat_id, $photo, $caption = null, $keyboard = null, $options = [])
     {
         // Собираем базовый массив данных
         $data = array_merge(
-            array(
+            [
                 'chat_id' => $chat_id,
                 'photo'   => $photo,
-            ),
+            ],
             $options // Сначала добавляем доп. опции (parse_mode и т.д.)
         );
 
@@ -214,27 +211,6 @@ class TGbot extends Base
 
         // Вызываем наш универсальный метод apiRequest
         return $this->apiRequest('sendPhoto', $token, $data);
-    }	
-	
-    /**
-     * Изменяет медиа сообщение (например, фото, видео) в существующем сообщении.
-     * @param mixed $token
-     * @param mixed $chat_id
-     * @param mixed $message_id
-     * @param mixed $media
-     * @param mixed $reply_markup
-     */
-    public function editMessageMedia($token, $chat_id, $message_id, $media, $reply_markup = null)
-    {
-        $params = [
-            'chat_id' => $chat_id,
-            'message_id' => $message_id,
-            'media' => json_encode($media), // Медиа должно быть в JSON
-        ];
-        if ($reply_markup) {
-            $params['reply_markup'] = json_encode($reply_markup);
-        }
-        return $this->apiRequest('editMessageMedia', $token, $params);
     }	
 
     /**
@@ -280,5 +256,486 @@ class TGbot extends Base
         // Логируем ошибку, если вебхук не получен (например, его нет)
         log_to_file("[TGbot] getWebhookInfo failed or received invalid response. Response: " . json_encode($response));
         return null;
+    }
+
+    /**
+     * MULTIMEDIA SUPPORT METHODS FOR TGbot.php
+     * 
+     * Architecture: URL-based with lazy file_id caching per bot
+     */
+
+    // ============================================================================
+    // CORE METHOD: Universal Step Message Sender
+    // ============================================================================
+
+    /**
+     * Send message for FSM step (handles text, media, and message type switching)
+     */
+    public function sendStepMessage($objData, $token, $chat_id, $id_bot, $step, $text, $keyboard, $is_callback, $last_message_id)
+    {
+        $has_media = !empty($step['media_id']);
+        
+        // Determine what the last message was
+        $last_was_media = $this->wasLastMessageMedia($objData, $chat_id, $id_bot);
+        
+        // ====================================================================
+        // SCENARIO 1: Text-only message
+        // ====================================================================
+        if (!$has_media) {
+            if ($is_callback && $last_message_id) {
+                if ($last_was_media) {
+                    // Can't edit media → text, must delete and resend
+                    $this->deleteMessage($token, $chat_id, $last_message_id);
+                    $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+                } else {
+                    // Text → text, can edit
+                    $result = $this->editMessageText($token, $chat_id, $last_message_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+                }
+            } else {
+                // Fresh send
+                $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+            }
+            
+            // Update tracking
+            if ($result && isset($result['result']['message_id'])) {
+                $this->updateMessageTracking($objData, $chat_id, $id_bot, $result['result']['message_id'], false);
+            }
+            
+            return $result;
+        }
+        
+        // ====================================================================
+        // SCENARIO 2: Message with media
+        // ====================================================================
+        
+        // Get media info and cached file_id
+        $media = $this->getMediaInfo($objData, $step['media_id']);
+        
+        if (!$media) {
+            // Media not found, send as text only
+            return $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+        }
+        
+        $cached = $this->getCachedFileId($objData, $step['media_id'], $id_bot);
+        
+        // Decide: use cached file_id or media_url
+        $media_source = $cached ? $cached['file_id'] : $media['storage_url'];
+        $media_type = $media['media_type'];
+        
+        if ($is_callback && $last_message_id) {
+            if ($last_was_media) {
+                // Media → media, can edit
+                $result = $this->editMessageMedia($token, $chat_id, $last_message_id, $media_type, $media_source, $text, $keyboard);
+            } else {
+                // Text → media, must delete and resend
+                $this->deleteMessage($token, $chat_id, $last_message_id);
+                $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+            }
+        } else {
+            // Fresh send
+            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+        }
+        
+        // Cache file_id if we used URL (first time for this bot)
+        if (!$cached && $result && isset($result['result'])) {
+            $file_id = $this->extractFileId($result['result'], $media_type);
+            if ($file_id) {
+                $this->cacheFileId($objData, $step['media_id'], $id_bot, $file_id);
+            }
+        }
+        
+        // Update tracking
+        if ($result && isset($result['result']['message_id'])) {
+            $this->updateMessageTracking($objData, $chat_id, $id_bot, $result['result']['message_id'], true);
+        }
+        
+        return $result;
+    }
+
+    // ============================================================================
+    // MEDIA SENDING METHODS (by type)
+    // ============================================================================
+
+    /**
+     * Send media by type (dispatcher)
+     */
+    private function sendMediaByType($token, $chat_id, $media_type, $media_source, $caption, $keyboard)
+    {
+        $options = ['parse_mode' => 'HTML'];
+        
+        switch ($media_type) {
+            case 'photo':
+                return $this->sendPhoto($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'video':
+                return $this->sendVideo($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'document':
+                return $this->sendDocument($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'audio':
+                return $this->sendAudio($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'animation':
+                return $this->sendAnimation($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'voice':
+                return $this->sendVoice($token, $chat_id, $media_source, $caption, $keyboard, $options);
+            
+            case 'video_note':
+                return $this->sendVideoNote($token, $chat_id, $media_source, $keyboard, $options);
+            
+            default:
+                return null;
+        }
+    }
+
+    /**
+     * Send video message
+     */
+    public function sendVideo($token, $chat_id, $video, $caption = null, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'video' => $video
+            ],
+            $options
+        );
+        
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendVideo', $token, $data);
+    }
+
+    /**
+     * Send document
+     */
+    public function sendDocument($token, $chat_id, $document, $caption = null, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'document' => $document
+            ],
+            $options
+        );
+        
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendDocument', $token, $data);
+    }
+
+    /**
+     * Send audio
+     */
+    public function sendAudio($token, $chat_id, $audio, $caption = null, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'audio' => $audio
+            ],
+            $options
+        );
+        
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendAudio', $token, $data);
+    }
+
+    /**
+     * Send animation (GIF)
+     */
+    public function sendAnimation($token, $chat_id, $animation, $caption = null, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'animation' => $animation
+            ],
+            $options
+        );
+        
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendAnimation', $token, $data);
+    }
+
+    /**
+     * Send voice message
+     */
+    public function sendVoice($token, $chat_id, $voice, $caption = null, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'voice' => $voice
+            ],
+            $options
+        );
+        
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendVoice', $token, $data);
+    }
+
+    /**
+     * Send video note (circle video)
+     */
+    public function sendVideoNote($token, $chat_id, $video_note, $keyboard = null, $options = [])
+    {
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'video_note' => $video_note
+            ],
+            $options
+        );
+        
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('sendVideoNote', $token, $data);
+    }
+
+    // ============================================================================
+    // MEDIA EDITING METHOD (REWRITTEN)
+    // ============================================================================
+
+    /**
+     * Edit message media (COMPLETELY REWRITTEN for multimedia support)
+     * Works for media → media transitions
+     */
+    public function editMessageMedia($token, $chat_id, $message_id, $media_type, $media_source, $caption = null, $keyboard = null)
+    {
+        // Build media object per Telegram API requirements
+        $media = [
+            'type' => $media_type,
+            'media' => $media_source
+        ];
+        
+        if ($caption !== null) {
+            $media['caption'] = $caption;
+            $media['parse_mode'] = 'HTML';
+        }
+        
+        $params = [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'media' => json_encode($media)
+        ];
+        
+        if ($keyboard) {
+            $params['reply_markup'] = json_encode($keyboard);
+        }
+        
+        return $this->apiRequest('editMessageMedia', $token, $params);
+    }
+
+    // ============================================================================
+    // DATABASE HELPER METHODS
+    // ============================================================================
+
+    /**
+     * Get media info from media_library
+     */
+    private function getMediaInfo($objData, $media_id)
+    {
+        if (empty($media_id)) {
+            return null;
+        }
+        
+        $sql = 'SELECT id, media_type, storage_url, original_filename, file_size, mime_type 
+                FROM media_library 
+                WHERE id = :media_id 
+                LIMIT 1';
+        
+        $result = $objData->Query($sql, ['media_id' => (int)$media_id], 0, 1);
+        
+        return $result ? $result : null;
+    }
+
+    /**
+     * Get cached file_id for bot
+     */
+    private function getCachedFileId($objData, $media_id, $id_bot)
+    {
+        if (empty($media_id) || empty($id_bot)) {
+            return null;
+        }
+        
+        $sql = 'SELECT file_id 
+                FROM bot_media_cache 
+                WHERE media_id = :media_id 
+                AND id_bot = :id_bot 
+                LIMIT 1';
+        
+        $result = $objData->Query($sql, [
+            'media_id' => (int)$media_id,
+            'id_bot' => (int)$id_bot
+        ], 0, 1);
+        
+        return $result ? $result : null;
+    }
+
+    /**
+     * Cache file_id for bot
+     */
+    private function cacheFileId($objData, $media_id, $id_bot, $file_id)
+    {
+        if (empty($media_id) || empty($id_bot) || empty($file_id)) {
+            return false;
+        }
+        
+        $sql = 'INSERT INTO bot_media_cache (media_id, id_bot, file_id) 
+                VALUES (:media_id, :id_bot, :file_id)
+                ON DUPLICATE KEY UPDATE 
+                    file_id = VALUES(file_id),
+                    cached_at = CURRENT_TIMESTAMP';
+        
+        return $objData->Query($sql, [
+            'media_id' => (int)$media_id,
+            'id_bot' => (int)$id_bot,
+            'file_id' => $file_id
+        ], 0, 0);
+    }
+
+    /**
+     * Check if last message had media
+     */
+    private function wasLastMessageMedia($objData, $chat_id, $id_bot)
+    {
+        $sql = 'SELECT last_message_has_media 
+                FROM fsm_subscribers 
+                WHERE chat_id = :chat_id 
+                AND id_bot = :id_bot 
+                LIMIT 1';
+        
+        $result = $objData->Query($sql, [
+            'chat_id' => $chat_id,
+            'id_bot' => (int)$id_bot
+        ], 0, 1);
+                
+        return ($result && isset($result['last_message_has_media'])) ? (bool)$result['last_message_has_media'] : false;
+    }
+
+    /**
+     * Update message tracking in fsm_subscribers
+     */
+    private function updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media)
+    {
+        $sql = 'UPDATE fsm_subscribers 
+                SET last_bot_message_id = :message_id,
+                    last_message_has_media = :has_media
+                WHERE chat_id = :chat_id 
+                AND id_bot = :id_bot';
+        
+        return $objData->Query($sql, [
+            'message_id' => (int)$message_id,
+            'has_media' => $has_media ? 1 : 0,
+            'chat_id' => $chat_id,
+            'id_bot' => (int)$id_bot
+        ], 0, 0);
+    }
+
+    // ============================================================================
+    // UTILITY METHODS
+    // ============================================================================
+
+    /**
+     * Extract file_id from Telegram API response
+     */
+    private function extractFileId($message, $media_type)
+    {
+        if (!isset($message)) {
+            return null;
+        }
+        
+        switch ($media_type) {
+            case 'photo':
+                // Photo returns array of sizes, get largest
+                if (isset($message['photo']) && is_array($message['photo'])) {
+                    $largest = end($message['photo']);
+                    return isset($largest['file_id']) ? $largest['file_id'] : null;
+                }
+                break;
+            
+            case 'video':
+                return isset($message['video']['file_id']) ? $message['video']['file_id'] : null;
+            
+            case 'document':
+                return isset($message['document']['file_id']) ? $message['document']['file_id'] : null;
+            
+            case 'audio':
+                return isset($message['audio']['file_id']) ? $message['audio']['file_id'] : null;
+            
+            case 'animation':
+                return isset($message['animation']['file_id']) ? $message['animation']['file_id'] : null;
+            
+            case 'voice':
+                return isset($message['voice']['file_id']) ? $message['voice']['file_id'] : null;
+            
+            case 'video_note':
+                return isset($message['video_note']['file_id']) ? $message['video_note']['file_id'] : null;
+        }
+        
+        return null;
+    }
+
+    /**
+     * Detect media type from MIME type
+     * Helper for upload endpoint
+     */
+    public static function detectMediaType($mime_type)
+    {
+        if (strpos($mime_type, 'image/') === 0) {
+            if (strpos($mime_type, 'image/gif') === 0) {
+                return 'animation';
+            }
+            return 'photo';
+        }
+        
+        if (strpos($mime_type, 'video/') === 0) {
+            return 'video';
+        }
+        
+        if (strpos($mime_type, 'audio/') === 0) {
+            return 'audio';
+        }
+        
+        // Default to document
+        return 'document';
     }
 }
