@@ -44,11 +44,11 @@ $file = $_FILES['mediaFile'];
 // ============================================================================
 
 // 20MB max (Telegram's limit for URL uploads)
-$maxSize = 20 * 1024 * 1024;
+$maxSize = 50 * 1024 * 1024;
 if ($file['size'] > $maxSize) {
 	echo json_encode([
 		'status' => 'error',
-		'message' => 'File too large (max 20MB)',
+		'message' => 'File too large (max 50MB)',
 		'file_size' => $file['size'],
 		'max_size' => $maxSize
 	]);
