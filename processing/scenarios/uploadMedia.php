@@ -56,14 +56,39 @@ if ($file['size'] > $maxSize) {
 }
 
 // ============================================================================
-// STEP 3: DETECT MEDIA TYPE
+// STEP 3: CHECK IF FILE ALREADY EXISTS (DEDUPLICATION)
+// ============================================================================
+
+$sql_check = 'SELECT id, storage_url, media_type, original_filename, file_size 
+              FROM media_library 
+              WHERE original_filename = :original_filename 
+              LIMIT 1';
+
+$existing = $objData->Query($sql_check, ['original_filename' => $file['name']], 0, 1);
+
+if ($existing) {
+	// File already exists - return existing media_id without uploading
+	echo json_encode([
+		'status' => 'success',
+		'media_id' => $existing['id'],
+		'storage_url' => $existing['storage_url'],
+		'media_type' => $existing['media_type'],
+		'filename' => $existing['original_filename'],
+		'file_size' => $existing['file_size'],
+		'message' => 'File already exists in library'
+	]);
+	exit;
+}
+
+// ============================================================================
+// STEP 4: DETECT MEDIA TYPE
 // ============================================================================
 
 $mime_type = $file['type'];
 $media_type = TGbot::detectMediaType($mime_type);
 
 // ============================================================================
-// STEP 4: GENERATE UNIQUE FILENAME & PATHS
+// STEP 5: GENERATE UNIQUE FILENAME & PATHS
 // ============================================================================
 
 $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
@@ -72,10 +97,9 @@ $filename = uniqid('media_') . '_' . time() . '.' . $ext;
 // Get paths from config
 $upload_dir = $_SERVER['DOCUMENT_ROOT'] . '/' . $config['multimedia']['media_storage_path'];
 $upload_path = $upload_dir . $filename;
-$storage_url = $config['multimedia']['media_storage_url'] . $filename;
 
 // ============================================================================
-// STEP 5: CREATE DIRECTORY IF NOT EXISTS
+// STEP 6: CREATE DIRECTORY IF NOT EXISTS
 // ============================================================================
 
 if (!is_dir($upload_dir)) {
@@ -90,7 +114,7 @@ if (!is_dir($upload_dir)) {
 }
 
 // ============================================================================
-// STEP 6: MOVE UPLOADED FILE
+// STEP 7: MOVE UPLOADED FILE
 // ============================================================================
 
 if (!move_uploaded_file($file['tmp_name'], $upload_path)) {
@@ -103,8 +127,11 @@ if (!move_uploaded_file($file['tmp_name'], $upload_path)) {
 	exit;
 }
 
+// Generate storage URL with cache-buster
+$storage_url = $config['multimedia']['media_storage_url'] . $filename . '?v=' . filemtime($upload_path);
+
 // ============================================================================
-// STEP 7: INSERT INTO DATABASE
+// STEP 8: INSERT INTO DATABASE
 // ============================================================================
 
 try {
@@ -112,7 +139,7 @@ try {
 			(media_type, original_filename, file_size, mime_type, storage_url) 
 			VALUES (:media_type, :original_filename, :file_size, :mime_type, :storage_url)';
 	
-	$objData->Query($sql, [
+	$result = $objData->Query($sql, [
 		'media_type' => $media_type,
 		'original_filename' => $file['name'],
 		'file_size' => $file['size'],
@@ -158,15 +185,8 @@ try {
 }
 
 // ============================================================================
-// STEP 8: SUCCESS RESPONSE
+// STEP 9: SUCCESS RESPONSE
 // ============================================================================
-
-logEvent('[UPLOAD] Paths', [
-    'DOCUMENT_ROOT' => $_SERVER['DOCUMENT_ROOT'],
-    'upload_dir' => $upload_dir,
-    'upload_path' => $upload_path,
-    'file_exists' => file_exists($upload_path)
-]);
 
 echo json_encode([
 	'status' => 'success',

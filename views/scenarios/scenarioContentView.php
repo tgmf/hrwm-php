@@ -2520,7 +2520,7 @@ function renderSidebarTrigger() {
 // Функция для добавления медиа
 function renderMediaEditor(mediaUrlOrBlockData) {
     const previewContainer = document.getElementById('mediaPreviewContainer');
-    const previewImage = document.getElementById('mediaPreview');
+    // const previewImage = document.getElementById('mediaPreview');
     const urlInput = document.getElementById('editBlockMediaUrl');
 
     // Handle both old calls (just URL) and new calls (full block data)
@@ -2540,15 +2540,15 @@ function renderMediaEditor(mediaUrlOrBlockData) {
 
     // No media - hide preview
     if (!mediaUrl) {
-        previewImage.src = '';
+        previewContainer.innerHTML = '';
         previewContainer.style.display = 'none';
-        urlInput.value = '';
+        if (urlInput) urlInput.value = '';
         return;
     }
 
     // Show preview container
     previewContainer.style.display = 'block';
-    urlInput.value = mediaUrl;
+    if (urlInput) urlInput.value = mediaUrl;
 
     // Generate preview based on media type
     let previewHtml = '';
@@ -2647,7 +2647,7 @@ function renderMediaEditor(mediaUrlOrBlockData) {
 }
 
 // Обработчик для поля ввода URL
-document.getElementById('editBlockMediaUrl').addEventListener('input', function() {
+document.getElementById('editBlockMediaUrl').addEventListener('blur', function() {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (!blockData) return;
@@ -2655,19 +2655,53 @@ document.getElementById('editBlockMediaUrl').addEventListener('input', function(
     const url = this.value.trim();
     
     if (url) {
-        // Set media_url (assume photo type for URL-based)
-        blockData.media_url = url;
-        blockData.media_type = 'photo';  // Default to photo for URL input
-        // Note: media_id stays undefined for URL-based media
+        // Validate URL format
+        if (!url.match(/^https?:\/\/.+/)) {
+            alert('Пожалуйста, введите корректный URL (начинается с http:// или https://)');
+            return;
+        }
+
+        // Register URL in media_library
+        const formData = new FormData();
+        formData.append('media_url', url);
+
+        fetch('../../processing/scenarios/registerMediaUrl.php', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                blockData.media_id = data.media_id;
+                blockData.media_url = data.storage_url;
+                blockData.media_type = data.media_type;
+                
+                renderMediaEditor(blockData);
+                saveAllBlocks();
+            } else {
+                alert('Ошибка регистрации URL: ' + data.message);
+            }
+        })
+        .catch(error => {
+            console.error('Error registering media URL:', error);
+            alert('Ошибка при регистрации URL');
+        });
     } else {
-        // Clear if empty
+        // Clear if empty - set to null explicitly
+        blockData.media_id = null;
+        blockData.media_url = null;
+        blockData.media_type = null;
+        
+        // Also delete to remove from JSON
         delete blockData.media_id;
         delete blockData.media_url;
         delete blockData.media_type;
+        
+        console.log('Media cleared for block', currentEditingBlockId, 'Block data:', blockData);
+        
+        renderMediaEditor(null);
+        saveAllBlocks();
     }
-    
-    renderMediaEditor(blockData);
-    saveAllBlocks();
 });
 
 // Обработчик для кнопки удаления медиа
