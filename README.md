@@ -197,6 +197,16 @@ $replaced = $objVariableManager->replaceVarsInText(
 - `botIndex.php`: Message rendering uses `replaceVarsInText()`
 - `trigger_checker.php`: Cron notifications support variables
 
+### Multimedia Support
+
+- Upload images, videos, audio, documents (up to 50MB)
+- Support for external URLs
+- Automatic file_id caching per bot for fast delivery
+- Smart fallback from cached file_id to URL if needed
+- Automatic cleanup of unused media (weekly cron)
+- Files stored in `/media/` directory, registered in `media_library` with clean URLs. Cache-busters added dynamically during send attempts to avoid Telegram's error caching.
+- Cleanup script removes orphaned files and unused entries.
+
 ### Module System
 
 Modules extend bot functionality through a plugin pattern.

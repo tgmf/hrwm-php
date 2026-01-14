@@ -25,57 +25,33 @@ class TGbot extends Base
      */
     private function apiRequest($method, $token, $data = [])
     {
-        // --- НАЧАЛО ИСПРАВЛЕНИЙ ---
-
-        // 1. Готовим URL и параметры для лога.
-        // Если в $data есть клавиатура, она может быть слишком большой для лога, сократим её.
         $log_data = $data;
         if (isset($log_data['reply_markup'])) {
-            $log_data['reply_markup'] = '...keyboard_data...'; // Сокращаем клавиатуру
+            $log_data['reply_markup'] = '...keyboard_data...';
         }
 
         $url = $this->apiUrl . $token . '/' . $method;
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
-    
-        // Check if we're sending media via URL (not file upload)
-        $has_url_media = false;
-        foreach (['photo', 'video', 'document', 'audio', 'animation', 'voice'] as $field) {
-            if (isset($data[$field]) && is_string($data[$field]) && strpos($data[$field], 'http') === 0) {
-                $has_url_media = true;
-                break;
-            }
-        }
-        
-        if ($has_url_media) {
-            // URL-based media - use http_build_query
-            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
-        } else {
-            // File uploads (CURLFile) or regular data - use array directly
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
-        }
-        
-        // Оставляем адекватные таймауты
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10); 
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
 
         $response_body = curl_exec($ch);
         
-        // 2. САМАЯ ВАЖНАЯ ЧАСТЬ: Проверяем и логируем ошибки cURL
         if ($response_body === false) {
             $curl_error_message = curl_error($ch);
             $curl_error_code = curl_errno($ch);
             
-            // Пишем критическую ошибку в основной лог
             logEvent("КРИТИЧЕСКАЯ ОШИБКА cURL при запросе к Telegram!", [
                 'curl_errno' => $curl_error_code,
                 'curl_error' => $curl_error_message,
                 'method' => $method
-            ], 'ERROR'); // Уровень ERROR, так как это критично
+            ], 'ERROR');
 
             curl_close($ch);
-            return null; // Возвращаем null, чтобы код выше понял, что произошла ошибка
+            return null;
         }
         curl_close($ch);
 
@@ -187,43 +163,7 @@ class TGbot extends Base
         ];
         // Вызываем наш универсальный метод apiRequest с методом 'sendSticker'
         return $this->apiRequest('sendSticker', $token, $data);
-    }	
-	
-    /**
-     * Отправляет фотографию.
-     *
-     * @param string $token Токен бота.
-     * @param int|string $chat_id ID чата для отправки.
-     * @param string $photo URL картинки или ее File ID.
-     * @param string|null $caption Подпись к фотографии (аналог текста в sendMessage).
-     * @param array|null $keyboard Клавиатура (inline или reply).
-     * @param array $options Дополнительные параметры (например, parse_mode).
-     * @return array|null Ответ от Telegram API.
-     */
-    public function sendPhoto($token, $chat_id, $photo, $caption = null, $keyboard = null, $options = [])
-    {
-        // Собираем базовый массив данных
-        $data = array_merge(
-            [
-                'chat_id' => $chat_id,
-                'photo'   => $photo,
-            ],
-            $options // Сначала добавляем доп. опции (parse_mode и т.д.)
-        );
-
-        // Добавляем подпись, если она есть
-        if ($caption !== null) {
-            $data['caption'] = $caption;
-        }
-
-        // Добавляем клавиатуру, если она есть
-        if ($keyboard) {
-            $data['reply_markup'] = json_encode($keyboard);
-        }
-
-        // Вызываем наш универсальный метод apiRequest
-        return $this->apiRequest('sendPhoto', $token, $data);
-    }	
+    }
 
     /**
      * Получает базовую информацию о самом боте.
@@ -286,8 +226,6 @@ class TGbot extends Base
     public function sendStepMessage($objData, $token, $chat_id, $id_bot, $step, $text, $keyboard, $is_callback, $last_message_id)
     {
         $has_media = !empty($step['media_id']);
-        
-        // Determine what the last message was
         $last_was_media = $this->wasLastMessageMedia($objData, $chat_id, $id_bot);
         
         // ====================================================================
@@ -296,19 +234,15 @@ class TGbot extends Base
         if (!$has_media) {
             if ($is_callback && $last_message_id) {
                 if ($last_was_media) {
-                    // Can't edit media → text, must delete and resend
                     $this->deleteMessage($token, $chat_id, $last_message_id);
                     $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
                 } else {
-                    // Text → text, can edit
                     $result = $this->editMessageText($token, $chat_id, $last_message_id, $text, $keyboard, ['parse_mode' => 'HTML']);
                 }
             } else {
-                // Fresh send
                 $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
             }
             
-            // Update tracking
             if ($result && isset($result['result']['message_id'])) {
                 $this->updateMessageTracking($objData, $chat_id, $id_bot, $result['result']['message_id'], false);
             }
@@ -320,70 +254,94 @@ class TGbot extends Base
         // SCENARIO 2: Message with media
         // ====================================================================
         
-        // Get media info and cached file_id
         $media = $this->getMediaInfo($objData, $step['media_id']);
         
         if (!$media) {
-            // Media not found, send as text only
             return $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
         }
         
         $cached = $this->getCachedFileId($objData, $step['media_id'], $id_bot);
-        
-        // Decide: use cached file_id or media_url
-        $media_source = $cached ? $cached['file_id'] : $media['storage_url'];
         $media_type = $media['media_type'];
+        $tried_with_cache = false;
         
-        if ($is_callback && $last_message_id) {
-            if ($last_was_media) {
-                // Media → media, can edit
-                $result = $this->editMessageMedia($token, $chat_id, $last_message_id, $media_type, $media_source, $text, $keyboard);
-            } else {
-                // Text → media, must delete and resend
-                $this->deleteMessage($token, $chat_id, $last_message_id);
-                $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
-            }
-        } else {
-            // Fresh send
-            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+        // Decide: use cached file_id or URL
+        $media_source = $cached ? $cached['file_id'] : $media['storage_url'];
+        $using_url = !$cached && strpos($media['storage_url'], 'http') === 0;
+        
+        // Add fresh cache-buster to URL
+        if ($using_url) {
+            $base_url = strtok($media['storage_url'], '?');
+            $media_source = $base_url . '?v=' . time() . '_' . bin2hex(random_bytes(3));
         }
         
-        // Cache file_id if we used URL (first time for this bot)
-        if (!$cached && $result) {
-            // DEBUG: Log what Telegram returned
-            logEvent('[TGbot] Post-send debug', [
-                'has_ok' => isset($result['ok']),
-                'ok_value' => $result['ok'] ?? null,
-                'has_result' => isset($result['result']),
-                'result_keys' => isset($result['result']) ? array_keys($result['result']) : [],
-                'expected_media_type' => $media_type,
-                'media_id' => $media['id']
-            ]);
-            
-            // Check if send was actually successful
-            if (isset($result['ok']) && $result['ok'] === true && isset($result['result'])) {
-                $file_id = $this->extractFileId($result['result'], $media_type);
-                
-                if ($file_id) {
-                    logEvent('[TGbot] Caching file_id', [
-                        'media_id' => $media['id'],
-                        'id_bot' => $id_bot,
-                        'file_id' => substr($file_id, 0, 20) . '...',
-                        'media_type' => $media_type
-                    ]);
-                    
-                    $this->cacheFileId($objData, $step['media_id'], $id_bot, $file_id);
-                } else {
-                    logEvent('[TGbot] Could not extract file_id', [
-                        'media_type' => $media_type,
-                        'result_keys' => array_keys($result['result']),
-                        'result_sample' => array_slice($result['result'], 0, 5, true)
-                    ], 'WARNING');
-                }
+        // Send or edit
+        if ($is_callback && $last_message_id) {
+            if ($last_was_media && $cached) {
+                $tried_with_cache = true;
+                $result = $this->editMessageMedia($token, $chat_id, $last_message_id, $media_type, $media_source, $text, $keyboard);
             } else {
-                logEvent('[TGbot] Send failed or invalid response', [
-                    'full_result' => $result
-                ], 'ERROR');
+                $this->deleteMessage($token, $chat_id, $last_message_id);
+                $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+                $tried_with_cache = (bool)$cached;
+            }
+        } else {
+            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+            $tried_with_cache = (bool)$cached;
+        }
+        
+        // ====================================================================
+        // AUTOMATIC FALLBACK: If file_id failed, retry with URL
+        // ====================================================================
+        if ($tried_with_cache && (!$result || !$result['ok'])) {
+            logEvent('[TGbot] Cached file_id failed, retrying with URL', [
+                'media_id' => $step['media_id'],
+                'id_bot' => $id_bot,
+                'error' => $result['description'] ?? 'Unknown'
+            ], 'WARNING');
+            
+            // Delete bad cache
+            $this->deleteCachedFileId($objData, $step['media_id'], $id_bot);
+            
+            // Prepare URL with cache-buster
+            $base_url = strtok($media['storage_url'], '?');
+            $media_source = $base_url . '?v=' . time() . '_' . bin2hex(random_bytes(3));
+            $using_url = true;
+            
+            // Retry: always delete and resend when falling back to URL
+            if ($is_callback && $last_message_id) {
+                $this->deleteMessage($token, $chat_id, $last_message_id);
+            }
+            
+            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
+            
+            // Reset tried_with_cache since we're now using URL
+            $tried_with_cache = false;
+        }
+        
+        // ====================================================================
+        // POST-SEND PROCESSING
+        // ====================================================================
+        
+        // Update storage_url with new cache-buster for next attempt
+        if ($using_url) {
+            $new_cache_buster = time() . '_' . bin2hex(random_bytes(3));
+            $new_storage_url = $base_url . '?v=' . $new_cache_buster;
+            
+            $sql = 'UPDATE media_library 
+                    SET storage_url = :new_url 
+                    WHERE id = :media_id';
+            $objData->Query($sql, [
+                'new_url' => $new_storage_url,
+                'media_id' => (int)$step['media_id']
+            ], 0, 0);
+        }
+        
+        // Cache file_id if send was successful and we used URL
+        if (!$tried_with_cache && $result && isset($result['ok']) && $result['ok'] === true && isset($result['result'])) {
+            $file_id = $this->extractFileId($result['result'], $media_type);
+            
+            if ($file_id) {
+                $this->cacheFileId($objData, $step['media_id'], $id_bot, $file_id);
             }
         }
         
@@ -432,12 +390,56 @@ class TGbot extends Base
                 return null;
         }
     }
+	
+    /**
+     * Отправляет фотографию.
+     *
+     * @param string $token Токен бота.
+     * @param int|string $chat_id ID чата для отправки.
+     * @param string $photo URL картинки или ее File ID.
+     * @param string|null $caption Подпись к фотографии (аналог текста в sendMessage).
+     * @param array|null $keyboard Клавиатура (inline или reply).
+     * @param array $options Дополнительные параметры (например, parse_mode).
+     * @return array|null Ответ от Telegram API.
+     */
+    public function sendPhoto($token, $chat_id, $photo, $caption = null, $keyboard = null, $options = [])
+    {
+        // Собираем базовый массив данных
+        $data = array_merge(
+            [
+                'chat_id' => $chat_id,
+                'photo'   => $photo,
+            ],
+            $options // Сначала добавляем доп. опции (parse_mode и т.д.)
+        );
+
+        // Добавляем подпись, если она есть
+        if ($caption !== null) {
+            $data['caption'] = $caption;
+        }
+
+        // Добавляем клавиатуру, если она есть
+        if ($keyboard) {
+            $data['reply_markup'] = json_encode($keyboard);
+        }
+
+        // Вызываем наш универсальный метод apiRequest
+        return $this->apiRequest('sendPhoto', $token, $data);
+    }
 
     /**
      * Send video message
      */
     public function sendVideo($token, $chat_id, $video, $caption = null, $keyboard = null, $options = [])
     {
+        logEvent('[TGbot] sendVideo called', [
+            'video_value' => substr($video, 0, 100),
+            'caption_length' => strlen($caption ?? ''),
+            'options' => $options,
+            'has_keyboard' => !empty($keyboard),
+            'keyboard_sample' => $keyboard ? substr(json_encode($keyboard), 0, 100) : null
+        ]);
+
         $data = array_merge(
             [
                 'chat_id' => $chat_id,
@@ -453,6 +455,13 @@ class TGbot extends Base
         if ($keyboard) {
             $data['reply_markup'] = json_encode($keyboard);
         }
+
+        logEvent('[TGbot] sendVideo request', [
+            'video_value' => substr($video, 0, 100),
+            'has_caption' => !empty($caption),
+            'options' => $options,
+            'reply_markup' => $data['reply_markup'] ?? null,
+        ]);
         
         return $this->apiRequest('sendVideo', $token, $data);
     }
@@ -573,12 +582,8 @@ class TGbot extends Base
         return $this->apiRequest('sendVideoNote', $token, $data);
     }
 
-    // ============================================================================
-    // MEDIA EDITING METHOD (REWRITTEN)
-    // ============================================================================
-
     /**
-     * Edit message media (COMPLETELY REWRITTEN for multimedia support)
+     * Edit message media
      * Works for media → media transitions
      */
     public function editMessageMedia($token, $chat_id, $message_id, $media_type, $media_source, $caption = null, $keyboard = null)
@@ -597,7 +602,7 @@ class TGbot extends Base
         $params = [
             'chat_id' => $chat_id,
             'message_id' => $message_id,
-            'media' => json_encode($media)
+            'media' => json_encode($media, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         ];
         
         if ($keyboard) {
@@ -672,6 +677,25 @@ class TGbot extends Base
             'media_id' => (int)$media_id,
             'id_bot' => (int)$id_bot,
             'file_id' => $file_id
+        ], 0, 0);
+    }
+
+    /**
+     * Delete cached file_id (used when file_id becomes invalid)
+     */
+    private function deleteCachedFileId($objData, $media_id, $id_bot)
+    {
+        if (empty($media_id) || empty($id_bot)) {
+            return false;
+        }
+        
+        $sql = 'DELETE FROM bot_media_cache 
+                WHERE media_id = :media_id 
+                AND id_bot = :id_bot';
+        
+        return $objData->Query($sql, [
+            'media_id' => (int)$media_id,
+            'id_bot' => (int)$id_bot
         ], 0, 0);
     }
 
@@ -763,7 +787,10 @@ class TGbot extends Base
      */
     public static function detectMediaType($mime_type)
     {
-        if (strpos($mime_type, 'image/') === 0 && $mime_type !== 'image/gif') {
+        if ($mime_type === 'image/gif') {
+            return 'animation';
+        }
+        if (strpos($mime_type, 'image/') === 0) {
             return 'photo';
         }
         if (strpos($mime_type, 'video/') === 0) {
@@ -771,9 +798,6 @@ class TGbot extends Base
         }
         if (strpos($mime_type, 'audio/') === 0) {
             return 'audio';
-        }
-        if ($mime_type === 'image/gif') {
-            return 'animation';
         }
         return 'document';
     }

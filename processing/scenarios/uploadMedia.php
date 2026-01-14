@@ -127,8 +127,8 @@ if (!move_uploaded_file($file['tmp_name'], $upload_path)) {
 	exit;
 }
 
-// Generate storage URL with cache-buster
-$storage_url = $config['multimedia']['media_storage_url'] . $filename . '?v=' . filemtime($upload_path);
+// Generate storage URL
+$storage_url = $config['multimedia']['media_storage_url'] . $filename;
 
 // ============================================================================
 // STEP 8: INSERT INTO DATABASE

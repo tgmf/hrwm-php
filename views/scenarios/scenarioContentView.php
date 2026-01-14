@@ -2528,7 +2528,7 @@ function renderMediaEditor(mediaUrlOrBlockData) {
     let mediaUrl = null;
     let mediaType = 'photo';
     let blockData = null;
-    document.getElementById('uploadStatus').textContent = '';
+    document.getElementById('uploadStatus').textContent = 'Максимальный размер файла: 50МБ. (как для загрузки, так и для URL)';
     
     if (typeof mediaUrlOrBlockData === 'string') {
         // Old style: just URL passed
