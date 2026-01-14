@@ -38,7 +38,23 @@ class TGbot extends Base
         $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+    
+        // Check if we're sending media via URL (not file upload)
+        $has_url_media = false;
+        foreach (['photo', 'video', 'document', 'audio', 'animation', 'voice'] as $field) {
+            if (isset($data[$field]) && is_string($data[$field]) && strpos($data[$field], 'http') === 0) {
+                $has_url_media = true;
+                break;
+            }
+        }
+        
+        if ($has_url_media) {
+            // URL-based media - use http_build_query
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+        } else {
+            // File uploads (CURLFile) or regular data - use array directly
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        }
         
         // Оставляем адекватные таймауты
         curl_setopt($ch, CURLOPT_TIMEOUT, 10); 
@@ -61,13 +77,9 @@ class TGbot extends Base
             curl_close($ch);
             return null; // Возвращаем null, чтобы код выше понял, что произошла ошибка
         }
-        
         curl_close($ch);
 
-
         return json_decode($response_body, true);
-        
-        // --- КОНЕЦ ИСПРАВЛЕНИЙ ---
     }
 
     // Установить Webhook
@@ -337,10 +349,41 @@ class TGbot extends Base
         }
         
         // Cache file_id if we used URL (first time for this bot)
-        if (!$cached && $result && isset($result['result'])) {
-            $file_id = $this->extractFileId($result['result'], $media_type);
-            if ($file_id) {
-                $this->cacheFileId($objData, $step['media_id'], $id_bot, $file_id);
+        if (!$cached && $result) {
+            // DEBUG: Log what Telegram returned
+            logEvent('[TGbot] Post-send debug', [
+                'has_ok' => isset($result['ok']),
+                'ok_value' => $result['ok'] ?? null,
+                'has_result' => isset($result['result']),
+                'result_keys' => isset($result['result']) ? array_keys($result['result']) : [],
+                'expected_media_type' => $media_type,
+                'media_id' => $media['id']
+            ]);
+            
+            // Check if send was actually successful
+            if (isset($result['ok']) && $result['ok'] === true && isset($result['result'])) {
+                $file_id = $this->extractFileId($result['result'], $media_type);
+                
+                if ($file_id) {
+                    logEvent('[TGbot] Caching file_id', [
+                        'media_id' => $media['id'],
+                        'id_bot' => $id_bot,
+                        'file_id' => substr($file_id, 0, 20) . '...',
+                        'media_type' => $media_type
+                    ]);
+                    
+                    $this->cacheFileId($objData, $step['media_id'], $id_bot, $file_id);
+                } else {
+                    logEvent('[TGbot] Could not extract file_id', [
+                        'media_type' => $media_type,
+                        'result_keys' => array_keys($result['result']),
+                        'result_sample' => array_slice($result['result'], 0, 5, true)
+                    ], 'WARNING');
+                }
+            } else {
+                logEvent('[TGbot] Send failed or invalid response', [
+                    'full_result' => $result
+                ], 'ERROR');
             }
         }
         
@@ -720,22 +763,18 @@ class TGbot extends Base
      */
     public static function detectMediaType($mime_type)
     {
-        if (strpos($mime_type, 'image/') === 0) {
-            if (strpos($mime_type, 'image/gif') === 0) {
-                return 'animation';
-            }
+        if (strpos($mime_type, 'image/') === 0 && $mime_type !== 'image/gif') {
             return 'photo';
         }
-        
         if (strpos($mime_type, 'video/') === 0) {
-            return 'video';
+            return 'video';  // Force video, not animation
         }
-        
         if (strpos($mime_type, 'audio/') === 0) {
             return 'audio';
         }
-        
-        // Default to document
+        if ($mime_type === 'image/gif') {
+            return 'animation';
+        }
         return 'document';
     }
 }
