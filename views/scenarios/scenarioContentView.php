@@ -1929,6 +1929,7 @@ function openSidebar(blockId) {
     document.getElementById('actionStackList').innerHTML = '';
     document.getElementById('editBlockConditions').innerHTML = '';
     document.getElementById('editBlockButtons').innerHTML = '';
+    document.getElementById('uploadStatus').textContent = '';
     
     const oldButtonGroup = document.getElementById('triggerButtonContainer');
     if (oldButtonGroup) {
@@ -2527,6 +2528,7 @@ function renderMediaEditor(mediaUrlOrBlockData) {
     let mediaUrl = null;
     let mediaType = 'photo';
     let blockData = null;
+    document.getElementById('uploadStatus').textContent = '';
     
     if (typeof mediaUrlOrBlockData === 'string') {
         // Old style: just URL passed
@@ -2586,7 +2588,7 @@ function renderMediaEditor(mediaUrlOrBlockData) {
             previewHtml = `
                 <div class="alert alert-info mb-2">
                     <audio controls class="w-100">
-                        <source src="${mediaUrl}">
+                        <source src="${mediaUrl}" type="audio/mpeg">
                         Ваш браузер не поддерживает аудио.
                     </audio>
                     <div class="text-muted small mt-2">🎵 ${filename}</div>
