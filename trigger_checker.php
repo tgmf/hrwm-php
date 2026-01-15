@@ -81,7 +81,6 @@ if (empty($stuck_users)) {
         $id_user = $user['id_user'];
 
         if (empty($user['id_scenario'])) {
-            //logEvent("Пропускаем пользователя: не указан id_scenario.", ['chat_id' => $chat_id], 'DEBUG');
             continue;
         }
 

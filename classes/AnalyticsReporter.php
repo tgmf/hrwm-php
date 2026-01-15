@@ -339,13 +339,7 @@ class AnalyticsReporter
      * @param int|null $thread_id Optional thread ID for forum supergroups
      */
     private function postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $text, $thread_id = null)
-    {
-        logEvent("[AnalyticsReporter] Looking for existing message", [
-            'group_chat_id' => $group_chat_id, 
-            'group_chat_id_type' => gettype($group_chat_id),
-            'message_type' => $message_type
-        ], 'DEBUG');
-        
+    {      
         $sql_find = "SELECT 
 						message_id 
 					FROM 
@@ -404,21 +398,13 @@ class AnalyticsReporter
         
         // Send new message with HTML formatting (either no message_id or update failed due to deleted message)
         if (!$message_id_to_edit) {
-            logEvent("[AnalyticsReporter] Creating new message", ['group_chat_id' => $group_chat_id, 'message_type' => $message_type], 'DEBUG');
 			$response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
 
 			if (isset($response['ok']) && $response['ok'] === true) {
                 $new_message_id = $response['result']['message_id'];
-                logEvent("[AnalyticsReporter] New message created, inserting to DB", [
-                    'message_id' => $new_message_id, 
-                    'group_chat_id' => $group_chat_id, 
-                    'message_type' => $message_type
-                ], 'DEBUG');
                 
                 $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)";
-                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
-                
-                logEvent("[AnalyticsReporter] DB insert result", ['insert_result' => $insert_result], 'DEBUG');
+                $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
             } else {
                 logEvent("[AnalyticsReporter] ERROR: Failed to send new message", ['response' => $response], 'ERROR');
             }
