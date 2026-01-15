@@ -29,7 +29,7 @@ try {
 
     // Publish to fsm_states
     $refresh_start = microtime(true);
-    $objScenario->refreshScenarioInDB($DataScenario, $id_user);
+    $objScenario->refreshScenarioInDB($DataScenario);
     $timing['refresh_db'] = microtime(true) - $refresh_start;
     $timing['total'] = microtime(true) - $start_time;
 

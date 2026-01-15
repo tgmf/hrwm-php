@@ -79,176 +79,227 @@ class Scenario extends Base
     }
 
     /**
-     * Сохраняет ВСЕ типы блоков, включая Триггер.
+     * Refreshes scenario data in the database
+     *
+     * @param mixed $DataScenario The scenario data to be refreshed/updated in the database
+     * 
+     * @return mixed Returns the result of the database refresh operation
+     * 
+     * @throws Exception May throw an exception if database operation fails
      */
-    public function refreshScenarioInDB($DataScenario, $id_user)
+    public function refreshScenarioInDB($DataScenario)
     {
-        // --- 1. ПОДГОТОВКА И ОЧИСТКА (без изменений) ---
+        // Validation
         if (empty($DataScenario[0]['id_scenario'])) {
             return;
         }
+        
         $id_scenario = $DataScenario[0]['id_scenario'];
         $json_scenario = $DataScenario[0]['json_scenario'];
         
-        $this->objDatabase->Query("DELETE FROM {$this->fsmStates} WHERE id_scenario = :id_scenario", array('id_scenario' => $id_scenario));
         $data = json_decode($json_scenario, true);
         if (empty($data['blocks']) || !is_array($data['blocks'])) {
             return;
         }
-        $blocks_map = array();
-        foreach ($data['blocks'] as $block) {
-            $blocks_map[$block['id']] = $block;
-        }
-        $stateKeyToDbIdMap = array();
-
-        // --- 2. ПЕРВЫЙ ПРОХОД: ВСТАВЛЯЕМ ВСЕ ШАГИ ---
-        $query_insert = "
-            INSERT INTO {$this->fsmStates}
-            (id_scenario, state_key, message_text, media_id, media_url, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
-            VALUES
-            (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
-
-        foreach ($data['blocks'] as $block) {
-
-            $params = array(
-                'id_scenario'     => $id_scenario,
-                'state_key'       => $block['id'],
-                'message_text'    => null,
-                'media_id'        => null,
-                'media_url'       => null,
-                'next_state'      => null,
-                'actions_json'    => null,
-                'type_text'       => null,
-                'conditions_json' => null,
-                'module_key'      => null,
-                'next_module_id'  => null,
-                'block_tags'      => isset($block['block_tags']) && !empty($block['block_tags']) ? json_encode($block['block_tags'], JSON_UNESCAPED_UNICODE) : null
+        
+        // Get PDO for transaction
+        $pdo = $this->objDatabase->getPDO();
+        
+        try {
+            // Start transaction
+            $pdo->beginTransaction();
+            
+            // DELETE existing states (now inside transaction)
+            $this->objDatabase->Query(
+                "DELETE FROM {$this->fsmStates} WHERE id_scenario = :id_scenario", 
+                ['id_scenario' => $id_scenario]
             );
+            
+            $stateKeyToDbIdMap = [];
 
-            switch ($block['type']) {
-                case 'router':
-                    $params['type_text'] = 'router';
-                    $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null;
-                    $params['conditions_json'] = isset($block['conditions']) ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) : null;
-                    $actions_array_router = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
+            // FIRST PASS: Insert all blocks
+            $query_insert = "
+                INSERT INTO {$this->fsmStates}
+                (id_scenario, state_key, message_text, media_id, media_url, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
+                VALUES
+                (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
 
-                    // Convert empty params arrays to objects before encoding
-                    foreach ($actions_array_router as &$action) {
-                        if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
-                            $action['params'] = new stdClass(); // Will encode as {}
+            foreach ($data['blocks'] as $block) {
+                $params = [
+                    'id_scenario'     => $id_scenario,
+                    'state_key'       => $block['id'],
+                    'message_text'    => null,
+                    'media_id'        => null,
+                    'media_url'       => null,
+                    'next_state'      => null,
+                    'actions_json'    => null,
+                    'type_text'       => null,
+                    'conditions_json' => null,
+                    'module_key'      => null,
+                    'next_module_id'  => null,
+                    'block_tags'      => isset($block['block_tags']) && !empty($block['block_tags']) 
+                        ? json_encode($block['block_tags'], JSON_UNESCAPED_UNICODE) 
+                        : null
+                ];
+
+                switch ($block['type']) {
+                    case 'router':
+                        $params['type_text'] = 'router';
+                        $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null;
+                        $params['conditions_json'] = isset($block['conditions']) 
+                            ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) 
+                            : null;
+                        
+                        $actions_array = isset($block['actions']) && is_array($block['actions']) 
+                            ? $block['actions'] 
+                            : [];
+                        
+                        // Convert empty params arrays to objects for JSON encoding
+                        foreach ($actions_array as &$action) {
+                            if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                                $action['params'] = new stdClass();
+                            }
                         }
-                    }
-                    unset($action); // Break reference
+                        unset($action);
+                        
+                        $params['actions_json'] = !empty($actions_array) 
+                            ? json_encode($actions_array, JSON_UNESCAPED_UNICODE) 
+                            : null;
+                        break;
 
-                    $params['actions_json'] = json_encode($actions_array_router, JSON_UNESCAPED_UNICODE);
-                    break;
-
-                case 'trigger':
-                    $params['type_text'] = 'trigger'; // Указываем правильный тип
-                    $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null; // Выход по умолчанию
-                    $params['conditions_json'] = isset($block['conditions']) ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) : null; // Условия
-                    $actions_array_trigger = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
-
-                    // Convert empty params arrays to objects before encoding
-                    foreach ($actions_array_trigger as &$action) {
-                        if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
-                            $action['params'] = new stdClass(); // Will encode as {}
+                    case 'trigger':
+                        $params['type_text'] = 'trigger';
+                        $params['next_state'] = isset($block['target_else']) ? $block['target_else'] : null;
+                        $params['conditions_json'] = isset($block['conditions']) 
+                            ? json_encode($block['conditions'], JSON_UNESCAPED_UNICODE) 
+                            : null;
+                        
+                        $actions_array = isset($block['actions']) && is_array($block['actions']) 
+                            ? $block['actions'] 
+                            : [];
+                        
+                        foreach ($actions_array as &$action) {
+                            if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                                $action['params'] = new stdClass();
+                            }
                         }
-                    }
-                    unset($action); // Break reference
+                        unset($action);
+                        
+                        $params['actions_json'] = !empty($actions_array) 
+                            ? json_encode($actions_array, JSON_UNESCAPED_UNICODE) 
+                            : null;
+                        break;
 
-                    $params['actions_json'] = json_encode($actions_array_trigger, JSON_UNESCAPED_UNICODE); // Действия
-                    break;
+                    case 'module':
+                        $params['type_text'] = 'module';
+                        $params['module_key'] = isset($block['moduleType']) ? $block['moduleType'] : null;
+                        $params['next_module_id'] = isset($block['moduleId']) ? $block['moduleId'] : null;
+                        $params['next_state'] = isset($block['target']) ? $block['target'] : null;
+                        break;
 
-                case 'module':
-                    $params['type_text'] = 'module';
-                    if (isset($block['target'])) {
-                        $params['next_state'] = $block['target'];
-                    }
-                    $params['module_key'] = isset($block['moduleType']) ? $block['moduleType'] : null;
-                    $params['next_module_id'] = isset($block['moduleId']) ? $block['moduleId'] : null;
-                    break;
-
-                default: // 'scenario'
-                    $params['type_text'] = 'scenario';
-                    $params['message_text'] = isset($block['text']) ? $block['text'] : '';
-                    $params['media_id'] = isset($block['media_id']) && !empty($block['media_id']) ? $block['media_id'] : null;
-                    $params['media_url'] = isset($block['media_url']) && !empty($block['media_url']) ? $block['media_url'] : null; 
-                    if (empty($block['buttons']) && isset($block['target'])) {
-                        $params['next_state'] = $block['target'];
-                    }
-                    $actions_array = isset($block['actions']) && is_array($block['actions']) ? $block['actions'] : array();
-
-                    // Convert empty params arrays to objects before encoding
-                    foreach ($actions_array as &$action) {
-                        if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
-                            $action['params'] = new stdClass(); // Will encode as {}
+                    case 'scenario':
+                    default:
+                        $params['type_text'] = 'scenario';
+                        $params['message_text'] = isset($block['text']) ? $block['text'] : '';
+                        $params['media_id'] = isset($block['media_id']) && !empty($block['media_id']) 
+                            ? $block['media_id'] 
+                            : null;
+                        $params['media_url'] = isset($block['media_url']) && !empty($block['media_url']) 
+                            ? $block['media_url'] 
+                            : null;
+                        
+                        // Set next_state only if no buttons defined
+                        if (empty($block['buttons']) && isset($block['target'])) {
+                            $params['next_state'] = $block['target'];
                         }
-                    }
-                    unset($action); // Break reference
+                        
+                        $actions_array = isset($block['actions']) && is_array($block['actions']) 
+                            ? $block['actions'] 
+                            : [];
+                        
+                        foreach ($actions_array as &$action) {
+                            if (isset($action['params']) && is_array($action['params']) && empty($action['params'])) {
+                                $action['params'] = new stdClass();
+                            }
+                        }
+                        unset($action);
+                        
+                        $params['actions_json'] = !empty($actions_array) 
+                            ? json_encode($actions_array, JSON_UNESCAPED_UNICODE) 
+                            : null;
+                        break;
+                }
 
-                    $params['actions_json'] = json_encode($actions_array, JSON_UNESCAPED_UNICODE);
-                    break;
+                $this->objDatabase->Query($query_insert, $params, 0, 0);
+                $newDbId = $pdo->lastInsertId();
+                $stateKeyToDbIdMap[$block['id']] = $newDbId;
             }
 
-            $this->objDatabase->Query($query_insert, $params, 0, 0);
-            $newDbId = $this->objDatabase->getPDO()->lastInsertId();
-            $stateKeyToDbIdMap[$block['id']] = $newDbId;
-        }
+            // SECOND PASS: Generate keyboards (only for scenario blocks with buttons)
+            foreach ($data['blocks'] as $block) {
+                // Skip if no buttons, or if router/trigger/module
+                if (empty($block['buttons']) || !is_array($block['buttons']) || $block['type'] !== 'scenario') {
+                    continue;
+                }
 
-        // --- 3. ВТОРОЙ ПРОХОД: ГЕНЕРИРУЕМ КЛАВИАТУРЫ (без изменений) ---
-        foreach ($data['blocks'] as $block) {
-            if (empty($block['buttons']) || !is_array($block['buttons']) || $block['type'] === 'router' || $block['type'] === 'trigger') { // Добавили проверку на триггер
-                continue;
-            }
+                $inline_keyboard = [];
+                $state_key_source = $block['id'];
 
-            $inline_keyboard = array();
-            $state_key_source = $block['id'];
+                foreach ($block['buttons'] as $button_row_data) {
+                    $button_row = [];
+                    
+                    foreach ($button_row_data as $button_data) {
+                        $button_callback_data = isset($button_data['callback_data']) ? $button_data['callback_data'] : '';
+                        $event_part = "Sc:{$id_scenario}:{$state_key_source}:{$button_callback_data}";
 
-            foreach ($block['buttons'] as $button_row_data) {
-                $button_row = array();
-                foreach ($button_row_data as $button_data) {
+                        $points = isset($button_data['points']) ? (int)$button_data['points'] : 0;
+                        $db_id = isset($stateKeyToDbIdMap[$state_key_source]) ? $stateKeyToDbIdMap[$state_key_source] : 0;
+                        $params_part = http_build_query(['b' => $db_id, 's' => $points]);
+                        
+                        $navigation_part = '';
+                        $target_id = isset($button_data['target']) ? $button_data['target'] : null;
+                        if ($target_id !== null) {
+                            $navigation_part = "Sc:{$id_scenario}:{$target_id}";
+                        }
 
-                    $button_callback_data = isset($button_data['callback_data']) ? $button_data['callback_data'] : '';
-                    $event_part = "Sc:{$id_scenario}:{$state_key_source}:{$button_callback_data}";
+                        $final_callback_data = "{$event_part}|{$params_part}|{$navigation_part}";
 
-                    $points = isset($button_data['points']) ? (int)$button_data['points'] : 0;
-
-                    $db_id = isset($stateKeyToDbIdMap[$state_key_source]) ? $stateKeyToDbIdMap[$state_key_source] : 0;
-                    $params_part = http_build_query(array('b' => $db_id, 's' => $points));
-
-                    $navigation_part = "";
-                    $target_id = isset($button_data['target']) ? $button_data['target'] : null;
-
-                    if ($target_id !== null) {
-                        $navigation_part = "Sc:{$id_scenario}:{$target_id}";
+                        $clean_button = [
+                            'text' => isset($button_data['text']) ? $button_data['text'] : '',
+                            'callback_data' => $final_callback_data
+                        ];
+                        $button_row[] = $clean_button;
                     }
+                    
+                    if (!empty($button_row)) {
+                        $inline_keyboard[] = $button_row;
+                    }
+                }
 
-                    $final_callback_data = "{$event_part}|{$params_part}|{$navigation_part}";
+                $keyboard_json = json_encode(['inline_keyboard' => $inline_keyboard], JSON_UNESCAPED_UNICODE);
 
-                    $clean_button = array(
-                        "text" => isset($button_data['text']) ? $button_data['text'] : '',
-                        "callback_data" => $final_callback_data
+                $db_id_to_update = isset($stateKeyToDbIdMap[$state_key_source]) 
+                    ? $stateKeyToDbIdMap[$state_key_source] 
+                    : 0;
+                    
+                if ($db_id_to_update) {
+                    $this->objDatabase->Query(
+                        "UPDATE {$this->fsmStates} SET keyboard_json = :keyboard_json WHERE id_state = :id_state",
+                        [
+                            'keyboard_json' => $keyboard_json,
+                            'id_state' => $db_id_to_update
+                        ]
                     );
-                    $button_row[] = $clean_button;
-                }
-                if (!empty($button_row)) {
-                    $inline_keyboard[] = $button_row;
                 }
             }
-
-            $keyboard_json = json_encode(array("inline_keyboard" => $inline_keyboard), JSON_UNESCAPED_UNICODE);
-
-            $db_id_to_update = isset($stateKeyToDbIdMap[$state_key_source]) ? $stateKeyToDbIdMap[$state_key_source] : 0;
-            if ($db_id_to_update) {
-                $this->objDatabase->Query(
-                    "UPDATE {$this->fsmStates} SET keyboard_json = :keyboard_json WHERE id_state = :id_state",
-                    array(
-                        'keyboard_json' => $keyboard_json,
-                        'id_state' => $db_id_to_update
-                    )
-                );
-            }
+            
+            // Commit transaction
+            $pdo->commit();
+            
+        } catch (Exception $e) {
+            // Rollback on any error
+            $pdo->rollBack();
+            throw $e;
         }
     }
 
