@@ -306,6 +306,7 @@ let isBoxSelecting = false;
 let boxSelectStartX = 0;
 let boxSelectStartY = 0;
 let selectedBlocks = new Set(); // Store selected block IDs
+let uploadInProgress = false; // Flag to prevent scenario save during upload
 const availableModules = <?php echo $modules_data_json; ?>;
 // Кодируем PHP-массив с расписаниями в безопасный JSON и передаем его в JS-переменную
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
@@ -327,10 +328,12 @@ function escapeHtml(text) {
 // ===========================================================
 
 // Сохранение всех блоков (отправка на сервер для временного сохранения)
-function saveAllBlocks() { 
+function saveAllBlocks() {
+    if (uploadInProgress) return; // Prevent saving while upload is in progress
     if (window.saveTimeout) clearTimeout(window.saveTimeout); 
     
     window.saveTimeout = setTimeout(() => { 
+        const saveStart = performance.now();
         // 1. Создаем объект, который будем отправлять.
         // Он сразу содержит все нужные нам ключи верхнего уровня.
         const dataToSend = {
@@ -371,7 +374,7 @@ function saveAllBlocks() {
             body: JSON.stringify(dataToSend) // <<<< ИСПОЛЬЗУЕМ dataToSend
         })
         .then(response => {
-            // >>>>> ДОБАВЛЯЕМ ОБРАБОТКУ ОШИБКИ КОНФЛИКТА <<<<<
+            // >>>>> Обработка конфликта сессий <<<<<
             if (response.status === 409) { // 409 Conflict
                 alert("Ошибка сохранения! Сценарий, возможно, открыт в другой вкладке или кем-то еще. Чтобы избежать потери данных, обновите эту страницу.");
                 if(window.saveTimeout) clearTimeout(window.saveTimeout); // Останавливаем дальнейшие автосохранения
@@ -380,7 +383,12 @@ function saveAllBlocks() {
             return response.json();
         })
         .then(data => {
-            console.log('Scenario saved:', data);
+            const saveEnd = performance.now();
+            console.log('=== AUTOSAVE METRICS ===');
+            console.log('Block count:', blocks.length);
+            console.log('Client time:', (saveEnd - saveStart).toFixed(3) + 'ms');
+            console.log('Status:', data.status || 'N/A');
+            console.log('=======================');
         })
         .catch(err => console.error("Ошибка сохранения:", err)); 
     }, 1000);
@@ -2736,6 +2744,7 @@ document.getElementById('uploadMediaInput').addEventListener('change', function(
 
     const statusDiv = document.getElementById('uploadStatus');
     statusDiv.textContent = 'Загрузка...';
+    uploadInProgress = true; 
 
     const formData = new FormData();
     formData.append('mediaFile', file);  // Changed from 'photoFile'
@@ -2757,6 +2766,7 @@ document.getElementById('uploadMediaInput').addEventListener('change', function(
                 blockData.media_type = data.media_type;
                 
                 renderMediaEditor(blockData);  // This will still work for previews
+                uploadInProgress = false;
                 saveAllBlocks();
             }
             
