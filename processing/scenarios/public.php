@@ -1,60 +1,52 @@
 <?php
 header('Content-Type: application/json');
-//header('Content-Type: text/html; charset=utf-8');  
-// public.php
-// echo 'public.php'.'<br>';
-// https://helpseller.ru/__HR/processing/scenarios/public.php
+// /processing/scenarios/public.php
 
-// Подключение конфигурации и классов
-$config = require(__DIR__ . '/../../config.php');
-require_once(__DIR__ . '/../../classes/requireClasses.php');
-      
-// открываем сессию
-$objSession->startSession();
-// проверям пользователя в сессии 
-$objSession->checkUserInSession($_SESSION['login']);
-	 
-$id_user = $_SESSION['id_user'];
-// echo 'id_user '.$id_user.'<br>';
+$start_time = microtime(true);
 
-// Передаём соединение с БД в объект objBots
-$objScenarios->getObjDatabase($objData);
-$objScenario->getObjDatabase($objData);
-//var_dump( $objScenario);
+try {
+    // Load config and classes
+    $config = require(__DIR__ . '/../../config.php');
+    require_once(__DIR__ . '/../../classes/requireClasses.php');
 
-// получаем массив JSON в котором хранится сохраненный сценарий чтобы передать его в refreshScenarioInDB
-$DataScenario = $objScenarios->getAllScenarioByIdUserByActiveScenario(
-			$id_user	// id_user
-	);
+    // Session validation
+    $objSession->startSession();
+    $objSession->checkUserInSession($_SESSION['login']);
+    $id_user = $_SESSION['id_user'];
 
-//print_r($DataScenario);	
+    // Initialize database connections
+    $objScenarios->getObjDatabase($objData);
+    $objScenario->getObjDatabase($objData);
 
+    // Fetch active scenario
+    $fetch_start = microtime(true);
+    $DataScenario = $objScenarios->getAllScenarioByIdUserByActiveScenario($id_user);
+    $timing['fetch_scenario'] = microtime(true) - $fetch_start;
 
-//положить обновить удалить и заново положить сценарий в бд в таблицу fsm_states
-$objScenario->refreshScenarioInDB(
-		$DataScenario,	// Data сценария 
-		$id_user 		// id_user
-);
+    if (empty($DataScenario)) {
+        throw new Exception('No active scenario found');
+    }
 
+    // Publish to fsm_states
+    $refresh_start = microtime(true);
+    $objScenario->refreshScenarioInDB($DataScenario, $id_user);
+    $timing['refresh_db'] = microtime(true) - $refresh_start;
+    $timing['total'] = microtime(true) - $start_time;
 
+    // Extract block count for metrics
+    $json_data = json_decode($DataScenario[0]['json_scenario'], true);
+    $block_count = isset($json_data['blocks']) ? count($json_data['blocks']) : 0;
 
-// если все ок то 
-$status = 1;
-	
-// ... ваша логика ...
-if( $status == 1 ) 
-{
-    // Успех передается внутри JSON
     echo json_encode([
         'status' => 'success',
-        'message' => 'Сценарий успешно опубликован!'
+        'message' => 'Сценарий Опубликован!',
+        'timing' => $timing,
+        'block_count' => $block_count
     ]);
-} 
-if( $status != 1 ) 
-{
-    // Ошибка передается внутри JSON
-     echo json_encode([
+
+} catch (Exception $e) {
+    echo json_encode([
         'status' => 'error',
-        'message' => 'Произошла ошибка при записи в базу данных.'
+        'message' => $e->getMessage()
     ]);
-}	
+}

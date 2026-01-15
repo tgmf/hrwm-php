@@ -395,7 +395,6 @@ function publishScenario() {
     publishButton.disabled = true; 
     publishButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i>Публикация...`; 
     
-    // --- НОВАЯ ЛОГИКА: также не требует type_text ---
     const blocksToPublish = JSON.parse(JSON.stringify(blocks)); 
     fetch('../../processing/scenarios/public.php', { 
         method: 'POST', 
@@ -404,10 +403,18 @@ function publishScenario() {
     })
     .then(response => { if (!response.ok) { throw new Error(`Сетевая ошибка: ${response.status} ${response.statusText}`); } return response.json(); })
     .then(data => { 
+        // Log metrics
+        console.log('=== PUBLISH METRICS ===');
+        console.log('Block count:', data.block_count || 'N/A');
+        console.log('Fetch scenario:', data.timing?.fetch_scenario?.toFixed(3) + 's' || 'N/A');
+        console.log('Refresh DB:', data.timing?.refresh_db?.toFixed(3) + 's' || 'N/A');
+        console.log('Total:', data.timing?.total?.toFixed(3) + 's' || 'N/A');
+        console.log('======================');
+        
         if (data.status === 'success') { 
             publishButton.classList.remove('btn-secondary'); 
             publishButton.classList.add('btn-success'); 
-            publishButton.innerHTML = `<i class="fa-solid fa-check me-2"></i>Опубликовано!`; 
+            publishButton.innerHTML = `<i class="fa-solid fa-check me-2"></i>${data.message}`; 
         } else { 
             throw new Error(data.message || 'Произошла неизвестная ошибка на сервере'); 
         } 
@@ -416,13 +423,13 @@ function publishScenario() {
         console.error('Ошибка публикации:', error.message); 
         publishButton.classList.remove('btn-secondary'); 
         publishButton.classList.add('btn-danger'); 
-        publishButton.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>Ошибка!`; 
+        publishButton.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>${error.message}`; 
     })
     .finally(() => { 
         setTimeout(() => { 
             publishButton.disabled = false; 
             publishButton.classList.remove('btn-secondary', 'btn-danger'); 
-            publishButton.classList.add('btn-success'); 
+            publishButton.classList.add('btn-primary'); 
             publishButton.innerHTML = `<i class="fa-solid fa-paper-plane me-2"></i>Опубликовать`; 
         }, 2000); 
     }); 
