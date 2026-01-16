@@ -2,8 +2,6 @@
 header('Content-Type: application/json');
 // /processing/scenarios/public.php
 
-$start_time = microtime(true);
-
 try {
     // Load config and classes
     $config = require(__DIR__ . '/../../config.php');
@@ -19,19 +17,14 @@ try {
     $objScenario->getObjDatabase($objData);
 
     // Fetch active scenario
-    $fetch_start = microtime(true);
     $DataScenario = $objScenarios->getAllScenarioByIdUserByActiveScenario($id_user);
-    $timing['fetch_scenario'] = microtime(true) - $fetch_start;
 
     if (empty($DataScenario)) {
         throw new Exception('No active scenario found');
     }
 
     // Publish to fsm_states
-    $refresh_start = microtime(true);
     $objScenario->refreshScenarioInDB($DataScenario);
-    $timing['refresh_db'] = microtime(true) - $refresh_start;
-    $timing['total'] = microtime(true) - $start_time;
 
     // Extract block count for metrics
     $json_data = json_decode($DataScenario[0]['json_scenario'], true);
@@ -39,8 +32,7 @@ try {
 
     echo json_encode([
         'status' => 'success',
-        'message' => 'Сценарий Опубликован!',
-        'timing' => $timing,
+        'message' => 'Сценарий опубликован!',
         'block_count' => $block_count
     ]);
 

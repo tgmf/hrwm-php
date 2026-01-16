@@ -1,5 +1,5 @@
 <?php
-// scenarioProc.php
+// /processing/scenarios/scenarioProc.php
 
 // Начинаем с установки правильного заголовка для ответа
 header('Content-Type: application/json; charset=utf-8'); 

@@ -383,10 +383,8 @@ function saveAllBlocks() {
             return response.json();
         })
         .then(data => {
-            const saveEnd = performance.now();
-            console.log('=== AUTOSAVE METRICS ===');
+            console.log('=== AUTOSAVE STATUS ===');
             console.log('Block count:', blocks.length);
-            console.log('Client time:', (saveEnd - saveStart).toFixed(3) + 'ms');
             console.log('Status:', data.status || 'N/A');
             console.log('=======================');
         })
@@ -394,14 +392,12 @@ function saveAllBlocks() {
     }, 1000);
 }
 
-
-
 // Публикация сценария (отправка на сервер для финальной обработки и записи в БД)
-function publishScenario() { 
-    const publishButton = document.getElementById('publish-btn'); 
-    if (!publishButton || publishButton.disabled) return; 
-    publishButton.disabled = true; 
-    publishButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i>Публикация...`; 
+function publishScenario() {
+    const publishButton = document.getElementById('publish-btn');
+    if (!publishButton || publishButton.disabled) return;
+    publishButton.disabled = true;
+    publishButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i>Публикация...`;
     
     const blocksToPublish = JSON.parse(JSON.stringify(blocks)); 
     fetch('../../processing/scenarios/public.php', { 
@@ -412,11 +408,9 @@ function publishScenario() {
     .then(response => { if (!response.ok) { throw new Error(`Сетевая ошибка: ${response.status} ${response.statusText}`); } return response.json(); })
     .then(data => { 
         // Log metrics
-        console.log('=== PUBLISH METRICS ===');
+        console.log('=== PUBLISH STATUS ===');
         console.log('Block count:', data.block_count || 'N/A');
-        console.log('Fetch scenario:', data.timing?.fetch_scenario?.toFixed(3) + 's' || 'N/A');
-        console.log('Refresh DB:', data.timing?.refresh_db?.toFixed(3) + 's' || 'N/A');
-        console.log('Total:', data.timing?.total?.toFixed(3) + 's' || 'N/A');
+        console.log('Status:', data.status || 'N/A');
         console.log('======================');
         
         if (data.status === 'success') { 
