@@ -47,6 +47,10 @@ $objVariableManager->getObjDatabase($objData);
 $chat_id = 'CRON_RELATIVE';
 logEvent("Начало проверки 'залипших' пользователей.");
 
+// Rate limiting for Telegram API (25 messages per second)
+$rate_limit = 25;
+$delay_microseconds = 1000000 / $rate_limit; // 40,000 microseconds
+
 $now_time = date('Y-m-d H:i:s');
 $sql = "SELECT 
             fsm.chat_id, 
@@ -357,6 +361,9 @@ if (empty($stuck_users)) {
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
+
+                // Rate limiting - comply with Telegram API limits
+                usleep($delay_microseconds);
 
                 if ($sent_message && isset($sent_message['result']['message_id'])) {
                     $new_notification_id = $sent_message['result']['message_id'];
