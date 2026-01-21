@@ -42,7 +42,7 @@ print '
 
 textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; resize: vertical; border: 1px solid #cfd8dc; border-radius: 6px; font-size: 14px; font-family: inherit; background: #fefefe; }
 .offcanvas-body textarea { height: auto; min-height: 60px; }
-.delete-btn {
+.delete-block-btn {
     position: absolute; /* Абсолютное позиционирование */
     top: -5px;          /* Немного выше верхнего края */
     right: -5px;        /* Немного правее правого края */
@@ -64,7 +64,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     transition: all 0.2s ease;
 }
 
-.delete-btn:hover {
+.delete-block-btn:hover {
     background-color: #e63946; /* Красный при наведении */
     color: white;
     border-color: #e63946;

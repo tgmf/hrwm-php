@@ -1309,7 +1309,7 @@ function addBlockToDOM(blockData) {
 
     let innerHTML = '';
     const deleteButtonHtml = blockData.id !== 'start' ?
-        `<button class="delete-btn" title="Удалить блок"><i class="fa-solid fa-times"></i></button>` :
+        `<button class="delete-block-btn" title="Удалить блок"><i class="fa-solid fa-times"></i></button>` :
         '';
 
     switch (blockData.type) {
@@ -1476,10 +1476,10 @@ function addBlockToDOM(blockData) {
         }
     });
 
-    const deleteBtn = blockEl.querySelector('.delete-btn');
-    if (deleteBtn) {
-        deleteBtn.onmousedown = (e) => e.stopPropagation();
-        deleteBtn.onclick = (e) => {
+    const deleteBlockBtn = blockEl.querySelector('.delete-block-btn');
+    if (deleteBlockBtn) {
+        deleteBlockBtn.onmousedown = (e) => e.stopPropagation();
+        deleteBlockBtn.onclick = (e) => {
             e.stopPropagation();
             if (confirm(`Вы уверены, что хотите удалить блок ID: ${blockData.id}?`)) {
                 deleteBlock(blockData.id);
@@ -1495,11 +1495,10 @@ function addBlockToDOM(blockData) {
         });
     }
 
-    // ▼▼▼ ВОТ ИСПРАВЛЕННАЯ СТРОКА ▼▼▼
     const moduleContent = blockEl.querySelector('.module-content, .router-content, .trigger-content');
     if (moduleContent) {
         moduleContent.addEventListener('click', function(e) {
-            const isInteractive = e.target.closest('.delete-btn, .router-port-handle');
+            const isInteractive = e.target.closest('.delete-block-btn, .router-port-handle');
             if (!isInteractive) {
                 openSidebar(blockData.id);
             }
@@ -1564,7 +1563,7 @@ function addBlockToDOM(blockData) {
             }
 
             // Don't trigger if clicking interactive elements OR elements that open sidebar
-            if (e.target.closest('.delete-btn, .router-port-handle, textarea, .bot-button, input, select, button, .module-content, .router-content, .trigger-content')) {
+            if (e.target.closest('.delete-block-btn, .router-port-handle, textarea, .bot-button, input, select, button, .module-content, .router-content, .trigger-content')) {
                 return;
             }
 
@@ -2422,7 +2421,7 @@ function renderSidebarRouter() {
         const valueInput = group.querySelector('.value-input');
         const conditionFrom = group.querySelector('.condition-from');
         const conditionTo = group.querySelector('.condition-to');
-        const deleteBtn = group.querySelector('.delete-condition-btn');
+        const deleteConditionBtn = group.querySelector('.delete-condition-btn');
 
         // Operator change: rebuild UI and update data
         if (operatorSelect) {
@@ -2482,8 +2481,8 @@ function renderSidebarRouter() {
         }
 
         // Delete button
-        if (deleteBtn) {
-            deleteBtn.onclick = function() {
+        if (deleteConditionBtn) {
+            deleteConditionBtn.onclick = function() {
                 blockData.conditions.splice(index, 1);
                 renderSidebarRouter();
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
@@ -3085,11 +3084,11 @@ function renderSidebarButtons() {
             saveAllBlocks();
         };
         
-        const deleteBtn = document.createElement('button');
-        deleteBtn.className = 'btn btn-outline-danger';
-        deleteBtn.innerHTML = '<i class="fa-solid fa-times"></i>';
-        deleteBtn.title = 'Удалить кнопку';
-        deleteBtn.onclick = () => {
+        const deleteButtonBtn = document.createElement('button');
+        deleteButtonBtn.className = 'btn btn-outline-danger';
+        deleteButtonBtn.innerHTML = '<i class="fa-solid fa-times"></i>';
+        deleteButtonBtn.title = 'Удалить кнопку';
+        deleteButtonBtn.onclick = () => {
             const allButtons = blockData.buttons.flat();
             const indexToRemove = allButtons.findIndex(btn => btn.uuid === btnData.uuid);
             
@@ -3103,6 +3102,13 @@ function renderSidebarButtons() {
                 if (wasStartingRow && indexToRemove < allButtons.length) {
                     allButtons[indexToRemove].starts_new_row = true;
                 }
+        
+                // Write flat array back as temporary structure
+                if (allButtons.length === 0) {
+                    blockData.buttons = [];
+                } else {
+                    blockData.buttons = [allButtons]; // Wrap in single row temporarily
+                }
                 
                 rebuildButtonLayout(blockData);
             }
@@ -3112,7 +3118,7 @@ function renderSidebarButtons() {
         group.appendChild(textInput);
         group.appendChild(pointsLabel);
         group.appendChild(pointsInput);
-        group.appendChild(deleteBtn);
+        group.appendChild(deleteButtonBtn);
         container.appendChild(group);
         
         // WARNING MESSAGE: Show after 8th button in a row
@@ -3207,8 +3213,11 @@ document.getElementById('addSidebarButton').onclick = function() {
     if (currentEditingBlockId === null) return;
     const blockData = blocks.find(b => b.id == currentEditingBlockId);
     if (!blockData) return;
+    
+    if (!blockData.buttons) {
+        blockData.buttons = [];
+    }
 
-    const flatButtons = blockData.buttons.flat();
     const newBtn = {
         uuid: 'btn_' + Date.now() + Math.random(),
         text: 'Новый ответ',
@@ -3217,7 +3226,10 @@ document.getElementById('addSidebarButton').onclick = function() {
         points: 0,
         starts_new_row: true 
     };
+
+    const flatButtons = blockData.buttons.flat();
     flatButtons.push(newBtn);
+    blockData.buttons = [flatButtons];
     rebuildButtonLayout(blockData);
 };
 
