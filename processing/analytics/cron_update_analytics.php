@@ -22,15 +22,16 @@ register_shutdown_function(function () {
     }
 });
 
-// https://tgbot.tech/processing/analytics/cron_update_analytics.php
+// /processing/analytics/cron_update_analytics.php
 // Этот файл запускается по расписанию (крон) для обновления ОТЧЕТОВ ПО АНАЛИТИКЕ
 
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
 
-// Ротация лога перед началом работы
+// Ротация логов перед началом работы
 rotateLogIfNeeded(__DIR__ . '/analytics_cron_log.txt', 1, 10);
+rotateLogIfNeeded(__DIR__ . '/fatal_error_log.txt', 1, 10);
 
 // Функция для логирования
 function analytics_cron_log($message) {
@@ -89,16 +90,11 @@ try {
         }
 
         // 5. Вызываем главный метод из AnalyticsReporter
-        analytics_cron_log("Обработка группы {$group_id} с ботом {$id_bot}");
-
-		//echo 'token: '.$token.'<br>';		
-		// echo 'group_id: '.$group_id.'<br>';
-		// echo 'id_bot: '.$id_bot.'<br>';
-		// echo 'id_user: '.$id_user.'<br><br>';		
+        analytics_cron_log("Обработка группы {$group_id} с ботом {$id_bot}");		
 		
         $reporter->generateAnalyticsReport($token, $group_id, $id_bot, $id_user);
         
-        sleep(1); // Пауза, чтобы не попасть под лимиты Telegram
+        usleep(250000); // Пауза, чтобы не попасть под лимиты Telegram
     }
 
 } catch (Exception $e) {
