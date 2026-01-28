@@ -452,7 +452,6 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                 $lastStepData = $lastStepArr[0];
                 $lastStepType = $lastStepData['type_text'] ?? null;
                 if ($lastStepType === 'trigger') {
-                    logEvent("Пропускаем действия 'При уходе' для триггерного шага.");
                 } else {
                     // Check if scenario has save_all_steps_to_history enabled
                     $sql_scenario_setting = "SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
@@ -580,10 +579,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
             $functionName = $action['function'] ?? null;
             if ($functionName && method_exists($actionHandler, $functionName)) {
                 $startTime = microtime(true); 
-                logEvent(
-                    "Выполняем немедленное действие '{$functionName}' с хуком '{$hook}'",
-                    ['params' => $action['params'] ?? 'Нет параметров']
-                );
+                // logEvent(
+                //     "Выполняем немедленное действие '{$functionName}' с хуком '{$hook}'",
+                //     ['params' => $action['params'] ?? 'Нет параметров']
+                // );
 
                 $params_for_action = [
                     'chat_id' => $chat_id,
