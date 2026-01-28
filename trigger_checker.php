@@ -47,9 +47,9 @@ $objVariableManager->getObjDatabase($objData);
 $chat_id = 'CRON_RELATIVE';
 logEvent("Начало проверки 'залипших' пользователей.");
 
-// Rate limiting for Telegram API (25 messages per second)
+// Rate limiting for Telegram API (30 messages per second max, using 25 for safety)
 $rate_limit = 25;
-$delay_microseconds = 1000000 / $rate_limit; // 40,000 microseconds
+$delay_microseconds = (int)(1000000 / $rate_limit); // 40,000 microseconds
 
 $now_time = date('Y-m-d H:i:s');
 $sql = "SELECT 
@@ -75,21 +75,29 @@ $sql = "SELECT
 
 $stuck_users = $objData->Query($sql, [], true, true);
 
+logEvent("[DEBUG] Результат запроса stuck_users", ['count' => count($stuck_users), 'delay_microseconds' => $delay_microseconds]);
+
 if (empty($stuck_users)) {
-    // logEvent("Кандидатов на 'залипание' не найдено.");
+    logEvent("Кандидатов на 'залипание' не найдено.");
 } else {
     logEvent("Найдено кандидатов на 'залипание': " . count($stuck_users));
 
     foreach ($stuck_users as $user) {
         $chat_id = $user['chat_id'];
         $id_user = $user['id_user'];
+        
+        logEvent("[DEBUG] Processing stuck user", ['chat_id' => $chat_id, 'id_scenario' => $user['id_scenario'] ?? 'NULL', 'stuck_state_key' => $user['stuck_state_key'] ?? 'NULL']);
 
         if (empty($user['id_scenario'])) {
+            logEvent("[DEBUG] Skip user - no scenario", ['chat_id' => $chat_id]);
             continue;
         }
 
         $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key']);
-        if (empty($stuck_step_data_array)) continue;
+        if (empty($stuck_step_data_array)) {
+            logEvent("[DEBUG] No stuck step data found", ['chat_id' => $chat_id, 'stuck_state_key' => $user['stuck_state_key']]);
+            continue;
+        }
         $stuck_step_data = $stuck_step_data_array[0];
 
         // "Всевидящий" поиск выходов
@@ -119,15 +127,21 @@ if (empty($stuck_users)) {
         }
 
         $possible_trigger_keys = array_unique($possible_trigger_keys);
+        
+        logEvent("[DEBUG] Found possible_trigger_keys", ['chat_id' => $chat_id, 'keys' => $possible_trigger_keys, 'count' => count($possible_trigger_keys)]);
 
         if (empty($possible_trigger_keys)) {
+            logEvent("[DEBUG] No possible trigger keys - skipping user", ['chat_id' => $chat_id]);
             continue;
         }
 
         foreach ($possible_trigger_keys as $trigger_state_key) {
             $trigger_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $trigger_state_key);
+            
+            logEvent("[DEBUG] Checking trigger_state_key", ['chat_id' => $chat_id, 'trigger_state_key' => $trigger_state_key, 'found' => !empty($trigger_data_array), 'type' => $trigger_data_array[0]['type_text'] ?? 'N/A']);
 
             if (empty($trigger_data_array) || $trigger_data_array[0]['type_text'] !== 'trigger') {
+                logEvent("[DEBUG] Skip - not a trigger", ['trigger_state_key' => $trigger_state_key]);
                 continue;
             }
 
@@ -360,10 +374,16 @@ if (empty($stuck_users)) {
                 $message_text = $objVariableManager->replaceVarsInText($step, $user['chat_id'], $context, $objSubscribers, $objHistory, $user['id_bot']);
                 $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
 
+                logEvent("[DEBUG] Attempting to send message", ['chat_id' => $user['chat_id'], 'best_notification_target' => $best_notification_target, 'message_length' => strlen($message_text)]);
+                
                 $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
+                
+                logEvent("[DEBUG] Message sent", ['chat_id' => $user['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
 
-                // Rate limiting - comply with Telegram API limits
-                usleep($delay_microseconds);
+                // Rate limiting - comply with Telegram API limits (40ms delay)
+                if ($delay_microseconds > 0) {
+                    usleep($delay_microseconds);
+                }
 
                 if ($sent_message && isset($sent_message['result']['message_id'])) {
                     $new_notification_id = $sent_message['result']['message_id'];
@@ -494,7 +514,12 @@ if (empty($stuck_users)) {
                 break;
             }
         }
+        
+        // If we got here, no trigger was fired for this user
+        logEvent("[DEBUG] No trigger fired for user", ['chat_id' => $chat_id, 'checked_keys' => count($possible_trigger_keys)]);
     }
+    
+    logEvent("[DEBUG] Finished processing all stuck users");
 }
 
 // ===================================================================
@@ -503,8 +528,10 @@ if (empty($stuck_users)) {
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
+logEvent("[DEBUG] Starting absolute triggers check");
 $sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq JOIN bots AS b ON tq.id_bot = b.id_bot WHERE tq.status = 'pending'";
 $tasks = $objData->Query($sql_tasks, [], true, true);
+logEvent("[DEBUG] Found absolute trigger tasks", ['count' => count($tasks)]);
 
 if (!empty($tasks)) {
     $now = time();
@@ -678,7 +705,17 @@ if (!empty($tasks)) {
                         
                         $message_text = $objVariableManager->replaceVarsInText($step, $task['chat_id'], $context, $objSubscribers, $objHistory, $task['id_bot']);
                         $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
+                        
+                        logEvent("[DEBUG] Sending absolute trigger message", ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'target' => $condition['target']]);
+                        
                         $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
+                        
+                        logEvent("[DEBUG] Absolute message sent", ['chat_id' => $task['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
+
+                        // Rate limiting - comply with Telegram API limits (40ms delay)
+                        if (isset($delay_microseconds) && $delay_microseconds > 0) {
+                            usleep($delay_microseconds);
+                        }
 
                         if ($sent_message && isset($sent_message['result']['message_id'])) {
                             $new_notification_id = $sent_message['result']['message_id'];
