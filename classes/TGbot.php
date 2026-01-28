@@ -262,37 +262,28 @@ class TGbot extends Base
         
         $cached = $this->getCachedFileId($objData, $step['media_id'], $id_bot);
         $media_type = $media['media_type'];
-        $tried_with_cache = false;
+        $base_url = strtok($media['storage_url'], '?');
         
         // Decide: use cached file_id or URL
         $media_source = $cached ? $cached['file_id'] : $media['storage_url'];
         $using_url = !$cached && strpos($media['storage_url'], 'http') === 0;
         
-        // Add fresh cache-buster to URL
-        if ($using_url) {
-            $base_url = strtok($media['storage_url'], '?');
-            $media_source = $base_url . '?v=' . time() . '_' . bin2hex(random_bytes(3));
-        }
-        
         // Send or edit
         if ($is_callback && $last_message_id) {
-            if ($last_was_media && $cached) {
-                $tried_with_cache = true;
+            if ($last_was_media) {
                 $result = $this->editMessageMedia($token, $chat_id, $last_message_id, $media_type, $media_source, $text, $keyboard);
             } else {
                 $this->deleteMessage($token, $chat_id, $last_message_id);
                 $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
-                $tried_with_cache = (bool)$cached;
             }
         } else {
             $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
-            $tried_with_cache = (bool)$cached;
         }
         
         // ====================================================================
         // AUTOMATIC FALLBACK: If file_id failed, retry with URL
         // ====================================================================
-        if ($tried_with_cache && (!$result || !$result['ok'])) {
+        if ($cached && (!$result || !$result['ok'])) {
             logEvent('[TGbot] Cached file_id failed, retrying with URL', [
                 'media_id' => $step['media_id'],
                 'id_bot' => $id_bot,
@@ -301,9 +292,9 @@ class TGbot extends Base
             
             // Delete bad cache
             $this->deleteCachedFileId($objData, $step['media_id'], $id_bot);
-            
+            $cached = false;
+
             // Prepare URL with cache-buster
-            $base_url = strtok($media['storage_url'], '?');
             $media_source = $base_url . '?v=' . time() . '_' . bin2hex(random_bytes(3));
             $using_url = true;
             
@@ -312,10 +303,7 @@ class TGbot extends Base
                 $this->deleteMessage($token, $chat_id, $last_message_id);
             }
             
-            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);
-            
-            // Reset tried_with_cache since we're now using URL
-            $tried_with_cache = false;
+            $result = $this->sendMediaByType($token, $chat_id, $media_type, $media_source, $text, $keyboard);           
         }
         
         // ====================================================================
@@ -337,7 +325,7 @@ class TGbot extends Base
         }
         
         // Cache file_id if send was successful and we used URL
-        if (!$tried_with_cache && $result && isset($result['ok']) && $result['ok'] === true && isset($result['result'])) {
+        if (!$cached && $result && isset($result['ok']) && $result['ok'] === true && isset($result['result'])) {
             $file_id = $this->extractFileId($result['result'], $media_type);
             
             if ($file_id) {
@@ -436,14 +424,13 @@ class TGbot extends Base
             'video_value' => substr($video, 0, 100),
             'caption_length' => strlen($caption ?? ''),
             'options' => $options,
-            'has_keyboard' => !empty($keyboard),
-            'keyboard_sample' => $keyboard ? substr(json_encode($keyboard), 0, 100) : null
         ]);
 
         $data = array_merge(
             [
                 'chat_id' => $chat_id,
-                'video' => $video
+                'video' => $video,
+                'supports_streaming' => true
             ],
             $options
         );
@@ -594,6 +581,13 @@ class TGbot extends Base
             'media' => $media_source
         ];
         
+        logEvent('[TGbot] editMessageMedia called', [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'media_type' => $media_type,
+            'media_source' => substr($media_source, 0, 100),
+        ]);
+
         if ($caption !== null) {
             $media['caption'] = $caption;
             $media['parse_mode'] = 'HTML';
@@ -760,7 +754,14 @@ class TGbot extends Base
                 break;
             
             case 'video':
-                return isset($message['video']['file_id']) ? $message['video']['file_id'] : null;
+                // Telegram may return animation instead of video for videos without audio
+                if (isset($message['video']['file_id'])) {
+                    return $message['video']['file_id'];
+                }
+                if (isset($message['animation']['file_id'])) {
+                    return $message['animation']['file_id'];
+                }
+                return null;
             
             case 'document':
                 return isset($message['document']['file_id']) ? $message['document']['file_id'] : null;
