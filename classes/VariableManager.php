@@ -72,6 +72,35 @@ class VariableManager extends Base
     }
     
     /**
+     * Get variables - Retrieves from runtime context or DB
+     * 
+     * @param string $chat_id User's chat ID
+     * @param int $id_bot Bot ID
+     * @param string $tag Tag for isolation (defaults to 'default')
+     * @param string|null $key Optional specific variable key to retrieve
+     * @param array|null $context Optional runtime context to check first
+     * @return mixed If $key provided, returns that variable's value (or null). Otherwise returns all variables for the tag.
+     */
+    public function get($chat_id, $id_bot, $tag = 'default', $key = null, $context = null)
+    {
+        if (empty($tag)) $tag = 'default';
+        
+        // Check runtime context first if provided and we're looking for a specific key
+        if ($key !== null && $context !== null && isset($context[$key])) {
+            return $context[$key];
+        }
+        
+        // Fall back to DB read
+        $tag_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
+        
+        if ($key !== null) {
+            return isset($tag_vars[$key]) ? $tag_vars[$key] : null;
+        }
+        
+        return $tag_vars;
+    }
+    
+    /**
      * Replace variables in message text
      * 
      * Supports two syntaxes:
@@ -383,12 +412,10 @@ class VariableManager extends Base
             }
         }
         
-        // === LAYER 3: SCENARIO SETTINGS ===
         // Scenario settings are already in context (loaded by caller via $objScenarios->getSettings())
         // They act as fallback automatically:
         // - If user variable exists for current tag → it already overwrote the setting above
         // - If user variable doesn't exist → setting remains in context unchanged
-        // No action needed here!
         
         return $context;
     }
