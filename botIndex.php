@@ -176,17 +176,7 @@ if ($user_input_text === '/start') {
     $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
     $tag = $objHistory->resolveTag($parentStepData);
 
-    if ($prefix === 'Sch') {
-
-        // Check if booking is already in progress to prevent re-entrance
-        // Initialize context to check for existing booking status
-        $context = [];
-        $booking_status = $objVariableManager->get($chat_id, $id_bot_from_webhook, $tag, 'booking_status', $context);
-        if ($booking_status === 'active') {
-            logEvent('Prevented re-entrance: booking already active', ['chat_id' => $chat_id, 'tag' => $tag]);
-            return;
-        }
-        
+    if ($prefix === 'Sch') {        
         // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
         // Set bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
@@ -289,6 +279,15 @@ if ($user_input_text === '/start') {
             // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
             // ==========================================================
             default:
+                // Check if booking is already in progress to prevent re-entrance
+                // Initialize context to check for existing booking status
+                $context = [];
+                $booking_status = $objVariableManager->get($chat_id, $id_bot_from_webhook, $tag, 'booking_status', $context);
+                if ($booking_status === 'active') {
+                    logEvent('Prevented re-entrance: booking already active', ['chat_id' => $chat_id, 'tag' => $tag]);
+                    return;
+                }
+
                 $slot_id = (int)$action_or_slot_id;
                 $block_tags = isset($parentStepData['block_tags']) ? $parentStepData['block_tags'] : null;
                 $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id, $block_tags);

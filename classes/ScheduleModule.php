@@ -372,7 +372,8 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
                 AND s.id_schedule = :id_schedule
                 AND b.status = 'active' 
                 AND b.primary_tag = :tag
-            LIMIT 1";
+            ORDER BY b.id DESC LIMIT 1
+            ";
         $params = ['chat_id' => $chat_id, 'id_schedule' => $schedule_id, 'tag' => $tag];
         $result = $this->objDatabase->Query($query, $params, false, true);
         return $result ?: null;
