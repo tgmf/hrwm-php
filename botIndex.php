@@ -128,6 +128,32 @@ $target_module_key = 'scenario';
 $target_module_id = null;
 $target_state_key = null;
 
+// Handle /deleteme command
+if ($user_input_text === '/deleteme') {
+    logEvent('Command /deleteme: User requested data deletion', [
+        'chat_id' => $chat_id, 
+        'id_bot' => $id_bot_from_webhook
+    ]);
+    
+    // Call the deletion method
+    $objSubscribers->deleteHistoryTGSubscriber(
+        $id_user,
+        $id_bot_from_webhook,
+        $chat_id
+    );
+    
+    // Send confirmation message
+    $objTGbot->sendMessage(
+        $token, 
+        $chat_id, 
+        '✅ Все ваши данные были удалены. Отправьте /start, чтобы начать заново.', 
+        null
+    );
+    
+    logEvent('Data deletion completed', ['chat_id' => $chat_id]);
+    exit();
+}
+
 if ($user_input_text === '/start') {
     logEvent("Команда /start: Запускаем создание/обновление подписчика. id_scenario = '{$id_scenario}'");
 
