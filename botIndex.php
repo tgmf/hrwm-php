@@ -151,6 +151,16 @@ if ($user_input_text === '/start') {
     $tag = $objHistory->resolveTag($parentStepData);
 
     if ($prefix === 'Sch') {
+
+        // Check if booking is already in progress to prevent re-entrance
+        // Initialize context to check for existing booking status
+        $context = [];
+        $booking_status = $objVariableManager->get($chat_id, $id_bot_from_webhook, $tag, 'booking_status', $context);
+        if ($booking_status === 'active') {
+            logEvent('Prevented re-entrance: booking already active', ['chat_id' => $chat_id, 'tag' => $tag]);
+            return;
+        }
+        
         // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
         // Set bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
@@ -306,6 +316,7 @@ if ($user_input_text === '/start') {
 
                     // Prepare booking variables to add to context
                     $context = [
+                        'booking_status' => 'active',
                         'booking_slot_id' => $slot_id,
                         'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
@@ -333,8 +344,9 @@ if ($user_input_text === '/start') {
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
                     //TODO: test the doublebooking 
                     $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
-                    $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет.";
+                    $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет. Нажмите на /start чтобы начать заново.";
                     $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
+                    exit;
                 }
                 break;
         }
