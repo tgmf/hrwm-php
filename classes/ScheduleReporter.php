@@ -142,7 +142,7 @@ class ScheduleReporter
         ];
         $period_text = ($period === 'day') ? 'на сегодня' : 'на неделю';
         $header = "<b>{$schedule_name}: расписание {$period_text}</b>";
-        $header .= "\n<i>Отчет обновлен: " . $current_time_in_bot_tz . "</i>";
+        $header .= "\n<i>Обновлено: " . $current_time_in_bot_tz . "</i>";
 
         $slots = $this->objData->Query($sql, $params, true, true);
 
@@ -202,7 +202,7 @@ class ScheduleReporter
 
             if ($slot_date !== $current_date) {
                 if ($current_date !== '') $report_lines[] = '';
-                $report_lines[] = "<b>🗓 " . $slot_date . " (" . $day_of_week . ")</b>";
+                $report_lines[] = "<b>🗓 " . $slot_date . "  " . $day_of_week . "</b>";
                 $current_date = $slot_date;
             }
 
@@ -220,6 +220,7 @@ class ScheduleReporter
                 // Слот занят
                 $line .= "⛔️ <b>Занят:</b>";
                 $booked_users_list = explode('|', $slot['bookings_info']);
+                $booking_number = 1;
                 foreach (array_unique($booked_users_list) as $user_data_str) {
                     if (empty($user_data_str)) continue;
 
@@ -227,6 +228,19 @@ class ScheduleReporter
                     $chat_id_user = isset($parts[0]) ? $parts[0] : null;
                     $user_name = (isset($parts[1]) && !empty($parts[1])) ? $parts[1] : 'no_username';
                     $first_name = (isset($parts[2]) && !empty($parts[2])) ? $parts[2] : 'Имя не указано';
+
+                    // Truncate username if total length exceeds 30 characters
+                    // Format: "{booking_number}. {first_name} @{user_name}"
+                    $booking_num_str = (string)$booking_number;
+                    $total_length = strlen($booking_num_str) + 2 + strlen($first_name) + 2 + strlen($user_name);
+                    if ($total_length > 30) {
+                        $max_username_length = 28 - strlen($booking_num_str) - 2 - strlen($first_name) - 2;
+                        if ($max_username_length > 3) {
+                            $user_name = substr($user_name, 0, $max_username_length - 3) . '...';
+                        } else {
+                            $user_name = substr($user_name, 0, 3) . '...';
+                        }
+                    }
 
                     if($chat_id_user) {
                         if ($report_scenario_id && $report_bot_id) {
@@ -239,52 +253,53 @@ class ScheduleReporter
      
                                 if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
                                     // Build scores for each tag
-                                    $score_parts = array();
-                                    foreach ($tags_result as $tag_data) {
-                                        if (!is_array($tag_data) || !isset($tag_data['primary_tag'])) {
-                                            continue;
-                                        }
+                                    // $score_parts = array();
+                                    // foreach ($tags_result as $tag_data) {
+                                    //     if (!is_array($tag_data) || !isset($tag_data['primary_tag'])) {
+                                    //         continue;
+                                    //     }
                                         
-                                        $tag = $tag_data['primary_tag'];
-                                        $try_num = (int)$tag_data['latest_try'];
+                                    //     $tag = $tag_data['primary_tag'];
+                                    //     $try_num = (int)$tag_data['latest_try'];
      
-                                        // Get score for this tag's last attempt
-                                        $user_score = $this->objHistory->getTotalScoreForTry(
-                                            $chat_id_user,
-                                            $report_scenario_id,
-                                            null, // no stepData
-                                            $tag, // explicit tag
-                                            $try_num // explicit attempt
-                                        );
+                                    //     // Get score for this tag's last attempt
+                                    //     $user_score = $this->objHistory->getTotalScoreForTry(
+                                    //         $chat_id_user,
+                                    //         $report_scenario_id,
+                                    //         null, // no stepData
+                                    //         $tag, // explicit tag
+                                    //         $try_num // explicit attempt
+                                    //     );
      
-                                        // Skip tag name for 'default' tag, show all others
-                                        if ($tag === 'default') {
-                                            $score_parts[] = "<b>" . $user_score . "</b>";
-                                        } else {
-                                            $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
-                                        }
-                                    }
+                                    //     // Skip tag name for 'default' tag, show all others
+                                    //     if ($tag === 'default') {
+                                    //         $score_parts[] = "<b>" . $user_score . "</b>";
+                                    //     } else {
+                                    //         $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
+                                    //     }
+                                    // }
      
-                                    if (!empty($score_parts)) {
-                                        $scores_text = implode(' | ', $score_parts);
-                                        $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ") | " . $scores_text;
-                                    } else {
+                                    // if (!empty($score_parts)) {
+                                    //     // $scores_text = implode(' | ', $score_parts);
+                                    //     $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";// | " . $scores_text;
+                                    // } else {
                                         // No scores calculated
-                                        $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
-                                    }
+                                        $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                                    // }
                                 } else {
                                     // No history found for this user in this scenario
-                                    $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                                    $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
                                 }
                             } catch (Exception $e) {
                                 // If score fetching fails, just show user without score
-                                $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                                $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
                                 logEvent("Error fetching scores for user", ['chat_id' => $chat_id_user, 'error' => $e->getMessage()], 'ERROR');
                             }
                         } else {
                             // No scenario/bot configured, show user without score
-                            $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";
+                            $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
                         }
+                        $booking_number++;
                     }
                 }
             } elseif ($slot['is_visible'] == 0 || $booking_is_closed) {
