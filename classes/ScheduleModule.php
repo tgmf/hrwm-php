@@ -39,7 +39,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         $all_available_days = $this->getAvailableDays($schedule_id);
 
         if (empty($all_available_days)) {
-            return ['text' => 'К сожалению, в данный момент свободных дат для записи нет.', 'keyboard_json' => null];
+            return ['text' => 'К сожалению, в данный момент свободных дат для записи нет. Нажмите на /start чтобы попробовать позже.', 'keyboard_json' => null];
         }
 
         // 2. Определить, какой именно день мы будем показывать сейчас
