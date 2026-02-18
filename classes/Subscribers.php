@@ -195,111 +195,82 @@ public function createSubscriber(
 	public function blockSubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
 			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
+			$chat_id,		// chat_id подписчика
+			$return_status = false // true для вызова функции по API
 	)
 	{
-		echo '<br><br>';
-		echo 'id_user: '.$id_user.'<br>';
-		echo 'id_bot: '.$id_bot.'<br>';
-		echo 'chat_id: '.$chat_id.'<br>';
-		echo 'user_name: '.$this->tableSubscribers.'<br>';
-		
-		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
-		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
-		{		
-			// ПРОВЕРЯЕМ текущий статус 
-			// запрос в бд
-			$query = "
-					SELECT 
-						* 
-					FROM 
-						{$this->tableSubscribers}  
-					WHERE 
-						id_user = :id_user 
-					AND
-						id_bot = :id_bot 
-					AND
-						chat_id = :chat_id 
-					";
+		// проверяем переменные id_user id_bot chat_id
+		if( $id_user == '' || $id_bot == '' || $chat_id == '' ) {
+			if ($return_status) {
+				return false;
+			}
+			$this->redirect($this->urlSubscribers);
+			exit();
+		}
+			
+		// ПРОВЕРЯЕМ текущий статус 
+		// запрос в бд
+		$query = "
+				SELECT 
+					* 
+				FROM 
+					{$this->tableSubscribers}  
+				WHERE 
+					id_user = :id_user 
+				AND
+					id_bot = :id_bot 
+				AND
+					chat_id = :chat_id 
+				";
+				
+		// массив с переменными
+		$params = 	[ 
+				'id_user' => $id_user,
+				'id_bot' => $id_bot,
+				'chat_id' => $chat_id
+		];
 					
-			// массив с переменными
-			$params = 	[ 
-					'id_user' => $id_user,
-					'id_bot' => $id_bot,
-					'chat_id' => $chat_id
-			];
-					 
-			// получаем данные 
-			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
-			$is_banned = $res[0]['is_banned'];
-			
-			echo 'Статус блокировки '.$is_banned.'<br>';
-			
-			// если 1 то 0
-			if( $is_banned == 1 )
-			{
-				// запрос в бд
-				$query = "
-						UPDATE 
-							{$this->tableSubscribers}
-						SET 
-							is_banned = :is_banned   
-						WHERE 
-							id_user = :id_user 
-						AND
-							id_bot = :id_bot 
-						AND
-							chat_id = :chat_id 
-						";
-						
-				// массив с переменными
-				$params = 	[ 
-						'id_user' => $id_user,
-						'id_bot' => $id_bot,
-						'chat_id' => $chat_id,
-						'is_banned' => 0
-				];
-						 
-				// получаем данные 
-				$this -> objDatabase -> Query($query, $params, 0, 0); 
-				$this->redirect($this->urlSubscribers); 
-				exit();
+		// получаем данные 
+		$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
+    
+		if (empty($res)) {
+			if ($return_status) {
+				return false;
 			}
-			
-			// если не 1 то 1 
-			if( $is_banned != 1 )
-			{
+			$this->redirect($this->urlSubscribers);
+			exit();
+		}
 
-				// запрос в бд
-				$query = "
-						UPDATE 
-							{$this->tableSubscribers}
-						SET 
-							is_banned = :is_banned   
-						WHERE 
-							id_user = :id_user 
-						AND
-							id_bot = :id_bot 
-						AND
-							chat_id = :chat_id 
-						";
-						
-				// массив с переменными
-				$params = 	[ 
-						'id_user' => $id_user,
-						'id_bot' => $id_bot,
-						'chat_id' => $chat_id,
-						'is_banned' => 1
-				];
-						 
-				// получаем данные 
-				$this -> objDatabase -> Query($query, $params, 0, 0); 
-				$this->redirect($this->urlSubscribers); 
-				exit();
-			}
-			
-			//print_r($res);
-		}		
+		$is_banned = $res[0]['is_banned'];
+    	$new_status = ($is_banned == 1) ? 0 : 1;
+		
+		$update_query = "
+			UPDATE {$this->tableSubscribers}
+			SET is_banned = :is_banned   
+			WHERE 
+				id_user = :id_user 
+			AND
+				id_bot = :id_bot 
+			AND
+				chat_id = :chat_id 
+		";
+		
+		$update_params = [ 
+			'id_user' => $id_user,
+			'id_bot' => $id_bot,
+			'chat_id' => $chat_id,
+			'is_banned' => $new_status
+		];
+		
+		$this->objDatabase->Query($update_query, $update_params, 0, 0);
+		
+		if ($return_status) {
+			return $new_status;
+		}
+		
+		// Only redirect if not in API mode
+		$this->redirect($this->urlSubscribers);
+		exit();
 	} 
 	
 	// внести в черный список 

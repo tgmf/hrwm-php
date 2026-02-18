@@ -121,12 +121,167 @@ $actionHandler = new ActionHandler(
 );
 
 // =========================================================
-// ГЛАВНЫЙ РОУТЕР
+// ADMIN COMMANDS (GROUP ONLY)
 // =========================================================
 
-$target_module_key = 'scenario';
-$target_module_id = null;
-$target_state_key = null;
+// Check if message is from a group and extract command
+$is_group_message = isset($update['message']['chat']['type']) && 
+                    in_array($update['message']['chat']['type'], ['group', 'supergroup']);
+
+if ($is_group_message && !empty($user_input_text) && strpos($user_input_text, '/') === 0) {
+    $parts = explode(' ', $user_input_text, 2);
+    $command = strtolower(trim($parts[0]));
+    $target_chat_id = isset($parts[1]) ? trim($parts[1]) : null;
+    
+    $message_chat_id = $update['message']['chat']['id']; // Group chat ID (negative)
+    
+    // Get scenario settings to check if this is the admin group
+    $scenario_settings = $objScenarios->getSettings($id_scenario);
+    $admin_group_chat_id = isset($scenario_settings['group_chat_id']) ? $scenario_settings['group_chat_id'] : null;
+    
+    // Verify this is the configured admin group
+    if ($admin_group_chat_id != $message_chat_id) {
+        logEvent('Command in wrong group', [
+            'message_group' => $message_chat_id,
+            'admin_group' => $admin_group_chat_id,
+            'command' => $command
+        ]);
+        exit(); // Silently ignore commands from other groups
+    }
+    
+    // Check if sender is admin in this group
+    $sender_is_admin = $objTGbot->isUserAdmin($token, $message_chat_id, $chat_id);
+    
+    if (!$sender_is_admin) {
+        // Not an admin - ignore silently or send ephemeral message
+        logEvent('Non-admin command attempt', [
+            'sender' => $chat_id,
+            'command' => $command
+        ]);
+        exit();
+    }
+    
+    // /delete [chat_id|@username] - Delete user data
+    if ($command === '/delete' && !empty($target_chat_id)) {
+        logEvent('Admin command /delete', [
+            'admin' => $chat_id,
+            'target_input' => $target_chat_id,
+            'group' => $message_chat_id
+        ]);
+        
+        // Resolve username or chat_id
+        $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
+        
+        if ($resolved === null) {
+            $objTGbot->sendMessage(
+                $token,
+                $message_chat_id,
+                '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id),
+                null
+            );
+            exit();
+        }
+        
+        $actual_chat_id = $resolved['chat_id'];
+        $user_info = $resolved['user_info'];
+        
+        $user_display = trim(($user_info['first_name'] ?? '') . ' ' . ($user_info['last_name'] ?? ''));
+        if (empty($user_display)) {
+            $user_display = isset($user_info['user_name']) ? '@' . $user_info['user_name'] : 'ID: ' . $actual_chat_id;
+        }
+        
+        // Delete
+        $objSubscribers->deleteHistoryTGSubscriber(
+            $id_user,
+            $id_bot_from_webhook,
+            $actual_chat_id
+        );
+        
+        $objTGbot->sendMessage(
+            $token,
+            $message_chat_id,
+            '✅ Данные пользователя удалены: ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')',
+            null
+        );
+        
+        logEvent('Admin deletion completed', [
+            'admin' => $chat_id,
+            'target' => $actual_chat_id,
+            'display' => $user_display
+        ]);
+        exit();
+    }
+    
+    // /ban [chat_id|@username] - Toggle ban status
+    if (($command === '/ban' || $command === '/unban') && !empty($target_chat_id)) {
+        logEvent('Admin command /ban', [
+            'admin' => $chat_id,
+            'target_input' => $target_chat_id,
+            'group' => $message_chat_id
+        ]);
+        
+        // Resolve username or chat_id
+        $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
+        
+        if ($resolved === null) {
+            $objTGbot->sendMessage(
+                $token,
+                $message_chat_id,
+                '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id),
+                null
+            );
+            exit();
+        }
+        
+        $actual_chat_id = $resolved['chat_id'];
+        $user_info = $resolved['user_info'];
+        
+        $user_display = trim(($user_info['first_name'] ?? '') . ' ' . ($user_info['last_name'] ?? ''));
+        if (empty($user_display)) {
+            $user_display = isset($user_info['user_name']) ? '@' . $user_info['user_name'] : 'ID: ' . $actual_chat_id;
+        }
+        
+        // Toggle ban and get new status
+        $new_status = $objSubscribers->blockSubscriber(
+            $id_user,
+            $id_bot_from_webhook,
+            $actual_chat_id,
+            true  // API mode - return status
+        );
+        
+        if ($new_status === false) {
+            $objTGbot->sendMessage(
+                $token,
+                $message_chat_id,
+                '❌ Ошибка при изменении статуса блокировки.',
+                null
+            );
+            logEvent('Ban toggle failed', ['target' => $actual_chat_id], 'ERROR');
+            exit();
+        }
+        
+        $status_text = ($new_status == 1) ? '🔒 заблокирован' : '🔓 разблокирован';
+        
+        $objTGbot->sendMessage(
+            $token,
+            $message_chat_id,
+            '✅ Пользователь ' . $status_text . ': ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')',
+            null
+        );
+        
+        logEvent('Admin ban toggle completed', [
+            'admin' => $chat_id,
+            'target' => $actual_chat_id,
+            'display' => $user_display,
+            'new_status' => $new_status
+        ]);
+        exit();
+    }
+}
+
+// =========================================================
+// ГЛАВНЫЙ РОУТЕР
+// =========================================================
 
 // Handle /deleteme command
 if ($user_input_text === '/deleteme') {
@@ -153,6 +308,39 @@ if ($user_input_text === '/deleteme') {
     logEvent('Data deletion completed', ['chat_id' => $chat_id]);
     exit();
 }
+
+// /myid - Show user's chat_id and username (works anywhere)
+if ($user_input_text === '/myid') {
+    $user_info = $update['message']['from'] ?? [];
+    $message_chat_id = $update['message']['chat']['id'] ?? $chat_id; // Chat where message was sent
+    
+    $username = isset($user_info['username']) ? '@' . $user_info['username'] : 'нет username';
+    $first_name = $user_info['first_name'] ?? '';
+    $last_name = $user_info['last_name'] ?? '';
+    $full_name = trim($first_name . ' ' . $last_name);
+    
+    $response = "👤 Ваша информация:\n\n";
+    if (!empty($full_name)) {
+        $response .= "Имя: {$full_name}\n";
+    }
+    $response .= "Username: {$username}\n";
+    $response .= "Chat ID: <code>{$chat_id}</code>";
+    
+    $objTGbot->sendMessage(
+        $token,
+        $message_chat_id, // Send to the chat where command was called
+        $response,
+        null,
+        ['parse_mode' => 'HTML']
+    );
+    
+    logEvent('Command /myid', ['chat_id' => $chat_id, 'username' => $username, 'message_chat' => $message_chat_id]);
+    exit();
+}
+
+$target_module_key = 'scenario';
+$target_module_id = null;
+$target_state_key = null;
 
 if ($user_input_text === '/start') {
     logEvent("Команда /start: Запускаем создание/обновление подписчика. id_scenario = '{$id_scenario}'");
@@ -1072,3 +1260,55 @@ function getTargetFromCallback($data)
     return array($target_state_key, 'scenario', null);
 }
 
+/**
+ * Resolve username or chat_id to actual chat_id
+ * @param string $input - Can be numeric chat_id or @username
+ * @param object $objSubscribers - Subscribers object
+ * @param int $id_bot - Bot ID
+ * @return array|null - ['chat_id' => ..., 'user_info' => [...]] or null if not found
+ */
+function resolveUserIdentifier($input, $objSubscribers, $id_bot) {
+    $input = trim($input);
+    
+    // If numeric, treat as chat_id
+    if (is_numeric($input)) {
+        $subscriber = $objSubscribers->getSubscriberByChatAndBotId($input, $id_bot);
+        if (!empty($subscriber)) {
+            return [
+                'chat_id' => $input,
+                'user_info' => $subscriber[0]
+            ];
+        }
+        return null;
+    }
+    
+    // If starts with @, treat as username
+    if (strpos($input, '@') === 0) {
+        $username = substr($input, 1); // Remove @
+    } else {
+        $username = $input;
+    }
+    
+    // Search by username in subscribers table
+    $query = "
+        SELECT * FROM subscribers 
+        WHERE user_name = :username 
+        AND id_bot = :id_bot 
+        LIMIT 1
+    ";
+    
+    global $objData;
+    $result = $objData->Query($query, [
+        'username' => $username,
+        'id_bot' => $id_bot
+    ], 1, 1);
+    
+    if (!empty($result)) {
+        return [
+            'chat_id' => $result[0]['chat_id'],
+            'user_info' => $result[0]
+        ];
+    }
+    
+    return null;
+}

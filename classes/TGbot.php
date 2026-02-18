@@ -802,4 +802,26 @@ class TGbot extends Base
         }
         return 'document';
     }
+
+    /**
+     * Check if user is admin in a chat
+     * @param string $token Bot token
+     * @param string $chat_id Group chat ID (negative number for groups)
+     * @param string $user_id User's chat_id to check
+     * @return bool True if user is admin/creator, false otherwise
+     */
+    public function isUserAdmin($token, $chat_id, $user_id)
+    {
+        $response = $this->apiRequest('getChatMember', $token, [
+            'chat_id' => $chat_id,
+            'user_id' => $user_id
+        ]);
+        
+        if (!isset($response['ok']) || !$response['ok']) {
+            return false;
+        }
+        
+        $status = $response['result']['status'] ?? '';
+        return in_array($status, ['creator', 'administrator']);
+    }
 }
