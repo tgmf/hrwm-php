@@ -130,9 +130,9 @@ if (!empty($scenario_settings) && is_array($scenario_settings)) {
 $variables_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
 
 // Готовим данные для модулей
-$available_schedules_for_module = [];
-$available_tests_for_module = [];
-$available_bulk_messages_modules = [];
+$available_schedules_for_module = ['0' => 'Не выбран'];
+$available_tests_for_module = ['0' => 'Не выбран'];
+$available_bulk_messages_modules = ['0' => 'Не выбран'];
 
 // Готовим данные для ДЕЙСТВИЙ (actions)
 // Нам нужны ВСЕ расписания этого пользователя, чтобы он мог выбрать любое в роутере.
