@@ -3357,6 +3357,7 @@ function renderActionStack() {
                     <select class="form-select form-select-sm" data-param-name="model">
                         <option value="">Выберите модель...</option>
                         <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
+                        <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
                         <option value="gpt-3.5-turbo" ${action.params.model === 'gpt-3.5-turbo' ? 'selected' : ''} disabled>GPT-3.5 Turbo</option>
                         <option value="claude-sonnet" ${action.params.model === 'claude-sonnet' ? 'selected' : ''} disabled>Claude Sonnet</option>
                     </select>
@@ -3368,6 +3369,15 @@ function renderActionStack() {
                             data-param-name="system_prompt" 
                             placeholder="Например: Вы кадровик-эксперт ...">${action.params.system_prompt || ''}</textarea>
                     <small class="form-text text-muted">Инструкции для искусственного интеллекта.</small>
+                </div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" 
+                        data-param-name="count_tokens"
+                        id="count_tokens_${index}"
+                        ${action.params.count_tokens ? 'checked' : ''}>
+                    <label class="form-check-label small" for="count_tokens_${index}">
+                        Посчитать токены в запросе (для отладки и оптимизации)
+                    </label>
                 </div>
             `;
                 break;

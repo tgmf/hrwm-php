@@ -1364,59 +1364,46 @@ class ActionHandler
     }
 
     /**
-     * Call appropriate AI model
-     * 
-     * @param array $params_for_action Full params including context with google_credentials, google_location
-     * @param string $userPrompt The user/content prompt
-     * @return array ['success' => bool, 'response' => string, 'error' => string|null]
+     * Call the configured AI model via AIModelFactory.
+     * Logs token count before the request (silent on failure).
+     *
+     * @param  array  $params_for_action  Full action params including context
+     * @param  string $userPrompt
+     * @return array  ['success' => bool, 'response' => string|null, 'error' => string|null]
      */
     private function callAIModel($params_for_action, $userPrompt)
     {
-        // Extract AI configuration from action params
-        $action_params = isset($params_for_action['params']) ? $params_for_action['params'] : [];
-        $model = isset($action_params['model']) ? $action_params['model'] : 'gemini-2.5-pro';
-        $systemPrompt = isset($action_params['system_prompt']) ? $action_params['system_prompt'] : '';
-        
-        // Validate parameters
+        $action_params = $params_for_action['params'] ?? [];
+        $model = $action_params['model'] ?? 'gemini-2.5-pro';
+        $systemPrompt = $action_params['system_prompt'] ?? '';
+
         if (empty($systemPrompt)) {
             log_to_file('[ActionHandler] callAIModel: Missing system_prompt parameter.');
             return ['ai_assessment_error' => 'Configuration error: missing system prompt'];
         }
-        
-        // Get credentials from context (loaded from scenarios table in botIndex)
-        $context = $params_for_action['context'] ?? [];
-        $google_credentials = $context['google_credentials'] ?? null;
-        $google_location = $context['google_location'] ?? null;
 
-        switch ($model) {
-            case 'gemini-2.5-pro':
-                require_once(__DIR__ . '/ai_models/GeminiConnector.php');
-                
-                // Pass credentials to connector
-                $connector = new GeminiConnector($google_credentials, $google_location);
-                
-                return $connector->generateContent($userPrompt, $systemPrompt, 0.2);
-                
-            case 'gpt-3.5-turbo':
-                // Future implementation
-                return [
-                    'success' => false,
-                    'error' => 'GPT-3.5 integration not yet implemented'
-                ];
-                
-            case 'claude-sonnet':
-                // Future implementation
-                return [
-                    'success' => false,
-                    'error' => 'Claude integration not yet implemented'
-                ];
-                
-            default:
-                return [
-                    'success' => false,
-                    'error' => 'Unknown AI model: ' . $model
-                ];
+        $context = $params_for_action['context'] ?? [];
+
+        try {
+            require_once(__DIR__ . '/ai_models/AIModelFactory.php');
+            $connector = AIModelFactory::create(
+                $model,
+                $context['google_credentials'] ?? null,
+                $context['google_location'] ?? null
+            );
+        } catch (Exception $e) {
+            log_to_file('[ActionHandler] callAIModel: Factory error: ' . $e->getMessage());
+            return ['success' => false, 'response' => null, 'error' => $e->getMessage()];
         }
+        
+        if (!empty($action_params['count_tokens'])) {
+            $tokenCount = $connector->countTokens($userPrompt, $systemPrompt);
+            if ($tokenCount !== null) {
+                log_to_file('[ActionHandler] callAIModel: Token count for model ' . $model . ': ' . $tokenCount);
+            }
+        }
+
+        return $connector->complete($userPrompt, $systemPrompt, 0.2);
     }
 
     /**
