@@ -595,7 +595,7 @@ class ActionHandler
         }
 
         if (!empty($history_records)) {
-        $question_number = 1;
+            $question_number = 1;
 
             foreach ($history_records as $record) {
                 $full_block_text = $record['text_info_block'];
@@ -607,7 +607,14 @@ class ActionHandler
                     $question_part_with_html = $full_block_text;
                 }
                 
-                $raw_question_text = strip_tags($question_part_with_html);                
+                $raw_question_text = strip_tags($question_part_with_html);
+                $first_option_pos = -1;
+                if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) {
+                    $first_option_pos = $matches[0][1];
+                }
+                $clean_question = ($first_option_pos !== -1) ? trim(substr($raw_question_text, 0, $first_option_pos)) : trim($raw_question_text);
+                $final_answer = trim($record['text_answer']);
+                
                 $score_for_answer = (int)$record['score'];
             
                 // Get AI data for this specific question (only if saving to sheets)
@@ -622,10 +629,7 @@ class ActionHandler
                         $ai_comment = $ai_assessment_data['questions'][$state_key]['comment'] ?? null;
                     }
                 }
-
-                $clean_question = trim($raw_question_text);
-                $final_answer = trim($record['text_answer']);
-                
+                    
                 if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
                     $special_fields['ФИО'] = $final_answer;
                 } elseif (preg_match('/телефон|номер/iu', $clean_question)) {
