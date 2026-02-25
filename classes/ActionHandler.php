@@ -607,11 +607,7 @@ class ActionHandler
                     $question_part_with_html = $full_block_text;
                 }
                 
-                $raw_question_text = strip_tags($question_part_with_html);
-                
-                $user_choice_number = trim($record['answer']);
-                $user_answer_text = trim($record['text_answer']);
-                
+                $raw_question_text = strip_tags($question_part_with_html);                
                 $score_for_answer = (int)$record['score'];
             
                 // Get AI data for this specific question (only if saving to sheets)
@@ -627,23 +623,8 @@ class ActionHandler
                     }
                 }
 
-                if (!is_numeric($user_choice_number)) {
-                    $clean_question = trim($raw_question_text);
-                    $final_answer = $user_answer_text;
-                } else {
-                    $first_option_pos = -1;
-                    if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) { $first_option_pos = $matches[0][1]; }
-                    $clean_question = ($first_option_pos !== -1) ? trim(substr($raw_question_text, 0, $first_option_pos)) : trim($raw_question_text);
-                    $final_answer = $user_choice_number;
-                    $lines = explode("\n", $question_part_with_html);
-                    foreach ($lines as $line) {
-                        $trimmed_line = trim(strip_tags($line));
-                        if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
-                            $final_answer = trim($match[1]);
-                            break;
-                        }
-                    }
-                }
+                $clean_question = trim($raw_question_text);
+                $final_answer = trim($record['text_answer']);
                 
                 if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
                     $special_fields['ФИО'] = $final_answer;
