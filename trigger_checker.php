@@ -275,7 +275,12 @@ if (empty($stuck_users)) {
                     // 3. Проверяем, подошло ли ЕГО время
                     if ($time_since_stuck >= $time_value_sec) {
                         // Время подошло. Готовим его к отправке.
-                        $best_notification_target = $next_trigger_in_queue['target'];
+                        if (isset($next_trigger_in_queue['target']) && !empty($next_trigger_in_queue['target'])) {
+                            $best_notification_target = $next_trigger_in_queue['target'];
+                        } else {
+                            // Если по каким-то причинам нет target, то логируем и пропускаем этот триггер
+                            logEvent("ОШИБКА: Условия триггера не имеют target для отправки", ['chat_id' => $user['chat_id'], 'trigger_state_key' => $trigger_state_key, 'condition' => $next_trigger_in_queue], 'ERROR');
+                        }
                     }
                 }
             }
