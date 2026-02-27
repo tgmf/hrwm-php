@@ -561,11 +561,13 @@ class ActionHandler
             SELECT ss.slot_time_start 
             FROM schedule_bookings as sb
             JOIN schedule_slots as ss ON sb.id_slot = ss.id
+            JOIN schedules as sc ON ss.id_schedule = sc.id
             WHERE sb.chat_id = ? AND sb.status = 'active'
+            AND sc.id_scenario = ?
             ORDER BY sb.id DESC 
             LIMIT 1
         ";
-        $booking_data = $this->objData->Query($sql_booking, array($chat_id), false);
+        $booking_data = $this->objData->Query($sql_booking, array($chat_id, $id_scenario), false);
 
         // --- СБОРКА ТЕКСТА АНКЕТЫ ---
         $questionnaire_parts = array();
@@ -590,8 +592,7 @@ class ActionHandler
             $booking_dt->setTimezone(new DateTimeZone($bot_timezone));
             $formatted_booking_time = $booking_dt->format('d.m.Y в H:i');
         } else {
-            // No booking - candidate failed
-            $formatted_booking_time = 'Не прошел отбор';
+            // No booking - will indicate failure status later
         }
 
         if (!empty($history_records)) {
@@ -678,7 +679,7 @@ class ActionHandler
             $questionnaire_parts[] = "📌 <b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
         } else {
             // ✅ Show failure status in questionnaire text too
-            $questionnaire_parts[] = "📌 <b>Статус:</b> Не прошел отбор";
+            // $questionnaire_parts[] = "📌 <b>Статус:</b> Не прошел отбор";
         }
 
         if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
