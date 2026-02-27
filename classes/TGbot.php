@@ -109,6 +109,22 @@ class TGbot extends Base
     }
 
     /**
+     * Summary of removeKeyboard
+     * @param mixed $token
+     * @param mixed $chat_id
+     * @param mixed $message_id
+     * @return array|null
+     */
+    public function removeKeyboard($token, $chat_id, $message_id)
+    {
+        return $this->apiRequest('editMessageReplyMarkup', $token, [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'reply_markup' => json_encode(['inline_keyboard' => []])
+        ]);
+    }
+
+    /**
      * Отправляет действие в чат (например, "typing").
      * Используется для индикации активности бота.
      *

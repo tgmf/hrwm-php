@@ -80,6 +80,8 @@ if (isset($update['message'])) {
     $chat_id = $update['callback_query']['from']['id'];
     $callback_data = $update['callback_query']['data'];
     $message_id = isset($update['callback_query']['message']['message_id']) ? $update['callback_query']['message']['message_id'] : null;
+
+    $objTGbot->removeKeyboard($token, $chat_id, $message_id);
 } else {
     logEvent(
         "Получен необрабатываемый тип запроса от Telegram.",
@@ -357,7 +359,6 @@ if ($user_input_text === '/start') {
 
     $target_state_key = 'start';
 } elseif ($is_callback) {
-
     list($event_str, $params_str, $nav_str) = explode('|', $callback_data . '||');
     list($prefix, $state_id_from_cb, $action_or_slot_id) = explode(':', $event_str . '::');
 
