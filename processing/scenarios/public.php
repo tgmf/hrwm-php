@@ -2,6 +2,8 @@
 header('Content-Type: application/json');
 // /processing/scenarios/public.php
 
+ob_start();
+
 try {
     // Load config and classes
     $config = require(__DIR__ . '/../../config.php');
@@ -9,7 +11,17 @@ try {
 
     // Session validation
     $objSession->startSession();
-    $objSession->checkUserInSession($_SESSION['login']);
+
+    // Check session manually instead of letting checkUserInSession redirect
+    if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
+        ob_end_clean();
+        http_response_code(401);
+        echo json_encode(['status' => 'error', 'message' => 'Залогиньтесь!']);
+        exit();
+    }
+
+    // $objSession->checkUserInSession($_SESSION['login']);
+    ob_end_clean();
     $id_user = $_SESSION['id_user'];
 
     // Initialize database connections
@@ -37,6 +49,7 @@ try {
     ]);
 
 } catch (Exception $e) {
+    ob_end_clean();
     echo json_encode([
         'status' => 'error',
         'message' => $e->getMessage()

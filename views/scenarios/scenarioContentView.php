@@ -406,6 +406,9 @@ function publishScenario() {
             })
         })
         .then(response => {
+            if (response.status === 401) {
+                throw new Error('Перелогиньтесь!');
+            }
             if (!response.ok) {
                 throw new Error(`Сетевая ошибка: ${response.status} ${response.statusText}`);
             }
