@@ -1887,7 +1887,7 @@ function updateBlockOutputs(blockEl, blockData) {
 
                 } else {
                     // --- Логика для "относительного" правила (старый код) ---
-                    const opText = cond.time_operator === '>=' ? 'не менее' : 'не более';
+                    const opText = cond.time_operator === '<=' ? 'не более' : 'не менее';
                     const unitText = cond.time_unit || '...';
                     const val = cond.time_value || 0;
                     label = `Ждать ${opText} ${val} ${unitText}`;
@@ -2179,7 +2179,11 @@ function openSidebar(blockId) {
                 if (!currentBlock.conditions) currentBlock.conditions = [];
                 currentBlock.conditions.push({
                     uuid: 'cond_' + Date.now() + Math.random(),
-                    rule_type: 'relative'
+                    rule_type: 'relative',
+                    time_operator: '>=',
+                    time_value: 0,
+                    time_unit: 'hours',
+                    target: null
                 });
                 updateBlockOutputs(document.getElementById(String(currentBlock.id)), currentBlock);
                 renderSidebarTrigger();
