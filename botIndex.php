@@ -704,53 +704,28 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                         if (!empty($historyData['state_key']) && !empty($historyData['is_answer'])) {
                             $state_key_for_var = $historyData['state_key'];
                             
-                            // Extract clean question text (skip motivational text before first <b>)
+                            // Extract clean question text
                             $full_block_text = $historyData['text_info_block'] ?? '';
                             $question_start_pos = strpos($full_block_text, '<b>');
-                            if ($question_start_pos !== false) {
-                                $question_part = substr($full_block_text, $question_start_pos);
-                            } else {
-                                $question_part = $full_block_text;
-                            }
+                            $question_part = ($question_start_pos !== false) 
+                                ? substr($full_block_text, $question_start_pos) 
+                                : $full_block_text;
                             $raw_question_text = strip_tags($question_part);
                             
-                            $user_choice_number = trim($historyData['answer'] ?? '');
-                            $user_answer_text = trim($historyData['text_answer'] ?? '');
-                            
-                            // Handle text vs numeric answers
-                            if (!is_numeric($user_choice_number)) {
-                                // Text answer - question is everything
-                                $question_text = trim($raw_question_text);
-                                $answer_text = $user_answer_text;
-                            } else {
-                                // Numeric answer - separate question from options
-                                $first_option_pos = -1;
-                                if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) {
-                                    $first_option_pos = $matches[0][1];
-                                }
-                                $question_text = ($first_option_pos !== -1) 
-                                    ? trim(substr($raw_question_text, 0, $first_option_pos)) 
-                                    : trim($raw_question_text);
-                                
-                                // Find text of selected option
-                                $answer_text = $user_choice_number;
-                                $lines = explode("\n", $question_part);
-                                foreach ($lines as $line) {
-                                    $trimmed_line = trim(strip_tags($line));
-                                    if (preg_match('/^' . preg_quote($user_choice_number) . '[\.\)]\s*(.*)/', $trimmed_line, $match)) {
-                                        $answer_text = trim($match[1]);
-                                        break;
-                                    }
-                                }
+                            // Strip options list from question
+                            $question_text = $raw_question_text;
+                            if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) {
+                                $question_text = trim(substr($raw_question_text, 0, $matches[0][1]));
                             }
                             
-                            // Resolve tag and save variables
+                            // SIMPLIFIED: use text_answer directly, same as generateAndShowQuestionnaire
+                            $answer_text = trim($historyData['text_answer'] ?? '');
+                            
                             $tag = $objHistory->resolveTag($lastStepData);
-                            $vars_to_set = [
+                            $objVariableManager->set([
                                 "q_{$state_key_for_var}" => $question_text,
                                 "a_{$state_key_for_var}" => $answer_text
-                            ];
-                            $objVariableManager->set($vars_to_set, $chat_id, $id_bot_from_webhook, $tag);
+                            ], $chat_id, $id_bot_from_webhook, $tag);
                         }
                     }
                 }
