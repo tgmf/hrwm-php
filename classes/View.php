@@ -1992,7 +1992,7 @@ class View extends Base
 				false,  // required
 				'Thread IDs (JSON, опционально)',  // label
 				'', 	// small
-				'Для forum supergroups. Формат: {"analytics": 123, "reports": 456}',  // placeholder
+				'Формат: {"analytics": "-100123:42", "schedule": ":42", "default": "-100123"}',  // placeholder
 				'', // position
 				'font-monospace',  // class
 				false,  // disabled

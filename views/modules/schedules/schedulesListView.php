@@ -107,8 +107,8 @@
             <hr>
             <div class="mb-3">
                 <label for="modal_reporting_group_id" class="form-label">ID группы для авто-отчетов</label>
-                <input type="text" class="form-control" id="modal_reporting_group_id" name="reporting_group_id" placeholder="Например: -100123456789">
-                <div class="form-text">Оставьте поле пустым, если отчеты не нужны.</div>
+                <input type="text" class="form-control" id="modal_reporting_group_id" name="reporting_group_id" placeholder="Например: -100123456789 или -100123456789:42,-100987654321">
+                <div class="form-text">Один или несколько получателей через запятую. Формат: chat_id или chat_id:thread_id. Если пусто — используются настройки сценария.</div>
             </div>
         </form>
       </div>

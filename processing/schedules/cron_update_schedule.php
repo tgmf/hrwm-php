@@ -32,17 +32,14 @@ cron_log("--- [CRON START] Запуск автоматического обно�
 // Инициализируем объекты, которые нам понадобятся
 $objBots->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData); // objHistory нужен для ScheduleReporter
+$objScenarios->getObjDatabase($objData); // objScenarios нужен для ScheduleReporter
 
 try {
-    // 1. Находим все уникальные группы, для которых настроены отчеты.
-    // Берем любой (первый) бот для каждой группы, т.к. generateReportForGroup 
-    // уже обрабатывает ВСЕ расписания для группы внутри себя.
-    $sql_tasks = "SELECT s.reporting_group_id, MIN(sc.id_bot) as id_bot
-                  FROM schedules s
-                  JOIN scenarios sc ON s.id_scenario = sc.id_scenario
-                  WHERE s.reporting_group_id IS NOT NULL 
-                  AND sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'
-                  GROUP BY s.reporting_group_id";
+    // Get distinct active bots that have any schedule attached
+    $sql_tasks = "SELECT DISTINCT sc.id_bot
+                FROM schedules s
+                JOIN scenarios sc ON s.id_scenario = sc.id_scenario
+                WHERE sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'";
                   
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 
@@ -51,39 +48,28 @@ try {
         exit;
     }
 
-    cron_log("Найдено уникальных групп для обновления: " . count($report_tasks));
+    cron_log("Найдено уникальных ботов для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего отчетника ОДИН РАЗ
-    $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot);
+    $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot, $objScenarios);
 
-    // 3. Проходим в цикле по каждой уникальной группе
+    // 3. Проходим в цикле по каждому уникальному боту
     foreach ($report_tasks as $task) {
-        $group_id = $task['reporting_group_id'];
         $id_bot = $task['id_bot'];
 
-        if (empty($group_id) || empty($id_bot)) {
-            continue; // Пропускаем некорректные записи
-        }
+        if (empty($id_bot)) continue; // Пропускаем некорректные записи
 
         // 4. Получаем токен для бота, который должен отправить сообщение
         $token = $objBots->getTokenByIdBot($id_bot, 0); // 0 = только активные боты
 
         if (empty($token)) {
-            cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи для группы {$group_id}.");
+            cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи.");
             continue;
         }
 
-        try {
-            // 5. Вызываем наш главный метод из ScheduleReporter, который сделает всю работу
-            // Метод сам найдет ВСЕ расписания для этой группы и создаст отчет для каждого
-            cron_log("Обработка группы {$group_id} с ботом {$id_bot}");
-            $reporter->generateReportForGroup($token, $group_id, 'week');
-        } catch (Exception $e) {
-            cron_log("ОШИБКА при генерации отчета для группы {$group_id}: " . $e->getMessage());
-        }
-        
-        // Добавим небольшую паузу между отправками, чтобы не превышать лимиты Telegram
-        sleep(1); 
+        cron_log("Обработка бота {$id_bot}");
+        $reporter->generateReportForGroup($token, $id_bot, 'week');
+        sleep(1);
     }
 
 } catch (Exception $e) {

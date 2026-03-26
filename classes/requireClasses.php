@@ -27,6 +27,8 @@ require_once 'Data.php';
 require_once 'Errors.php';
 require_once 'Login.php';
 
+require_once 'utils/ReportingHelper.php';
+require_once 'utils/TimezoneHelper.php';
 require_once 'ActionHandler.php';
 require_once 'Analytics.php';
 require_once 'AnalyticsReporter.php';
@@ -52,7 +54,6 @@ require_once 'User.php';
 require_once 'View.php';
 require_once 'VariableRegistry.php';
 require_once 'VariableManager.php'; 
-require_once 'utils/TimezoneHelper.php';
 require_once 'ai_models/GeminiConnector.php';
 
 	// создаем объекты

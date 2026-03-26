@@ -7,15 +7,17 @@ class AnalyticsReporter
     private $objAnalytics;
     private $objBots;
     private $objTGbot;
+    private $objScenarios;
     private $config;
 
-    public function __construct($config, $objData, $objAnalytics, $objBots, $objTGbot)
+    public function __construct($config, $objData, $objAnalytics, $objBots, $objTGbot, $objScenarios)
     {
         $this->config = $config;
         $this->objData = $objData;
         $this->objAnalytics = $objAnalytics;
         $this->objBots = $objBots;
         $this->objTGbot = $objTGbot;
+        $this->objScenarios = $objScenarios;
     }
 
 
@@ -24,30 +26,46 @@ class AnalyticsReporter
 	*/
     public function generateAnalyticsReport(
 		$bot_token, 		// токен бота
-		$group_chat_id, 	// chat_id группы 
 		$id_bot, 			// id бота
 		$id_user			// id владельца бота 
 	)
     {
         // Load thread_id from scenario
-        $sql_thread = 'SELECT thread_ids FROM scenarios WHERE id_bot = :id_bot LIMIT 1';
-        $thread_data = $this->objData->Query($sql_thread, ['id_bot' => $id_bot], false, true);
-        
-        $analytics_thread_id = null;
-        if (!empty($thread_data['thread_ids'])) {
-            $thread_ids_array = json_decode($thread_data['thread_ids'], true);
-            $analytics_thread_id = $thread_ids_array['analytics'] ?? null;
+        $sql_scenario  = 'SELECT id_scenario FROM scenarios WHERE id_bot = :id_bot LIMIT 1';
+        $scenario_row  = $this->objData->Query($sql_scenario, ['id_bot' => $id_bot], false, true);
+        $id_scenario   = $scenario_row['id_scenario'] ?? null;
+
+        $destinations = [];
+        if ($id_scenario) {
+            $settings      = $this->objScenarios->getSettings($id_scenario);
+            $scenario_group = $settings['group_chat_id'] ?? null;
+
+            if (!empty($settings['thread_ids'])) {
+                $thread_ids_array = json_decode($settings['thread_ids'], true);
+                $dest_string = $thread_ids_array['analytics'] ?? $thread_ids_array['default'] ?? null;
+
+                if ($dest_string) {
+                    $destinations = ReportingHelper::parseDestinations($dest_string, $scenario_group);
+                }
+            }
+
+            // Fallback: no thread_ids entry, just send to group general
+            if (empty($destinations) && !empty($scenario_group)) {
+                $destinations = [['chat_id' => $scenario_group, 'thread_id' => null]];
+            }
         }
 
-		// генерировать дашборды 
-        $report_text = $this->generateAnalyticsText(
-			$id_bot, 
-			$id_user
-		);
-		//echo 'report_text: '.$report_text.'<br><br>';
-		
+        if (empty($destinations)) {
+            logEvent('[AnalyticsReporter] No destinations resolved', ['id_bot' => $id_bot], 'WARNING');
+            return;
+        }
+
+        $report_text  = $this->generateAnalyticsText($id_bot, $id_user);
         $message_type = 'analytics_report_' . $id_bot;
-		$this->postOrUpdateMessage($bot_token, $group_chat_id, $message_type, $report_text, $analytics_thread_id);
+
+        foreach ($destinations as $dest) {
+            $this->postOrUpdateMessage($bot_token, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
+        }
     }
 
 

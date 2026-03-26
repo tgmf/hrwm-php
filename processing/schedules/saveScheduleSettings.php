@@ -59,9 +59,9 @@ try {
             id = :id AND id_user = :id_user
     ";
     
-    // Безопасно подготавливаем ID группы: если не число или пусто - записываем NULL
-    $reporting_group_id_to_db = ($reporting_group_id !== '' && is_numeric($reporting_group_id)) ? (string)$reporting_group_id : null;
-
+    // Подготавливаем ID группы для базы данных (null, если пустая строка)
+    $reporting_group_id_to_db = $reporting_group_id !== '' ? $reporting_group_id : null;
+    
     // Готовим массив параметров для запроса
     $params = [
         ':name' => $schedule_name,

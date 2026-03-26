@@ -8,68 +8,102 @@ class ScheduleReporter
     private $objData;
     private $objHistory;
     private $objTGbot;
+    private $objScenarios;
     private $config;
 
-    public function __construct($config, $objData, $objHistory, $objTGbot)
+    public function __construct($config, $objData, $objHistory, $objTGbot, $objScenarios)
     {
         $this->config = $config;
         $this->objData = $objData;
         $this->objHistory = $objHistory;
         $this->objTGbot = $objTGbot;
+        $this->objScenarios = $objScenarios;
     }
 
     /**
      * Главный метод - генерирует отчеты для группы
      */
-    public function generateReportForGroup($bot_token, $group_chat_id, $period = 'day')
+    public function generateReportForGroup($bot_token, $id_bot, $period = 'day')
     {
         try {
-            // 1. Находим все расписания, которые привязаны к этой группе
-            $schedules = $this->getSchedulesByGroupId($group_chat_id);
+            // Get all schedules for this bot via scenario
+            $sql = 'SELECT s.id, s.name, s.reporting_group_id, s.id_scenario
+                    FROM schedules s
+                    JOIN scenarios sc ON s.id_scenario = sc.id_scenario
+                    WHERE sc.id_bot = :id_bot';
+            $schedules = $this->objData->Query($sql, [':id_bot' => $id_bot], true, true);
 
             if (empty($schedules)) {
-                // Если для этой группы нет настроенных отчетов, можно уведомить администратора.
-                // $this->objTGbot->sendMessage($bot_token, $group_chat_id, "Для этой группы не настроено ни одного отчета по расписаниям.");
                 return;
             }
 
-            // Get thread_id from first schedule's scenario
-            $schedule_thread_id = null;
-            if (!empty($schedules[0]['id'])) {
-                $sql_get_thread = 'SELECT s.thread_ids 
-                                FROM schedules sch 
-                                JOIN scenarios s ON sch.id_scenario = s.id_scenario 
-                                WHERE sch.id = :schedule_id LIMIT 1';
-                $thread_data = $this->objData->Query($sql_get_thread, [':schedule_id' => $schedules[0]['id']], false, true);
-                
-                if (!empty($thread_data['thread_ids'])) {
-                    $thread_ids_array = json_decode($thread_data['thread_ids'], true);
-                    $schedule_thread_id = $thread_ids_array['schedule'] ?? null;
-                }
-            }
-
-            // 2. Для КАЖДОГО найденного расписания генерируем и публикуем свой отчет.
             foreach ($schedules as $schedule) {
-                $schedule_id = $schedule['id'];
+                $schedule_id   = $schedule['id'];
                 $schedule_name = $schedule['name'];
-                $message_type = 'schedule_report_' . $schedule_id;
-                
+                $id_scenario   = $schedule['id_scenario'];
+                $message_type  = 'schedule_report_' . $schedule_id;
+
+                // Resolve destinations: schedule setting takes priority, fall back to scenario settings
+                $destinations = $this->resolveScheduleDestinations($schedule, $id_scenario);
+
+                if (empty($destinations)) {
+                    logEvent('[ScheduleReporter] No destinations for schedule', ['schedule_id' => $schedule_id]);
+                    continue;
+                }
+
                 try {
-                    // 3. Генерируем текст отчета
                     $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name);
 
-                    // 4. Публикуем или обновляем отчет
-                    $this->postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $report_text, $schedule_thread_id);
+                    foreach ($destinations as $dest) {
+                        $this->postOrUpdateSchedule($bot_token, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
+                    }
                 } catch (Exception $e) {
-                    // Log error but continue with other schedules
-                    logEvent("Error generating report for schedule", ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');
-                    throw $e; // Re-throw to be caught by outer handler
+                    logEvent('[ScheduleReporter] Error generating report', ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');
                 }
             }
         } catch (Exception $e) {
-            logEvent("Error in generateReportForGroup", ['group_chat_id' => $group_chat_id, 'error' => $e->getMessage()], 'ERROR');
+            logEvent('[ScheduleReporter] Fatal error in generateReportForGroup', ['error' => $e->getMessage()], 'ERROR');
             throw $e;
         }
+    }
+
+    /**
+     * Resolves where to send a schedule report.
+     * Priority: schedule's own reporting_group_id > scenario's group_chat_id + thread_ids['schedule']
+     * Returns array of ['chat_id' => ..., 'thread_id' => ...]
+     */
+    private function resolveScheduleDestinations($schedule, $id_scenario)
+    {
+        // Priority 1: schedule-level setting (supports multi-destination + thread)
+        if (!empty($schedule['reporting_group_id'])) {
+            $fallback = $this->getFallbackChatId($id_scenario);
+            return ReportingHelper::parseDestinations($schedule['reporting_group_id'], $fallback);
+        }
+
+        // Priority 2: scenario settings
+        $settings  = $this->objScenarios->getSettings($id_scenario);
+        $group_chat_id = $settings['group_chat_id'] ?? null;
+
+        if (empty($group_chat_id)) return [];
+
+        $dest_string = null;
+        if (!empty($settings['thread_ids'])) {
+            $thread_ids_array = json_decode($settings['thread_ids'], true);
+            $dest_string = $thread_ids_array['schedule'] ?? $thread_ids_array['default'] ?? null;
+        }
+
+        if ($dest_string) {
+            return ReportingHelper::parseDestinations($dest_string, $group_chat_id);
+        }
+
+        return [['chat_id' => $group_chat_id, 'thread_id' => null]];
+    }
+
+    // Получает fallback chat_id для сценария, если он нужен для разбора destinations
+    private function getFallbackChatId($id_scenario)
+    {
+        $settings = $this->objScenarios->getSettings($id_scenario);
+        return $settings['group_chat_id'] ?? null;
     }
     
     /**
@@ -319,13 +353,13 @@ class ScheduleReporter
         return $header . "\n\n" . implode("\n", $report_lines);
     }
 
-    /**
-     * Получает расписания по ID группы отчетов
-     */
-    private function getSchedulesByGroupId($group_id) {
-        $sql = 'SELECT id, name FROM schedules WHERE reporting_group_id = :group_id';
-        return $this->objData->Query($sql, [':group_id' => $group_id], true, true);
-    }
+    // /**
+    //  * Получает расписания по ID группы отчетов
+    //  */
+    // private function getSchedulesByGroupId($group_id) {
+    //     $sql = 'SELECT id, name FROM schedules WHERE reporting_group_id = :group_id';
+    //     return $this->objData->Query($sql, [':group_id' => $group_id], true, true);
+    // }
 
     /**
     * Публикует или обновляет сообщение с отчетом
