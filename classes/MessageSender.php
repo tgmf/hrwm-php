@@ -52,7 +52,16 @@ class MessageSender extends Base
     {
         // Extract all parameters
         extract($params);
-        
+
+        // TODO: Add router resolution here — if the target step is a router block, follow its conditions
+        // to the actual message step before executing (see resolveRouterForTrigger in trigger_checker.php
+        // for the logic to port). This will allow all callers to pass a step key without pre-resolving.
+        //
+        // TODO: Add shared per-bot rate limiting here using a DB table (e.g. bot_send_log with id_bot
+        // and sent_at columns). Check + insert atomically before each sendMessage call so that all
+        // callers — botIndex.php webhooks, trigger_checker (relative + absolute), cron_bulk_messaging —
+        // collectively respect Telegram's 30 msg/sec per-bot limit across separate PHP processes.
+
         // ====================================================================
         // STEP 1: GET TARGET BLOCK DEFINITION
         // ====================================================================

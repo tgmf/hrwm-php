@@ -47,6 +47,12 @@ $objVariableManager->getObjDatabase($objData);
 $chat_id = 'CRON_RELATIVE';
 logEvent("Начало проверки 'залипших' пользователей.");
 
+// TODO: Per-bot rate limiting is broken across all cron senders. trigger_checker (relative),
+// trigger_checker (absolute), and cron_bulk_messaging run as separate processes and each only
+// track their own sends. A busy bot can collectively exceed Telegram's 30 msg/sec limit.
+// Fix: route all sends through MessageSender::sendFsmBlockMessage(), which can enforce a shared
+// per-bot rate limit via a DB table (e.g. bot_send_log) checked atomically before each send.
+//
 // Rate limiting for Telegram API (30 messages per second max, using 25 for safety)
 // $rate_limit = 25;
 // $delay_microseconds = (int)(1000000 / $rate_limit); // 40,000 microseconds
@@ -327,6 +333,24 @@ if (empty($stuck_users)) {
                 }
 
                 $step = $notification_step_data_array[0];
+
+                // Resolve router chains: if the target step is a router, follow it
+                // to the actual message block (mirrors botIndex.php handleRouterLogic).
+                $resolved_step_key = $best_notification_target;
+                $router_depth = 0;
+                while (($step['type_text'] ?? null) === 'router' && $router_depth < 10) {
+                    $router_depth++;
+                    $next_key = resolveRouterForTrigger($step, $context, $objVariableManager, $objSubscribers, $objHistory);
+                    if (empty($next_key)) {
+                        logEvent('Относительный триггер: роутер не определил следующий шаг.', ['chat_id' => $user['chat_id'], 'trigger_step' => $trigger_state_key, 'router_step' => $resolved_step_key], 'WARNING');
+                        break;
+                    }
+                    $next_arr = $objFSMstates->getCurrentStep($user['id_scenario'], $next_key);
+                    if (empty($next_arr)) break;
+                    $step = $next_arr[0];
+                    $resolved_step_key = $next_key;
+                }
+
                 $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
                 $longestActionDuration = 0;
                 $after_send_actions = [];
@@ -416,6 +440,11 @@ if (empty($stuck_users)) {
                 //     logEvent("[DEBUG] Message sent", ['chat_id' => $user['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
                 // }
 
+                // TODO: Replace this entire inline send+action pipeline (router resolution, actions,
+                // replaceVarsInText, sendMessage, after_send, history) with a single call to
+                // $objMessageSender->sendFsmBlockMessage(). Once MessageSender handles router resolution
+                // and rate limiting, trigger_checker only needs to manage FSM state updates after the send.
+                //
                 // Rate limiting - comply with Telegram API limits (40ms delay)
                 // if ($delay_microseconds > 0) {
                 //     usleep($delay_microseconds);
@@ -557,7 +586,7 @@ if (empty($stuck_users)) {
 
                     $objData->Query($sql_update, [
                         'original_step' => $user['stuck_state_key'],
-                        'trigger_state' => $best_notification_target,
+                        'trigger_state' => $resolved_step_key,
                         'new_id'    => $new_notification_id,
                         'processed' => json_encode($sent_notifications),
                         'chat_id'   => $user['chat_id'],
@@ -595,6 +624,116 @@ if (empty($stuck_users)) {
 // ===================================================================
 // БЛОК 3: АБСОЛЮТНЫЕ ТРИГГЕРЫ ("УМНЫЙ БУДИЛЬНИК")
 // ===================================================================
+
+/**
+ * Resolves a router step to its target step key by evaluating conditions.
+ * Mirrors handleRouterLogic() from botIndex.php for use in cron context.
+ */
+function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objSubscribers, $objHistory): ?string
+{
+    $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
+    if (!is_array($conditions)) {
+        $conditions = [];
+    }
+
+    foreach ($conditions as $condition) {
+        if (!isset($condition['variable'])) {
+            continue;
+        }
+
+        $variableName = $condition['variable'];
+        $actualValue = $objVariableManager->replaceVarsInText(
+            array_merge($stepData, ['message_text' => $variableName]),
+            $context['chat_id'],
+            $context,
+            $objSubscribers,
+            $objHistory,
+            $context['id_bot']
+        );
+
+        $ruleMatched = false;
+
+        if (isset($condition['from']) || isset($condition['to'])) {
+            $valueAsNumber = (float)$actualValue;
+            $from = (isset($condition['from']) && $condition['from'] !== '') ? (float)$condition['from'] : -INF;
+            $to   = (isset($condition['to'])   && $condition['to']   !== '') ? (float)$condition['to']   :  INF;
+            $ruleMatched = ($valueAsNumber >= $from && $valueAsNumber <= $to);
+        } elseif (isset($condition['operator'])) {
+            $operator     = $condition['operator'];
+            $valueToCompare = isset($condition['value']) ? $condition['value'] : '';
+            $valueToCompare = $objVariableManager->replaceVarsInText(
+                array_merge($stepData, ['message_text' => $valueToCompare]),
+                $context['chat_id'],
+                $context,
+                $objSubscribers,
+                $objHistory,
+                $context['id_bot']
+            );
+
+            $leftIsNum  = is_numeric($actualValue);
+            $rightIsNum = is_numeric($valueToCompare);
+            if ($leftIsNum || $rightIsNum) {
+                $leftValue  = (float)$actualValue;
+                $rightValue = (float)$valueToCompare;
+            } else {
+                $leftValue  = (string)$actualValue;
+                $rightValue = (string)$valueToCompare;
+            }
+
+            switch ($operator) {
+                case '==': $ruleMatched = ($leftValue == $rightValue); break;
+                case '!=': $ruleMatched = ($leftValue != $rightValue); break;
+                case '>':  $ruleMatched = ($leftValue >  $rightValue); break;
+                case '>=': $ruleMatched = ($leftValue >= $rightValue); break;
+                case '<':  $ruleMatched = ($leftValue <  $rightValue); break;
+                case '<=': $ruleMatched = ($leftValue <= $rightValue); break;
+                case 'range':
+                    $from = isset($condition['from']) && $condition['from'] !== '' ? (float)$condition['from'] : -INF;
+                    $to   = isset($condition['to'])   && $condition['to']   !== '' ? (float)$condition['to']   :  INF;
+                    $ruleMatched = ((float)$actualValue >= $from && (float)$actualValue <= $to);
+                    break;
+                case 'contains':
+                    $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') !== false);
+                    break;
+                case 'not_contains':
+                    $ruleMatched = (mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === false);
+                    break;
+                case 'starts_with':
+                    $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === 0);
+                    break;
+                case 'ends_with':
+                    if ($valueToCompare !== '') {
+                        $as = (string)$actualValue;
+                        $cs = (string)$valueToCompare;
+                        $pos = mb_strlen($as, 'UTF-8') - mb_strlen($cs, 'UTF-8');
+                        $ruleMatched = ($pos >= 0 && mb_stripos($as, $cs, 0, 'UTF-8') === $pos);
+                    }
+                    break;
+                case 'in':
+                case 'not_in':
+                    $listItems = array_map('trim', explode(',', (string)$valueToCompare));
+                    $found = false;
+                    foreach ($listItems as $item) {
+                        if (strcasecmp((string)$actualValue, $item) === 0) { $found = true; break; }
+                    }
+                    $ruleMatched = ($operator === 'in') ? $found : !$found;
+                    break;
+                case 'is_empty':
+                    $ruleMatched = ($actualValue === null || $actualValue === '');
+                    break;
+                case 'is_not_empty':
+                    $ruleMatched = ($actualValue !== null && $actualValue !== '');
+                    break;
+            }
+        }
+
+        if ($ruleMatched) {
+            return $condition['target'];
+        }
+    }
+
+    return isset($stepData['next_state']) ? $stepData['next_state'] : null;
+}
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
@@ -706,11 +845,28 @@ if (!empty($tasks)) {
                         ]);
                         
                         // Load scenario settings for actions that need them (e.g., notifyAdmins)
-                        $scenario_settings = $objScenarios->getSettings($user['id_scenario']);
+                        $scenario_settings = $objScenarios->getSettings($task['id_scenario']);
                         if (!empty($scenario_settings)) {
                             // Merge all settings into context
                             // User variables will override these during replaceVarsInText()
                             $context = array_merge($context, $scenario_settings);
+                        }
+
+                        // Resolve router chains: if the target step is a router, follow it
+                        // to the actual message block (mirrors botIndex.php handleRouterLogic).
+                        $resolved_step_key = $condition['target'];
+                        $router_depth = 0;
+                        while (($step['type_text'] ?? null) === 'router' && $router_depth < 10) {
+                            $router_depth++;
+                            $next_key = resolveRouterForTrigger($step, $context, $objVariableManager, $objSubscribers, $objHistory);
+                            if (empty($next_key)) {
+                                logEvent('Абсолютный триггер: роутер не определил следующий шаг.', ['trigger_block' => $task['trigger_block_key'], 'router_step' => $resolved_step_key], 'WARNING');
+                                break;
+                            }
+                            $next_arr = $objFSMstates->getCurrentStep($task['id_scenario'], $next_key);
+                            if (empty($next_arr)) break;
+                            $step = $next_arr[0];
+                            $resolved_step_key = $next_key;
                         }
                     
                         // =========================================================================
@@ -782,6 +938,10 @@ if (!empty($tasks)) {
                         
                         // logEvent("[DEBUG] Absolute message sent", ['chat_id' => $task['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
 
+                        // TODO: Same as relative triggers — replace inline pipeline with
+                        // $objMessageSender->sendFsmBlockMessage() for router resolution, rate limiting,
+                        // and consolidation. See the TODO at the top of БЛОК 2 for full context.
+                        //
                         // Rate limiting - comply with Telegram API limits (40ms delay)
                         // if (isset($delay_microseconds) && $delay_microseconds > 0) {
                         //     usleep($delay_microseconds);
@@ -789,7 +949,7 @@ if (!empty($tasks)) {
 
                         if ($sent_message && isset($sent_message['result']['message_id'])) {
                             $new_notification_id = $sent_message['result']['message_id'];
-                            $target_step_key = $condition['target'];
+                            $target_step_key = $resolved_step_key;
                             
                             // ===========================================================
                             // >>>>> ВТОРОЙ ПРОХОД - ВЫПОЛНЯЕМ ДЕЙСТВИЯ 'after_send' <<<<<
@@ -912,7 +1072,15 @@ if (!empty($tasks)) {
                             $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
                             $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
                         } else {
-                            logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], 'ERROR');
+                            $is_blocked = isset($sent_message['error_code']) && $sent_message['error_code'] === 403;
+                            logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], $is_blocked ? 'WARNING' : 'ERROR');
+                            if ($is_blocked) {
+                                $processed_conditions[] = $condition['uuid'];
+                                $objData->Query(
+                                    'UPDATE trigger_queue SET processed_conditions = :processed, status = :status WHERE id = :id',
+                                    ['processed' => json_encode($processed_conditions), 'status' => 'cancelled', 'id' => $task['id']]
+                                );
+                            }
                         }
                     } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
                         // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);

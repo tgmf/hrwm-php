@@ -1020,6 +1020,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     }
 
     // TODO: DOESNT WORK IF THE NEXT STEP IS ROUTER (check triggers too)!!!
+    // TODO: processStep() and handleRouterLogic() here are duplicated in trigger_checker.php
+    // (resolveRouterForTrigger) and should be consolidated into MessageSender::sendFsmBlockMessage().
+    // MessageSender also needs: (1) router resolution chain, (2) per-bot rate limiting via shared DB
+    // table so that botIndex webhook sends + all cron senders respect Telegram's 30 msg/sec per bot.
     // 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
     if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($newStep['next_state'])) {
         // ...то немедленно запускаем обработку следующего шага.

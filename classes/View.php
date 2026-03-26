@@ -1722,6 +1722,13 @@ class View extends Base
 
 		// Начинаем вывод HTML-контейнера для таблицы
 		echo '
+			<style>
+			@media (min-width: 576px) {
+				.modal-dialog {
+					min-width: 75vw!important;
+				}
+			}
+			</style>
 			<div class="table-responsive border rounded shadow mb-4"> 
 				<!-- Заголовок блока -->
 				<div class="text-center p-3 border-bottom fw-bold"><h3>' . $header . '</h3></div>

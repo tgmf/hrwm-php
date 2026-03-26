@@ -1227,6 +1227,10 @@ function handleActionParamChange(event) {
 
     // 1. Если изменилось поле с параметром (input, textarea или select)
     if (event.target.dataset.paramName) {
+        if (Array.isArray(action.params)) {
+            action.params = {};
+        }
+        
         const paramName = event.target.dataset.paramName;
 
         // Handle checkbox specifically

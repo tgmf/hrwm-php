@@ -63,23 +63,23 @@
       padding-bottom: 10px;
     }
 
-/* Шрифт для всего меню */
+/* пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅ */
 .navbar-nav .nav-link, .navbar-brand {
-  font-size: 1.2rem; /* Увеличиваем шрифт */
+  font-size: 1.2rem; /* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ */
 }
 
-    /* Закрепление заголовка */
+    /* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
     .table-responsive {
         /*max-height: 500px;*/
         overflow-y: auto;
     }
 
-    /* Подсветка строки при выборе чекбокса */
+    /* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
     .table tbody tr.checked-row {
         background-color: #d1e7dd !important; /* Bootstrap green-100 */
     }
 
-    /* Центровка заголовка таблицы */
+    /* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
     .table-title {
         background-color: #f8f9fa;
         font-weight: bold;
@@ -90,18 +90,18 @@
     }
 
 
-/* Фон синий */
+/* пїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ */
 .bg-primary {
-  background-color: #007bff !important; /* Синий фон */
+  background-color: #007bff !important; /* пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅ */
 }
 
 .navbar {
-  text-align: center; /* Центрируем весь navbar */
+  text-align: center; /* пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅ navbar */
 }
 
-/* Цвет кнопок поиска */
+/* пїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ */
 .btn-outline-light {
-  color: #ffffff; /* Белый цвет кнопки */
+  color: #ffffff; /* пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅ */
   border-color: #ffffff;
 }
 
@@ -124,13 +124,13 @@
 }
 
 .scrollable-questions {
-  height: calc(700px - 50px); /* высота контейнера минус пагинация */
+  height: calc(700px - 50px); /* пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
   overflow-y: auto;
   padding-right: 5px;
 }
 
 .scrollable {
-  height: 700px; /* высота контейнера минус пагинация */
+  height: 700px; /* пїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅ пїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅпїЅ */
   overflow-y: auto;
   padding-right: 5px;
 }
@@ -188,8 +188,6 @@
       z-index: 2;
     }
 
-
-
 .scrollable {
   scrollbar-width: thin;              /* Firefox */
   scrollbar-color: #ccc transparent;  /* Firefox */
@@ -233,7 +231,11 @@
       z-index: 2;
     }
 
-
+@media (min-width: 576px) {
+  :root{
+    --bs-modal-width: 75vw;
+  }
+}
 
 
 
