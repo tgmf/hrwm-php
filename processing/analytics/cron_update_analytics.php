@@ -42,8 +42,6 @@ analytics_cron_log("--- [CRON START] Запуск автоматического
 
 // Инициализируем объекты, которые нам понадобятся
 $objBots->getObjDatabase($objData);
-// Добавляем наш новый класс Analytics
-$objAnalytics = new Analytics($config);
 $objAnalytics->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 
