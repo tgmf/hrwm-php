@@ -141,8 +141,9 @@ foreach ($ready_executions as $execution) {
     // ========================================================================
     $sent_count = 0;
     $failed_count = 0;
-    $rate_limit = 25; // messages per second
-    $delay_microseconds = 1000000 / $rate_limit;
+    // $rate_limit = 25; // messages per second
+    // $delay_microseconds = 1000000 / $rate_limit;
+    // upd rate limiting now done in MessageSender with dynamic delay based on response times
     
     foreach ($recipients as $recipient) {
         $recipient_id = $recipient['id'];
@@ -183,6 +184,7 @@ foreach ($ready_executions as $execution) {
             'target_step_key' => $target_step_key,
             'token' => $token,
             'context' => $context,
+            'priority' => 5, // Low priority for bulk messaging
             'objData' => $objData,
             'objFSM' => $objFSM,
             'objFSMstates' => $objFSMstates,
@@ -215,7 +217,7 @@ foreach ($ready_executions as $execution) {
         }
         
         // Rate limiting
-        usleep($delay_microseconds);
+        // usleep($delay_microseconds);
         
         // Update progress every 10 messages
         if (($sent_count + $failed_count) % 10 === 0) {

@@ -1,4 +1,5 @@
 <?php
+// cron_update_schema.php
 header('Content-Type: text/html; charset=utf-8'); 
 // Путь к вашему классу Data
 require_once __DIR__ . '/classes/Data.php'; 

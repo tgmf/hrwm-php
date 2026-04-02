@@ -33,6 +33,7 @@ class MessageSender extends Base
      *   - target_step_key (string): FSM state key to send
      *   - token (string): Telegram bot token
      *   - context (array): Variables for replacement
+     *   - priority (int): Priority for rate limiting (1=highest, 5=lowest)
      *   - objData (Data): Database object
      *   - objFSM (FSM): FSM state manager
      *   - objFSMstates (FSM_states): FSM state definitions
@@ -56,11 +57,12 @@ class MessageSender extends Base
         // TODO: Add router resolution here — if the target step is a router block, follow its conditions
         // to the actual message step before executing (see resolveRouterForTrigger in trigger_checker.php
         // for the logic to port). This will allow all callers to pass a step key without pre-resolving.
-        //
-        // TODO: Add shared per-bot rate limiting here using a DB table (e.g. bot_send_log with id_bot
-        // and sent_at columns). Check + insert atomically before each sendMessage call so that all
-        // callers — botIndex.php webhooks, trigger_checker (relative + absolute), cron_bulk_messaging —
-        // collectively respect Telegram's 30 msg/sec per-bot limit across separate PHP processes.
+        
+        // Priority controls rate slot retry aggressiveness:
+        // 1 = botIndex (webhook, real-time user interaction — retries fastest)
+        // 3 = trigger_checker (cron, slight delay acceptable)
+        // 5 = bulk/reporters (background, delay fully acceptable — default)
+        $priority = $params['priority'] ?? 5;
 
         // ====================================================================
         // STEP 1: GET TARGET BLOCK DEFINITION
@@ -183,6 +185,13 @@ class MessageSender extends Base
         // ====================================================================
         // STEP 5: UPDATE USER'S FSM STATE
         // ====================================================================
+        // All senders — botIndex, trigger_checker, bulk, reporters — go through
+        // this check before every Telegram API call. MariaDB enforces the limit
+        // atomically across concurrent PHP processes via INSERT ... SELECT WHERE COUNT < 29.
+        // Higher priority callers retry more aggressively (shorter usleep between attempts).
+        // On failure after max attempts, the send is aborted and 'rate_limit_exceeded'
+        // is returned — caller decides whether to retry or skip.
+
         $objFSM->setCurrentState(
             $chat_id,
             $id_bot,
@@ -192,9 +201,26 @@ class MessageSender extends Base
             null,            // next_step (from block definition)
             $id_scenario
         );
+
+        // ====================================================================
+        // STEP 6: CLAIM RATE SLOT
+        // ====================================================================
+        if (!$this->claimRateSlot($id_bot, $objData, $priority)) {
+            logEvent('[MessageSender] Rate limit: failed to claim slot after max attempts', [
+                'id_bot'    => $id_bot,
+                'chat_id'   => $chat_id,
+                'priority'  => $priority
+            ], 'WARNING');
+            return [
+                'success'    => false,
+                'message_id' => null,
+                'error'      => 'rate_limit_exceeded'
+            ];
+        }
+        $this->cleanRateLog($id_bot, $objData);
         
         // ====================================================================
-        // STEP 6: SEND MESSAGE VIA TELEGRAM API
+        // STEP 7: SEND MESSAGE VIA TELEGRAM API
         // ====================================================================
         // Get message text from variable replacement
         
@@ -240,7 +266,7 @@ class MessageSender extends Base
         $message_id = $sent_message['result']['message_id'];
         
         // ====================================================================
-        // STEP 7: SECOND PASS - EXECUTE after_send ACTIONS
+        // STEP 8: SECOND PASS - EXECUTE after_send ACTIONS
         // ====================================================================
         if (!empty($after_send_actions) && isset($actionHandler)) {
             foreach ($after_send_actions as $action) {
@@ -290,7 +316,7 @@ class MessageSender extends Base
         }
         
         // ====================================================================
-        // STEP 8: SAVE TO HISTORY IF CONFIGURED
+        // STEP 9: SAVE TO HISTORY IF CONFIGURED
         // ====================================================================
         // Check scenario settings
         $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
@@ -320,7 +346,7 @@ class MessageSender extends Base
         }
         
         // ====================================================================
-        // STEP 9: UPDATE LAST MESSAGE ID IN FSM SUBSCRIBERS
+        // STEP 10: UPDATE LAST MESSAGE ID IN FSM SUBSCRIBERS
         // ====================================================================
         $objData->Query(
             'UPDATE fsm_subscribers 
@@ -343,5 +369,73 @@ class MessageSender extends Base
             'message_id' => $message_id,
             'error' => null
         ];
+    }
+
+    /**
+     * Atomically claim a send slot in the shared per-bot rate log.
+     *
+     * Uses a single INSERT ... SELECT WHERE COUNT < 29 statement — MariaDB
+     * executes this as one atomic operation, so concurrent PHP processes
+     * cannot both claim the same slot. If the bot has already sent 29 messages
+     * in the last second, the INSERT inserts nothing and rowCount() returns 0.
+     *
+     * Retries up to 20 times with a priority-dependent sleep between attempts:
+     *   priority 1 (botIndex)   → 10ms per retry (~200ms max wait)
+     *   priority 3 (triggers)   → 30ms per retry (~600ms max wait)
+     *   priority 5 (bulk, etc.) → 50ms per retry (~1000ms max wait)
+     *
+     * @param int   $id_bot   Bot ID to claim slot for
+     * @param Data  $objData  Database object
+     * @param int   $priority Caller priority (1=highest, 5=lowest)
+     * @return bool True if slot claimed, false if rate limit exhausted after max retries
+     */
+    private function claimRateSlot($id_bot, $objData, $priority = 5)
+    {
+        $sleep_map = [1 => 10000, 3 => 30000, 5 => 50000];
+        $sleep     = $sleep_map[$priority] ?? 50000;
+
+        for ($i = 0; $i < 20; $i++) {
+            $result = $objData->Query(
+                'INSERT INTO bot_rate_log (id_bot, sent_at)
+                 SELECT :id_bot, NOW(3) FROM DUAL
+                 WHERE (
+                     SELECT COUNT(*) FROM bot_rate_log
+                     WHERE id_bot = :id_bot2
+                     AND sent_at > NOW(3) - INTERVAL 1 SECOND
+                 ) < 29',
+                ['id_bot' => $id_bot, 'id_bot2' => $id_bot],
+                0, 0
+            );
+
+            if ($result > 0) {
+                return true;
+            }
+
+            usleep($sleep);
+        }
+
+        return false;
+    }
+
+    /**
+     * Delete bot_rate_log rows older than 2 seconds for the given bot.
+     *
+     * Called lazily after every successful slot claim — no dedicated cron needed.
+     * Rows outside the 1-second COUNT window do not affect rate limiting correctness,
+     * but accumulate over time and slow down the COUNT query without cleanup.
+     * The 2-second threshold gives a small buffer beyond the 1-second window.
+     *
+     * @param int  $id_bot  Bot ID to clean up
+     * @param Data $objData Database object
+     */
+    private function cleanRateLog($id_bot, $objData)
+    {
+        $objData->Query(
+            'DELETE FROM bot_rate_log
+             WHERE id_bot = :id_bot
+             AND sent_at < NOW(3) - INTERVAL 2 SECOND',
+            ['id_bot' => $id_bot],
+            0, 0
+        );
     }
 }

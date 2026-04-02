@@ -40,22 +40,13 @@ $objBots->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
+$objMessageSender->getObjDatabase($objData); 
 
 // ===================================================================
 // БЛОК 2: ОТНОСИТЕЛЬНЫЕ ТРИГГЕРЫ ("ЗАЛИПАНИЕ")
 // ===================================================================
 $chat_id = 'CRON_RELATIVE';
 logEvent("Начало проверки 'залипших' пользователей.");
-
-// TODO: Per-bot rate limiting is broken across all cron senders. trigger_checker (relative),
-// trigger_checker (absolute), and cron_bulk_messaging run as separate processes and each only
-// track their own sends. A busy bot can collectively exceed Telegram's 30 msg/sec limit.
-// Fix: route all sends through MessageSender::sendFsmBlockMessage(), which can enforce a shared
-// per-bot rate limit via a DB table (e.g. bot_send_log) checked atomically before each send.
-//
-// Rate limiting for Telegram API (30 messages per second max, using 25 for safety)
-// $rate_limit = 25;
-// $delay_microseconds = (int)(1000000 / $rate_limit); // 40,000 microseconds
 
 $now_time = date('Y-m-d H:i:s');
 $sql = "SELECT 
@@ -351,173 +342,53 @@ if (empty($stuck_users)) {
                     $resolved_step_key = $next_key;
                 }
 
-                $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
-                $longestActionDuration = 0;
-                $after_send_actions = [];
-
-                // =========================================================================
-                // >>>>> ПЕРВЫЙ ПРОХОД ДЕЙСТВИЙ - ПРОПУСКАЕМ 'validate' И 'after_send' <<<<<
-                // =========================================================================
-
-                if (!empty($actions_to_execute)) {
-                    $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $user['token'], $objBots, $objVariableManager, $objScheduleModule);
-
-                    foreach ($actions_to_execute as $action) {
-                        $hook = $action['hook'] ?? 'process';
-
-                        // Сохраняем after_send действия для второго прохода
-                        if ($hook === 'after_send') {
-                            $after_send_actions[] = $action;
-                            continue;
-                        }
-                        
-                        // Пропускаем validate - они будут выполнены в botIndex при ответе пользователя
-                        if ($hook === 'validate') {
-                            continue;
-                        }
-                        
-                        $functionName = $action['function'] ?? null;
-                        if ($functionName && method_exists($actionHandler, $functionName)) {
-                            $startTime = microtime(true);
-
-                            $params_for_action = [
-                                'chat_id' => $user['chat_id'],
-                                'id_bot' => $user['id_bot'],
-                                'id_scenario' => $user['id_scenario'],
-                                'stepData' => $step,
-                                'params' => isset($action['params']) ? $action['params'] : [],
-                                'context' => $context
-                            ];
-
-                            $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                            $duration = microtime(true) - $startTime;
-                            $longestActionDuration = max($longestActionDuration, $duration);
-
-                            // Merge action results into context (e.g., booking status, AI scores)
-                            if (is_array($resultFromAction)) {
-                                $context = array_merge($context, $resultFromAction);
-                            }
-                    
-                            // Refresh connection immediately after a long action
-                            if ($duration > 10) {
-                                logEvent('Обновляем соединение с БД после долгого действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
-                                try {
-                                    $objData->pdo = $objData->getFreshConnection();
-                                } catch (Exception $e) {
-                                    logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
-                                }
-                            }
-
-                            if ($functionName === 'cancelBookingAction') {
-                                $sql_find_task = "SELECT id FROM trigger_queue WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending' LIMIT 1";
-                                $task_to_cancel = $objData->Query($sql_find_task, ['chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']], false, true);
-
-                                if ($task_to_cancel) {
-                                    $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task_to_cancel['id']]);
-                                }
-
-                                $immunity_date = date('Y-m-d H:i:s', strtotime('+1 year'));
-                                $sql_set_immunity = "UPDATE fsm_subscribers SET trigger_immunity_until = :immunity_date, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
-                                $objData->Query($sql_set_immunity, ['immunity_date' => $immunity_date, 'chat_id' => $user['chat_id'], 'id_bot' => $user['id_bot']]);
-                            }
-                        }
-                    }
-                }
-
                 // =======================================================================
-                // >>>>> НАЧАЛО БЛОКА ОТПРАВКИ И ОБНОВЛЕНИЯ <<<<<
+                // >>>>> ОТПРАВКА ЧЕРЕЗ MESSAGESENDER <<<
                 // =======================================================================
-                $message_text = $objVariableManager->replaceVarsInText($step, $user['chat_id'], $context, $objSubscribers, $objHistory, $user['id_bot']);
-                $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
+                // Router resolution stays here (caller responsibility until StepResolver exists).
+                // MessageSender handles: pre-send actions, variable replacement, FSM state,
+                // rate limiting, Telegram send, after_send actions, history, last_bot_message_id.
+                $send_result = $objMessageSender->sendFsmBlockMessage([
+                    'chat_id'            => $user['chat_id'],
+                    'id_bot'             => $user['id_bot'],
+                    'id_scenario'        => $user['id_scenario'],
+                    'target_step_key'    => $resolved_step_key,
+                    'token'              => $user['token'],
+                    'context'            => $context,
+                    'priority'           => 3,
+                    'objData'            => $objData,
+                    'objFSM'             => $objFSM,
+                    'objFSMstates'       => $objFSMstates,
+                    'objTGbot'           => $objTGbot,
+                    'objVariableManager' => $objVariableManager,
+                    'objSubscribers'     => $objSubscribers,
+                    'objHistory'         => $objHistory,
+                    'objBots'            => $objBots,
+                    'objScheduleModule'  => $objScheduleModule
+                ]);
 
-                // if ($debug_this_user) {
-                //     logEvent("[DEBUG] Attempting to send message", ['chat_id' => $user['chat_id'], 'best_notification_target' => $best_notification_target, 'message_length' => strlen($message_text)]);
-                // }
-                
-                $sent_message = $objTGbot->sendMessage($user['token'], $user['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
-                
-                // if ($debug_this_user) {
-                //     logEvent("[DEBUG] Message sent", ['chat_id' => $user['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
-                // }
-
-                // TODO: Replace this entire inline send+action pipeline (router resolution, actions,
-                // replaceVarsInText, sendMessage, after_send, history) with a single call to
-                // $objMessageSender->sendFsmBlockMessage(). Once MessageSender handles router resolution
-                // and rate limiting, trigger_checker only needs to manage FSM state updates after the send.
-                //
-                // Rate limiting - comply with Telegram API limits (40ms delay)
-                // if ($delay_microseconds > 0) {
-                //     usleep($delay_microseconds);
-                // }
-
-                // Check for permanent failures that should mark trigger as sent
+                // Check for permanent failures for trigger tracking purposes
                 $is_permanent_failure = false;
-                if (!$sent_message || !isset($sent_message['result']['message_id'])) {
-                    // Check if it's a permanent error
-                    if (isset($sent_message['error_code']) && isset($sent_message['description'])) {
-                        $error_desc = $sent_message['description'];
-                        // These errors mean user won't receive messages anymore - mark as sent
-                        if (
-                            strpos($error_desc, 'bot was blocked by the user') !== false ||
-                            strpos($error_desc, 'user is deactivated') !== false ||
-                            strpos($error_desc, 'chat not found') !== false
-                        ) {
-                            $is_permanent_failure = true;
-                            logEvent("[DEBUG] Permanent failure - marking trigger as sent", [
-                                'chat_id' => $user['chat_id'],
-                                'error' => $error_desc
-                            ], 'WARNING');
-                        }
+                if (!$send_result['success'] && $send_result['error'] !== 'rate_limit_exceeded') {
+                    $error_desc = $send_result['error'] ?? '';
+                    if (
+                        strpos($error_desc, 'bot was blocked by the user') !== false ||
+                        strpos($error_desc, 'user is deactivated') !== false ||
+                        strpos($error_desc, 'chat not found') !== false
+                    ) {
+                        $is_permanent_failure = true;
+                        logEvent('[trigger_checker] Permanent failure on relative trigger', [
+                            'chat_id' => $user['chat_id'],
+                            'error'   => $error_desc
+                        ], 'WARNING');
                     }
                 }
 
-                if ($sent_message && isset($sent_message['result']['message_id'])) {
-                    $new_notification_id = $sent_message['result']['message_id'];
+                if ($send_result['success']) {
+                    $new_notification_id = $send_result['message_id'];
 
-                    // Добавляем UUID сработавшего условия в массив
+                    // Mark this trigger condition UUID as sent
                     $sent_notifications[] = $next_trigger_in_queue['uuid'];
-                    
-                    // Save to fsm_states_history
-                    $notification_step_data = $notification_step_data_array[0];
-                    
-                    // ===========================================================
-                    // >>>>> ВТОРОЙ ПРОХОД - ВЫПОЛНЯЕМ 'after_send' ДЕЙСТВИЯ <<<<<
-                    // ===========================================================                        
-                    foreach ($after_send_actions as $action) {
-                        $functionName = $action['function'] ?? null;
-                        if ($functionName && method_exists($actionHandler, $functionName)) {
-                            $startTime = microtime(true);
-                            
-                            $params_for_action = [
-                                'chat_id' => $user['chat_id'],
-                                'id_bot' => $user['id_bot'],
-                                'id_scenario' => $user['id_scenario'],
-                                'stepData' => $step,
-                                'params' => $action['params'] ?? [],
-                                'context' => $context,
-                                'sent_message_id' => $new_notification_id
-                            ];
-                            
-                            $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                            
-                            $duration = microtime(true) - $startTime;
-                            $longestActionDuration = max($longestActionDuration, $duration);
-                            
-                            if (is_array($resultFromAction)) {
-                                $context = array_merge($context, $resultFromAction);
-                            }
-                            
-                            // Refresh connection immediately after a long action
-                            if ($duration > 10) {
-                                logEvent('Обновляем соединение с БД после долгого after_send действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
-                                try {
-                                    $objData->pdo = $objData->getFreshConnection();
-                                } catch (Exception $e) {
-                                    logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
-                                }
-                            }
-                        }
-                    }
 
                     // Get user's current FSM state for building history
                     $userStateCron = $objFSM->getCurrentState($user['chat_id'], $user['id_bot']);
@@ -869,126 +740,34 @@ if (!empty($tasks)) {
                             $resolved_step_key = $next_key;
                         }
                     
-                        // =========================================================================
-                        // >>>>> ПЕРВЫЙ ПРОХОД ДЕЙСТВИЙ - ПРОПУСКАЕМ 'validate' И 'after_send' <<<<<
-                        // =========================================================================
-                        $actions_to_execute = !empty($step['actions_json']) ? json_decode($step['actions_json'], true) : [];
-                        $longestActionDuration = 0;
-                        $after_send_actions = [];
-
-                        if (!empty($actions_to_execute)) {
-                            $actionHandler = new ActionHandler($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule);
-                        
-                            foreach ($actions_to_execute as $action) {
-                                $hook = $action['hook'] ?? 'process';
-                                
-                                if ($hook === 'after_send') {
-                                    $after_send_actions[] = $action;  // Save for later
-                                    continue;
-                                }
-                                
-                                if ($hook === 'validate') {
-                                    continue;  // Skip - will run in botIndex on user input
-                                }
-                                
-                                $functionName = $action['function'] ?? null;
-                                if ($functionName && method_exists($actionHandler, $functionName)) {
-                                    $startTime = microtime(true);
-                                    $params_for_action = [
-                                        'chat_id' => $task['chat_id'],
-                                        'id_bot' => $task['id_bot'],
-                                        'id_scenario' => $task['id_scenario'],
-                                        'stepData' => $step,
-                                        'params' => $action['params'] ?? [],
-                                        'context' => $context
-                                    ];
-                                    
-                                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                                    $duration = microtime(true) - $startTime;
-                                    $longestActionDuration = max($longestActionDuration, $duration);
-                                    
-                                    // Merge action results into context
-                                    if (is_array($resultFromAction)) {
-                                        $context = array_merge($context, $resultFromAction);
-                                    }
-                    
-                                    // Refresh connection immediately after a long action
-                                    if ($duration > 10) {
-                                        logEvent('Обновляем соединение с БД после долгого действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
-                                        try {
-                                            $objData->pdo = $objData->getFreshConnection();
-                                        } catch (Exception $e) {
-                                            logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    
                         // ==============================
-                        // >>>>> ОТПРАВКА СООБЩЕНИЯ <<<<<
+                        // >>>>> ОТПРАВКА ЧЕРЕЗ MESSAGESENDER <<<
                         // ==============================
-                        
-                        $message_text = $objVariableManager->replaceVarsInText($step, $task['chat_id'], $context, $objSubscribers, $objHistory, $task['id_bot']);
-                        $keyboard_array = !empty($step['keyboard_json']) ? json_decode($step['keyboard_json'], true) : ['inline_keyboard' => []];
-                        
-                        // logEvent("[DEBUG] Sending absolute trigger message", ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'target' => $condition['target']]);
-                        
-                        $sent_message = $objTGbot->sendMessage($token, $task['chat_id'], $message_text, $keyboard_array, ['parse_mode' => 'HTML']);
-                        
-                        // logEvent("[DEBUG] Absolute message sent", ['chat_id' => $task['chat_id'], 'success' => isset($sent_message['result']['message_id']), 'response' => $sent_message]);
+                        // Router resolution stays here (caller responsibility until StepResolver exists).
+                        // MessageSender handles: pre-send actions, variable replacement, FSM state,
+                        // rate limiting, Telegram send, after_send actions, history, last_bot_message_id.
+                        $send_result = $objMessageSender->sendFsmBlockMessage([
+                            'chat_id'            => $task['chat_id'],
+                            'id_bot'             => $task['id_bot'],
+                            'id_scenario'        => $task['id_scenario'],
+                            'target_step_key'    => $resolved_step_key,
+                            'token'              => $token,
+                            'context'            => $context,
+                            'priority'           => 3,
+                            'objData'            => $objData,
+                            'objFSM'             => $objFSM,
+                            'objFSMstates'       => $objFSMstates,
+                            'objTGbot'           => $objTGbot,
+                            'objVariableManager' => $objVariableManager,
+                            'objSubscribers'     => $objSubscribers,
+                            'objHistory'         => $objHistory,
+                            'objBots'            => $objBots,
+                            'objScheduleModule'  => $objScheduleModule
+                        ]);
 
-                        // TODO: Same as relative triggers — replace inline pipeline with
-                        // $objMessageSender->sendFsmBlockMessage() for router resolution, rate limiting,
-                        // and consolidation. See the TODO at the top of БЛОК 2 for full context.
-                        //
-                        // Rate limiting - comply with Telegram API limits (40ms delay)
-                        // if (isset($delay_microseconds) && $delay_microseconds > 0) {
-                        //     usleep($delay_microseconds);
-                        // }
-
-                        if ($sent_message && isset($sent_message['result']['message_id'])) {
-                            $new_notification_id = $sent_message['result']['message_id'];
+                        if ($send_result['success']) {
+                            $new_notification_id = $send_result['message_id'];
                             $target_step_key = $resolved_step_key;
-                            
-                            // ===========================================================
-                            // >>>>> ВТОРОЙ ПРОХОД - ВЫПОЛНЯЕМ ДЕЙСТВИЯ 'after_send' <<<<<
-                            // ===========================================================
-
-                            foreach ($after_send_actions as $action) {
-                                $functionName = $action['function'] ?? null;
-                                if ($functionName && method_exists($actionHandler, $functionName)) {
-                                    $startTime = microtime(true);
-                                                                        
-                                    $params_for_action = [
-                                        'chat_id' => $task['chat_id'],
-                                        'id_bot' => $task['id_bot'],
-                                        'id_scenario' => $task['id_scenario'],
-                                        'stepData' => $step,
-                                        'params' => $action['params'] ?? [],
-                                        'context' => $context,
-                                        'sent_message_id' => $new_notification_id
-                                    ];
-                                    
-                                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                                    $duration = microtime(true) - $startTime;
-                                    $longestActionDuration = max($longestActionDuration, $duration);
-                                    
-                                    if (is_array($resultFromAction)) {
-                                        $context = array_merge($context, $resultFromAction);
-                                    }
-                                    
-                                    // Refresh connection immediately after a long action
-                                    if ($duration > 10) {
-                                        logEvent('Обновляем соединение с БД после долгого after_send действия', ['action' => $functionName, 'duration' => $duration], 'DEBUG');
-                                        try {
-                                            $objData->pdo = $objData->getFreshConnection();
-                                        } catch (Exception $e) {
-                                            logEvent('Ошибка обновления соединения: ' . $e->getMessage(), [], 'ERROR');
-                                        }
-                                    }
-                                }
-                            }
 
                             // Get user's current FSM state
                             $userStateCron = $objFSM->getCurrentState($task['chat_id'], $task['id_bot']);
@@ -1072,8 +851,10 @@ if (!empty($tasks)) {
                             $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
                             $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
                         } else {
-                            $is_blocked = isset($sent_message['error_code']) && $sent_message['error_code'] === 403;
-                            logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'tg_response' => $sent_message], $is_blocked ? 'WARNING' : 'ERROR');
+                            $error_desc = $send_result['error'] ?? '';
+                            $is_blocked = (strpos($error_desc, 'bot was blocked by the user') !== false ||
+                                        strpos($error_desc, 'chat not found') !== false);
+                            logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'error' => $error_desc], $is_blocked ? 'WARNING' : 'ERROR');
                             if ($is_blocked) {
                                 $processed_conditions[] = $condition['uuid'];
                                 $objData->Query(

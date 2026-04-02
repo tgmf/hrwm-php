@@ -1,6 +1,6 @@
 <?php
 /**
- * cron/cleanupMedia.php
+ * cron_cleanupMedia.php
  * 
  * Media Cleanup Cron Job
  * 
@@ -11,10 +11,10 @@
  * 
  * Usage:
  * Run weekly via crontab:
- * 0 3 * * 0 /usr/bin/php /path/to/cron/cleanupMedia.php
+ * 0 3 * * 0 /usr/bin/php /path/to/cron_cleanupMedia.php
  * 
  * Or run manually:
- * php cron/cleanupMedia.php
+ * php cron_cleanupMedia.php
  */
 
 // Ensure we're running from command line
