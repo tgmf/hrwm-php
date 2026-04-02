@@ -998,6 +998,143 @@ class ActionHandler
         return $current_tag_vars;
     }
 
+    /**
+     * Save user's question to a dialog variable without touching history/scores.
+     * Use instead of saveUserAnswer on dialog input blocks.
+     */
+    public function saveDialogQuestion($params_for_action)
+    {
+        return true;
+    }
+
+    /**
+     * Ask AI a question using configured knowledge prompt, maintain Q&A history per block.
+     */
+    public function askAiDialog($params_for_action)
+    {
+        $chat_id       = $params_for_action['chat_id'];
+        $id_bot        = $params_for_action['id_bot'];
+        $stepData      = $params_for_action['stepData'] ?? null;
+        $context       = $params_for_action['context'] ?? [];
+        $action_params = $params_for_action['params'] ?? [];
+        $block_id      = $stepData['state_key'] ?? null;
+
+        log_to_file('[ActionHandler] askAiDialog: START block_id=' . $block_id);
+
+        if (!$block_id) {
+            log_to_file('[ActionHandler] askAiDialog: Missing block state_key.');
+            return ['ai_dialog_error' => 'Configuration error: missing block state_key'];
+        }
+
+        $tag          = $this->objHistory->resolveTag($stepData);
+        $history_var  = 'ai_dialog_' . $block_id . '_history';
+        $answer_var   = 'ai_dialog_' . $block_id . '_answer';
+
+        $fail = function($msg, $userMsg) use ($answer_var, $chat_id, $id_bot, $tag) {
+            log_to_file('[ActionHandler] askAiDialog: ' . $msg);
+            return $this->objVariableManager->set(
+                [$answer_var => $userMsg],
+                $chat_id, $id_bot, $tag
+            );
+        };
+
+        try {
+            $this->objTGbot->sendChatAction($this->token, $chat_id, 'typing');
+
+            // --- Validate prompt config ---
+            $raw_prompt = $action_params['system_prompt'] ?? '';
+            if (empty($raw_prompt)) {
+                return $fail('Missing system_prompt in action params.', 'Извините, произошла ошибка. Попробуйте позже.');
+            }
+
+            // --- Extract question variable names referenced in raw prompt ---
+            preg_match_all('/\{(ai_dialog_\d+_question)\}/', $raw_prompt, $matches);
+            $question_var_names = $matches[1] ?? [];
+
+            if (empty($question_var_names)) {
+                return $fail('No ai_dialog_*_question variables found in prompt.', 'Извините, произошла ошибка. Попробуйте позже.');
+            }
+
+            // --- Collect question values from context or DB ---
+            $question_values = [];
+            foreach ($question_var_names as $var) {
+                $val = $context[$var]
+                    ?? $this->objVariableManager->get($chat_id, $id_bot, $tag, $var, $context)
+                    ?? '';
+                if ($val !== '') {
+                    $question_values[$var] = $val;
+                }
+            }
+
+            log_to_file('[ActionHandler] askAiDialog: question_var_names: ' . implode(', ', $question_var_names));
+            log_to_file('[ActionHandler] askAiDialog: tag: ' . $tag);
+            log_to_file('[ActionHandler] askAiDialog: question_values raw: ' . json_encode($question_values));
+
+            if (empty($question_values)) {
+                return $fail('No question values found for vars: ' . implode(', ', $question_var_names), 'Извините, произошла ошибка. Попробуйте позже.');
+            }
+
+            // --- Load existing history ---
+            $history = [];
+            $history_raw = $this->objVariableManager->get($chat_id, $id_bot, $tag, $history_var, $context);
+            if (!empty($history_raw)) {
+                $decoded = json_decode($history_raw, true);
+                if (is_array($decoded)) {
+                    $history = $decoded;
+                }
+            }
+
+            // --- Resolve full prompt (variables substituted) ---
+            $resolved_params = $this->processActionParams($action_params, $context, $stepData);
+            $resolved_prompt = $resolved_params['system_prompt'];
+
+            // --- Build user prompt: history + current question ---
+            $user_prompt = '';
+            if (!empty($history)) {
+                $user_prompt .= "История диалога:\n";
+                foreach ($history as $entry) {
+                    $user_prompt .= 'Вопрос: ' . $entry['question'] . "\n";
+                    $user_prompt .= 'Ответ: ' . $entry['answer'] . "\n\n";
+                }
+            }
+            $user_prompt .= 'Текущий вопрос: ' . implode(' | ', $question_values);
+
+            // --- Call AI ---
+            log_to_file('[ActionHandler] askAiDialog: Calling AI model...');
+            $ai_result = $this->callAIModel(
+                array_merge($params_for_action, ['params' => array_merge($action_params, ['system_prompt' => $resolved_prompt])]),
+                $user_prompt
+            );
+
+            if (!$ai_result['success']) {
+                return $fail('AI call failed: ' . $ai_result['error'], 'Извините, не удалось получить ответ. Попробуйте ещё раз позже.');
+            }
+
+            $answer = trim($ai_result['response']);
+
+            // --- Append to history ---
+            $question_summary = implode(' | ', $question_values);
+            $history[] = ['question' => $question_summary, 'answer' => $answer];
+
+            // --- Save vars (fresh connection after long AI call) ---
+            $this->objData->getFreshConnection();
+            $vars_to_set = [
+                $answer_var  => $answer,
+                $history_var => json_encode($history, JSON_UNESCAPED_UNICODE),
+            ];
+
+            log_to_file('[ActionHandler] askAiDialog: COMPLETE answer=' . substr($answer ?? '', 0, 50));
+            return $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+
+        } catch (Exception $e) {
+            log_to_file('[ActionHandler] askAiDialog: EXCEPTION - ' . $e->getMessage());
+            return $this->objVariableManager->set(
+                [$answer_var => 'Извините, произошла техническая ошибка. Попробуйте ещё раз позже.'],
+                $chat_id, $id_bot, $tag
+            );
+        }
+    }
+
     // ===================================================================
     // ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя)
     // ===================================================================
@@ -1284,7 +1421,6 @@ class ActionHandler
 
         return $history_records ?: [];
     }
-
 
     // TODO: Move to AI helper class
     /**

@@ -110,22 +110,6 @@ if (!empty($scenario_settings) && is_array($scenario_settings)) {
     }
 }
 
-// // Роутеру нужна полная структура с типом данных, поэтому просто кодируем.
-// $variables_for_router_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
-
-// // ГОТОВИМ ДАННЫЕ ДЛЯ ВЫПАДАЮЩЕГО СПИСКА В ТЕКСТОВОМ РЕДАКТОРЕ
-// // Ему нужна упрощенная структура: только ключ и название (label).
-// $variables_for_text_editor = [];
-// foreach ($all_variables as $group_name => $group_data) {
-//     $simplified_group = [];
-//     foreach ($group_data as $variable_key => $variable_details) {
-//         // Из массива ['label' => 'Имя', 'type' => 'string']
-//         // берем только 'label'
-//         $simplified_group[$variable_key] = $variable_details['label'];
-//     }
-//     $variables_for_text_editor[$group_name] = $simplified_group;
-// }
-
 // Кодируем упрощенную структуру в JSON
 $variables_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
 

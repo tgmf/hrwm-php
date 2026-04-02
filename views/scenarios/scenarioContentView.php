@@ -101,6 +101,8 @@ echo '
                     <optgroup label="Обработка ответа">
                         <option value="saveUserAnswer" data-hook="process" data-type="scenario">Сохранить ответ пользователя</option>
                         <option value="parseHhResume" data-hook="process" data-type="scenario">Распарсить резюме HH.ru</option>
+                        <option value="saveDialogQuestion" data-hook="process" data-type="scenario">Сохранить вопрос для ИИ диалога</option>
+                        <option value="askAiDialog" data-hook="after_send" data-type="scenario">ИИ диалог: ответить на вопрос</option>
                     </optgroup>
                     
                     <optgroup label="Валидация (проверка ответа)">
@@ -3393,6 +3395,34 @@ function renderActionStack() {
             `;
                 break;
 
+            case 'saveDialogQuestion':
+                paramsHtml = `<small class="form-text text-muted">Сохраняет ввод пользователя как переменную <code>ai_dialog_{block_id}_question</code>. Не влияет на историю и баллы.</small>`;
+                break;
+
+            case 'askAiDialog':
+                paramsHtml = `
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">AI Model</label>
+                    <select class="form-select form-select-sm" data-param-name="model">
+                        <option value="">Выберите модель...</option>
+                        <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
+                        <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
+                    </select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Промпт (знания + вопрос через переменную)</label>
+                    <textarea class="form-control form-control-sm" 
+                            data-param-name="system_prompt" 
+                            rows="10"
+                            placeholder="Вы — помощник компании [Название]. Отвечайте на вопросы кандидатов строго на основе информации ниже. Если ответа нет в тексте — так и скажите, не придумывайте.&#10;&#10;=== ИНФОРМАЦИЯ О КОМПАНИИ ===&#10;[Вставьте сюда текст: условия работы, зарплата, требования, адрес и т.д.]&#10;&#10;=== ВОПРОС КАНДИДАТА ===&#10;{ai_dialog_42_question}">${action.params.system_prompt || ''}</textarea>
+                    <small class="form-text text-muted">
+                        Используйте <code>{ai_dialog_[block_id]_question}</code> для подстановки вопроса. 
+                        История предыдущих вопросов подставляется автоматически.
+                        Ответ сохраняется в <code>{ai_dialog_[block_id]_answer}</code>.
+                    </small>
+                </div>
+                `;
+                break;
             case 'generateAndShowQuestionnaire':
                 const isSaveToSheetsChecked = action.params.save_to_sheets || false;
                 paramsHtml = `

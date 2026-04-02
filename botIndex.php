@@ -357,6 +357,8 @@ if ($user_input_text === '/start') {
         isset($update['message']['from']['username']) ? $update['message']['from']['username'] : ''
     );
 
+    $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+
     $target_state_key = 'start';
 } elseif ($is_callback) {
     list($event_str, $params_str, $nav_str) = explode('|', $callback_data . '||');
@@ -644,6 +646,12 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
+
+    if (!$is_callback && !empty($context['last_message_id'])) {
+        $message_id = $context['last_message_id'];
+        $is_callback = true;
+    }
+
     // =========================================================================
     // >>>>> БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
     // =========================================================================
@@ -687,11 +695,14 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     // Check if previous step has saveUserAnswer action
                     $actionsOnExit = !empty($lastStepData['actions_json']) ? json_decode($lastStepData['actions_json'], true) : array();
                     $hasSaveUserAnswer = false;
-                    
+                    $hasSaveDialogQuestion = false;
+
                     foreach ($actionsOnExit as $action) {
                         if ($action['function'] === 'saveUserAnswer') {
                             $hasSaveUserAnswer = true;
-                            break;
+                        }
+                        if ($action['function'] === 'saveDialogQuestion') {
+                            $hasSaveDialogQuestion = true;
                         }
                     }
                     
@@ -726,6 +737,33 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                                 "q_{$state_key_for_var}" => $question_text,
                                 "a_{$state_key_for_var}" => $answer_text
                             ], $chat_id, $id_bot_from_webhook, $tag);
+                        }
+                    }
+
+                    if ($hasSaveDialogQuestion) {
+                        $input_text = $user_input_text;
+                        
+                        // Button click - resolve label from keyboard
+                        if ($callback_data && strpos($callback_data, '|') !== false) {
+                            $input_text = '';
+                            $keyboard = json_decode($lastStepData['keyboard_json'] ?? '{}', true);
+                            if (!empty($keyboard['inline_keyboard'])) {
+                                foreach ($keyboard['inline_keyboard'] as $row) {
+                                    foreach ($row as $button) {
+                                        if ($button['callback_data'] === $callback_data) {
+                                            $input_text = $button['text'];
+                                            break 2;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!empty($input_text) && strpos(trim($input_text), '/') !== 0) {
+                            $block_id = $lastStepData['state_key'];
+                            $tag = $objHistory->resolveTag($lastStepData);
+                            $var_name = 'ai_dialog_' . $block_id . '_question';
+                            $objVariableManager->set([$var_name => $input_text], $chat_id, $id_bot_from_webhook, $tag);
                         }
                     }
                 }
@@ -792,7 +830,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     'stepData' => $newStep,
                     'params' => $action['params'] ?? [],
                     'user_info' => $update['callback_query']['from'] ?? ($update['message']['from'] ?? []),
-                    'context' => $context
+                    'context' => $context,
+                    'user_input_text' => $user_input_text,
+                    'callback_data' => $callback_data,    
                 ];
                 $resultFromAction = $actionHandler->{$functionName}($params_for_action);
                             
@@ -971,7 +1011,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                         'params' => isset($action['params']) ? $action['params'] : [],
                         'user_info' => isset($update['callback_query']['from']) ? $update['callback_query']['from'] : (isset($update['message']['from']) ? $update['message']['from'] : []),
                         'context' => $context,
-                        'sent_message_id' => isset($sent_message['result']['message_id']) ? $sent_message['result']['message_id'] : null
+                        'sent_message_id' => isset($sent_message['result']['message_id']) ? $sent_message['result']['message_id'] : null,
+                        'user_input_text' => $user_input_text,  // ADD
+                        'callback_data' => $callback_data,    
                     ];
                     
                     $resultFromAction = $actionHandler->{$functionName}($params_for_action);
@@ -1012,7 +1054,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
             $hook = isset($action['hook']) ? $action['hook'] : '';
 
             // Если на шаге есть валидация или сохранение ответа, мы ждем ввода от пользователя
-            if ($hook === 'validate' || $action['function'] === 'saveUserAnswer') {
+            if ($hook === 'validate' || $action['function'] === 'saveUserAnswer' || $action['function'] === 'saveDialogQuestion') {
                 $isWaitingOnCurrentStep = true;
                 break;
             }
@@ -1027,6 +1069,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     // 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
     if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($newStep['next_state'])) {
         // ...то немедленно запускаем обработку следующего шага.
+        $context['last_message_id'] = $sent_message['result']['message_id'] ?? null;
+        log_to_file('[botIndex] auto-advance last_message_id=' . ($context['last_message_id'] ?? 'null'));
+        log_to_file('[botIndex] processStep ' . $state_key . ': is_callback=' . ($is_callback?'true':'false') . ' message_id=' . ($message_id??'null') . ' last_message_id=' . ($context['last_message_id']??'null'));
+
         processStep($newStep['next_state'], 'scenario', null, $context);
     } else {
         // Если есть кнопки или нужно ждать ввода - просто завершаем работу.
