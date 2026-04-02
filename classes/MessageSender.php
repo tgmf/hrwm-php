@@ -379,30 +379,45 @@ class MessageSender extends Base
      * cannot both claim the same slot. If the bot has already sent 29 messages
      * in the last second, the INSERT inserts nothing and rowCount() returns 0.
      *
-     * Retries up to 20 times with a priority-dependent sleep between attempts:
-     *   priority 1 (botIndex)   → 10ms per retry (~200ms max wait)
-     *   priority 3 (triggers)   → 30ms per retry (~600ms max wait)
-     *   priority 5 (bulk, etc.) → 50ms per retry (~1000ms max wait)
+     * Blocks until a slot is available, sleeping between retries based on priority:
+     *   priority 1 (botIndex)   → 10ms per retry — retries fastest, user is waiting
+     *   priority 3 (triggers)   → 30ms per retry — slight delay acceptable
+     *   priority 5 (bulk, etc.) → 50ms per retry — background, delay fully acceptable
      *
-     * @param int   $id_bot   Bot ID to claim slot for
-     * @param Data  $objData  Database object
-     * @param int   $priority Caller priority (1=highest, 5=lowest)
-     * @return bool True if slot claimed, false if rate limit exhausted after max retries
+     * Returns false only if 85% of max_execution_time is consumed waiting — this
+     * leaves insufficient time for the actual send pipeline to complete safely.
+     * This scenario almost certainly indicates a bot_rate_log cleanup bug rather
+     * than genuine sustained load at current scale. Check 'current_rate' in the
+     * ERROR log entry to distinguish: ~29 = real load, ~0 = cleanup bug.
+     *
+     * On false return, callers should:
+     *   - cron callers (triggers, bulk): skip and let next cron run retry naturally —
+     *     recipient/trigger state is unchanged so nothing is lost
+     *   - botIndex: log and send best-effort — message may be lost in this edge case
+     *
+     * @param int  $id_bot   Bot ID to claim slot for
+     * @param Data $objData  Database object
+     * @param int  $priority Caller priority (1=highest, 5=lowest)
+     * @return bool True if slot claimed, false if deadline exceeded
      */
-    private function claimRateSlot($id_bot, $objData, $priority = 5)
+    public function claimRateSlot($id_bot, $objData, $priority = 5)
     {
         $sleep_map = [1 => 10000, 3 => 30000, 5 => 50000];
         $sleep     = $sleep_map[$priority] ?? 50000;
 
-        for ($i = 0; $i < 20; $i++) {
+        $max_execution = (int)ini_get('max_execution_time');
+        $max_execution = $max_execution > 0 ? $max_execution : 360;
+        $deadline      = microtime(true) + ($max_execution * 0.85);
+
+        while (microtime(true) < $deadline) {
             $result = $objData->Query(
                 'INSERT INTO bot_rate_log (id_bot, sent_at)
-                 SELECT :id_bot, NOW(3) FROM DUAL
-                 WHERE (
-                     SELECT COUNT(*) FROM bot_rate_log
-                     WHERE id_bot = :id_bot2
-                     AND sent_at > NOW(3) - INTERVAL 1 SECOND
-                 ) < 29',
+                SELECT :id_bot, NOW(3) FROM DUAL
+                WHERE (
+                    SELECT COUNT(*) FROM bot_rate_log
+                    WHERE id_bot = :id_bot2
+                    AND sent_at > NOW(3) - INTERVAL 1 SECOND
+                ) < 29',
                 ['id_bot' => $id_bot, 'id_bot2' => $id_bot],
                 0, 0
             );
@@ -414,7 +429,36 @@ class MessageSender extends Base
             usleep($sleep);
         }
 
+        logEvent('[MessageSender] claimRateSlot: deadline exceeded, message will be dropped', [
+            'id_bot'       => $id_bot,
+            'priority'     => $priority,
+            'current_rate' => $this->getCurrentRate($id_bot, $objData),
+            'max_execution' => $max_execution,
+            'deadline_sec' => round($max_execution * 0.85)
+        ], 'ERROR');
+
         return false;
+    }
+
+    /**
+     * Returns the number of sends logged for the given bot in the last second.
+     * Used diagnostically when claimRateSlot hits its deadline — ~29 indicates
+     * real sustained load, ~0 indicates a bot_rate_log cleanup bug.
+     *
+     * @param int  $id_bot  Bot ID to check
+     * @param Data $objData Database object
+     * @return int Current send rate (0-29+)
+     */
+    private function getCurrentRate($id_bot, $objData)
+    {
+        $result = $objData->Query(
+            'SELECT COUNT(*) as cnt FROM bot_rate_log
+            WHERE id_bot = :id_bot
+            AND sent_at > NOW(3) - INTERVAL 1 SECOND',
+            ['id_bot' => $id_bot],
+            1, 0
+        );
+        return $result['cnt'] ?? 0;
     }
 
     /**
@@ -428,7 +472,7 @@ class MessageSender extends Base
      * @param int  $id_bot  Bot ID to clean up
      * @param Data $objData Database object
      */
-    private function cleanRateLog($id_bot, $objData)
+    public function cleanRateLog($id_bot, $objData)
     {
         $objData->Query(
             'DELETE FROM bot_rate_log

@@ -38,6 +38,7 @@ $objScenarios->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
+$objMessageSender->getObjDatabase($objData);
 
 // Получение информации о боте из базы данных
 $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);
@@ -643,7 +644,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 {
     global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
         $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
-        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios;
+        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios, $objMessageSender;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
 
@@ -941,6 +942,15 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     $sent_message = null;
 
     if ($should_send_message) {
+        if (!$objMessageSender->claimRateSlot($id_bot_from_webhook, $objData, 1)) {
+            logEvent('[botIndex] Rate limit deadline exceeded — sending best-effort', [
+                'id_bot'  => $id_bot_from_webhook,
+                'chat_id' => $chat_id
+            ], 'ERROR');
+            // Don't abort — send anyway, losing this message is worse than a brief over-limit
+        }
+        $objMessageSender->cleanRateLog($id_bot_from_webhook, $objData);
+
         $sent_message = $objTGbot->sendStepMessage(
             $objData,
             $token,
