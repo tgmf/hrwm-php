@@ -185,12 +185,6 @@ class MessageSender extends Base
         // ====================================================================
         // STEP 5: UPDATE USER'S FSM STATE
         // ====================================================================
-        // All senders — botIndex, trigger_checker, bulk, reporters — go through
-        // this check before every Telegram API call. MariaDB enforces the limit
-        // atomically across concurrent PHP processes via INSERT ... SELECT WHERE COUNT < 29.
-        // Higher priority callers retry more aggressively (shorter usleep between attempts).
-        // On failure after max attempts, the send is aborted and 'rate_limit_exceeded'
-        // is returned — caller decides whether to retry or skip.
 
         $objFSM->setCurrentState(
             $chat_id,
@@ -205,16 +199,21 @@ class MessageSender extends Base
         // ====================================================================
         // STEP 6: CLAIM RATE SLOT
         // ====================================================================
+        // All senders — botIndex, trigger_checker, bulk, reporters — go through
+        // this check before every Telegram API call. MariaDB enforces the limit
+        // atomically across concurrent PHP processes via INSERT ... SELECT WHERE COUNT < 29.
+        // Higher priority callers retry more aggressively (shorter usleep between attempts).
+
         if (!$this->claimRateSlot($id_bot, $objData, $priority)) {
-            logEvent('[MessageSender] Rate limit: failed to claim slot after max attempts', [
-                'id_bot'    => $id_bot,
-                'chat_id'   => $chat_id,
-                'priority'  => $priority
-            ], 'WARNING');
+            logEvent('[MessageSender] Rate limit: deadline exceeded, aborting send', [
+                'id_bot'   => $id_bot,
+                'chat_id'  => $chat_id,
+                'priority' => $priority
+            ], 'ERROR');
             return [
                 'success'    => false,
                 'message_id' => null,
-                'error'      => 'rate_limit_exceeded'
+                'error'      => 'rate_limit_deadline_exceeded'
             ];
         }
         $this->cleanRateLog($id_bot, $objData);
