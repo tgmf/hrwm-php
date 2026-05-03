@@ -1,6 +1,6 @@
 <?php
 // /processing/subscribers/subscribersProc.php
-header('Content-Type: text/html; charset=utf-8'); 
+header('Content-Type: text/html; charset=utf-8');
 
 // Подключение конфигурации и классов
 $config = require(__DIR__ . '/../../config.php');
@@ -16,13 +16,9 @@ $id_user = $_SESSION['id_user'];
 // Передаём соединение с БД в объект objBots
 $objToasts->getObjDatabase($objData);
 $objBots->getObjDatabase($objData);
-
-// Передаём objToasts в объект objBots	
-$objBots->getobjToasts($objToasts); 
-
-// Передаём objTGbot 	
-$objBots->getobjTGbot($objTGbot); 
-$objSubscribers->getObjDatabase($objData); 
+$objBots->getobjToasts($objToasts);
+$objBots->getobjTGbot($objTGbot);
+$objSubscribers->getObjDatabase($objData);
 
 // Получаем POST переменные
 $id_bot_delete_history_tg_user = $_POST['id_bot_delete_history_tg_user'] ?? '';
@@ -37,7 +33,7 @@ $clear_filter = $_POST['clear_filter'] ?? '';
 
 // ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
 if ($id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '') {
-	$objSubscribers->deleteHistoryTGSubscriber( 
+	$objSubscribers->deleteHistoryTGSubscriber(
 		$id_user,					// пользователя сайта (админ бота)
 		$id_bot_delete_history_tg_user,		// бота
 		$chat_id_delete_history_tg		// chat_id подписчика
@@ -61,36 +57,49 @@ if ($chat_id_lock_tg_user != '' && $id_bot_lock_tg_user != '') {
 if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
 	// Clear selections when filter changes
 	unset($_SESSION['selected_subscribers']);
+	unset($_SESSION['deselected_subscribers']);
 
 	$json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
 
-    if (!empty($json_query)) {
-        // Validate and parse JSON
-        $parsed = json_decode($json_query, true);
-        
-        if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
-            // Store both raw JSON and parsed array
-            $_SESSION['subscribers_json_query'] = $json_query;
-            $_SESSION['subscribers_filter'] = $parsed;
-            
-            log_to_file('[subscribersProc] Filter applied: ' . $json_query);
-        } else {
-            // Invalid JSON - show error
-            $objToasts->insertToast($id_user, 'Ошибка JSON: ' . json_last_error_msg(), 'danger');
-            log_to_file('[subscribersProc] Invalid JSON: ' . $json_query . ' Error: ' . json_last_error_msg());
-        }
-    } else {
-        // Empty JSON means clear filter
-        unset($_SESSION['subscribers_filter']);
-        unset($_SESSION['subscribers_json_query']);
-    }
+	if (!empty($json_query)) {
+		// Validate and parse JSON
+		$parsed = json_decode($json_query, true);
+
+		if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
+			// Store both raw JSON and parsed array
+			$_SESSION['subscribers_json_query'] = $json_query;
+			$_SESSION['subscribers_filter'] = $parsed;
+			log_to_file('[subscribersProc] Filter applied: ' . $json_query);
+		} else {
+			// Invalid JSON - show error
+			$objToasts->insertToast($id_user, 'Ошибка JSON: ' . json_last_error_msg(), 'danger');
+			log_to_file('[subscribersProc] Invalid JSON: ' . $json_query . ' Error: ' . json_last_error_msg());
+		}
+	} else {
+		// Empty JSON means clear filter
+		unset($_SESSION['subscribers_filter']);
+		unset($_SESSION['subscribers_json_query']);
+	}
 }
 
 // CLEAR FILTER 
-if ($clear_filter != '') {
+if (isset($_POST['clear_filter'])) {
 	unset($_SESSION['selected_subscribers']);
-    unset($_SESSION['subscribers_filter']);
-    unset($_SESSION['subscribers_json_query']);
+	unset($_SESSION['deselected_subscribers']);
+	unset($_SESSION['subscribers_filter']);
+	unset($_SESSION['subscribers_json_query']);
+}
+
+// ========================================
+// PER PAGE
+// ========================================
+
+if (isset($_POST['set_per_page'])) {
+	$per_page = (int)($_POST['per_page'] ?? 50);
+	$allowed  = [25, 50, 100, 250, 500];
+	if (in_array($per_page, $allowed)) $_SESSION['subscribers_per_page'] = $per_page;
+	header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? '../../controllers/subscribers/subscribersController.php'));
+	exit;
 }
 
 // ========================================
@@ -101,7 +110,7 @@ if ($clear_filter != '') {
 if (isset($_POST['save_filter_as_group'])) {
 	$group_name = isset($_POST['group_name']) ? trim($_POST['group_name']) : '';
 	$description = isset($_POST['group_description']) ? trim($_POST['group_description']) : '';
-	
+
 	if ($group_name != '' && isset($_SESSION['subscribers_filter']) && !empty($_SESSION['subscribers_filter'])) {
 		$result = $objSubscribers->createGroup(
 			$id_user,
@@ -109,13 +118,9 @@ if (isset($_POST['save_filter_as_group'])) {
 			$description,
 			$_SESSION['subscribers_filter']
 		);
-		
+
 		// Логируем результат для отладки
-		if ($result) {
-			log_to_file('[subscribersProc] Группа сохранена: ' . $group_name);
-		} else {
-			log_to_file('[subscribersProc] Ошибка сохранения группы: ' . $group_name);
-		}
+		log_to_file($result ? '[subscribersProc] Группа сохранена: ' . $group_name : '[subscribersProc] Ошибка сохранения группы: ' . $group_name);
 	} else {
 		log_to_file('[subscribersProc] Не сохранено: пустое имя или фильтр. Name: ' . $group_name);
 	}
@@ -125,12 +130,13 @@ if (isset($_POST['save_filter_as_group'])) {
 if (isset($_POST['load_group'])) {
 	// Clear selections when loading group (new context)
 	unset($_SESSION['selected_subscribers']);
+	unset($_SESSION['deselected_subscribers']);
 
 	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
-	
+
 	if ($group_id != '') {
 		$group = $objSubscribers->getGroup($id_user, $group_id);
-		
+
 		if (!empty($group)) {
 			$_SESSION['subscribers_filter'] = json_decode($group['filter_criteria'], true);
 			$_SESSION['subscribers_json_query'] = $group['filter_criteria'];
@@ -141,7 +147,7 @@ if (isset($_POST['load_group'])) {
 // УДАЛИТЬ ГРУППУ
 if (isset($_POST['delete_group'])) {
 	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
-	
+
 	if ($group_id != '') {
 		$objSubscribers->deleteGroup($id_user, $group_id);
 	}
@@ -154,39 +160,40 @@ if (isset($_POST['delete_group'])) {
 if (isset($_POST['update_selections'])) {
 	// AJAX endpoint - updates session with current checkbox selections
 	header('Content-Type: application/json');
-	
-	if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
-		$_SESSION['selected_subscribers'] = array_map('intval', $_POST['selected_subscribers']);
-		$count = count($_SESSION['selected_subscribers']);
-	} else {
-		// No selections - clear session
+
+	$mode = $_POST['selection_mode'] ?? 'include';
+
+	if ($mode === 'exclude') {
+		if (!empty($_POST['deselected_subscribers']) && is_array($_POST['deselected_subscribers'])) {
+			$_SESSION['deselected_subscribers'] = array_map('intval', $_POST['deselected_subscribers']);
+		} else {
+			unset($_SESSION['deselected_subscribers']);
+		}
 		unset($_SESSION['selected_subscribers']);
-		$count = 0;
+		$count = count($_SESSION['deselected_subscribers'] ?? []);
+	} else {
+		if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
+			$_SESSION['selected_subscribers'] = array_map('intval', $_POST['selected_subscribers']);
+		} else {
+			unset($_SESSION['selected_subscribers']);
+		}
+		unset($_SESSION['deselected_subscribers']);
+		$count = count($_SESSION['selected_subscribers'] ?? []);
 	}
-	
-	echo json_encode(['success' => true, 'count' => $count]);
+
+	echo json_encode(['success' => true, 'count' => $count, 'mode' => $mode]);
 	exit;
 }
 
 // ОТПРАВИТЬ МАССОВОЕ СООБЩЕНИЕ
 if (isset($_POST['send_bulk_messages'])) {
 	$message_template = isset($_POST['message_template']) ? trim($_POST['message_template']) : '';
-	
+
 	if ($message_template != '') {
 		log_to_file('[subscribersProc] Начало массовой рассылки для user: ' . $id_user);
-		
-		// Get selections from POST or session
-		$selected_ids = null;
-		if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
-			$selected_ids = array_map('intval', $_POST['selected_subscribers']);
-			// Save to session for persistence after redirect
-			$_SESSION['selected_subscribers'] = $selected_ids;
-		} else if (!empty($_SESSION['selected_subscribers'])) {
-			$selected_ids = $_SESSION['selected_subscribers'];
-		}
-		// Initialize VariableManager with database
+
 		$objVariableManager->getObjDatabase($objData);
-		
+
 		// Call sendBulkMessages with all required objects
 		$result = $objSubscribers->sendBulkMessages(
 			$id_user,
@@ -194,10 +201,8 @@ if (isset($_POST['send_bulk_messages'])) {
 			$objTGbot,           // Already initialized at top of file
 			$objVariableManager, // Now has database connection
 			$objBots,            // Already initialized at top of file
-			null,
-			$selected_ids
 		);
-		
+
 		// Show result through toast notification
 		if ($result['success'] > 0 || $result['failed'] > 0) {
 			$message = 'Отправлено: ' . $result['success'];
@@ -208,7 +213,7 @@ if (isset($_POST['send_bulk_messages'])) {
 		} else {
 			$objToasts->insertToast($id_user, 'Не удалось отправить сообщения', 'warning');
 		}
-		
+
 		log_to_file('[subscribersProc] Массовая рассылка завершена. Success: ' . $result['success'] . ', Failed: ' . $result['failed']);
 	} else {
 		log_to_file('[subscribersProc] Массовая рассылка отменена: пустое сообщение');

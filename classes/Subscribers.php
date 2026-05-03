@@ -887,6 +887,19 @@ public function createSubscriber(
 		return $this->objDatabase->Query($query, $params, 0, 0);
 	}
 
+	public function getSelectedSubscribers($id_user)
+	{
+		$filter_criteria = isset($_SESSION['subscribers_filter']) ? $_SESSION['subscribers_filter'] : [];
+
+		if (!empty($_SESSION['deselected_subscribers'])) {
+			$filter_criteria['excluded_ids'] = $_SESSION['deselected_subscribers'];
+		} elseif (!empty($_SESSION['selected_subscribers'])) {
+			$filter_criteria['included_ids'] = $_SESSION['selected_subscribers'];
+		}
+
+		return $this->getFilteredSubscribers($id_user, $filter_criteria);
+	}
+
 	public function getFilteredSubscribers($id_user, $filter_criteria = null)
 	{
 		if (empty($id_user)) {
@@ -909,8 +922,61 @@ public function createSubscriber(
 		}
 		
 		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
+
 		$query .= ' ORDER BY s.date_time_created DESC';
 		
+		$res = $this->objDatabase->Query($query, $built['params'], 1, 1);
+		return empty($res) ? '' : $res;
+	}
+
+	public function countFilteredSubscribers($id_user, $filter_criteria = null)
+	{
+		if (empty($id_user)) return 0;
+
+		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
+			$filter_criteria = $_SESSION['subscribers_filter'];
+		} elseif ($filter_criteria === null) {
+			$filter_criteria = [];
+		}
+
+		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
+
+		$query = 'SELECT COUNT(DISTINCT s.id) as total FROM ' . $this->tableSubscribers . ' s';
+
+		if (!empty($built['joins'])) {
+			$query .= ' ' . implode(' ', $built['joins']);
+		}
+
+		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
+
+		$res = $this->objDatabase->Query($query, $built['params'], 1, 1);
+		return !empty($res[0]['total']) ? (int)$res[0]['total'] : 0;
+	}
+
+	public function getFilteredSubscribersPage($id_user, $page = 1, $per_page = 50, $filter_criteria = null)
+	{
+		if (empty($id_user)) return '';
+
+		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
+			$filter_criteria = $_SESSION['subscribers_filter'];
+		} elseif ($filter_criteria === null) {
+			$filter_criteria = [];
+		}
+
+		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
+
+		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s';
+
+		if (!empty($built['joins'])) {
+			$query .= ' ' . implode(' ', $built['joins']);
+		}
+
+		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
+
+		$offset = ((int)$page - 1) * (int)$per_page;
+		$query .= ' ORDER BY s.date_time_created DESC';
+		$query .= ' LIMIT ' . (int)$per_page . ' OFFSET ' . $offset;
+
 		$res = $this->objDatabase->Query($query, $built['params'], 1, 1);
 		return empty($res) ? '' : $res;
 	}
@@ -948,6 +1014,16 @@ public function createSubscriber(
 		$joins = [];
 		$params = ['id_user' => $id_user];
 		$this->paramCounter = 0; // Reset counter for unique param names
+
+		// Short-circuit: if included_ids set, skip all other criteria
+		if (!empty($filter_criteria['included_ids'])) {
+			$placeholders = implode(',', array_map('intval', $filter_criteria['included_ids']));
+			return [
+				'joins' => [],
+				'where_clauses' => ['s.id_user = :id_user', 's.id IN (' . $placeholders . ')'],
+				'params' => $params
+			];
+		}
 		
 		$where_clauses = ['s.id_user = :id_user'];
 		
@@ -1137,6 +1213,11 @@ public function createSubscriber(
 			// ============================================
 			// SUBSCRIBERS TABLE
 			// ============================================
+
+			case 'excluded_ids':
+				if (empty($value) || !is_array($value)) return '';
+				$placeholders = implode(',', array_map('intval', $value));
+				return 's.id NOT IN (' . $placeholders . ')';
 			
 			case 'id_bot':
 				if (is_array($value)) {
@@ -1685,27 +1766,18 @@ public function createSubscriber(
 	 * @param array|null $selected_ids Optional: specific subscriber IDs to export (overrides filter)
 	 * @return bool|void Exits after sending file
 	 */
-	public function exportToCSV($id_user, $filename = 'subscribers.csv', $selected_ids = null)
+	public function exportToCSV($id_user, $filename = 'subscribers.csv')
 	{
 		// Get filtered subscribers
-		$subscribers = $this->getFilteredSubscribers($id_user);
-
-		// If specific subscribers selected, filter to only those in current results
-		if (!empty($selected_ids)) {
-			$subscribers = array_filter($subscribers, function($sub) use ($selected_ids) {
-				return in_array($sub['id'], $selected_ids);
-			});
-			
-			log_to_file('[exportToCSV] Exporting ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
-		} else {
-			log_to_file('[exportToCSV] Exporting ' . count($subscribers) . ' filtered subscribers');
-		}
+    	$subscribers = $this->getSelectedSubscribers($id_user);
 
 		// Check if we have any subscribers
 		if (empty($subscribers)) {
 			log_to_file('[exportToCSV] Нет подписчиков для экспорта');
 			return false;
 		}
+
+		log_to_file('[exportToCSV] Экспортируем ' . count($subscribers) . ' подписчиков');
 		
 		// Clear any output buffers
 		if (ob_get_length()) {
@@ -1752,6 +1824,7 @@ public function createSubscriber(
 	}
 
 	/**
+	 * TODO: Migrate subscriber list bulk send (subscribersProc.php) to use MessageSender
 	 * Send bulk message to filtered subscribers
 	 * 
 	 * @param int $id_user User ID (required when called from web interface)
@@ -1759,70 +1832,25 @@ public function createSubscriber(
 	 * @param object $objTGbot TGbot instance (reused for all bots)
 	 * @param object $objVariableManager Variable manager instance
 	 * @param object $objBots Bots instance
-	 * @param int|null $group_id Optional: saved group ID to use instead of session filter
-	 * @param array|null $selected_ids Optional: specific chat_ids to send to (overrides filter)
-	 * @param int|null $id_bot Optional: bot ID (used to derive id_user if not provided)
 	 * @return array ['success' => int, 'failed' => int, 'total' => int]
 	 */
-	public function sendBulkMessages($id_user, $message_template, $objTGbot, $objVariableManager, $objBots, $group_id = null, $selected_ids = null, $id_bot = null)
+	public function sendBulkMessages($id_user, $message_template, $objTGbot, $objVariableManager, $objBots)
 	{
-		// If id_user is empty but id_bot is provided, derive id_user from bot
-		if ((empty($id_user) || $id_user == 'action') && !empty($id_bot)) {
-			$bot_info = $objBots->getAllAboutBot($id_bot);
-			if (!empty($bot_info) && isset($bot_info[0]['id_user'])) {
-				$id_user = $bot_info[0]['id_user'];
-				log_to_file('[sendBulkMessages] Derived id_user=' . $id_user . ' from id_bot=' . $id_bot);
-			} else {
-				log_to_file('[sendBulkMessages] Не удалось получить id_user из id_bot=' . $id_bot);
-				return ['success' => 0, 'failed' => 0, 'total' => 0];
-			}
-		}
-
-		// Determine filter criteria: use group if provided, otherwise use session
-		$filter_criteria = null;
-		
-		if (!empty($group_id)) {
-			// Load filter from saved group
-			$group = $this->getGroup($id_user, $group_id);
-			if (!empty($group)) {
-				$filter_criteria = json_decode($group['filter_criteria'], true);
-				log_to_file('[sendBulkMessages] Используется группа: ' . $group['group_name'] . ' (id=' . $group_id . ')');
-			} else {
-				log_to_file('[sendBulkMessages] Группа не найдена: id=' . $group_id);
-				return ['success' => 0, 'failed' => 0, 'total' => 0];
-			}
-		}
-		
-		// Always get filtered subscribers first (uses $filter_criteria if provided, else session)
-		$subscribers = $this->getFilteredSubscribers($id_user, $filter_criteria);
-		
-		// If specific subscribers selected, filter to only those in current results
-		if (!empty($selected_ids)) {
-			$subscribers = array_filter($subscribers, function($sub) use ($selected_ids) {
-				return in_array($sub['id'], $selected_ids);
-			});
-			
-			log_to_file('[sendBulkMessages] Sending to ' . count($subscribers) . ' selected subscribers (from ' . count($selected_ids) . ' requested)');
-		} else {
-			log_to_file('[sendBulkMessages] Sending to ' . count($subscribers) . ' filtered subscribers');
-		}
+		$subscribers = $this->getSelectedSubscribers($id_user);
 
 		if (empty($subscribers)) {
 			log_to_file('[sendBulkMessages] Нет подписчиков для рассылки');
 			return ['success' => 0, 'failed' => 0, 'total' => 0];
 		}
-		
+
 		$success_count = 0;
 		$failed_count = 0;
 		$total_count = count($subscribers);
-		
-		// Cache bot tokens to avoid repeated DB queries
 		$bot_tokens = [];
-		
-		// Create History object for variable replacement with tag support
+
 		$objHistory = new History($this->config);
 		$objHistory->getObjDatabase($this->objDatabase);
-		
+
 		log_to_file('[sendBulkMessages] Начало рассылки для ' . $total_count . ' подписчиков');
 		
 		// Send to each subscriber
@@ -1841,7 +1869,6 @@ public function createSubscriber(
 				}
 				
 				$bot_tokens[$bot_id] = $bot_info[0]['token'];
-				log_to_file('[sendBulkMessages] Загружен токен для бота id=' . $bot_id);
 			}
 			
 			$token = $bot_tokens[$bot_id];

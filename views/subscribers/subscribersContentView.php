@@ -237,8 +237,85 @@ if (!empty($current_filter)) {
 	</form>';
 }
 
-echo "</div>
-<script>
+echo "</div>";
+
+// === SELECTION CONTROLS ===
+echo '<div class="mb-3 d-flex align-items-center flex-wrap gap-2 px-3" id="selectionControls">
+    <button type="button" class="btn btn-outline-primary btn-sm" id="btnSelectAllFiltered">
+        Выбрать все (' . $CountAllSubscribersByFiltStatus . ')
+    </button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btnDeselectAll">
+        Снять выделение
+    </button>
+    <span class="text-muted small" id="selectionStatus"></span>
+</div>';
+
+// === TOP: PER PAGE + PAGINATION ===
+$per_page_options = [25, 50, 100, 250, 500];
+
+echo '<div class="d-flex justify-content-between align-items-center px-3 mb-2">';
+
+// Per page dropdown
+echo '<form method="POST" action="../../siteRouter.php" class="d-flex align-items-center gap-2">
+    <input type="hidden" name="set_per_page" value="1">
+    <label class="form-label mb-0 text-muted small">Строк на странице:</label>
+    <select name="per_page" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">';
+foreach ($per_page_options as $opt) {
+    $selected = ($per_page == $opt) ? ' selected' : '';
+    echo '<option value="' . $opt . '"' . $selected . '>' . $opt . '</option>';
+}
+echo '  </select>
+</form>';
+
+function renderSubscriberListPagination($page, $total_pages) {
+    if ($total_pages <= 1) return '';
+
+    $html = '<nav><ul class="pagination pagination-sm mb-0">';
+
+    // Prev
+    if ($page > 1) {
+        $html .= '<li class="page-item"><a class="page-link" href="?page=' . ($page - 1) . '">‹</a></li>';
+    } else {
+        $html .= '<li class="page-item disabled"><span class="page-link">‹</span></li>';
+    }
+
+    // Window around current page
+    $window = 2;
+    $start  = max(1, $page - $window);
+    $end    = min($total_pages, $page + $window);
+
+    if ($start > 1) {
+        $html .= '<li class="page-item"><a class="page-link" href="?page=1">1</a></li>';
+        if ($start > 2) $html .= '<li class="page-item disabled"><span class="page-link">…</span></li>';
+    }
+
+    for ($i = $start; $i <= $end; $i++) {
+        $active = ($i === $page) ? ' active' : '';
+        $html .= '<li class="page-item' . $active . '"><a class="page-link" href="?page=' . $i . '">' . $i . '</a></li>';
+    }
+
+    if ($end < $total_pages) {
+        if ($end < $total_pages - 1) $html .= '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        $html .= '<li class="page-item"><a class="page-link" href="?page=' . $total_pages . '">' . $total_pages . '</a></li>';
+    }
+
+    // Next
+    if ($page < $total_pages) {
+        $html .= '<li class="page-item"><a class="page-link" href="?page=' . ($page + 1) . '">›</a></li>';
+    } else {
+        $html .= '<li class="page-item disabled"><span class="page-link">›</span></li>';
+    }
+
+    $html .= '</ul></nav>';
+    return $html;
+}
+
+// Top pagination
+echo renderSubscriberListPagination($page, $total_pages);
+
+echo '</div>';
+
+echo "<script>
 // Enable/disable scenario dropdown based on bot selection
 document.getElementById('filterBotSelect').addEventListener('change', function() {
 	var scenarioSelect = document.getElementById('filterScenarioSelect');
@@ -808,6 +885,11 @@ $objView->viewSubscribersTable(
 	''							// basket or work
 );
 
+
+// Bottom pagination
+echo '<div class="d-flex justify-content-center px-3 mt-2 mb-3">';
+echo renderSubscriberListPagination($page, $total_pages);
+echo '</div>';
 echo '</div>'; // Закрытие контейнера
 echo '
 <!-- JSON Filter Reference Modal -->
@@ -1319,208 +1401,249 @@ echo '
 echo "<script>
 (function() {
 
-	// ====================================
-	// SUBSCRIBERS SELECTION LOGIC
-	// ====================================
+    // ====================================
+    // SUBSCRIBERS SELECTION LOGIC
+    // ====================================
 
-	// Selection management - initialize from PHP session
-	const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
-	
-	// Total filtered count from PHP
-	const totalFilteredCount =" . $CountAllSubscribersByFiltStatus . ";
+    // Selection mode: 'include' or 'exclude'
+    let selectionMode = '" . (!empty($_SESSION['deselected_subscribers']) ? 'exclude' : 'include') . "';
 
-	// Debounce timer
-	let syncTimeout = null;
+    // Include mode: selected IDs
+    const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
 
-	// Initialize Select All checkbox state on page load
-	function initSelectAllCheckbox() {
-		updateSelectAllCheckbox();
-	}
-	
-	// Individual checkbox listeners
-	document.addEventListener('change', function(e) {
-		if (e.target.classList.contains('subscriber-checkbox')) {
-			const subscriberId = parseInt(e.target.value);
-			if (e.target.checked) {
-				selectedSubscribers.add(subscriberId);
-			} else {
-				selectedSubscribers.delete(subscriberId);
-			}
-			updateSelectAllCheckbox();
-			
-			// Debounced sync with session
-			debouncedSyncSession();
-		}
-	});
-	
-	// Select All checkbox
-	const selectAllCheckbox = document.getElementById('selectAllCheckbox');
-	if (selectAllCheckbox) {
-		selectAllCheckbox.addEventListener('change', function(e) {
-			const isChecked = e.target.checked;
-			document.querySelectorAll('.subscriber-checkbox').forEach(checkbox => {
-				checkbox.checked = isChecked;
-				const subscriberId = parseInt(checkbox.value);
-				if (isChecked) {
-					selectedSubscribers.add(subscriberId);
-				} else {
-					selectedSubscribers.delete(subscriberId);
-				}
-			});
-			updateSelectAllCheckbox();
-			
-			// Debounced sync with session
-			debouncedSyncSession();
-		});
-	}
-	
-	// Update Select All checkbox state (checked/unchecked/indeterminate)
-	function updateSelectAllCheckbox() {
-		if (!selectAllCheckbox) return;
-		
-		const allCheckboxes = document.querySelectorAll('.subscriber-checkbox');
-		const checkedCount = Array.from(allCheckboxes).filter(cb => cb.checked).length;
-		
-		if (checkedCount === 0) {
-			selectAllCheckbox.checked = false;
-			selectAllCheckbox.indeterminate = false;
-		} else if (checkedCount === allCheckboxes.length) {
-			selectAllCheckbox.checked = true;
-			selectAllCheckbox.indeterminate = false;
-		} else {
-			selectAllCheckbox.checked = false;
-			selectAllCheckbox.indeterminate = true;
-		}
-	}
-	
-	// Debounced session sync - waits 3 seconds after last checkbox change
-	function debouncedSyncSession() {
-		// Clear existing timeout
-		if (syncTimeout) {
-			clearTimeout(syncTimeout);
-		}
-		
-		// Set new timeout
-		syncTimeout = setTimeout(function() {
-			updateSessionSelections();
-		}, 3000); // 3 seconds
-	}
-	
-	// Update session when one of the bulk action modals opens
+    // Exclude mode: deselected IDs
+    const deselectedSubscribers = new Set(" . json_encode($_SESSION['deselected_subscribers'] ?? []) . ");
+
+    const totalFilteredCount = " . $CountAllSubscribersByFiltStatus . ";
+
+    let syncTimeout = null;
+
+    // ====================================
+    // SELECTION STATUS DISPLAY
+    // ====================================
+
+    function updateSelectionStatus() {
+        const statusEl = document.getElementById('selectionStatus');
+        if (!statusEl) return;
+
+        if (selectionMode === 'exclude') {
+            const selectedCount = totalFilteredCount - deselectedSubscribers.size;
+            statusEl.textContent = 'Выбрано: ' + selectedCount + ' из ' + totalFilteredCount;
+        } else {
+            statusEl.textContent = selectedSubscribers.size > 0
+                ? 'Выбрано: ' + selectedSubscribers.size
+                : '';
+        }
+    }
+
+    // ====================================
+    // CHECKBOX INIT — mark checked rows on load
+    // ====================================
+
+    function initCheckboxes() {
+        document.querySelectorAll('.subscriber-checkbox').forEach(function(checkbox) {
+            const id = parseInt(checkbox.value);
+            if (selectionMode === 'exclude') {
+                checkbox.checked = !deselectedSubscribers.has(id);
+            } else {
+                checkbox.checked = selectedSubscribers.has(id);
+            }
+        });
+        updateSelectAllCheckbox();
+        updateSelectionStatus();
+    }
+
+    // ====================================
+    // INDIVIDUAL CHECKBOX CHANGE
+    // ====================================
+
+    document.addEventListener('change', function(e) {
+        if (!e.target.classList.contains('subscriber-checkbox')) return;
+
+        const id = parseInt(e.target.value);
+
+        if (selectionMode === 'exclude') {
+            if (e.target.checked) {
+                deselectedSubscribers.delete(id);
+            } else {
+                deselectedSubscribers.add(id);
+            }
+        } else {
+            if (e.target.checked) {
+                selectedSubscribers.add(id);
+            } else {
+                selectedSubscribers.delete(id);
+            }
+        }
+
+        updateSelectAllCheckbox();
+        updateSelectionStatus();
+        debouncedSyncSession();
+    });
+
+    // ====================================
+    // SELECT ALL ON PAGE
+    // ====================================
+
+    const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+    if (selectAllCheckbox) {
+        selectAllCheckbox.addEventListener('change', function(e) {
+            const isChecked = e.target.checked;
+            document.querySelectorAll('.subscriber-checkbox').forEach(function(checkbox) {
+                checkbox.checked = isChecked;
+                const id = parseInt(checkbox.value);
+                if (selectionMode === 'exclude') {
+                    if (isChecked) {
+                        deselectedSubscribers.delete(id);
+                    } else {
+                        deselectedSubscribers.add(id);
+                    }
+                } else {
+                    if (isChecked) {
+                        selectedSubscribers.add(id);
+                    } else {
+                        selectedSubscribers.delete(id);
+                    }
+                }
+            });
+            updateSelectAllCheckbox();
+            updateSelectionStatus();
+            debouncedSyncSession();
+        });
+    }
+
+    function updateSelectAllCheckbox() {
+        if (!selectAllCheckbox) return;
+        const all = document.querySelectorAll('.subscriber-checkbox');
+        const checked = Array.from(all).filter(cb => cb.checked).length;
+        if (checked === 0) {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = false;
+        } else if (checked === all.length) {
+            selectAllCheckbox.checked = true;
+            selectAllCheckbox.indeterminate = false;
+        } else {
+            selectAllCheckbox.checked = false;
+            selectAllCheckbox.indeterminate = true;
+        }
+    }
+
+    // ====================================
+    // SELECT ALL FILTERED BUTTON
+    // ====================================
+
+    document.getElementById('btnSelectAllFiltered').addEventListener('click', function() {
+        selectionMode = 'exclude';
+        selectedSubscribers.clear();
+        deselectedSubscribers.clear();
+        // Check all visible checkboxes
+        document.querySelectorAll('.subscriber-checkbox').forEach(cb => cb.checked = true);
+        updateSelectAllCheckbox();
+        updateSelectionStatus();
+        debouncedSyncSession();
+    });
+
+    // ====================================
+    // DESELECT ALL BUTTON
+    // ====================================
+
+    document.getElementById('btnDeselectAll').addEventListener('click', function() {
+        selectionMode = 'include';
+        selectedSubscribers.clear();
+        deselectedSubscribers.clear();
+        document.querySelectorAll('.subscriber-checkbox').forEach(cb => cb.checked = false);
+        updateSelectAllCheckbox();
+        updateSelectionStatus();
+        syncSession(); // immediate, no debounce
+    });
+
+    // ====================================
+    // SESSION SYNC
+    // ====================================
+
+    function debouncedSyncSession() {
+        if (syncTimeout) clearTimeout(syncTimeout);
+        syncTimeout = setTimeout(syncSession, 3000);
+    }
+
+    function syncSession() {
+        const formData = new URLSearchParams();
+        formData.append('update_selections', '1');
+        formData.append('selection_mode', selectionMode);
+
+        if (selectionMode === 'exclude') {
+            deselectedSubscribers.forEach(id => formData.append('deselected_subscribers[]', id));
+        } else {
+            selectedSubscribers.forEach(id => formData.append('selected_subscribers[]', id));
+        }
+
+        return fetch('../../siteRouter.php', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: formData
+        })
+        .then(r => r.json())
+        .then(function(data) {
+            updateSelectionStatus();
+            return data;
+        })
+        .catch(err => console.error('Selection sync error:', err));
+    }
+
+    // Update session when bulk action modals open
 	document.addEventListener('show.bs.modal', function(e) {
 		const modalId = e.target.id;
-		
-		// Update session when export or send message modals open
 		if (modalId === 'modalExportCSV' || modalId === 'modalSendMessage') {
-        // Cancel pending debounce
-			if (syncTimeout) {
-				clearTimeout(syncTimeout);
-				syncTimeout = null;
-			}
-			updateSessionSelections().then(function(data) {
-				updateModalContent(modalId, data.count);
+			if (syncTimeout) { clearTimeout(syncTimeout); syncTimeout = null; }
+			syncSession().then(function(data) {
+				updateModalContent(modalId, data || {count: 0});
 			});
 		}
 	});
-	
-	/**
-	 * Update session via AJAX with current checkbox selections
-	 */
-	function updateSessionSelections() {
-		const selectionsArray = Array.from(selectedSubscribers);
-		
-		const formData = new URLSearchParams();
-		formData.append('update_selections', '1');
-		
-		if (selectionsArray.length > 0) {
-			selectionsArray.forEach(id => {
-				formData.append('selected_subscribers[]', id);
-			});
-		}
-		
-		return fetch('../../siteRouter.php', {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded',
-			},
-			body: formData
-		})
-		.then(response => response.json())
-		.then(data => {
-			console.log('Session updated with ' + data.count + ' selections');
-			return data; // Return for chaining
-		})
-		.catch(error => {
-			console.error('Error updating session:', error);
-			return { count: 0 };
-		});
-	}
-	
-	/**
-	 * Update modal content with current selection count
-	 */
-	function updateModalContent(modalId, selectionCount) {
+
+    // ====================================
+    // MODAL CONTENT UPDATE
+    // ====================================
+
+    function updateModalContent(modalId, data) {
 		const modal = document.getElementById(modalId);
 		if (!modal) return;
-		
-		const modalBody = modal.querySelector('.modal-body');
-		if (!modalBody) return;
-		
-		if (modalId === 'modalExportCSV') {
-			if (selectionCount > 0) {
-				modalBody.innerHTML = `
-					<div class=\"alert alert-success mb-3\">
-						<strong>✓ Будет экспортировано \${selectionCount} выбранных подписчиков</strong>
-					</div>
-					<p class=\"text-muted\">Всего в фильтре: <strong>\${totalFilteredCount}</strong></p>
-					<p class=\"text-muted small\">💡 Чтобы экспортировать всех, снимите выделение (уберите галочку \"Выбрать все\") перед экспортом.</p>
-				`;
-			} else {
-				modalBody.innerHTML = `
-					<p>Экспортировать список подписчиков в CSV файл?</p>
-					<p class=\"text-muted\">Будет экспортировано записей: <strong>\${totalFilteredCount}</strong></p>
-					<p class=\"text-muted small\">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для экспорта только выбранных подписчиков.</p>
-				`;
+
+		const alertEl = modal.querySelector('.alert');
+		if (!alertEl) return;
+
+		let effectiveCount;
+		if (selectionMode === 'exclude') {
+			effectiveCount = totalFilteredCount - deselectedSubscribers.size;
+		} else {
+			effectiveCount = data.count > 0 ? data.count : totalFilteredCount;
+		}
+
+		const hasSelections = selectionMode === 'exclude' || data.count > 0;
+
+		if (hasSelections) {
+			alertEl.className = 'alert alert-success';
+			if (modalId === 'modalExportCSV') {
+				alertEl.innerHTML = '<strong>✓ Будет экспортировано ' + effectiveCount + ' выбранных подписчиков</strong>';
+			} else if (modalId === 'modalSendMessage') {
+				alertEl.innerHTML = '<strong>✓ Сообщение будет отправлено ' + effectiveCount + ' выбранным подписчикам</strong>';
 			}
-		} else if (modalId === 'modalSendMessage') {
-			// Preserve the textarea value if it exists
-			const existingTextarea = modalBody.querySelector('textarea[name=\"message_template\"]');
-			const textareaValue = existingTextarea ? existingTextarea.value : '';
-			
-			if (selectionCount > 0) {
-				modalBody.innerHTML = `
-					<div class=\"mb-3\">
-						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
-						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_messages\">\${textareaValue}</textarea>
-						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
-					</div>
-					<div class=\"alert alert-success\">
-						<strong>✓ Сообщение будет отправлено \${selectionCount} выбранным подписчикам</strong>
-					</div>
-					<p class=\"text-muted small\">Всего в фильтре: \${totalFilteredCount} чел.</p>
-				`;
-			} else {
-				modalBody.innerHTML = `
-					<div class=\"mb-3\">
-						<label class=\"form-label\">Сообщение <span class=\"text-danger\">*</span></label>
-						<textarea class=\"form-control\" name=\"message_template\" rows=\"5\" required placeholder=\"Используйте переменные: {first_name}, {last_name}, {username}\" form=\"send_bulk_messages\">\${textareaValue}</textarea>
-						<small class=\"form-text text-muted\">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
-					</div>
-					<div class=\"alert alert-warning\">
-						<strong>Внимание!</strong> Сообщение будет отправлено всем подписчикам из текущего фильтра (\${totalFilteredCount} чел.)
-					</div>
-					<p class=\"text-muted small\">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для отправки только выбранным подписчикам.</p>
-				`;
+		} else {
+			alertEl.className = 'alert alert-warning';
+			if (modalId === 'modalExportCSV') {
+				alertEl.innerHTML = '<strong>Совет:</strong> Используйте чекбоксы для экспорта только выбранных подписчиков.';
+			} else if (modalId === 'modalSendMessage') {
+				alertEl.innerHTML = '<strong>Внимание!</strong> Сообщение будет отправлено всем подписчикам из текущего фильтра (' + totalFilteredCount + ' чел.)';
 			}
 		}
 	}
 
-	// Initialize when DOM is ready
-	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', initSelectAllCheckbox);
-	} else {
-		initSelectAllCheckbox();
-	}
+    // Initialize
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initCheckboxes);
+    } else {
+        initCheckboxes();
+    }
 
 })();
 </script>";

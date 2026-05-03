@@ -150,7 +150,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'search_subscribes',
         'create_segment',
         'apply_json_filter',
-        'update_selections'
+        'update_selections',
+        'set_per_page'
     ];
 
     foreach ($subscriber_actions as $action) {
