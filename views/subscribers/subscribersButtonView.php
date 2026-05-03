@@ -4,7 +4,7 @@
 $has_filter = !empty($_SESSION['subscribers_filter']);
 
 // === COMPUTE SELECTION COUNT ===
-$is_exclude_mode = !empty($_SESSION['deselected_subscribers']);
+$is_exclude_mode = !empty($_SESSION['select_all_filtered']);
 if ($is_exclude_mode) {
     $selection_count = $CountAllSubscribersByFiltStatus - count($_SESSION['deselected_subscribers']);
     $has_selections = true;

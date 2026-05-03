@@ -58,6 +58,7 @@ if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
 	// Clear selections when filter changes
 	unset($_SESSION['selected_subscribers']);
 	unset($_SESSION['deselected_subscribers']);
+	unset($_SESSION['select_all_filtered']);
 
 	$json_query = isset($_POST['json_query']) ? trim($_POST['json_query']) : '';
 
@@ -86,6 +87,7 @@ if (isset($_POST['apply_json_filter']) || isset($_POST['apply_filter'])) {
 if (isset($_POST['clear_filter'])) {
 	unset($_SESSION['selected_subscribers']);
 	unset($_SESSION['deselected_subscribers']);
+	unset($_SESSION['select_all_filtered']);
 	unset($_SESSION['subscribers_filter']);
 	unset($_SESSION['subscribers_json_query']);
 }
@@ -131,6 +133,7 @@ if (isset($_POST['load_group'])) {
 	// Clear selections when loading group (new context)
 	unset($_SESSION['selected_subscribers']);
 	unset($_SESSION['deselected_subscribers']);
+	unset($_SESSION['select_all_filtered']); 
 
 	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
 
@@ -164,6 +167,7 @@ if (isset($_POST['update_selections'])) {
 	$mode = $_POST['selection_mode'] ?? 'include';
 
 	if ($mode === 'exclude') {
+    	$_SESSION['select_all_filtered'] = true;
 		if (!empty($_POST['deselected_subscribers']) && is_array($_POST['deselected_subscribers'])) {
 			$_SESSION['deselected_subscribers'] = array_map('intval', $_POST['deselected_subscribers']);
 		} else {
@@ -172,6 +176,7 @@ if (isset($_POST['update_selections'])) {
 		unset($_SESSION['selected_subscribers']);
 		$count = count($_SESSION['deselected_subscribers'] ?? []);
 	} else {
+    	unset($_SESSION['select_all_filtered']);
 		if (!empty($_POST['selected_subscribers']) && is_array($_POST['selected_subscribers'])) {
 			$_SESSION['selected_subscribers'] = array_map('intval', $_POST['selected_subscribers']);
 		} else {

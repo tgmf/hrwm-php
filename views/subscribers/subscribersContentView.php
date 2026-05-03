@@ -1406,7 +1406,7 @@ echo "<script>
     // ====================================
 
     // Selection mode: 'include' or 'exclude'
-    let selectionMode = '" . (!empty($_SESSION['deselected_subscribers']) ? 'exclude' : 'include') . "';
+    let selectionMode = '" . (!empty($_SESSION['select_all_filtered']) ? 'exclude' : 'include') . "';
 
     // Include mode: selected IDs
     const selectedSubscribers = new Set(" . json_encode($_SESSION['selected_subscribers'] ?? []) . ");
