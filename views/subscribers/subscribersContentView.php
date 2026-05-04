@@ -256,16 +256,18 @@ $per_page_options = [25, 50, 100, 250, 500];
 echo '<div class="d-flex justify-content-between align-items-center px-3 mb-2">';
 
 // Per page dropdown
-echo '<form method="POST" action="../../siteRouter.php" class="d-flex align-items-center gap-2">
-    <input type="hidden" name="set_per_page" value="1">
-    <label class="form-label mb-0 text-muted small">Строк на странице:</label>
-    <select name="per_page" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">';
-foreach ($per_page_options as $opt) {
-    $selected = ($per_page == $opt) ? ' selected' : '';
-    echo '<option value="' . $opt . '"' . $selected . '>' . $opt . '</option>';
+if ($CountAllSubscribersByFiltStatus > 25) {
+	echo '<form method="POST" action="../../siteRouter.php" class="d-flex align-items-center gap-2">
+		<input type="hidden" name="set_per_page" value="1">
+		<label class="form-label mb-0 text-muted small">Строк на странице:</label>
+		<select name="per_page" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()">';
+	foreach ($per_page_options as $opt) {
+		$selected = ($per_page == $opt) ? ' selected' : '';
+		echo '<option value="' . $opt . '"' . $selected . '>' . $opt . '</option>';
+	}
+	echo '  </select>
+	</form>';
 }
-echo '  </select>
-</form>';
 
 function renderSubscriberListPagination($page, $total_pages) {
     if ($total_pages <= 1) return '';
@@ -286,7 +288,10 @@ function renderSubscriberListPagination($page, $total_pages) {
 
     if ($start > 1) {
         $html .= '<li class="page-item"><a class="page-link" href="?page=1">1</a></li>';
-        if ($start > 2) $html .= '<li class="page-item disabled"><span class="page-link">…</span></li>';
+        if ($start > 2) {
+			$mid = (int)round($start / 2);
+			$html .= '<li class="page-item"><a class="page-link" href="?page=' . $mid . '">…</a></li>';
+		}
     }
 
     for ($i = $start; $i <= $end; $i++) {
@@ -295,7 +300,10 @@ function renderSubscriberListPagination($page, $total_pages) {
     }
 
     if ($end < $total_pages) {
-        if ($end < $total_pages - 1) $html .= '<li class="page-item disabled"><span class="page-link">…</span></li>';
+    	if ($end < $total_pages - 1) {
+			$mid = (int)round(($end + $total_pages) / 2);
+			$html .= '<li class="page-item"><a class="page-link" href="?page=' . $mid . '">…</a></li>';
+		}
         $html .= '<li class="page-item"><a class="page-link" href="?page=' . $total_pages . '">' . $total_pages . '</a></li>';
     }
 
@@ -887,9 +895,11 @@ $objView->viewSubscribersTable(
 
 
 // Bottom pagination
-echo '<div class="d-flex justify-content-center px-3 mt-2 mb-3">';
-echo renderSubscriberListPagination($page, $total_pages);
-echo '</div>';
+if ($CountAllSubscribersByFiltStatus > 25) {
+	echo '<div class="d-flex justify-content-center px-3 mt-2 mb-3">';
+	echo renderSubscriberListPagination($page, $total_pages);
+	echo '</div>';
+};
 echo '</div>'; // Закрытие контейнера
 echo '
 <!-- JSON Filter Reference Modal -->
