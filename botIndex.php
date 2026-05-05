@@ -19,6 +19,10 @@ if (empty($update)) {
     exit('No data received.');
 }
 
+if (isset($update['edited_message'])) {
+    exit('OK');
+}
+
 // Получение ID бота из GET-параметра
 $id_bot_from_webhook = isset($_GET['id']) ? (int)$_GET['id'] : null;
 
