@@ -228,7 +228,7 @@ class VariableManager extends Base
     private function extractVariableKeys($text, &$simple_keys, &$tag_matches)
     {
         // Extract simple variables: {variable_name}
-        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $simple_matches);
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_.]*)\}/', $text, $simple_matches);
         if (!empty($simple_matches[1])) {
             foreach ($simple_matches[1] as $var) {
                 // Skip if it's actually part of a tagged variable
@@ -239,7 +239,7 @@ class VariableManager extends Base
         }
         
         // Extract tag-prefixed variables: {tag:variable}
-        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_]*)\}/', $text, $tag_matches);
+        preg_match_all('/\{([a-zA-Z_][a-zA-Z0-9_]*):([a-zA-Z_][a-zA-Z0-9_.]*)\}/', $text, $tag_matches);
     }
     
     /**
