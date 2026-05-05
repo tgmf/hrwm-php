@@ -1,4 +1,5 @@
 <?php
+// controllers/modules/analytics/analyticsTemplatesController.php
 header('Content-Type: text/html; charset=utf-8');
 
 $config = require(__DIR__ . '/../../../config.php');
@@ -8,9 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $_SESSION['id_user'];
 
-$objAnalytics->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
-$objAnalyticsModule->setObjAnalytics($objAnalytics);
 
 try {
     $templates = $objAnalyticsModule->getTemplatesForUser($id_user);

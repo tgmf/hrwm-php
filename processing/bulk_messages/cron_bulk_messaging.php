@@ -1,5 +1,6 @@
 <?php
 /**
+ * /processing/bulk_messages/cron_bulk_messaging.php
  * BULK MESSAGING CRON PROCESSOR
  * 
  * Schedule: * * * * * (every minute)
@@ -30,6 +31,7 @@ $objHistory->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objMessageSender->getObjDatabase($objData);
 $objAnalytics->getObjDatabase($objData);
+$objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
 $objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
 

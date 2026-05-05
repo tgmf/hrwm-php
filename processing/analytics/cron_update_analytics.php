@@ -22,7 +22,9 @@ analytics_cron_log("--- [CRON START] Обновление АНАЛИТИКИ ---
 $objBots->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 $objAnalytics->getObjDatabase($objData);
+$objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
+$objVariableManager->getObjDatabase($objData);
 $objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
 
 try {

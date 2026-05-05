@@ -30,7 +30,7 @@ class AnalyticsModule extends Base
     // VARIABLE REGISTRY — merged into VariableRegistry by scenario controller
     // ------------------------------------------------------------------
 
-    public static function getRegisteredVars(): array
+    public static function getRegisteredAggVars(): array
     {
         return [
             '{agg.funnel.started}'   => ['label' => 'Воронка: запустили бота',          'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],

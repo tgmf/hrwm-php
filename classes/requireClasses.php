@@ -79,4 +79,3 @@ $objVariableRegistry = new VariableRegistry($config);
 $objVariableManager = new VariableManager($config);
 $objAnalytics = new Analytics($config);
 $objAnalyticsModule = new AnalyticsModule($config);
-$objAnalyticsModule->setObjAnalytics($objAnalytics);

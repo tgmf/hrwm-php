@@ -44,6 +44,7 @@ $objVariableManager->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objMessageSender->getObjDatabase($objData);
 $objAnalytics->getObjDatabase($objData);
+$objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
 $objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
 
