@@ -665,7 +665,7 @@ public function getAllScenariosForUser($id_user)
 			$res = $this -> objDatabase -> Query($query, $params, 1, 1);
 
 			// получим  
-			$id_scenario = $res[0]['id_scenario'];
+			$id_scenario = !empty($res[0]['id_scenario']) ? $res[0]['id_scenario'] : null;
 			
 			// вернем 
 			return 	$id_scenario;

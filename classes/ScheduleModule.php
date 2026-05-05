@@ -434,6 +434,4 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         
         return !empty($result) && $result['count'] > 0;
     }
-
-
 }
