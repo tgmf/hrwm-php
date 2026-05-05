@@ -120,9 +120,9 @@ class Scenario extends Base
             // FIRST PASS: Insert all blocks
             $query_insert = "
                 INSERT INTO {$this->fsmStates}
-                (id_scenario, state_key, message_text, media_id, media_url, next_state, actions_json, type_text, conditions_json, module_key, next_module_id, block_tags)
+                (id_scenario, state_key, message_text, media_id, media_url, next_state, actions_json, params_json, type_text, conditions_json, module_key, next_module_id, block_tags)
                 VALUES
-                (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
+                (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :params_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
 
             foreach ($data['blocks'] as $block) {
                 $params = [
@@ -133,6 +133,7 @@ class Scenario extends Base
                     'media_url'       => null,
                     'next_state'      => null,
                     'actions_json'    => null,
+                    'params_json'     => null,
                     'type_text'       => null,
                     'conditions_json' => null,
                     'module_key'      => null,
@@ -195,6 +196,9 @@ class Scenario extends Base
                         $params['module_key'] = isset($block['moduleType']) ? $block['moduleType'] : null;
                         $params['next_module_id'] = isset($block['moduleId']) ? $block['moduleId'] : null;
                         $params['next_state'] = isset($block['target']) ? $block['target'] : null;
+                        $params['params_json'] = isset($block['params']) && !empty($block['params'])
+                            ? json_encode($block['params'], JSON_UNESCAPED_UNICODE)
+                            : null;
                         break;
 
                     case 'scenario':

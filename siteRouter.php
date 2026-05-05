@@ -261,17 +261,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit; // Выходим после обработки POST
     }
 
-    // filt_ankets отфильтровать анкеты в разделе аналитика
-    if (isset($_POST['filt_ankets'])) {
-        $SelectDoneFailed = isset($_POST['SelectDoneFailed']) ? $_POST['SelectDoneFailed'] : [];
-
-        $SelectBots = isset($_POST['SelectBots']) ? $_POST['SelectBots'] : [];
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/analytics/analyticsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
     // ============================================================================
     // BULK MESSAGES MODULE ROUTES
     // ============================================================================
@@ -345,7 +334,7 @@ switch ($page) {
 
     // analytics	
     case 'analytics':
-        header('Location: controllers/analytics/analyticsController.php');
+        header('Location: controllers/modules/analytics/analyticsTemplatesController.php');
         break;
 
     // modules	

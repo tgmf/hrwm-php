@@ -46,6 +46,9 @@ class VariableRegistry extends Base
             '{total_score}' => ['label' => 'Итоговый балл', 'type' => 'number', 'source' => 'Посчитать результаты', 'count' => 1, 'group' => 'Переменные из действий'],
             '{results}' => ['label' => 'Текст вердикта', 'type' => 'string', 'source' => 'Посчитать результаты', 'count' => 1, 'group' => 'Переменные из действий'],
             
+            // From 'applicationPassed' action
+            '{application_passed}' => ['label' => 'Пользователь одобрен ботом', 'type' => 'bool', 'source' => 'Анкета пройдена', 'count' => 1, 'group' => 'Переменные из действий'],            
+            
             // От действия 'generateAndShowQuestionnaire'
             '{questionnaire}' => ['label' => 'Полная анкета пользователя', 'type' => 'string', 'source' => 'Сформировать анкету', 'count' => 1, 'group' => 'Переменные из действий'],
 

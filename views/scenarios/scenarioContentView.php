@@ -13,11 +13,11 @@ $modules_data_for_js = array( // Используем синтаксис array()
         // Проверяем, существует ли переменная, перед использованием
         'items' => isset($available_schedules_for_module) ? $available_schedules_for_module : array()
     ),
-    // Ваша существующая логика для тестов
-    'test' => array(
-        'name' => 'Тест',
-        'items' => isset($available_tests_for_module) ? $available_tests_for_module : array()
-    )
+    // Analytics module — template-based dashboard reports sent to group chats
+    'analytics' => array(
+        'name' => 'Аналитика',
+        'items' => isset($available_analytics_templates) ? $available_analytics_templates : array()
+    ),
 );
 
 // Кодируем финальную структуру в JSON для безопасной передачи в JavaScript.
@@ -152,6 +152,12 @@ echo '
                     </select>
                     <button class="btn btn-outline-secondary" type="button" id="insertVariableButton">Вставить</button>
                 </div>
+                <div class="input-group">
+                    <select class="form-select" id="insertAggVariableSelect">
+                        <option value="">Выбрать агрег. переменную...</option>
+                    </select>
+                    <button class="btn btn-outline-secondary" type="button" id="insertAggVariableButton">Вставить</button>
+                </div>
             </div>		
             <div class="mb-3">
                 <label class="form-label">Текст</label>
@@ -277,6 +283,7 @@ echo '
 // =========================================
 // Единая структура для всех переменных (text editor, router, triggers)
 const allVariables = <?php echo $variables_json; ?>;
+const aggVariables = <?php echo $agg_variables_json; ?>;
 const emojiList = [
     '👋', '👍', '❤️', '😂', '😊', '😍', '🤔', '🎉', '🔥', '💯', '👏', '🙏', '🤝', '🥳', '🤯', '🤩',
     '✅', '❌', '➡️', '⬅️', '⬆️', '⬇️', '👇', '👉', '👈', '🔔', '📌', '🔗', '💡', '❗', '❓', '🔹', '▪️',
@@ -309,6 +316,7 @@ const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_a
 const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>;
 // Block context menu handling
 let blockContextMenuTarget = null;
+let lastFocusedTextField = null;
 
 function escapeHtml(text) {
     return text
@@ -769,7 +777,8 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             populateTextEditorVariables();
-            document.getElementById('insertVariableButton').addEventListener('click', insertVariableIntoText);
+            document.getElementById('insertVariableButton').addEventListener('click', () => insertVariableIntoText('insertVariableSelect'));
+            document.getElementById('insertAggVariableButton').addEventListener('click', () => insertVariableIntoText('insertAggVariableSelect'));
         })
         .catch(error => {
             console.error('Не удалось загрузить данные сценария:', error);
@@ -981,6 +990,17 @@ document.addEventListener("DOMContentLoaded", () => {
             isPanning = false;
             wasPanning = false; // Clear the flag if mouse leaves
             canvasContainer.style.cursor = 'grab';
+        }
+    });
+
+    
+    // Track last focused text field — needed because clicking insert button
+    // steals focus, so we can't use document.activeElement at insert time.
+    document.addEventListener('focusin', (e) => {
+        if (e.target.matches('textarea, input[type="text"], input:not([type])') &&
+            e.target.id !== 'insertVariableSelect' &&
+            e.target.id !== 'insertAggVariableSelect') {
+            lastFocusedTextField = e.target;
         }
     });
 
@@ -2551,8 +2571,9 @@ function createVariableAutocomplete(selectedValue, onChange) {
 
         // Group variables with filtering
         const grouped = {};
-        for (const varKey in allVariables) {
-            const varData = allVariables[varKey];
+        const combinedVariables = Object.assign({}, allVariables, aggVariables);
+        for (const varKey in combinedVariables) {
+            const varData = combinedVariables[varKey]
             const keyWithoutBraces = varKey.slice(1, -1); // '{score}' → 'score'
             const matchesKey = keyWithoutBraces.toLowerCase().includes(searchTerm);
             const matchesLabel = varData.label.toLowerCase().includes(searchTerm);
@@ -3857,13 +3878,8 @@ function populateTextEditorVariables() {
         const varData = allVariables[varKey];
         const groupName = varData.group;
 
-        if (!grouped[groupName]) {
-            grouped[groupName] = [];
-        }
-        grouped[groupName].push({
-            key: varKey,
-            label: varData.label
-        });
+        if (!grouped[groupName]) grouped[groupName] = [];
+        grouped[groupName].push({ key: varKey, label: varData.label });
     }
 
     // Render grouped dropdown
@@ -3880,32 +3896,55 @@ function populateTextEditorVariables() {
 
         select.appendChild(optgroup);
     }
+
+    // Populate agg variables select
+    const aggSelect = document.getElementById('insertAggVariableSelect');
+    aggSelect.innerHTML = '<option value="">Выбрать агрег. переменную...</option>';
+
+    const aggGrouped = {};
+    for (const varKey in aggVariables) {
+        const varData = aggVariables[varKey];
+        const groupName = varData.group;
+        if (!aggGrouped[groupName]) aggGrouped[groupName] = [];
+        aggGrouped[groupName].push({ key: varKey, label: varData.label });
+    }
+
+    for (const groupName in aggGrouped) {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = groupName;
+        aggGrouped[groupName].forEach(v => {
+            const option = document.createElement('option');
+            option.value = v.key;
+            option.textContent = v.label + ` (${v.key})`;
+            optgroup.appendChild(option);
+        });
+        aggSelect.appendChild(optgroup);
+    }
 }
 
-// Функция для вставки переменной в textarea
-function insertVariableIntoText() {
-    const select = document.getElementById('insertVariableSelect');
-    const textarea = document.getElementById('editBlockText');
+/**
+ * Inserts selected variable into the last focused text field.
+ * Falls back to #editBlockText if no field was focused yet.
+ * @param {string} selectId - ID of the <select> element to read value from
+ */
+function insertVariableIntoText(selectId = 'insertVariableSelect') {
+    const select = document.getElementById(selectId);
+    const target = lastFocusedTextField || document.getElementById('editBlockText');
     const variableToInsert = select.value;
 
-    if (!variableToInsert) return;
+    if (!variableToInsert || !target) return;
 
-    // Вставляем переменную в текущую позицию курсора
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
+    const start = target.selectionStart;
+    const end = target.selectionEnd;
+    const text = target.value;
     const newText = text.substring(0, start) + variableToInsert + text.substring(end);
 
-    textarea.value = newText;
-    textarea.focus();
-    // Ставим курсор после вставленной переменной
-    textarea.selectionEnd = start + variableToInsert.length;
+    target.value = newText;
+    target.focus();
+    target.selectionEnd = start + variableToInsert.length;
 
-    // Сбрасываем селект и вызываем событие input для сохранения
     select.selectedIndex = 0;
-    textarea.dispatchEvent(new Event('input', {
-        bubbles: true
-    }));
+    target.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // Функция для добавления event listeners к действию setVariables

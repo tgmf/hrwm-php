@@ -43,6 +43,10 @@ $objHistory->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objMessageSender->getObjDatabase($objData);
+$objAnalytics->getObjDatabase($objData);
+$objAnalyticsModule->setObjAnalytics($objAnalytics);
+$objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
+
 
 // Получение информации о боте из базы данных
 $botInfo = $objBots->getAllAboutBot($id_bot_from_webhook);

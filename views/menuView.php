@@ -13,13 +13,12 @@ $objView ->  view_universal_menu(
         ['Сценарии'], 
         [
 			'Модули',
-			// 'Тесты',
+			'Аналитика',
             'Рассылки',
 			'Расписание'
 		
 		], 
         ['Подписчики'],
-        ['Аналитика'],
         ['Профиль'],
         ['Настройки'],
         ['Выход']
@@ -27,9 +26,8 @@ $objView ->  view_universal_menu(
     [                               // Массив ID
         ['bots_connection'], 
         ['scenarios'], 
-        ['schedule','',''],  
-        ['subscribers'], 
-        ['analytics'], 
+        ['modules','analytics','bulk_messages','schedules'],  
+        ['subscribers'],
         ['profile'],
         ['user_settings'],
         ['exit']
@@ -49,12 +47,12 @@ $objView ->  view_universal_menu(
         ['https://tgbot.tech/siteRouter.php?page=scenarios'], 
         [
 			'#',
+            'https://tgbot.tech/controllers/modules/analytics/analyticsTemplatesController.php',
             'https://tgbot.tech/controllers/modules/bulk_messages/bulkMessagesListController.php',
 			'https://tgbot.tech/controllers/modules/schedules/schedulesListController.php'
 		
 		], 
         ['https://tgbot.tech/siteRouter.php?page=subscribers'],
-        ['https://tgbot.tech/siteRouter.php?page=analytics'],
         ['https://tgbot.tech/siteRouter.php?page=profile'],
         ['https://tgbot.tech/siteRouter.php?page=user_settings'],
         ['https://tgbot.tech/siteRouter.php?page=logout']

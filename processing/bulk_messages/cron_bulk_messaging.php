@@ -29,6 +29,9 @@ $objVariableManager->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objMessageSender->getObjDatabase($objData);
+$objAnalytics->getObjDatabase($objData);
+$objAnalyticsModule->setObjAnalytics($objAnalytics);
+$objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
 
 logEvent('[BULK_MESSAGING_CRON] Starting bulk messaging processor');
 

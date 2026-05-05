@@ -286,40 +286,7 @@ class ScheduleReporter
                                 );
      
                                 if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
-                                    // Build scores for each tag
-                                    // $score_parts = array();
-                                    // foreach ($tags_result as $tag_data) {
-                                    //     if (!is_array($tag_data) || !isset($tag_data['primary_tag'])) {
-                                    //         continue;
-                                    //     }
-                                        
-                                    //     $tag = $tag_data['primary_tag'];
-                                    //     $try_num = (int)$tag_data['latest_try'];
-     
-                                    //     // Get score for this tag's last attempt
-                                    //     $user_score = $this->objHistory->getTotalScoreForTry(
-                                    //         $chat_id_user,
-                                    //         $report_scenario_id,
-                                    //         null, // no stepData
-                                    //         $tag, // explicit tag
-                                    //         $try_num // explicit attempt
-                                    //     );
-     
-                                    //     // Skip tag name for 'default' tag, show all others
-                                    //     if ($tag === 'default') {
-                                    //         $score_parts[] = "<b>" . $user_score . "</b>";
-                                    //     } else {
-                                    //         $score_parts[] = $tag . ": <b>" . $user_score . "</b>";
-                                    //     }
-                                    // }
-     
-                                    // if (!empty($score_parts)) {
-                                    //     // $scores_text = implode(' | ', $score_parts);
-                                    //     $line .= "\n  <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> (@" . htmlspecialchars($user_name) . ")";// | " . $scores_text;
-                                    // } else {
-                                        // No scores calculated
-                                        $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
-                                    // }
+                                    $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
                                 } else {
                                     // No history found for this user in this scenario
                                     $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);

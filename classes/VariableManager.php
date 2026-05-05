@@ -13,6 +13,7 @@
 class VariableManager extends Base
 {
     private $tableFsmSubscribers;
+    private $objAnalyticsModule = null;
     
     public function __construct(array $config)
     {
@@ -21,6 +22,15 @@ class VariableManager extends Base
         
         // Get table names from config
         $this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers');
+    }
+
+    // TODO: Refactor dependency injection pattern across the codebase.
+    // Current 'getObj*' naming is misleading (these are setters, not getters) and
+    // wiring is scattered across every entry point instead of being centralised.
+    // Consider a DI container or at minimum rename to 'setObj*' and wire in requireClasses.php.
+    public function getObjAnalyticsModule(AnalyticsModule $objAnalyticsModule)
+    {
+        $this->objAnalyticsModule = $objAnalyticsModule;
     }
 
     /**
@@ -176,6 +186,19 @@ class VariableManager extends Base
                 $full_match = $tag_matches[0][$i]; // '{quiz_1:manager_email}'
                 $tag = $tag_matches[1][$i];         // 'quiz_1'
                 $var_name = $tag_matches[2][$i];    // 'manager_email'
+
+                // delegate agg variables to AnalyticsModule
+                if (str_starts_with($var_name, 'agg.')) {
+                    $replacements[$full_match] = $this->objAnalyticsModule
+                        ? (string)$this->objAnalyticsModule->resolveAggVar(
+                            $var_name,
+                            $tag,
+                            $id_bot,
+                            $context['id_scenario'] ?? 0
+                        )
+                        : '';
+                    continue;
+                }
                 
                 // Resolution order for cross-tag variables:
                 // 1. User variable for specified tag
@@ -267,7 +290,9 @@ class VariableManager extends Base
         ], false, true);
         
         if (empty($result) || empty($result['scenario_variables'])) {
-            logEvent('[VariableManager] readVarsFromDB: No data found for chat_id=' . $chat_id);
+             if (!empty($chat_id)) {
+                logEvent('[VariableManager] readVarsFromDB: No data found for chat_id=' . $chat_id);
+            }
             return [];
         }
         

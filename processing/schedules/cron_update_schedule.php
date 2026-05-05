@@ -9,6 +9,7 @@ ini_set('memory_limit', '256M'); // Increase memory limit
 $config = require(__DIR__ . '/../../config.php');
 // Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
+require_once __DIR__ . '/../../classes/ScheduleReporter.php';
 
 // Определяем путь к файлу лога
 $log_file_path = __DIR__ . '/cron_log.txt';
