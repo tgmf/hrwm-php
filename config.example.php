@@ -70,12 +70,6 @@ return [
         'fsm_states' => 'fsm_states',                          // FSM states and scenarios
         'fsm_states_history' => 'fsm_states_history',          // User interaction history
         
-        // Test module tables
-        'tests' => 'tests',                                     // Test configurations
-        'test' => 'test',                                       // Test content and questions
-        'test_history_answers' => 'test_history_answers',       // User test answers
-        'test_history_try' => 'test_history_try',              // Test attempt history
-        
         // Schedule module tables
         'schedules' => 'schedules',                             // Schedule configurations
         'schedule_bookings' => 'schedule_bookings',             // User bookings
@@ -101,8 +95,6 @@ return [
         'modules_controller_redirect_url' => 'https://yourdomain.com/modules/modulesController.php',
         
         // Module-specific URLs
-        'tests_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/tests/testsController.php',
-        'test_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/tests/testController.php',
         'schedules_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/schedules/schedulesController.php',
         'analytics_controller_redirect_url' => 'https://yourdomain.com/controllers/analytics/analyticsController.php'
     ]

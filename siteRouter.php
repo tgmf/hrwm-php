@@ -23,8 +23,6 @@ $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
 $id_user_tg = $_SESSION['id_user_tg'];
 
-
-$objTests->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 
 
@@ -172,40 +170,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit; // Выходим после обработки POST
     }
 
-    // create_test создать тест
-    if (isset($_POST['create_test'])) {
-        // маркируем 
-        $marker_create_test = 'create_test';
-
-        // получаем  имя теста test_name
-        $test = $_POST['test_name'];
-
-        echo $test . '<br>';
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // connect_test_scenario связать тест со сценариями
-    if (isset($_POST['connect_test_scenario'])) {
-        // маркируем 
-        $marker_connect_test_scenario = 'connect_test_scenario';
-        //echo 'connect_test_scenario<br>';	 
-
-        // получаем  id_test
-        $id_test = $_POST['id_test'];
-
-        // получаем id сценариев для связки 
-        $id_scenario = $_POST['id_scenario'];
-        //echo 'id_test '.$id_test.'<br>';	 
-        //print_r($id_scenario);	 
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
     // connect_bot связать сценарий с ботом 
     if (isset($_POST['connect_bot'])) {
         //echo 'connect_bot<br>';	 
@@ -295,76 +259,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Подключаем обработчик отключения бота
         require_once 'processing/scenarios/scenariosProc.php';
         exit; // Выходим после обработки POST
-    }
-
-    // redact_info_test редактировать имя и комментарий теста   
-    if (isset($_POST['redact_info_test'])) {
-        $marker_redact_info_test = 'redact_info_test';
-
-        // получаем id сценария		
-        $id_test = $_POST['id_test'];
-        $test_name = $_POST['test_name'];
-        $comment = $_POST['comment'];
-        $marker = 'redact_info_test';
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // delete_test удалить тест   
-    if (isset($_POST['delete_test'])) {
-        $marker_delete_test = 'delete_test';
-        //echo 'delete_test<br>';	
-
-        // получаем id сценария		
-        $id_test = $_POST['id_test'];
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // order_test удалить тест   
-    if (isset($_POST['order_test'])) {
-        $marker_order_test = 'order_test';
-
-        // получаем id сценария		
-        $id_test = $_POST['id_test'];
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-    // score_test установить проходной балл
-    if (isset($_POST['score_test'])) {
-        $score_config = isset($_POST['score_config']) ? $_POST['score_config'] : [];
-        $id_test = isset($_POST['id_test']) ? $_POST['id_test'] : null;
-
-        //echo "<pre>";
-        //print_r($score_config);
-        //echo "</pre>";
-
-        if (!$id_test || !isset($score_config[$id_test])) {
-            echo "Ошибка: ID теста не найден или не передана конфигурация.";
-            exit;
-        }
-
-        // Подключаем обработчик отключения бота
-        require_once 'processing/tests/testsProc.php';
-        exit; // Выходим после обработки POST
-    }
-
-
-    // filter_test установить view_status_by_filter
-    if (isset($_POST['action']) && $_POST['action'] === 'filter_test') { // <<< ИЗМЕНЕНА ПРОВЕРКА
-
-        $marker_filter_test = 'filter_test';
-        $id_scenario = isset($_POST['id_scenario']) ? $_POST['id_scenario'] : null;
-
-        require_once 'processing/tests/testsProc.php';
-        exit;
     }
 
     // filt_ankets отфильтровать анкеты в разделе аналитика
@@ -459,27 +353,9 @@ switch ($page) {
         header('Location: controllers/modules/modulesController.php');
         break;
 
-    // tests	
-    case 'tests':
-        header('Location: controllers/modules/tests/testsController.php');
-        break;
-
     // schedules	
     case 'schedules':
         header('Location: controllers/modules/schedules/schedulesController.php');
-        break;
-
-    // redact_test	
-    case 'redact_test':
-        // получим id активного выбранного теста 
-        $id_test = $_GET['id_test'];
-        // сохраним активно выбранный тест в таблице tests в поле choice_status
-        $objTests->setActiveTestInTests(
-            $id_test,
-            $id_user
-        );
-
-        header('Location: controllers/modules/tests/testController.php');
         break;
 
     // redact_scenario	

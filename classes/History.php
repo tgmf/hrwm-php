@@ -5,26 +5,17 @@ History.php - ВЕРСИЯ ДЛЯ СТАРОГО PHP
  
 class History extends Base
 {
-    protected $tablestests;
-    protected $tablesTest;
     protected $fsmStates;
     protected $historyAnswers;
     protected $historyHistoryTry;
     protected $fsmStatesHistory;
-    protected $URLtest;
     
     public function __construct(array $config)
     {
         parent::__construct($config); 
         
-        $this->tablestests = $this->getFromConfig('tables.tests'); 
-        $this->tablesTest = $this->getFromConfig('tables.test'); 
-        $this->fsmStates = $this->getFromConfig('tables.fsm_states'); 
-        $this->historyAnswers = $this->getFromConfig('tables.test_history_answers');  
-        $this->historyHistoryTry = $this->getFromConfig('tables.test_history_try'); 
-        $this->fsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
-        
-        $this->URLtest = $this->getFromConfig('redirects.test_controller_redirect_url');  
+        $this->fsmStates = $this->getFromConfig('tables.fsm_states');
+        $this->fsmStatesHistory = $this->getFromConfig('tables.fsm_states_history');
     } 
 
     /**

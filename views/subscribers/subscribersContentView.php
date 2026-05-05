@@ -1039,7 +1039,7 @@ echo '
 								<td><code>module_key</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Ключ модуля</td>
-								<td><code>{"module_key": ["schedule", "test"]}</code></td>
+								<td><code>{"module_key": ["schedule", "analytics"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>stuck_on_step</code></td>

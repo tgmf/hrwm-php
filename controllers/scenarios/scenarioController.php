@@ -78,14 +78,15 @@ $objScenarios->setActiveScenarioInScenarios(
 
 // передаём объект objData в другие классы
 $objBots->getObjDatabase($objData);
-$objScenario->getObjDatabase($objData); 
-$objTests->getObjDatabase($objData);  
+$objScenario->getObjDatabase($objData);
 $objSchedules->getObjDatabase($objData);
 $objVariableRegistry->getObjDatabase($objData);
 $objBulkMessagesModule->getObjDatabase($objData);
+$objAnalyticsModule->getObjDatabase($objData);
 
 // ПОЛУЧАЕМ ЕДИНЫЙ СПИСОК ВСЕХ ПЕРЕМЕННЫХ ИЗ ОДНОГО ИСТОЧНИКА
 $all_variables = VariableRegistry::getAvailableVariables();
+$agg_variables = AnalyticsModule::getRegisteredAggVars();
 
 // Добавляем переменные из настроек сценария
 $scenario_settings = $objScenarios->getSettings($id_scenario_to_edit);
@@ -112,11 +113,10 @@ if (!empty($scenario_settings) && is_array($scenario_settings)) {
 
 // Кодируем упрощенную структуру в JSON
 $variables_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
+$agg_variables_json = json_encode($agg_variables, JSON_UNESCAPED_UNICODE);
 
 // Готовим данные для модулей
 $available_schedules_for_module = ['0' => 'Не выбран'];
-$available_tests_for_module = ['0' => 'Не выбран'];
-$available_bulk_messages_modules = ['0' => 'Не выбран'];
 
 // Готовим данные для ДЕЙСТВИЙ (actions)
 // Нам нужны ВСЕ расписания этого пользователя, чтобы он мог выбрать любое в роутере.
@@ -155,14 +155,12 @@ if (!empty($all_bulk_campaigns)) {
     }
 }
 
-// Загружаем все тесты пользователя
-$tests_from_db = $objTests->getAllTestsForUser($id_user);
-
-// Ручная замена для array_column
-$available_tests_for_module = ['0' => 'Не выбран'];
-if (!empty($tests_from_db)) {
-    foreach ($tests_from_db as $test_item) {
-        $available_tests_for_module[$test_item['id_test']] = $test_item['name'];
+// === ANALYTICS TEMPLATES FOR ANALYTICS BLOCKS ===
+$available_analytics_templates = ['0' => 'Не выбран'];
+$analytics_templates = $objAnalyticsModule->getTemplatesForUser($id_user);
+if (!empty($analytics_templates)) {
+    foreach ($analytics_templates as $tpl) {
+        $available_analytics_templates[$tpl['id']] = $tpl['name'];
     }
 }
 	

@@ -43,9 +43,6 @@ $AllScenarios = $objScenarios-> getAllScenarios(
 		$id_user
 );
 
-
-
 // подключаем вид modules
 require_once '../../views/modules/modulesView.php';
-
 ?>

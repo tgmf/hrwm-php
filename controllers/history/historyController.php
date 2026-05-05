@@ -27,8 +27,6 @@ $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
 $id_user_tg = $_SESSION['id_user_tg'];
 
-$id_test = $_SESSION['id_test']; 
-// echo 'id_test: ' . $id_test . '<br>';
 $chat_id_history_tg_user = $_SESSION['chat_id_history_tg_user'];
 // echo 'chat_id_history_tg_user: ' . $chat_id_history_tg_user . '<br>';
 $id_bot_history_tg_user = $_SESSION['id_bot_history_tg_user'];
@@ -52,9 +50,7 @@ if ($ViewAll == 1) {
 }
  
 // передаем объект db 
-$objTests->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
-$objTest->getObjDatabase($objData); 
 $objHistory->getObjDatabase($objData); 
 //var_dump($objHistory);
  
@@ -64,13 +60,6 @@ $MassHistoryData = $objHistory -> getHistoryData(
 		$chat_id_history_tg_user,					// chat_id
 		$id_bot_history_tg_user		// id_bot
 );
-
-$NumTry = $objTest -> getMaxNumTry(
-		$id_test,	// module_id
-		$chat_id_history_tg_user	// chat_id
-);
-// echo 'NumTry: ' . $NumTry . '<br>';
- 
  
 // подключаем вид modules
  require_once '../../views/history/historyView.php';

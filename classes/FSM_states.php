@@ -12,8 +12,7 @@ class FSM_states extends Base
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->tableFSMstates = $this->getFromConfig('tables.fsm_states'); 
-		$this->tableTest = $this->getFromConfig('tables.test'); 
+		$this->tableFSMstates = $this->getFromConfig('tables.fsm_states');
 		
 		// определяем редирект на котроллер profile из конфига 
 		// $this->URLbots = $this->getFromConfig('redirects.bots_controller_redirect_url');  
@@ -60,9 +59,6 @@ class FSM_states extends Base
         if (!empty($result)) {
             return $result;
         }
-        
-        // Можно добавить поиск по другим таблицам (например, тесты), если нужно
-        // if ($module_key === 'test') { ... }
 
         return null;
     }
@@ -85,14 +81,7 @@ class FSM_states extends Base
         if (!empty($res)) {
             return $res;
         }
-        
-        // Если в основной таблице не нашли, ищем в таблице тестов
-        // (здесь используется $this->tableTest, который вы определили в конструкторе)
-        $query = "SELECT *, 'test' as module_key FROM {$this->tableTest} WHERE id_scenario = :id_scenario AND state_key = :state_key LIMIT 1";
-        $res_test = $this->objDatabase->Query($query, $params, 1, 1);
-
-        // Возвращаем результат поиска по таблице тестов (даже если он пустой)
-        return $res_test;
+        return null;
     }
 
     /**

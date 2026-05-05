@@ -14,10 +14,7 @@ class Schedules extends Base
 		// определяем таблицы из конфига 
 		$this->schedules = $this->getFromConfig('tables.schedules'); 
 		$this->schedule_bookings = $this->getFromConfig('tables.schedule_bookings'); 
-		$this->schedule_slots = $this->getFromConfig('tables.schedule_slots');  
-		
-		// определяем редирект на котроллер profile из конфига 
-		$this->URLtest = $this->getFromConfig('redirects.test_controller_redirect_url');  
+		$this->schedule_slots = $this->getFromConfig('tables.schedule_slots');   
 		 
     } 
 	
