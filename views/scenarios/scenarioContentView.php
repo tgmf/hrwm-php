@@ -95,7 +95,8 @@ echo '
                     <!-- ======================================================= -->
                     <optgroup label="Управление попытками">
                         <option value="incrementAttemptCounter" data-hook="begin_attempt" data-type="scenario">Начать новую попытку</option>
-                        <option value="endAttempt" data-hook="end_attempt" data-type="scenario">Завершить попытку (Стоп)</option>
+                        <option value="applicationPassed" data-hook="process" data-type="scenario">Анкета успешно пройдена</option>
+                        <option value="applicationFailed" data-hook="process" data-type="scenario">Анкета провалена</option>
                     </optgroup>
                     
                     <optgroup label="Обработка ответа">
@@ -3419,6 +3420,23 @@ function renderActionStack() {
             case 'saveDialogQuestion':
                 paramsHtml = `<small class="form-text text-muted">Сохраняет ввод пользователя как переменную <code>ai_dialog_{block_id}_question</code>. Не влияет на историю и баллы.</small>`;
                 break;
+
+            case 'applicationPassed':
+            case 'applicationFailed': {
+                const passedLabel = action.function === 'applicationPassed' ? 'true (одобрена)' : 'false (провалена)';
+                paramsHtml = `
+                <div class="mb-2">
+                    <small class="form-text text-muted d-block mb-2">
+                        Устанавливает переменную <code>application_passed = ${passedLabel}</code> для указанного тега.
+                        Если тег не указан — используется тег блока.
+                    </small>
+                    <label class="form-label form-label-sm">Тег (необязательно)</label>
+                    <input type="text" class="form-control form-control-sm" data-param-name="tag"
+                        value="${action.params.tag || ''}" placeholder="Например: quiz_1 (оставьте пустым для тега блока)">
+                </div>
+                `;
+            }
+            break;
 
             case 'askAiDialog':
                 paramsHtml = `

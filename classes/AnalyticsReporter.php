@@ -41,7 +41,9 @@ class AnalyticsReporter
      */
     public function generateAnalyticsReport(string $bot_token, int $id_bot): void
     {
-        $blocks = $this->objAnalyticsModule->getBlocksForBot($id_bot);
+        $blocks = $this->objAnalyticsModule->getAnalyticsBlocksForBot($id_bot);
+
+        logEvent('[AnalyticsReporter] getAnalyticsBlocksForBot result', ['id_bot' => $id_bot, 'blocks_count' => count($blocks)], 'INFO');
 
         if (empty($blocks)) {
             logEvent('[AnalyticsReporter] No analytics blocks found', ['id_bot' => $id_bot], 'WARNING');
@@ -51,7 +53,9 @@ class AnalyticsReporter
         foreach ($blocks as $block) {
             try {
                 $id_scenario  = $block['id_scenario'];
+                logEvent('[AnalyticsReporter] Processing block', ['id_bot' => $id_bot, 'state_key' => $block['state_key'], 'id_scenario' => $id_scenario, 'id_template' => $block['id_template']], 'INFO');
                 $destinations = $this->resolveDestinations($id_scenario, $block['thread_id']);
+                logEvent('[AnalyticsReporter] Destinations resolved', ['id_bot' => $id_bot, 'state_key' => $block['state_key'], 'destinations' => $destinations], 'INFO');
 
                 if (empty($destinations)) {
                     logEvent('[AnalyticsReporter] No destinations resolved', [
@@ -61,10 +65,13 @@ class AnalyticsReporter
                     continue;
                 }
 
+                logEvent('[AnalyticsReporter] Rendering template', ['id_bot' => $id_bot, 'state_key' => $block['state_key']], 'INFO');
+
+                $empty_vars = [];
                 $rendered_text = $this->objVariableManager->replaceVarsInText(
                     ['message_text' => $block['template_text'], 'block_tags' => null],
                     null,
-                    [],
+                    $empty_vars,
                     null,
                     null,
                     $id_bot
@@ -75,6 +82,8 @@ class AnalyticsReporter
                     : 'analytics_anon_' . $block['state_key'];
 
                 foreach ($destinations as $dest) {
+                    logEvent('[AnalyticsReporter] Sending to destination', ['id_bot' => $id_bot, 'chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'message_type' => $message_type], 'INFO');
+
                     $this->postOrUpdateMessage(
                         $bot_token,
                         $id_bot,
@@ -83,6 +92,8 @@ class AnalyticsReporter
                         $rendered_text,
                         $dest['thread_id']
                     );
+
+                    logEvent('[AnalyticsReporter] postOrUpdateMessage done', ['id_bot' => $id_bot, 'chat_id' => $dest['chat_id']], 'INFO');
                 }
             } catch (Exception $e) {
                 logEvent('[AnalyticsReporter] Error processing block', [
@@ -91,6 +102,7 @@ class AnalyticsReporter
                 ], 'ERROR');
             }
         }
+        logEvent('[AnalyticsReporter] generateAnalyticsReport complete', ['id_bot' => $id_bot], 'INFO');
     }
 
     /**
@@ -147,7 +159,10 @@ class AnalyticsReporter
         );
         $message_id = is_array($result) && isset($result['message_id']) ? $result['message_id'] : null;
 
+        logEvent('[AnalyticsReporter] postOrUpdateMessage start', ['id_bot' => $id_bot, 'group_chat_id' => $group_chat_id, 'message_type' => $message_type, 'existing_message_id' => $message_id], 'INFO');
+
         if ($message_id) {
+            logEvent('[AnalyticsReporter] Claiming rate slot for edit', ['id_bot' => $id_bot], 'INFO');
             if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
                 logEvent('[AnalyticsReporter] Rate limit deadline exceeded, skipping edit', [
                     'id_bot'       => $id_bot,
@@ -157,7 +172,9 @@ class AnalyticsReporter
             }
             $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
+            logEvent('[AnalyticsReporter] Calling editMessageText', ['id_bot' => $id_bot, 'message_id' => $message_id], 'INFO');
             $update = $this->objTGbot->editMessageText($bot_token, $group_chat_id, $message_id, $text, null, $options);
+            logEvent('[AnalyticsReporter] editMessageText response', ['id_bot' => $id_bot, 'response' => $update], 'INFO');
 
             if (isset($update['ok']) && $update['ok'] === false) {
                 $desc = $update['description'] ?? '';
@@ -182,6 +199,7 @@ class AnalyticsReporter
         }
 
         // Send new message
+        logEvent('[AnalyticsReporter] Claiming rate slot for send', ['id_bot' => $id_bot], 'INFO');
         if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
             logEvent('[AnalyticsReporter] Rate limit deadline exceeded, skipping send', [
                 'id_bot'       => $id_bot,
@@ -191,7 +209,9 @@ class AnalyticsReporter
         }
         $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
+        logEvent('[AnalyticsReporter] Calling sendMessage', ['id_bot' => $id_bot, 'group_chat_id' => $group_chat_id], 'INFO');
         $response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
+        logEvent('[AnalyticsReporter] sendMessage response', ['id_bot' => $id_bot, 'response' => $response], 'INFO');
 
         if (isset($response['ok']) && $response['ok'] === true) {
             $this->objData->Query(
@@ -200,6 +220,7 @@ class AnalyticsReporter
                 false,
                 false
             );
+            logEvent('[AnalyticsReporter] Message saved to bot_pinned_messages', ['id_bot' => $id_bot, 'new_message_id' => $response['result']['message_id']], 'INFO');
         } else {
             logEvent('[AnalyticsReporter] sendMessage failed', [
                 'id_bot'   => $id_bot,

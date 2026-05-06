@@ -141,40 +141,32 @@ class AnalyticsModule extends Base
     // ------------------------------------------------------------------
 
     /**
-     * Returns all analytics blocks for a bot's scenario with resolved template text.
-     * Each entry: state_key, id_scenario, id_template, template_text, thread_id.
+     * Returns all analytics blocks for a bot with resolved template text.
+     * Reads from analytics_blocks_index joined with analytics_templates.
+     * Each entry: state_key, id_scenario, id_template, template_text, destination.
      */
-    public function getBlocksForBot(int $id_bot): array
+    public function getAnalyticsBlocksForBot(int $id_bot): array
     {
-        $sql = 'SELECT fs.state_key, fs.next_module_id, fs.params_json, sc.id_scenario
-                FROM ' . $this->tableFsmStates . ' fs
-                JOIN ' . $this->tableScenarios . ' sc ON fs.id_scenario = sc.id_scenario
-                WHERE sc.id_bot = :id_bot AND fs.module_key = :module_key';
-        $blocks = $this->objDatabase->Query($sql, [':id_bot' => $id_bot, ':module_key' => 'analytics'], true, true);
+        $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_template, idx.destination,
+                    tpl.template_text
+                FROM ' . $this->tableAnalyticsBlocksIndex . ' idx
+                LEFT JOIN ' . $this->tableAnalyticsTemplates . ' tpl ON tpl.id = idx.id_template
+                WHERE idx.id_bot = :id_bot';
+
+        $blocks = $this->objDatabase->Query($sql, [':id_bot' => $id_bot], true, true);
 
         if (empty($blocks)) return [];
 
         $result = [];
         foreach ($blocks as $block) {
-            $params      = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
-            $id_template = !empty($block['next_module_id']) ? (int)$block['next_module_id'] : null;
-            $thread_id   = $params['thread_id'] ?? null;
-
-            if ($id_template) {
-                $tpl           = $this->getTemplate($id_template);
-                $template_text = $tpl['template_text'] ?? null;
-            } else {
-                $template_text = $params['template_text'] ?? null;
-            }
-
-            if (empty($template_text)) continue;
+            if (empty($block['template_text'])) continue;
 
             $result[] = [
                 'state_key'     => $block['state_key'],
                 'id_scenario'   => (int)$block['id_scenario'],
-                'id_template'   => $id_template,
-                'template_text' => $template_text,
-                'thread_id'     => $thread_id,
+                'id_template'   => $block['id_template'] ? (int)$block['id_template'] : null,
+                'template_text' => $block['template_text'],
+                'thread_id'     => $block['destination'],
             ];
         }
         return $result;

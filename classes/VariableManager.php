@@ -33,6 +33,11 @@ class VariableManager extends Base
         $this->objAnalyticsModule = $objAnalyticsModule;
     }
 
+    public function getObjBots(Bots $objBots): void
+    {
+        $this->objBots = $objBots;
+    }
+
     /**
      * Set variables - Persists to DB and returns for context merge
      * 
@@ -188,7 +193,7 @@ class VariableManager extends Base
                 $var_name = $tag_matches[2][$i];    // 'manager_email'
 
                 // delegate agg variables to AnalyticsModule
-                if (str_starts_with($var_name, 'agg.')) {
+                if (strpos($var_name, 'agg.') === 0) {
                     $replacements[$full_match] = $this->objAnalyticsModule
                         ? (string)$this->objAnalyticsModule->resolveAggVar(
                             $var_name,
@@ -229,6 +234,15 @@ class VariableManager extends Base
                     $replacements[$full_match] = $value;
                 }
             }
+        }
+
+        if (in_array('date', $needed_simple_keys) || in_array('time', $needed_simple_keys)) {
+            $tz_string = $id_bot
+                ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase)
+                : 'UTC';
+            $now = new DateTime('now', new DateTimeZone($tz_string ?: 'UTC'));
+            if (in_array('date', $needed_simple_keys)) $replacements['{date}'] = $now->format('d.m.Y');
+            if (in_array('time', $needed_simple_keys)) $replacements['{time}'] = $now->format('H:i');
         }
 
         // Replace all variables in one pass

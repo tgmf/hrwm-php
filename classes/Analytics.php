@@ -160,22 +160,19 @@ class Analytics extends Base
 
     /**
      * Funnel: users who were screened out / dropped
-     * (attempt_count > 0 AND application_passed != true).
+     * application_passed = false
      */
     public function getFunnelDropped(int $id_bot, string $tag = 'default'): int
     {
-        $attempt_path = '$.' . $tag . '.attempt_count';
         $passed_path  = '$.' . $tag . '.application_passed';
         $r = $this->objDatabase->Query(
             'SELECT COUNT(DISTINCT chat_id) as cnt FROM ' . $this->tableFsmSubscribers . '
              WHERE id_bot = :id_bot
-             AND CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :attempt_path)) AS UNSIGNED) > 0
-             AND JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :passed_path)) != :true',
+             AND JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :passed_path)) = :false',
             [
-                ':id_bot'       => $id_bot,
-                ':attempt_path' => $attempt_path,
-                ':passed_path'  => $passed_path,
-                ':true'         => 'true',
+                ':id_bot'      => $id_bot,
+                ':passed_path' => $passed_path,
+                ':false'       => 'false',
             ], false, true
         );
         return (int)($r['cnt'] ?? 0);

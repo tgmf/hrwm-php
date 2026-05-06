@@ -381,6 +381,32 @@ class ActionHandler
         return true;
     }
 
+    /**
+     * Sets application_passed = true for the resolved (or explicit) tag.
+     */
+    public function applicationPassed($params_for_action)
+    {
+        $chat_id  = $params_for_action['chat_id'];
+        $id_bot   = $params_for_action['id_bot'];
+        $stepData = $params_for_action['stepData'] ?? null;
+        $explicit_tag = !empty($params_for_action['params']['tag']) ? trim($params_for_action['params']['tag']) : null;
+        $tag = $explicit_tag ?: $this->objHistory->resolveTag($stepData);
+        return $this->objVariableManager->set(['application_passed' => true], $chat_id, $id_bot, $tag);
+    }
+
+    /**
+     * Sets application_passed = false for the resolved (or explicit) tag.
+     */
+    public function applicationFailed($params_for_action)
+    {
+        $chat_id  = $params_for_action['chat_id'];
+        $id_bot   = $params_for_action['id_bot'];
+        $stepData = $params_for_action['stepData'] ?? null;
+        $explicit_tag = !empty($params_for_action['params']['tag']) ? trim($params_for_action['params']['tag']) : null;
+        $tag = $explicit_tag ?: $this->objHistory->resolveTag($stepData);
+        return $this->objVariableManager->set(['application_passed' => false], $chat_id, $id_bot, $tag);
+    }
+
     // ===================================================================
     // --- ОСНОВНЫЕ ДЕЙСТВИЯ (Выполняют работу) ---
     // ===================================================================
