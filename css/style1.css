@@ -1,85 +1,83 @@
-   body {
-      background-color: #f8f9fa;
-      font-family: "Segoe UI", sans-serif;
-    }
-
-    .container {
-      max-width: 1200px;
-    }
-
-    .table {
-      background: white;
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-    }
-
-
-
-    .table td, .table th {
-      vertical-align: middle;
-      border: none;
-    }
-
-    .slot-cell {
-      padding: 0.75rem 0.5rem;
-    }
-
-    .slot-cell input[type="time"] {
-      width: 100%;
-      font-size: 0.8rem;
-      padding: 0.3rem;
-      border: 1px solid #ced4da;
-      border-radius: 6px;
-      margin-bottom: 4px;
-    }
-
-    .slot-cell select {
-      font-size: 0.75rem;
-      border-radius: 6px;
-    }
-
-    .slot-free {
-      background-color: #d4edda;
-    }
-
-    .slot-booked {
-      background-color: #f8d7da;
-    }
-
-    .slot-blocked {
-      background-color: #d6d8db;
-    }
-
-    .table-responsive {
-      border-radius: 12px;
-      overflow: hidden;
-    }
-
-    .day-separator {
-      margin-top: 20px;
-      margin-bottom: 20px;
-      border-bottom: 2px solid #ddd;
-      padding-bottom: 10px;
-    }
-
-/* ����� ��� ����� ���� */
-.navbar-nav .nav-link, .navbar-brand {
-  font-size: 1.2rem; /* ����������� ����� */
+body {
+  background-color: #f8f9fa;
+  font-family: "Segoe UI", sans-serif;
 }
 
-    /* ����������� ��������� */
+.container {
+  max-width: 1200px;
+}
+
+.navbar {
+  z-index: 1080;
+}
+
+.table {
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+}
+
+.table td, .table th {
+  vertical-align: middle;
+  border: none;
+}
+
+.slot-cell {
+  padding: 0.75rem 0.5rem;
+}
+
+.slot-cell input[type="time"] {
+  width: 100%;
+  font-size: 0.8rem;
+  padding: 0.3rem;
+  border: 1px solid #ced4da;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+
+.slot-cell select {
+  font-size: 0.75rem;
+  border-radius: 6px;
+}
+
+.slot-free {
+  background-color: #d4edda;
+}
+
+.slot-booked {
+  background-color: #f8d7da;
+}
+
+.slot-blocked {
+  background-color: #d6d8db;
+}
+
+.table-responsive {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.day-separator {
+  margin-top: 20px;
+  margin-bottom: 20px;
+  border-bottom: 2px solid #ddd;
+  padding-bottom: 10px;
+}
+
+.navbar-nav .nav-link, .navbar-brand {
+  font-size: 1.2rem;
+}
+
     .table-responsive {
         /*max-height: 500px;*/
         overflow-y: auto;
     }
 
-    /* ��������� ������ ��� ������ �������� */
     .table tbody tr.checked-row {
         background-color: #d1e7dd !important; /* Bootstrap green-100 */
     }
 
-    /* ��������� ��������� ������� */
     .table-title {
         background-color: #f8f9fa;
         font-weight: bold;
@@ -89,19 +87,16 @@
         border-bottom: 2px solid #dee2e6;
     }
 
-
-/* ��� ����� */
 .bg-primary {
-  background-color: #007bff !important; /* ����� ��� */
+  background-color: #007bff !important;
 }
 
 .navbar {
-  text-align: center; /* ���������� ���� navbar */
+  text-align: center;
 }
 
-/* ���� ������ ������ */
 .btn-outline-light {
-  color: #ffffff; /* ����� ���� ������ */
+  color: #ffffff;
   border-color: #ffffff;
 }
 
@@ -124,13 +119,13 @@
 }
 
 .scrollable-questions {
-  height: calc(700px - 50px); /* ������ ���������� ����� ��������� */
+  height: calc(700px - 50px);
   overflow-y: auto;
   padding-right: 5px;
 }
 
 .scrollable {
-  height: 700px; /* ������ ���������� ����� ��������� */
+  height: 700px;
   overflow-y: auto;
   padding-right: 5px;
 }
@@ -236,8 +231,3 @@
     --bs-modal-width: 75vw;
   }
 }
-
-
-
-
-
