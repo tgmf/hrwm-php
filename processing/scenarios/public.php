@@ -38,6 +38,11 @@ try {
     // Publish to fsm_states
     $objScenario->refreshScenarioInDB($DataScenario);
 
+    // Rebuild analytics index for the scenario
+    $objAnalyticsModule->getObjDatabase($objData);
+    $id_scenario = $DataScenario[0]['id_scenario'];
+    $objAnalyticsModule->rebuildIndexForScenario((int)$id_scenario);
+
     // Extract block count for metrics
     $json_data = json_decode($DataScenario[0]['json_scenario'], true);
     $block_count = isset($json_data['blocks']) ? count($json_data['blocks']) : 0;

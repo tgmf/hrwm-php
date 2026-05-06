@@ -49,7 +49,13 @@ if( $choice_bot != '' and $id_scenario != '' )
 	$objScenarios->linkScenariotoBot(
 		$choice_bot,		// id_bot
 		$id_scenario	// id_scenario
-	);		
+	);
+	
+	// update analytics index if scenario is linked to a bot
+	if ($choice_bot != '' && $id_scenario != '') {
+		$objAnalyticsModule->getObjDatabase($objData);
+		$objAnalyticsModule->rebuildIndexForScenario((int)$id_scenario);
+	}
 }	
 
 // НАСТРОЙКИ СЦЕНАРИЯ

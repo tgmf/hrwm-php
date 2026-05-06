@@ -74,7 +74,11 @@ return [
         'schedules' => 'schedules',                             // Schedule configurations
         'schedule_bookings' => 'schedule_bookings',             // User bookings
         'schedule_slots' => 'schedule_slots',                   // Available time slots
-        'user_schedule_stats' => 'user_schedule_stats'          // User scheduling statistics
+        'user_schedule_stats' => 'user_schedule_stats',         // User scheduling statistics
+
+        // Analytics module tables
+        'analytics_templates' => 'analytics_templates',         // Analytics report templates
+        'analytics_blocks_index' => 'analytics_blocks_index',   // Analytics blocks index
     ],
 
     // =====================================
@@ -96,7 +100,8 @@ return [
         
         // Module-specific URLs
         'schedules_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/schedules/schedulesController.php',
-        'analytics_controller_redirect_url' => 'https://yourdomain.com/controllers/analytics/analyticsController.php'
+        'analytics_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/analytics/analyticsTemplatesController.php',
+        'bulk_messages_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/bulk_messages/bulkMessagesListController.php'
     ]
 ];
 

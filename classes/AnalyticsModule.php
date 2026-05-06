@@ -6,6 +6,7 @@ class AnalyticsModule extends Base
     private $tableAnalyticsTemplates = 'analytics_templates';
     private $tableFsmStates;
     private $tableScenarios;
+    private $tableAnalyticsBlocksIndex;
 
     // Analytics data layer — injected via getObjAnalytics()
     // TODO: Refactor dependency injection pattern across the codebase.
@@ -19,6 +20,8 @@ class AnalyticsModule extends Base
         parent::__construct($config);
         $this->tableFsmStates  = $this->getFromConfig('tables.fsm_states');
         $this->tableScenarios  = $this->getFromConfig('tables.scenarios');
+        $this->tableAnalyticsTemplates = $this->getFromConfig('tables.analytics_templates');
+        $this->tableAnalyticsBlocksIndex = $this->getFromConfig('tables.analytics_blocks_index');
     }
 
     public function setObjAnalytics(Analytics $objAnalytics): void
@@ -175,5 +178,42 @@ class AnalyticsModule extends Base
             ];
         }
         return $result;
+    }
+
+    // ------------------------------------------------------------------
+    // ANALYTICS BLOCKS INDEX — maintained on publish / bot connect-disconnect
+    // ------------------------------------------------------------------
+
+    public function rebuildIndexForScenario(int $id_scenario): void
+    {
+        $this->objDatabase->Query(
+            'DELETE FROM ' . $this->tableAnalyticsBlocksIndex . ' WHERE id_scenario = :id_scenario',
+            [':id_scenario' => $id_scenario],
+            false, false
+        );
+
+        $this->objDatabase->Query(
+            'INSERT INTO ' . $this->tableAnalyticsBlocksIndex . '
+                (id_bot, id_scenario, state_key, id_template, destination)
+            SELECT sc.id_bot, fs.id_scenario, fs.state_key, fs.next_module_id,
+                    JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.thread_id\'))
+            FROM ' . $this->tableFsmStates . ' fs
+            JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = fs.id_scenario
+            WHERE fs.id_scenario = :id_scenario
+            AND fs.module_key = :module_key
+            AND sc.id_bot IS NOT NULL
+            AND sc.id_bot != :disconnect',
+            [':id_scenario' => $id_scenario, ':module_key' => 'analytics', ':disconnect' => 'disconnect'],
+            false, false
+        );
+    }
+
+    public function getBotsWithAnalyticsBlocks(): array
+    {
+        $rows = $this->objDatabase->Query(
+            'SELECT DISTINCT id_bot FROM ' . $this->tableAnalyticsBlocksIndex,
+            [], true, true
+        );
+        return $rows ? array_column($rows, 'id_bot') : [];
     }
 }

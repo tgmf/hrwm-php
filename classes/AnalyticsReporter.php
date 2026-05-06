@@ -35,8 +35,11 @@ class AnalyticsReporter
     /**
      * Main entry point — called by cron per bot.
      * Loops all analytics blocks for the bot, renders each template, posts/updates.
+     *
+     * @param string $bot_token  Telegram bot token
+     * @param int    $id_bot     Bot ID
      */
-    public function generateAnalyticsReport(string $bot_token, int $id_bot, int $id_user): void
+    public function generateAnalyticsReport(string $bot_token, int $id_bot): void
     {
         $blocks = $this->objAnalyticsModule->getBlocksForBot($id_bot);
 
