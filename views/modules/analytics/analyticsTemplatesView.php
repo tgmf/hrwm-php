@@ -47,14 +47,14 @@
                                     <strong class="template-name"><?= htmlspecialchars($tpl['name']) ?></strong>
                                 </td>
                                 <td>
-                                    <?php if ($tpl['is_system']): ?>
+                                    <?php if ($tpl['id_user'] === null): ?>
                                         <span class="badge bg-secondary">Системный</span>
                                     <?php else: ?>
                                         <span class="badge bg-primary">Мой</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">
-                                    <?php if (!$tpl['is_system']): ?>
+                                    <?php if ($tpl['id_user'] !== null): ?>
                                         <button type="button"
                                                 class="btn btn-outline-primary btn-sm"
                                                 data-bs-toggle="modal"
@@ -72,7 +72,7 @@
                                             title="Клонировать">
                                         <i class="fa-solid fa-clone"></i>
                                     </button>
-                                    <?php if (!$tpl['is_system']): ?>
+                                    <?php if ($tpl['id_user'] !== null): ?>
                                         <button type="button"
                                                 class="btn btn-outline-danger btn-sm delete-template-btn"
                                                 data-template-id="<?= $tpl['id'] ?>"

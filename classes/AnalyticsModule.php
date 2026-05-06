@@ -94,8 +94,8 @@ class AnalyticsModule extends Base
     public function getTemplatesForUser(int $id_user): array
     {
         $sql = 'SELECT * FROM ' . $this->tableAnalyticsTemplates . '
-                WHERE id_user = :id_user OR id_user IS NULL
-                ORDER BY is_system DESC, name ASC';
+            WHERE id_user = :id_user OR id_user IS NULL
+            ORDER BY id_user IS NOT NULL ASC, name ASC';
         return $this->objDatabase->Query($sql, [':id_user' => $id_user], true, true) ?: [];
     }
 
@@ -103,8 +103,8 @@ class AnalyticsModule extends Base
     {
         if ($id) {
             $sql = 'UPDATE ' . $this->tableAnalyticsTemplates . '
-                    SET name = :name, template_text = :template_text
-                    WHERE id = :id AND id_user = :id_user AND is_system = 0';
+                SET name = :name, template_text = :template_text
+                WHERE id = :id AND id_user = :id_user AND id_user IS NOT NULL';
             $this->objDatabase->Query($sql, [
                 ':name' => $name, ':template_text' => $template_text,
                 ':id'   => $id,   ':id_user'       => $id_user,
@@ -122,7 +122,7 @@ class AnalyticsModule extends Base
     public function deleteTemplate(int $id, int $id_user): bool
     {
         $sql = 'DELETE FROM ' . $this->tableAnalyticsTemplates . '
-                WHERE id = :id AND id_user = :id_user AND is_system = 0';
+            WHERE id = :id AND id_user = :id_user AND id_user IS NOT NULL';
         return (bool)$this->objDatabase->Query($sql, [':id' => $id, ':id_user' => $id_user], false, false);
     }
 
