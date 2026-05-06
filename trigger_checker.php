@@ -72,6 +72,8 @@ $sql = "SELECT
             bots ON fsm.id_bot = bots.id_bot 
         WHERE 
             (fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')
+            AND scenarios.id_bot != 'disconnect'
+            AND scenarios.id_bot = fsm.id_bot
     ";
 
 $stuck_users = $objData->Query($sql, [], true, true);
@@ -290,7 +292,7 @@ if (empty($stuck_users)) {
                             $best_notification_target = $next_trigger_in_queue['target'];
                         } else {
                             // Если по каким-то причинам нет target, то логируем и пропускаем этот триггер
-                            logEvent("ОШИБКА: Условия триггера не имеют target для отправки", ['chat_id' => $user['chat_id'], 'trigger_state_key' => $trigger_state_key, 'condition' => $next_trigger_in_queue], 'ERROR');
+                            logEvent("ОШИБКА: Условия триггера не имеют target для отправки", ['bot_id' => $user['id_bot'], 'scenario_id' => $user['id_scenario'], 'chat_id' => $user['chat_id'], 'trigger_state_key' => $trigger_state_key, 'condition' => $next_trigger_in_queue], 'ERROR');
                         }
                     }
                 }
@@ -613,7 +615,7 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
 // logEvent("[DEBUG] Starting absolute triggers check");
-$sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq JOIN bots AS b ON tq.id_bot = b.id_bot WHERE tq.status = 'pending'";
+$sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq JOIN bots AS b ON tq.id_bot = b.id_bot WHERE tq.status = 'pending' AND sc.id_bot != 'disconnect' AND sc.id_bot = tq.id_bot";
 $tasks = $objData->Query($sql_tasks, [], true, true);
 // logEvent("[DEBUG] Found absolute trigger tasks", ['count' => count($tasks)]);
 
