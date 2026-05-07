@@ -128,7 +128,7 @@
                         Используйте <code>{tag:agg.funnel.started}</code> для агрегированных метрик
                         и <code>{tag:var_name}</code> для обычных переменных сценария.
                     </small>
-                    <textarea class="form-control font-monospace" id="modal_template_text" rows="12"
+                    <textarea class="form-control font-monospace" id="modal_template_text" rows="8"
                               placeholder="📊 Воронка&#10;&#10;Старт: {agg.funnel.started}&#10;Анкета: {agg.funnel.applied}"></textarea>
                 </div>
             </div>
