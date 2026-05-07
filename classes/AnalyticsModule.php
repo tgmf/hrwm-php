@@ -102,22 +102,22 @@ class AnalyticsModule extends Base
         return $this->objDatabase->Query($sql, [':id_user' => $id_user], true, true) ?: [];
     }
 
-    public function saveTemplate(int $id_user, string $name, string $template_text, int $id = 0): int
+    public function saveTemplate(int $id_user, string $name, string $template_text, string $description = '', int $id = 0): int
     {
         if ($id) {
             $sql = 'UPDATE ' . $this->tableAnalyticsTemplates . '
-                SET name = :name, template_text = :template_text
+                SET name = :name, description = :description, template_text = :template_text
                 WHERE id = :id AND id_user = :id_user AND id_user IS NOT NULL';
             $this->objDatabase->Query($sql, [
-                ':name' => $name, ':template_text' => $template_text,
+                ':name' => $name, ':description' => $description, ':template_text' => $template_text,
                 ':id'   => $id,   ':id_user'       => $id_user,
             ], false, false);
             return $id;
         }
         $sql = 'INSERT INTO ' . $this->tableAnalyticsTemplates . '
-                (id_user, name, template_text) VALUES (:id_user, :name, :template_text)';
+                (id_user, name, description, template_text) VALUES (:id_user, :name, :description, :template_text)';
         $this->objDatabase->Query($sql, [
-            ':id_user' => $id_user, ':name' => $name, ':template_text' => $template_text,
+            ':id_user' => $id_user, ':name' => $name, ':description' => $description, ':template_text' => $template_text,
         ], false, false);
         return (int)$this->objDatabase->getPDO()->lastInsertId();
     }
@@ -133,7 +133,7 @@ class AnalyticsModule extends Base
     {
         $tpl = $this->getTemplate($id);
         if (!$tpl) return 0;
-        return $this->saveTemplate($id_user, $tpl['name'] . ' (копия)', $tpl['template_text']);
+        return $this->saveTemplate($id_user, $tpl['name'] . ' (копия)', $tpl['template_text'], $tpl['description']);
     }
 
     // ------------------------------------------------------------------

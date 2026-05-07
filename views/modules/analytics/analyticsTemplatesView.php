@@ -21,6 +21,7 @@
                     data-bs-target="#templateModal"
                     data-template-id="0"
                     data-template-name=""
+                    data-template-description=""
                     data-template-text="">
                 <i class="fa-solid fa-plus me-2"></i>Создать шаблон
             </button>
@@ -61,6 +62,7 @@
                                                 data-bs-target="#templateModal"
                                                 data-template-id="<?= $tpl['id'] ?>"
                                                 data-template-name="<?= htmlspecialchars($tpl['name']) ?>"
+                                                data-template-description="<?= htmlspecialchars($tpl['description'] ?? '') ?>"
                                                 data-template-text="<?= htmlspecialchars($tpl['template_text']) ?>"
                                                 title="Редактировать">
                                             <i class="fa-solid fa-pen-to-square"></i>
@@ -107,13 +109,27 @@
                            placeholder="Например: Воронка кандидатов">
                 </div>
                 <div class="mb-3">
+                    <label for="modal_template_description" class="form-label">Описание <span class="text-muted fw-normal">(необязательно)</span></label>
+                    <textarea class="form-control" id="modal_template_description" rows="3"
+                            placeholder="Комментарий для администратора..."></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Вставить переменную</label>
+                    <div class="input-group input-group-sm">
+                        <select class="form-select" id="templateVarSelect">
+                            <option value="">Выбрать переменную...</option>
+                        </select>
+                        <button class="btn btn-outline-secondary" type="button" id="templateInsertVarBtn">Вставить</button>
+                    </div>
+                </div>
+                <div class="mb-3">
                     <label for="modal_template_text" class="form-label">Текст шаблона <span class="text-danger">*</span></label>
                     <small class="form-text text-muted d-block mb-1">
                         Используйте <code>{tag:agg.funnel.started}</code> для агрегированных метрик
-                        и <code>{var_name}</code> для обычных переменных сценария.
+                        и <code>{tag:var_name}</code> для обычных переменных сценария.
                     </small>
                     <textarea class="form-control font-monospace" id="modal_template_text" rows="12"
-                              placeholder="📊 Воронка&#10;&#10;Старт: {default:agg.funnel.started}&#10;Анкета: {default:agg.funnel.applied}"></textarea>
+                              placeholder="📊 Воронка&#10;&#10;Старт: {agg.funnel.started}&#10;Анкета: {agg.funnel.applied}"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -134,11 +150,13 @@ document.addEventListener("DOMContentLoaded", function() {
         const button = event.relatedTarget;
         const id   = button.dataset.templateId;
         const name = button.dataset.templateName;
+        const description = button.dataset.templateDescription || "";
         const text = button.dataset.templateText;
 
         document.getElementById("templateModalTitle").textContent = id === "0" ? "Новый шаблон" : "Редактировать шаблон";
         document.getElementById("modal_template_id").value  = id;
         document.getElementById("modal_template_name").value = name;
+        document.getElementById("modal_template_description").value = description;
         document.getElementById("modal_template_text").value = text;
     });
 
@@ -147,6 +165,7 @@ document.addEventListener("DOMContentLoaded", function() {
         const thisButton = this;
         const id   = parseInt(document.getElementById("modal_template_id").value);
         const name = document.getElementById("modal_template_name").value.trim();
+        const description = document.getElementById("modal_template_description").value.trim();
         const text = document.getElementById("modal_template_text").value.trim();
 
         if (!name || !text) {
@@ -160,7 +179,7 @@ document.addEventListener("DOMContentLoaded", function() {
         fetch("/../../../processing/analytics/templates/save.php", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ id, name, template_text: text })
+            body: JSON.stringify({ id, name, description, template_text: text })
         })
         .then(res => res.ok ? res.json() : Promise.reject(res))
         .then(data => {
@@ -236,6 +255,27 @@ document.addEventListener("DOMContentLoaded", function() {
         });
     });
 
+    // Populate agg var select
+    const aggVariables = <?php echo $agg_variables_json; ?>;
+    const varSelect = document.getElementById("templateVarSelect");
+    for (const [key, data] of Object.entries(aggVariables)) {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = key + " — " + data.label;
+        varSelect.appendChild(opt);
+    }
+
+    document.getElementById("templateInsertVarBtn").addEventListener("click", function() {
+        const textarea = document.getElementById("modal_template_text");
+        const val = varSelect.value;
+        if (!val) return;
+        const start = textarea.selectionStart;
+        const end   = textarea.selectionEnd;
+        textarea.value = textarea.value.substring(0, start) + val + textarea.value.substring(end);
+        textarea.focus();
+        textarea.selectionEnd = start + val.length;
+        varSelect.selectedIndex = 0;
+    });
 });
 </script>
 </body>

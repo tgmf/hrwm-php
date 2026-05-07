@@ -20,5 +20,6 @@ if (empty($name) || empty($template_text)) {
     exit;
 }
 
-$result_id = $objAnalyticsModule->saveTemplate($id_user, $name, $template_text, $id);
+$description = trim($input['description'] ?? '');
+$result_id = $objAnalyticsModule->saveTemplate($id_user, $name, $template_text, $description, $id);
 echo json_encode(['success' => true, 'id' => $result_id]);

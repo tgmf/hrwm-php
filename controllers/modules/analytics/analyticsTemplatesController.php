@@ -7,12 +7,14 @@ require_once '../../../classes/requireClasses.php';
 
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
-$id_user = $_SESSION['id_user'];
-
 $objAnalyticsModule->getObjDatabase($objData);
+
+$id_user = $_SESSION['id_user'];
 
 try {
     $templates = $objAnalyticsModule->getTemplatesForUser($id_user);
+    $agg_variables = AnalyticsModule::getRegisteredAggVars();
+    $agg_variables_json = json_encode($agg_variables, JSON_UNESCAPED_UNICODE);
 
     require_once '../../../views/menuView.php';
     require_once '../../../views/modules/analytics/analyticsTemplatesView.php';
