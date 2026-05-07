@@ -116,35 +116,37 @@ class VariableManager extends Base
     }
     
     /**
-     * Replace variables in message text
-     * 
-     * Supports two syntaxes:
-     * - {variable_name} - Uses current tag scope, falls back to scenario settings
-     * - {tag_name:variable_name} - Explicit tag scope, falls back to scenario settings
-     * 
-     * Resolution order for {variable}:
-     * 1. User variables for current tag (scenario_variables[current_tag][variable])
-     * 2. Scenario settings (scenarios.settings[variable])
-     * 3. System columns (subscribers.first_name, etc.)
-     * 4. Empty string
-     * 
-     * Resolution order for {tag:variable}:
-     * 1. User variables for specified tag (scenario_variables[tag][variable])
-     * 2. Scenario settings (scenarios.settings[variable])
-     * 3. Empty string
-     * 
-     * @param array $stepData Step containing 'message_text'
-     * @param string $chat_id User's chat ID
-     * @param array $context Runtime context (passed by reference, will be updated)
-     * @param Subscribers $objSubscribers Subscribers object for system vars
-     * @param History $objHistory History object for tag resolution
-     * @param int $id_bot Bot ID
-     * @return string Text with variables replaced
-     */
+    * Replace variables in message text
+    *
+    * Supports two syntaxes:
+    * - {variable_name}       — uses current tag scope, falls back to scenario settings
+    * - {tag_name:variable_name} — explicit tag scope, falls back to scenario settings
+    *
+    * Resolution order for {variable}:
+    * 1. Aggregated analytics vars (agg.*) — delegated to AnalyticsModule
+    * 2. User variables for current tag (scenario_variables[current_tag][variable])
+    * 3. Scenario settings (scenarios.settings[variable])
+    * 4. System columns (subscribers.first_name, etc.)
+    * 5. Empty string
+    *
+    * Resolution order for {tag:variable}:
+    * 1. Aggregated analytics vars (agg.*) — delegated to AnalyticsModule with explicit tag
+    * 2. User variables for specified tag (scenario_variables[tag][variable])
+    * 3. Scenario settings (scenarios.settings[variable])
+    * 4. Empty string
+    *
+    * @param array       $stepData      Step containing 'message_text'
+    * @param string      $chat_id       User's chat ID
+    * @param array       $context       Runtime context (passed by reference, will be updated)
+    * @param Subscribers $objSubscribers Subscribers object for system vars
+    * @param History     $objHistory    History object for tag resolution
+    * @param int|null    $id_bot        Bot ID
+    * @return string Text with variables replaced
+    */
     public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory, $id_bot = null)
     {
         $text = isset($stepData['message_text']) ? $stepData['message_text'] : '';
-        
+
         // Early exit: no variables
         if (strpos($text, '{') === false) {
             return $text;
@@ -155,24 +157,27 @@ class VariableManager extends Base
             $id_bot = isset($context['id_bot']) ? $context['id_bot'] : null;
         }
 
-        $replacements = [];
+        $replacements      = [];
         $needed_simple_keys = [];
-        $tag_matches = [];
+        $tag_matches       = [];
         $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
-        // Handle simple variables: {variable_name}
+        // Separate agg vars before context loading — they resolve via AnalyticsModule, not DB/context
+        $agg_simple_keys   = array_values(array_filter($needed_simple_keys, fn($k) => strpos($k, 'agg.') === 0));
+        $needed_simple_keys = array_values(array_filter($needed_simple_keys, fn($k) => strpos($k, 'agg.') !== 0));
+
+        // Handle regular simple variables: {variable_name}
         if (!empty($needed_simple_keys)) {
             $this->ensureVarsInContext(
-                $needed_simple_keys, 
-                $context, 
-                $chat_id, 
-                $id_bot, 
-                $stepData, 
-                $objSubscribers, 
+                $needed_simple_keys,
+                $context,
+                $chat_id,
+                $id_bot,
+                $stepData,
+                $objSubscribers,
                 $objHistory
             );
-        
-            // Build replacements from context
+
             foreach ($needed_simple_keys as $key) {
                 $var = '{' . $key . '}';
                 if ($key === 'username' && isset($context[$key])) {
@@ -183,51 +188,44 @@ class VariableManager extends Base
             }
         }
 
+        // Handle aggregated variables: {agg.metric.key} — resolved via AnalyticsModule with 'default' tag
+        foreach ($agg_simple_keys as $key) {
+            $replacements['{' . $key . '}'] = ($this->objAnalyticsModule && $id_bot)
+                ? (string)$this->objAnalyticsModule->resolveAggVar($key, 'default', $id_bot, $context['id_scenario'] ?? 0)
+                : '';
+        }
+
         // Handle cross-tag variables: {tag:variable_name}
         if (!empty($tag_matches[0])) {
             $all_vars = $this->readVarsFromDB($chat_id, $id_bot);
-            
+
             for ($i = 0; $i < count($tag_matches[0]); $i++) {
                 $full_match = $tag_matches[0][$i]; // '{quiz_1:manager_email}'
-                $tag = $tag_matches[1][$i];         // 'quiz_1'
-                $var_name = $tag_matches[2][$i];    // 'manager_email'
+                $tag        = $tag_matches[1][$i]; // 'quiz_1'
+                $var_name   = $tag_matches[2][$i]; // 'manager_email'
 
-                // delegate agg variables to AnalyticsModule
+                // Delegate agg variables to AnalyticsModule with explicit tag
                 if (strpos($var_name, 'agg.') === 0) {
-                    $replacements[$full_match] = $this->objAnalyticsModule
-                        ? (string)$this->objAnalyticsModule->resolveAggVar(
-                            $var_name,
-                            $tag,
-                            $id_bot,
-                            $context['id_scenario'] ?? 0
-                        )
+                    $replacements[$full_match] = ($this->objAnalyticsModule && $id_bot)
+                        ? (string)$this->objAnalyticsModule->resolveAggVar($var_name, $tag, $id_bot, $context['id_scenario'] ?? 0)
                         : '';
                     continue;
                 }
-                
-                // Resolution order for cross-tag variables:
-                // 1. User variable for specified tag
-                // 2. Scenario setting (from context)
-                // 3. Empty string
-                
+
                 $value = null;
-                
-                // Check user variable for specified tag
+
                 if (!empty($all_vars) && isset($all_vars[$tag][$var_name])) {
                     $value = $all_vars[$tag][$var_name];
                 }
-                
-                // Fall back to scenario setting (from context)
+
                 if ($value === null && isset($context[$var_name])) {
                     $value = $context[$var_name];
                 }
-                
-                // Default to empty string
+
                 if ($value === null) {
                     $value = '';
                 }
-                
-                // Handle special formatting for username
+
                 if ($var_name === 'username' && !empty($value)) {
                     $replacements[$full_match] = $this->tgUsername($value);
                 } else {
@@ -236,6 +234,7 @@ class VariableManager extends Base
             }
         }
 
+        // Handle {date} and {time} — resolved to current datetime in bot timezone
         if (in_array('date', $needed_simple_keys) || in_array('time', $needed_simple_keys)) {
             $tz_string = $id_bot
                 ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase)
@@ -246,7 +245,7 @@ class VariableManager extends Base
         }
 
         // Replace all variables in one pass
-        // Use strtr() instead of str_replace() to preserve UTF-8 multibyte characters (emojis)
+        // strtr() used instead of str_replace() to preserve UTF-8 multibyte characters (emojis)
         return strtr($text, $replacements);
     }
     
