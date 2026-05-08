@@ -446,13 +446,7 @@ class ActionHandler
         // Get total score for current step's tag
         $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $stepData);
 
-        $actions = !empty($stepData['actions_json']) ? json_decode($stepData['actions_json'], true) : array();
-        $verdicts = array();
-        foreach ($actions as $action) {
-            if (isset($action['hook']) && $action['hook'] === 'finalize' && isset($action['params']['verdicts'])) {
-                $verdicts = $action['params']['verdicts']; break;
-            }
-        }
+        $verdicts = $params_for_action['params']['verdicts'] ?? [];
         
         $final_text = "Ваш результат: " . $totalScore . " баллов.";
 
@@ -1159,6 +1153,67 @@ class ActionHandler
                 $chat_id, $id_bot, $tag
             );
         }
+    }
+
+    /**
+     * Action: append a log entry to a Google Sheets spreadsheet.
+     *
+     * Resolves variables in entry_label and entry_text params, fetches basic
+     * subscriber info, builds a row with standard fields (timestamp, chat_id,
+     * name, username) plus the resolved label and text, and appends it to the
+     * configured sheet.
+     *
+     * Params (from action config, after variable resolution):
+     *   - sheets_spreadsheet_id (string): Spreadsheet ID or URL
+     *   - sheets_sheet_id (string): Sheet name
+     *   - entry_label (string, optional): Short label/tag for the entry
+     *   - entry_text (string): Main text content to log; supports {variables}
+     *
+     * Google credentials are read from context['google_credentials'] (scenario settings).
+     *
+     * @param array $params_for_action Standard action params array
+     * @return bool True on success, false on missing config or API error
+     */
+    public function logToSpreadsheet($params_for_action)
+    {
+        $chat_id    = $params_for_action['chat_id'];
+        $id_bot     = $params_for_action['id_bot'];
+        $context    = $params_for_action['context'] ?? [];
+        $stepData   = $params_for_action['stepData'] ?? null;
+
+        $processed_params = $this->processActionParams($params_for_action['params'] ?? [], $context, $stepData);
+
+        $google_credentials = $context['google_credentials'] ?? null;
+        $spreadsheet_id     = $this->extractSpreadsheetId($processed_params['sheets_spreadsheet_id'] ?? '');
+        $sheet_id           = $processed_params['sheets_sheet_id'] ?? '';
+
+        if (empty($google_credentials) || empty($spreadsheet_id)) {
+            log_to_file('[logToSpreadsheet] EXIT - Missing credentials or spreadsheet ID');
+            return false;
+        }
+
+        $subscriber_data = $this->objData->Query(
+            'SELECT first_name, user_name FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1',
+            [$chat_id, $id_bot],
+            false
+        );
+
+        $fields = [
+            'telegram_first_name' => $subscriber_data['first_name'] ?? '',
+            'telegram_username'   => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
+            'label'               => $processed_params['entry_label'] ?? '',
+            'text'                => $processed_params['entry_text'] ?? '',
+        ];
+
+        try {
+            $row = $this->buildSheetRow($fields, $chat_id);
+            $this->appendSheetRow($google_credentials, $spreadsheet_id, $sheet_id, $row);
+        } catch (Exception $e) {
+            log_to_file('[logToSpreadsheet] ERROR: ' . $e->getMessage());
+            return false;
+        }
+
+        return true;
     }
 
     // ===================================================================
@@ -1877,6 +1932,137 @@ class ActionHandler
             throw new Exception("Google Sheets API error (HTTP {$http_code}): {$response}");
         }
         
+        return true;
+    }
+
+    /**
+     * Obtain a Google OAuth 2.0 access token via Service Account JWT flow.
+     *
+     * Builds and signs a JWT, exchanges it for a short-lived access token
+     * scoped to Google Sheets API.
+     *
+     * @param string $credentials_json Service account credentials JSON string
+     * @return string Access token
+     * @throws Exception If credentials are invalid, signing fails, or token exchange fails
+     */
+    private function getGoogleAccessToken($credentials_json)
+    {
+        $credentials = json_decode($credentials_json, true);
+
+        if (!$credentials || !isset($credentials['private_key'], $credentials['client_email'], $credentials['token_uri'])) {
+            throw new Exception('Invalid Google credentials format');
+        }
+
+        $header_encoded = rtrim(strtr(base64_encode(json_encode(['alg' => 'RS256', 'typ' => 'JWT'])), '+/', '-_'), '=');
+
+        $iat = time();
+        $claim_set_encoded = rtrim(strtr(base64_encode(json_encode([
+            'iss'   => $credentials['client_email'],
+            'scope' => 'https://www.googleapis.com/auth/spreadsheets',
+            'aud'   => $credentials['token_uri'],
+            'exp'   => $iat + 3600,
+            'iat'   => $iat,
+        ])), '+/', '-_'), '=');
+
+        $signature = '';
+        if (!openssl_sign("$header_encoded.$claim_set_encoded", $signature, $credentials['private_key'], 'sha256')) {
+            throw new Exception('Failed to sign JWT token');
+        }
+        $signature_encoded = rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
+        $jwt = "$header_encoded.$claim_set_encoded.$signature_encoded";
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $credentials['token_uri']);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
+            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+            'assertion'  => $jwt,
+        ]));
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+        $response_json = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($http_code != 200) {
+            throw new Exception("Failed to get access token (HTTP {$http_code}): {$response_json}");
+        }
+
+        $response = json_decode($response_json, true);
+        if (empty($response['access_token'])) {
+            throw new Exception('No access token in response');
+        }
+
+        return $response['access_token'];
+    }
+
+    /**
+     * Build a flat row array for the Google Sheets API from an associative fields array.
+     *
+     * Prepends submission_date and chat_id if not already present in $fields,
+     * then returns array_values() so the row is positionally ordered for Sheets.
+     * Callers control all other columns by the order they define $fields.
+     *
+     * @param array $fields Associative array of column_name => value, in desired column order
+     * @param int|string $chat_id Fallback chat_id injected if not present in $fields
+     * @return array Flat ordered array ready for Sheets API 'values' payload
+     */
+    private function buildSheetRow($fields, $chat_id)
+    {
+        if (empty($fields['chat_id'])) {
+            $fields = array_merge(['chat_id' => $chat_id], $fields);
+        }
+        if (empty($fields['submission_date'])) {
+            $fields = array_merge(['submission_date' => date('d.m.Y H:i:s')], $fields);
+        }
+        return array_values($fields);
+    }
+
+    /**
+     * Append a single row to a Google Sheets spreadsheet.
+     *
+     * Authenticates via getGoogleAccessToken(), then calls the Sheets API
+     * values.append endpoint with INSERT_ROWS to add the row after existing data.
+     *
+     * @param string $credentials_json Service account credentials JSON string
+     * @param string $spreadsheet_id Spreadsheet ID (not URL)
+     * @param string $sheet_id Sheet name or ID; defaults to 'Sheet1' if empty
+     * @param array $row Flat ordered array of values (output of buildSheetRow)
+     * @return true
+     * @throws Exception On cURL error or non-200 API response
+     */
+    private function appendSheetRow($credentials_json, $spreadsheet_id, $sheet_id, $row)
+    {
+        $access_token = $this->getGoogleAccessToken($credentials_json);
+
+        $sheet_name   = !empty($sheet_id) ? $sheet_id : 'Sheet1';
+        $range        = rawurlencode("'{$sheet_name}'!A2");
+        $api_url      = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $api_url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['values' => [$row]]));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Authorization: Bearer ' . $access_token,
+            'Content-Type: application/json',
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
+
+        $response  = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curl_error = curl_error($ch);
+        curl_close($ch);
+
+        if ($curl_error) {
+            throw new Exception("cURL error: {$curl_error}");
+        }
+        if ($http_code !== 200) {
+            throw new Exception("Google Sheets API error (HTTP {$http_code}): {$response}");
+        }
+
         return true;
     }
  

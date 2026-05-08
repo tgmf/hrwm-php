@@ -70,7 +70,8 @@ echo '
                     <!-- ======================================================= -->
                     <optgroup label="Общие действия">
                         <option value="banTGUser" data-hook="process" data-type="all">Заблокировать пользователя</option>
-                        <option value="notifyAdmins" data-hook="process" data-type="all">Отправить сообщение (уход с шага)</option>
+                        <option value="notifyAdmins" data-hook="process" data-type="all">Отправить сообщение</option>
+                        <option value="logToSpreadsheet" data-hook="process" data-type="all">Записать в Google Spreadsheet</option>
                     </optgroup>
                     
                     <optgroup label="Управление записями">
@@ -120,7 +121,6 @@ echo '
                         <option value="assessQuestionnaireWithAi" data-hook="after_send" data-type="all">Оценить анкету с помощью ИИ</option>
                         <option value="calculateAndShowResults" data-hook="finalize" data-type="all">Посчитать и показать результаты</option>
                         <option value="generateAndShowQuestionnaire" data-hook="finalize" data-type="all">Сформировать и показать анкету</option>
-                        <option value="notifyAdmins" data-hook="finalize" data-type="all">Отправить сообщение (при входе на шаг)</option>
                     </optgroup>
 
                 </select>
@@ -3344,6 +3344,46 @@ function renderActionStack() {
             `;
                 break;
 
+            case 'logToSpreadsheet':
+                paramsHtml = `
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Spreadsheet ID или URL</label>
+                    <input type="text" 
+                        class="form-control form-control-sm" 
+                        data-param-name="sheets_spreadsheet_id" 
+                        value="${action.params.sheets_spreadsheet_id || ''}"
+                        placeholder="Например: 1mmwJgV9ASBLZuGUZv39BfZsijVzhcxiuQWEWyscW2u4 или полный URL">
+                    <small class="form-text text-muted">ID таблицы Google Sheets или её URL</small>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Sheet ID или Название листа</label>
+                    <input type="text" 
+                        class="form-control form-control-sm" 
+                        data-param-name="sheets_sheet_id" 
+                        value="${action.params.sheets_sheet_id || ''}"
+                        placeholder="Например: Лист1 или Sheet1">
+                    <small class="form-text text-muted">Название листа</small>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Ярлык записи (опционально)</label>
+                    <input type="text" 
+                        class="form-control form-control-sm" 
+                        data-param-name="entry_label" 
+                        value="${action.params.entry_label || ''}"
+                        placeholder="Например: pipeline_return или abandoned">
+                    <small class="form-text text-muted">Короткий тип/категория записи для фильтрации в таблице</small>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Текст записи</label>
+                    <textarea class="form-control form-control-sm" data-param-name="entry_text" rows="4">${action.params.entry_text || ''}</textarea>
+                    <small class="form-text text-muted">
+                        Поддерживает все переменные, например: <code>{first_name}</code>, <code>{attempt_count}</code>; 
+                        и тэги в формате <code>{tag:variable}</code>.
+                    </small>
+                </div>
+            `;
+                break;
+
             case 'setVariables':
                 // Build variables HTML
                 let variablesHtml = '';
@@ -3485,7 +3525,7 @@ function renderActionStack() {
                             data-param-name="sheets_spreadsheet_id" 
                             value="${action.params.sheets_spreadsheet_id || ''}"
                             placeholder="Например: 1mmwJgV9ASBLZuGUZv39BfZsijVzhcxiuQWEWyscW2u4 или https://docs.google.com/spreadsheets/d/1mmwJgV9ASBLZuGUZv39BfZsijVzhcxiuQWEWyscW2u4/edit">
-                        <small class="form-text text-muted">ID таблицы Google Sheets или его URL (автоматически извлечем ID из URL)</small>
+                        <small class="form-text text-muted">ID таблицы Google Sheets или его URL</small>
                     </div>
                     <div class="mb-2">
                         <label class="form-label form-label-sm">Sheet ID или Название листа</label>

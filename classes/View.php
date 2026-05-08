@@ -2007,7 +2007,7 @@ class View extends Base
 				true,
 				12,
 				0,
-				8,
+				3,
 				'settings_scenario' . $id_scenario,
 				'google_credentials',
 				false,
