@@ -596,13 +596,7 @@ class ActionHandler
         $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $stepData);
 
         // Spreadsheet data structure (only build if needed)
-        $spreadsheet_data = null;
-        if ($save_to_sheets) {
-            $spreadsheet_data = array(
-                'fixed_fields' => array(),
-                'questions' => array()
-            );
-        }
+        $sheet_questions = [];
 
         // ✅ Process booking data for interview datetime display
         $formatted_booking_time = '';
@@ -669,7 +663,7 @@ class ActionHandler
                     
                         // Add to spreadsheet bundle only if saving to sheets
                         if ($save_to_sheets) {
-                            $spreadsheet_data['questions'][] = array(
+                            $sheet_questions[] = array(
                                 'number' => $question_number,
                                 'state_key' => $record['state_key'],
                                 'question' => $clean_question,
@@ -732,36 +726,41 @@ class ActionHandler
         $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
 
         // BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets)
-        if ($save_to_sheets && $spreadsheet_data !== null) {
-            $spreadsheet_data['fixed_fields'] = array(
-                'submission_date' => $now->format('d.m.Y H:i:s'),
-                'chat_id' => $chat_id,
-                'telegram_first_name' => $subscriber_data['first_name'] ?? '',
-                'telegram_username' => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
-                'fio' => $special_fields['ФИО'] ?? '',
-                'phone' => $special_fields['Телефон'] ?? '',
-                'email' => $special_fields['Email'] ?? '',
-                'interview_datetime' => $formatted_booking_time ?? '',
-                'total_score' => $totalScore ?? 0,
-                'ai_overall_score' => $ai_vars['ai_overall_score'],
-                'ai_verdict' => $ai_vars['ai_verdict'],
-                'ai_strengths' => $ai_vars['ai_strengths'],
-                'ai_weaknesses' => $ai_vars['ai_weaknesses']
-            );
-            
-            try {
-                $this->saveToGoogleSheets(
-                    $google_credentials,
-                    $spreadsheet_id,
-                    $sheet_id,
-                    $spreadsheet_data
+        try{
+            if ($save_to_sheets) {
+                $fields = array(
+                    'submission_date' => $now->format('d.m.Y H:i:s'),
+                    'chat_id' => $chat_id,
+                    'telegram_first_name' => $subscriber_data['first_name'] ?? '',
+                    'telegram_username' => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
+                    'fio' => $special_fields['ФИО'] ?? '',
+                    'phone' => $special_fields['Телефон'] ?? '',
+                    'email' => $special_fields['Email'] ?? '',
+                    'interview_datetime' => $formatted_booking_time ?? '',
+                    'total_score' => $totalScore ?? 0,
+                    'ai_overall_score' => $ai_vars['ai_overall_score'],
+                    'ai_verdict' => $ai_vars['ai_verdict'],
+                    'ai_strengths' => $ai_vars['ai_strengths'],
+                    'ai_weaknesses' => $ai_vars['ai_weaknesses']
                 );
                 
-            } catch (Exception $e) {
-                log_to_file("[generateAndShowQuestionnaire] ERROR saving to Google Sheets: " . $e->getMessage());
-            }
-        }
+                foreach ($sheet_questions as $q) {
+                    $fields['q_' . $q['state_key'] . '_key']     = $q['state_key'];
+                    $fields['q_' . $q['state_key'] . '_question'] = $q['question'];
+                    $fields['q_' . $q['state_key'] . '_answer']   = $q['answer'];
+                    $fields['q_' . $q['state_key'] . '_score']    = $q['score'];
+                    $fields['q_' . $q['state_key'] . '_ai_score'] = $q['ai_score'] ?? '';
+                    $fields['q_' . $q['state_key'] . '_ai_comment'] = $q['ai_comment'] ?? '';
+                }
 
+                $row = $this->buildSheetRow($fields, $chat_id);
+
+                $this->appendSheetRow($google_credentials, $spreadsheet_id, $sheet_id, $row);            
+            }
+
+        } catch (Exception $e) {
+            log_to_file('[generateAndShowQuestionnaire] ERROR saving to Google Sheets: ' . $e->getMessage());
+        }
         // IMPORTANT: Return the variables so botIndex can merge into context
         return $saved_vars;
     }
@@ -1193,7 +1192,7 @@ class ActionHandler
         }
 
         $subscriber_data = $this->objData->Query(
-            'SELECT first_name, user_name FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1',
+            'SELECT first_name, user_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1',
             [$chat_id, $id_bot],
             false
         );
@@ -1785,154 +1784,6 @@ class ActionHandler
         
         // If pattern doesn't match, return original (might be malformed)
         return trim($input);
-    }
-
-    /**
-     * Save questionnaire data to Google Sheets
-     * 
-     * @param string $google_credentials_json - JSON string of service account credentials
-     * @param string $spreadsheet_id - Google Sheets spreadsheet ID
-     * @param string $sheet_id - Sheet name or ID
-     * @param array $spreadsheet_data - Data bundle with fixed_fields and questions
-     * @throws Exception on failure
-     */
-    private function saveToGoogleSheets($google_credentials_json, $spreadsheet_id, $sheet_id, $spreadsheet_data)
-    {
-        if (empty($google_credentials_json) || empty($spreadsheet_id) || empty($spreadsheet_data)) {
-            throw new Exception('Missing required parameters for Google Sheets');
-        }
-        
-        // --- GET ACCESS TOKEN ---
-        $credentials = json_decode($google_credentials_json, true);
-        
-        if (!$credentials || !isset($credentials['private_key'], $credentials['client_email'], $credentials['token_uri'])) {
-            throw new Exception('Invalid Google credentials format');
-        }
-        
-        // Create JWT
-        $header = ['alg' => 'RS256', 'typ' => 'JWT'];
-        $header_encoded = rtrim(strtr(base64_encode(json_encode($header)), '+/', '-_'), '=');
-        
-        $iat = time();
-        $exp = $iat + 3600;
-        $claim_set = [
-            'iss' => $credentials['client_email'],
-            'scope' => 'https://www.googleapis.com/auth/spreadsheets',
-            'aud' => $credentials['token_uri'],
-            'exp' => $exp,
-            'iat' => $iat
-        ];
-        $claim_set_encoded = rtrim(strtr(base64_encode(json_encode($claim_set)), '+/', '-_'), '=');
-        
-        // Sign JWT
-        $signature = '';
-        if (!openssl_sign("$header_encoded.$claim_set_encoded", $signature, $credentials['private_key'], 'sha256')) {
-            throw new Exception('Failed to sign JWT token');
-        }
-        $signature_encoded = rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
-        
-        $jwt = "$header_encoded.$claim_set_encoded.$signature_encoded";
-        
-        // Exchange JWT for access token
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $credentials['token_uri']);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
-            'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-            'assertion' => $jwt
-        ]));
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        
-        $response_json = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        
-        if ($http_code != 200) {
-            throw new Exception("Failed to get access token (HTTP {$http_code}): {$response_json}");
-        }
-        
-        $response = json_decode($response_json, true);
-        $access_token = $response['access_token'] ?? null;
-        
-        if (!$access_token) {
-            throw new Exception('No access token in response');
-        }
-        
-        // --- BUILD ROW DATA ---
-        $fixed = $spreadsheet_data['fixed_fields'];
-        $questions = $spreadsheet_data['questions'];
-        
-        // Start with fixed columns
-        $row = [
-            $fixed['submission_date'] ?? '',
-            $fixed['chat_id'] ?? '',
-            $fixed['telegram_first_name'] ?? '',
-            $fixed['telegram_username'] ?? '',
-            $fixed['fio'] ?? '',
-            $fixed['phone'] ?? '',
-            $fixed['email'] ?? '',
-            $fixed['interview_datetime'] ?? '',
-            $fixed['total_score'] ?? 0,
-            $fixed['ai_overall_score'] ?? 0,
-            $fixed['ai_verdict'] ?? '',
-            $fixed['ai_strengths'] ?? '',
-            $fixed['ai_weaknesses'] ?? ''
-        ];
-        
-        // Add dynamic question columns (5 columns per question)
-        foreach ($questions as $q) {
-            $row[] = $q['state_key']; // Question number
-            $row[] = $q['question'];      // Question text
-            $row[] = $q['answer'];         // Answer
-            $row[] = $q['score'];          // Score
-            $row[] = $q['ai_score'] ?? ''; // AI Score
-            $row[] = $q['ai_comment'] ?? ''; // AI Comment
-        }
-        
-        // --- DETERMINE SHEET NAME ---
-        $sheet_name = !empty($sheet_id) ? $sheet_id : 'Sheet1';
-        $range = "'{$sheet_name}'!A2";
-
-        $encoded_range = rawurlencode($range);
-        
-        // --- APPEND ROW TO SHEET ---
-        $api_url = "https://sheets.googleapis.com/v4/spreadsheets/{$spreadsheet_id}/values/{$encoded_range}:append";
-        
-        // Add gid parameter if using numeric sheet ID
-        $api_url .= "?valueInputOption=RAW&insertDataOption=INSERT_ROWS";
-        
-        $post_data = json_encode([
-            'values' => [$row]
-        ]);
-        
-        $headers = [
-            'Authorization: Bearer ' . $access_token,
-            'Content-Type: application/json'
-        ];
-        
-        $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, $api_url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, $post_data);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-        
-        $response = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curl_error = curl_error($ch);
-        curl_close($ch);
-        
-        if ($curl_error) {
-            throw new Exception("cURL error: {$curl_error}");
-        }
-        
-        if ($http_code !== 200) {
-            throw new Exception("Google Sheets API error (HTTP {$http_code}): {$response}");
-        }
-        
-        return true;
     }
 
     /**
