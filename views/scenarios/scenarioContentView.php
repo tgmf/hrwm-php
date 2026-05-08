@@ -358,11 +358,6 @@ function saveAllBlocks() {
             }
             if (block.actions) {
                 block.actions.forEach(action => {
-                    if (action.function === 'notifyAdmins' && typeof action.params.chat_ids === 'string') {
-                        action.params.chat_ids = action.params.chat_ids.split(',')
-                            .map(id => id.trim())
-                            .filter(id => id);
-                    }
                     if (action.function === 'calculateAndShowResults' && action.params.verdicts) {
                         action.params.verdicts.forEach(verdict => {
                             verdict.from = parseInt(verdict.from, 10) || 0;
@@ -3322,26 +3317,22 @@ function renderActionStack() {
             break;
 
             case 'notifyAdmins':
-                const chatIdsString = Array.isArray(action.params.chat_ids) ?
-                    action.params.chat_ids.join(', ') :
-                    (action.params.chat_ids || '');
+                const destinationsString = Array.isArray(action.params.destinations)
+                    ? action.params.destinations.join(', ')
+                    : (action.params.destinations || '');
 
                 paramsHtml = `
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">ID чатов (через запятую, {chat_id})</label>
-                    <input type="text" class="form-control form-control-sm" data-param-name="chat_ids" value="${chatIdsString}">
+                    <label class="form-label form-label-sm">Destinations</label>
+                    <input type="text" class="form-control form-control-sm" data-param-name="destinations" value="${destinationsString}">
+                    <small class="form-text text-muted">chat_id через запятую. Группы: -100123 или -100123:42 (с thread). Личные чаты: 123456. Поддерживает переменные: {destinations}</small>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">Thread ID (опционально, для forum supergroups)</label>
-                    <input type="text" class="form-control form-control-sm" data-param-name="message_thread_id" value="${action.params.message_thread_id || ''}" placeholder="Например: 123 или {analytics_thread_id}">
-                    <small class="form-text text-muted">Оставьте пустым для отправки в основной чат. Можно использовать переменные.</small>
+                    <label class="form-label form-label-sm">Текст сообщения</label>
+                    <textarea class="form-control form-control-sm" data-param-name="message_template" rows="3">${action.params.message_template || ''}</textarea>
+                    <small class="form-text text-muted">Доступны все переменные.</small>
                 </div>
-                <div>
-                    <label class="form-label form-label-sm">Шаблон сообщения</label>
-                    <textarea class="form-control form-control-sm" data-param-name="message_template" rows="8">${action.params.message_template || ''}</textarea>
-                    <small class="form-text text-muted">Используйте переменные и текст.</small>
-                </div>
-            `;
+                `;
                 break;
 
             case 'logToSpreadsheet':

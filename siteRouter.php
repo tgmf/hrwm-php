@@ -189,11 +189,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['settings_scenario'])) {
         $marker_settings_scenario = 'settings_scenario';
         $id_scenario = $_POST['id_scenario'];
-        $group_chat_id = $_POST['group_chat_id'];
-        $chat_ids = $_POST['chat_ids'];
-        $thread_ids = isset($_POST['thread_ids']) && trim($_POST['thread_ids']) !== '' 
-            ? trim($_POST['thread_ids']) 
-            : null;
+        $administrators = $_POST['administrators'] ?? '';
+        $destinations = $_POST['destinations'] ?? '';
         $google_credentials = $_POST['google_credentials'];
         $google_location = $_POST['google_location'];
         $save_all_steps_to_history = isset($_POST['save_all_steps_to_history']) ? 1 : 0;

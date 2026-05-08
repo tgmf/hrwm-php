@@ -44,7 +44,8 @@ class ScheduleReporter
                 $message_type  = 'schedule_report_' . $schedule_id;
 
                 // Resolve destinations: schedule setting takes priority, fall back to scenario settings
-                $destinations = $this->resolveScheduleDestinations($schedule, $id_scenario);
+                $settings = $this->objScenarios->getSettings($id_scenario);
+                $destinations = ReportingHelper::parseDestinations($schedule['reporting_group_id'] ?? $settings['destinations'] ?? '');
 
                 if (empty($destinations)) {
                     logEvent('[ScheduleReporter] No destinations for schedule', ['schedule_id' => $schedule_id]);
@@ -65,45 +66,6 @@ class ScheduleReporter
             logEvent('[ScheduleReporter] Fatal error in generateReportForGroup', ['error' => $e->getMessage()], 'ERROR');
             throw $e;
         }
-    }
-
-    /**
-     * Resolves where to send a schedule report.
-     * Priority: schedule's own reporting_group_id > scenario's group_chat_id + thread_ids['schedule']
-     * Returns array of ['chat_id' => ..., 'thread_id' => ...]
-     */
-    private function resolveScheduleDestinations($schedule, $id_scenario)
-    {
-        // Priority 1: schedule-level setting (supports multi-destination + thread)
-        if (!empty($schedule['reporting_group_id'])) {
-            $fallback = $this->getFallbackChatId($id_scenario);
-            return ReportingHelper::parseDestinations($schedule['reporting_group_id'], $fallback);
-        }
-
-        // Priority 2: scenario settings
-        $settings  = $this->objScenarios->getSettings($id_scenario);
-        $group_chat_id = $settings['group_chat_id'] ?? null;
-
-        if (empty($group_chat_id)) return [];
-
-        $dest_string = null;
-        if (!empty($settings['thread_ids'])) {
-            $thread_ids_array = json_decode($settings['thread_ids'], true);
-            $dest_string = $thread_ids_array['schedule'] ?? $thread_ids_array['default'] ?? null;
-        }
-
-        if ($dest_string) {
-            return ReportingHelper::parseDestinations($dest_string, $group_chat_id);
-        }
-
-        return [['chat_id' => $group_chat_id, 'thread_id' => null]];
-    }
-
-    // Получает fallback chat_id для сценария, если он нужен для разбора destinations
-    private function getFallbackChatId($id_scenario)
-    {
-        $settings = $this->objScenarios->getSettings($id_scenario);
-        return $settings['group_chat_id'] ?? null;
     }
     
     /**

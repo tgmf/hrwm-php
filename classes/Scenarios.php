@@ -513,46 +513,6 @@ public function getAllScenariosForUser($id_user)
 		}	
 	}
 
-	// НАСТРОЙКИ СЦЕНАРИЯ
-	// legacy function, may be deprecated in future
-	public function setSettingsScenario(
-		$group_chat_id,          // group_chat_id
-		$chat_ids,               // chat_ids
-		$thread_ids = null,         // thread_ids
-		$google_credentials,     // google_credentials (JSON text)
-		$google_location,        // google_location
-		$id_scenario,            // id_scenario
-		$save_all_steps_to_history = 0   // save_all_steps_to_history flag (default 0)
-	)
-	{
-		// проверка
-		if( $id_scenario != '') {
-			$query = "
-						UPDATE
-							{$this->tableScenarios}
-						SET
-							chat_ids = :chat_ids,
-							group_chat_id = :group_chat_id,
-                			thread_ids = :thread_ids,
-							google_credentials = :google_credentials,
-							google_location = :google_location,
-							save_all_steps_to_history = :save_all_steps_to_history
-						WHERE
-							id_scenario  = :id_scenario
-					";
-			$params = [
-							'chat_ids' => $chat_ids,
-							'group_chat_id' => $group_chat_id,
-            				'thread_ids' => $thread_ids,
-							'google_credentials' => $google_credentials,
-							'google_location' => $google_location,
-							'save_all_steps_to_history' => (int)$save_all_steps_to_history,
-							'id_scenario' => $id_scenario
-						];
-			$this -> objDatabase -> Query($query, $params, 0, 0);
-		}
-	}
-
 	// New settings methods using JSON storage
 	/**
 	 * Get all scenario settings (system + custom variables)

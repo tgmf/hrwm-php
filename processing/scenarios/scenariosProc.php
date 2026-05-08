@@ -1,6 +1,5 @@
 <?
-// scenariosProc.php
-// /__HR/processing/scenarios/scenariosProc.php
+// /processing/scenarios/scenariosProc.php
 header('Content-Type: text/html; charset=utf-8'); 
 
 // Подключение конфигурации и классов
@@ -64,9 +63,8 @@ if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
 	// Collect all settings from POST
     $settings = [];
 	// System settings (known fields)
-    $settings['chat_ids'] = $chat_ids;
-    $settings['group_chat_id'] = $group_chat_id;
-    $settings['thread_ids'] = $thread_ids;
+	$settings['administrators'] = $administrators;
+	$settings['destinations'] = $destinations;
     $settings['google_credentials'] = $google_credentials;
     $settings['google_location'] = $google_location;
     $settings['save_all_steps_to_history'] = $save_all_steps_to_history;
@@ -80,18 +78,7 @@ if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
 	}
     
     // Save all settings to JSON
-    $objScenarios->setSettings($id_scenario, $settings);
-	
-	//legacy way
-	// $objScenarios->setSettingsScenario(
-	// 	$group_chat_id,          // group_chat_id
-	// 	$chat_ids,               // chat_ids
-	// 	$thread_ids,
-	// 	$google_credentials,     // google_credentials
-	// 	$google_location,        // google_location
-	// 	$id_scenario,            // id_scenario
-	// 	$save_all_steps_to_history,        // save_all_steps_to_history  
-	// );			
+    $objScenarios->setSettings($id_scenario, $settings);		
 }
 
 // ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 

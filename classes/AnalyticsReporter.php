@@ -43,8 +43,6 @@ class AnalyticsReporter
     {
         $blocks = $this->objAnalyticsModule->getAnalyticsBlocksForBot($id_bot);
 
-        logEvent('[AnalyticsReporter] getAnalyticsBlocksForBot result', ['id_bot' => $id_bot, 'blocks_count' => count($blocks)], 'INFO');
-
         if (empty($blocks)) {
             logEvent('[AnalyticsReporter] No analytics blocks found', ['id_bot' => $id_bot], 'WARNING');
             return;
@@ -53,9 +51,8 @@ class AnalyticsReporter
         foreach ($blocks as $block) {
             try {
                 $id_scenario  = $block['id_scenario'];
-                logEvent('[AnalyticsReporter] Processing block', ['id_bot' => $id_bot, 'state_key' => $block['state_key'], 'id_scenario' => $id_scenario, 'id_template' => $block['id_template']], 'INFO');
-                $destinations = $this->resolveDestinations($id_scenario, $block['thread_id']);
-                logEvent('[AnalyticsReporter] Destinations resolved', ['id_bot' => $id_bot, 'state_key' => $block['state_key'], 'destinations' => $destinations], 'INFO');
+                $settings = $this->objScenarios->getSettings($id_scenario);
+                $destinations = ReportingHelper::parseDestinations($block['destination'] ?? $settings['destinations'] ?? '');
 
                 if (empty($destinations)) {
                     logEvent('[AnalyticsReporter] No destinations resolved', [
@@ -64,8 +61,6 @@ class AnalyticsReporter
                     ], 'WARNING');
                     continue;
                 }
-
-                logEvent('[AnalyticsReporter] Rendering template', ['id_bot' => $id_bot, 'state_key' => $block['state_key']], 'INFO');
 
                 $empty_vars = [];
                 $rendered_text = $this->objVariableManager->replaceVarsInText(
@@ -82,8 +77,6 @@ class AnalyticsReporter
                     : 'analytics_anon_' . $block['state_key'];
 
                 foreach ($destinations as $dest) {
-                    logEvent('[AnalyticsReporter] Sending to destination', ['id_bot' => $id_bot, 'chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'message_type' => $message_type], 'INFO');
-
                     $this->postOrUpdateMessage(
                         $bot_token,
                         $id_bot,
@@ -92,8 +85,6 @@ class AnalyticsReporter
                         $rendered_text,
                         $dest['thread_id']
                     );
-
-                    logEvent('[AnalyticsReporter] postOrUpdateMessage done', ['id_bot' => $id_bot, 'chat_id' => $dest['chat_id']], 'INFO');
                 }
             } catch (Exception $e) {
                 logEvent('[AnalyticsReporter] Error processing block', [
@@ -102,36 +93,6 @@ class AnalyticsReporter
                 ], 'ERROR');
             }
         }
-        logEvent('[AnalyticsReporter] generateAnalyticsReport complete', ['id_bot' => $id_bot], 'INFO');
-    }
-
-    /**
-     * Resolves send destinations for a scenario's analytics block.
-     * Priority: block-level thread_id > scenario thread_ids['analytics'] > group_chat_id
-     */
-    private function resolveDestinations(int $id_scenario, ?string $block_thread_id): array
-    {
-        $settings      = $this->objScenarios->getSettings($id_scenario);
-        $group_chat_id = $settings['group_chat_id'] ?? null;
-
-        if (empty($group_chat_id)) return [];
-
-        // Priority 1: block-level thread override
-        if (!empty($block_thread_id)) {
-            return ReportingHelper::parseDestinations($block_thread_id, $group_chat_id);
-        }
-
-        // Priority 2: scenario thread_ids['analytics']
-        if (!empty($settings['thread_ids'])) {
-            $thread_ids  = json_decode($settings['thread_ids'], true);
-            $dest_string = $thread_ids['analytics'] ?? $thread_ids['default'] ?? null;
-            if ($dest_string) {
-                return ReportingHelper::parseDestinations($dest_string, $group_chat_id);
-            }
-        }
-
-        // Priority 3: group general
-        return [['chat_id' => $group_chat_id, 'thread_id' => null]];
     }
 
     /**

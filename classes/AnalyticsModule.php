@@ -166,7 +166,7 @@ class AnalyticsModule extends Base
                 'id_scenario'   => (int)$block['id_scenario'],
                 'id_template'   => $block['id_template'] ? (int)$block['id_template'] : null,
                 'template_text' => $block['template_text'],
-                'thread_id'     => $block['destination'],
+                'destination'     => $block['destination'],
             ];
         }
         return $result;

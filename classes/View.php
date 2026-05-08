@@ -1793,14 +1793,13 @@ class View extends Base
 				$all_settings = [];
 			}
 
-			$known_system_keys = ['chat_ids', 'group_chat_id', 'thread_ids', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+			$known_system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
 
-			// Extract system settings from JSON (with fallback to old columns for migration)
-			$value_chat_ids = htmlspecialchars($all_settings['chat_ids'] ?? $row['chat_ids'] ?? '');
-			$value_group_chat_id = htmlspecialchars($all_settings['group_chat_id'] ?? $row['group_chat_id'] ?? '');
-			$value_thread_ids = $all_settings['thread_ids'] ?? $row['thread_ids'] ?? '';
-			$value_google_credentials = $all_settings['google_credentials'] ?? $row['google_credentials'] ?? '';
-			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? $row['google_location'] ?? '');
+			// Extract system settings from JSON
+			$value_administrators = htmlspecialchars($all_settings['administrators'] ?? '');
+			$value_destinations = htmlspecialchars($all_settings['destinations'] ?? '');
+			$value_google_credentials = $all_settings['google_credentials'] ?? '';
+			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? '');
 			$value_save_all_steps_to_history = (isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0);
 
 			if (!empty($AllGetBots) && is_array($AllGetBots)) {
@@ -1937,68 +1936,48 @@ class View extends Base
 				false
 			);
 
-			// инпут ЛС chat_ids модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
-			$chat_ids = $this->viewInput(
-				'chat_ids',      	// ID элемента
+			// инпут Администраторы в модальном окне НАСТРОЙКИ сценария (chat_id группы, chat_id ЛС и т.д.) 
+			$administrators  = $this->viewInput(
+				'administrators',      	// ID элемента
 				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)
-				'chat_ids',     	// Название над полем (Label)
-				'Напишите chat_ids ЛС в Telegram, кому постит бот',         // Маленький текст под полем (описание)
+				'Администраторы',     	// Название над полем (Label)
+				'chat_id через запятую. Группы: -100123 или -100123:42 (с thread). Личные чаты: 123456',         // Маленький текст под полем (описание)
 				'',   					// Подсказка внутри поля
 				'',      		// Позиционирование (например, text-center)
 				'',        			// Дополнительные классы для input
 				false,      		// Атрибут disabled (отключено или нет)
-				$value_chat_ids,         			// Значение input
+				$value_administrators,         			// Значение input
 				'text',          		// Тип поля (text, password, email и т.д.)
 				'text-muted',           // Класс для описания (например, text-muted)
 				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
 				'settings_scenario' . $id_scenario,           // Название формы (атрибут form)
-				'chat_ids',    	// Название поля (атрибут name)
+				'administrators',    	// Название поля (атрибут name)
 				100      				// Максимальная длина ввода
 			);
 
-			// инпут группа group_chat_id модальное окно НАСТРОЙКИ (chat_id группы, chat_id ЛС и т.д.) 
-			$group_chat_id = $this->viewInput(
-				'group_chat_id',      	// ID элемента
+			// инпут Группы для уведомлений в модальном окне НАСТРОЙКИ сценария(chat_id группы, chat_id ЛС и т.д.) 
+			$destinations = $this->viewInput(
+				'destinations',      	// ID элемента
 				true,			// row включен
 				12,           			// Сколько колонок Bootstrap будет занимать контейнер
 				0,        				// Сколько колонок пропустить слева (отступ)
 				false,      		// Атрибут required (обязательно к заполнению или нет)
-				'group_chat_id',     	// Название над полем (Label)
-				'Напишите chat_id группы в Telegram, куда постит бот',         // Маленький текст под полем (описание)
+				'Группы для уведомлений',     	// Название над полем (Label)
+				'Назначения по умолчанию для отчётов и уведомлений. Формат: -100123,-100456:42,789012',         // Маленький текст под полем (описание)
 				'',   					// Подсказка внутри поля
 				'',      		// Позиционирование (например, text-center)
 				'',        			// Дополнительные классы для input
 				false,      		// Атрибут disabled (отключено или нет)
-				$value_group_chat_id,         			// Значение input
+				$value_destinations,         			// Значение input
 				'text',          		// Тип поля (text, password, email и т.д.)
 				'text-muted',           // Класс для описания (например, text-muted)
 				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
 				'settings_scenario' . $id_scenario,           // Название формы (атрибут form)
-				'group_chat_id',    	// Название поля (атрибут name)
+				'destinations',    	// Название поля (атрибут name)
 				100      				// Максимальная длина ввода
-			);
-
-			$thread_ids = $this->viewTextarea(
-				'thread_ids',
-				true,  // row
-				12,  // col
-				0,   // offset
-				4,   // rows
-				'settings_scenario' . $id_scenario,  // form
-				'thread_ids',  // name
-				false,  // required
-				'Thread IDs (JSON, опционально)',  // label
-				'', 	// small
-				'Формат: {"analytics": "-100123:42", "schedule": ":42", "default": "-100123"}',  // placeholder
-				'', // position
-				'font-monospace',  // class
-				false,  // disabled
-				'',  // text_class
-				'return',  // view_or_return
-				$value_thread_ids  // value
 			);
 
 			// инпут Google Credentials (JSON)
@@ -2170,7 +2149,7 @@ class View extends Base
 				'success',                // Цвет
 				'settings_scenario.' . $id_scenario,           // ID модалки
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
-				$chat_ids . $group_chat_id . $thread_ids . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $custom_vars_html, // Содержимое
+				$administrators . $destinations . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $custom_vars_html, // Содержимое
 
 				'<form method="POST" action="https://tgbot.tech/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">

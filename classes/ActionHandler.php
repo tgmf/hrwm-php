@@ -765,77 +765,110 @@ class ActionHandler
         return $saved_vars;
     }
 
+    /**
+     * Sends a notification message to one or more destinations.
+     *
+     * Destinations are resolved via ReportingHelper::parseDestinations() and support:
+     * - Plain chat IDs: "-100123456" or "123456" (private chat)
+     * - Chat + thread pairs: "-100123456:42"
+     * - Variables: "{destinations}" or "{destinations}:42"
+     *
+     * Long messages are automatically split into chunks with continuation indicators.
+     *
+     * @param array $params_for_action {
+     *     @type array  $params   {
+     *         @type string|array $destinations  Comma-separated destination string or array.
+     *                                           Supports {variable} substitution.
+     *         @type string       $message_template  Message text. Supports {variable} substitution.
+     *     }
+     *     @type array  $context   Variable context for substitution.
+     *     @type array  $stepData  Current FSM step data for tag resolution.
+     * }
+     * @return bool True on success, false if destinations or context missing.
+     */
     public function notifyAdmins($params_for_action)
     {
-        if (empty($params_for_action['params']['chat_ids']) || !is_array($params_for_action['params']['chat_ids']) || empty($params_for_action['context'])) {
-            log_to_file("[notifyAdmins] EXITING: 'chat_ids' is not a valid array or context is missing.");
+        if (empty($params_for_action['params']['destinations']) || empty($params_for_action['context'])) {
+            log_to_file("[notifyAdmins] EXITING: 'destinations' is missing or context is missing.");
             return false;
         }
 
         $context = $params_for_action['context'];
         $stepData = $params_for_action['stepData'] ?? null;
 
-        // Process all params (chat_ids, message_template, etc.) through VariableManager
+        // Resolve all variables in params (destinations string, message_template, etc.)
         $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
-        $chat_ids_from_params = $processed_params['chat_ids'];
-        $message_to_send = $processed_params['message_template'] ?? '';
-        $message_thread_id = $processed_params['message_thread_id'] ?? null; 
 
-        // РАЗБИЕНИЕ СООБЩЕНИЯ НА ЧАСТИ
-        // Резервируем место для заголовков и индикаторов продолжения
-        $reserved_space = 150; // ~100 символов на заголовок + ~50 на индикатор продолжения
-        $telegram_limit = 4000; // Real limit (with some safety margin from 4096)
+        // destinations may come as array from JSON storage or as comma-separated string
+        $destinations_raw = $processed_params['destinations'];
+        if (is_array($destinations_raw)) {
+            $destinations_raw = implode(',', $destinations_raw);
+        }
+
+        // Parse into [['chat_id' => ..., 'thread_id' => ...], ...] pairs
+        $destinations = ReportingHelper::parseDestinations($destinations_raw);
+
+        if (empty($destinations)) {
+            log_to_file("[notifyAdmins] EXITING: no valid destinations after parsing.");
+            return false;
+        }
+
+        $message_to_send = $processed_params['message_template'] ?? '';
+
+        // Split long messages into chunks to stay within Telegram's 4096 char limit.
+        // Reserve space for chunk headers and continuation indicators.
+        $telegram_limit = 4000;
+        $reserved_space = 150;
         $effective_chunk_size = $telegram_limit - $reserved_space;
+
         if (strlen($message_to_send) <= $telegram_limit) {
             $message_chunks = [$message_to_send];
         } else {
             $message_chunks = $this->splitMessageIntoChunks($message_to_send, $effective_chunk_size);
         }
 
-        // ОБРАБОТКА ПОЛУЧАТЕЛЕЙ И ОТПРАВКА
-        $chat_ids_from_params = $processed_params['chat_ids'];
+        $is_multipart = count($message_chunks) > 1;
 
-        foreach ($chat_ids_from_params as $recipient_entry) {
-            $processed_recipient_id = trim($recipient_entry);
-            
-            if (is_numeric($processed_recipient_id)) {
-                foreach ($message_chunks as $chunk_index => $chunk) {
-                    $chunk_header = "";
-                    $chunk_footer = "";
-                    
-                    // Добавляем заголовок и индикаторы продолжения только для многочастных сообщений
-                    if (count($message_chunks) > 1) {
-                        $chunk_header = "📄 Часть " . ($chunk_index + 1) . "/" . count($message_chunks);
-                        
-                        // Добавляем индикатор начала продолжения (кроме первого чанка)
-                        if ($chunk_index > 0) {
-                            $chunk_header .= "\n<i>⬅️ Продолжение...</i>";
-                        }
-                        
-                        $chunk_header .= "\n\n";
-                        
-                        // Добавляем индикатор продолжения в конец (кроме последнего чанка)
-                        if ($chunk_index < count($message_chunks) - 1) {
-                            $chunk_footer = "\n\n<i>➡️ Продолжение в следующем сообщении...</i>";
-                        }
-                    }
-                    
-                    $final_chunk = $chunk_header . $chunk . $chunk_footer;
+        foreach ($destinations as $dest) {
+            $send_options = ['parse_mode' => 'HTML'];
 
-                    $send_options = ['parse_mode' => 'HTML'];
-                    
-                    if (!empty($message_thread_id) && is_numeric($message_thread_id)) {
-                        $send_options['message_thread_id'] = (int)$message_thread_id;
+            // Attach thread_id if destination includes one (forum supergroups)
+            if (!empty($dest['thread_id'])) {
+                $send_options['message_thread_id'] = (int)$dest['thread_id'];
+            }
+
+            foreach ($message_chunks as $chunk_index => $chunk) {
+                $chunk_header = '';
+                $chunk_footer = '';
+
+                // Add part indicators for multi-chunk messages
+                if ($is_multipart) {
+                    $chunk_header = "📄 Часть " . ($chunk_index + 1) . "/" . count($message_chunks);
+                    if ($chunk_index > 0) {
+                        $chunk_header .= "\n<i>⬅️ Продолжение...</i>";
                     }
-                    $this->objTGbot->sendMessage($this->token, $processed_recipient_id, $final_chunk, null, $send_options);
-                    
-                    // Небольшая пауза между сообщениями, чтобы избежать rate limiting
-                    if (count($message_chunks) > 1 && $chunk_index < count($message_chunks) - 1) {
-                        usleep(500000); // 0.5 секунды
+                    $chunk_header .= "\n\n";
+
+                    if ($chunk_index < count($message_chunks) - 1) {
+                        $chunk_footer = "\n\n<i>➡️ Продолжение в следующем сообщении...</i>";
                     }
+                }
+
+                $this->objTGbot->sendMessage(
+                    $this->token,
+                    $dest['chat_id'],
+                    $chunk_header . $chunk . $chunk_footer,
+                    null,
+                    $send_options
+                );
+
+                // Brief pause between chunks to avoid Telegram rate limiting
+                if ($is_multipart && $chunk_index < count($message_chunks) - 1) {
+                    usleep(500000); // 0.5s
                 }
             }
         }
+
         return true;
     }
 
