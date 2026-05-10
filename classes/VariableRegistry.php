@@ -30,8 +30,8 @@ class VariableRegistry extends Base
             '{username}'   => ['label' => 'Никнейм (@username)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{chat_id}'    => ['label' => 'ID пользователя в Telegram', 'type' => 'number', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
 
-            '{chat_ids}'      => ['label' => 'ID чата для уведомлений (ЛС)', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
-            '{group_chat_id}' => ['label' => 'ID группы для уведомлений', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
+            '{administrators}'      => ['label' => 'ID чатов с правом администратора', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
+            '{destinations}' => ['label' => 'ID групп и чатов для уведомлений', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
 
             // ==========================================================
             // Категория 2: Переменные, генерируемые действиями

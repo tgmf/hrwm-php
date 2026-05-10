@@ -3323,7 +3323,7 @@ function renderActionStack() {
 
                 paramsHtml = `
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">Destinations</label>
+                    <label class="form-label form-label-sm">Кому</label>
                     <input type="text" class="form-control form-control-sm" data-param-name="destinations" value="${destinationsString}">
                     <small class="form-text text-muted">chat_id через запятую. Группы: -100123 или -100123:42 (с thread). Личные чаты: 123456. Поддерживает переменные: {destinations}</small>
                 </div>

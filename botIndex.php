@@ -106,6 +106,8 @@ if (empty($chat_id)) {
     exit('Error: No chat_id found.');
 }
 
+$scenario_settings = $objScenarios->getSettings($id_scenario);
+
 // =========================================================
 // СБРОС ИММУНИТЕТА
 // =========================================================
@@ -135,8 +137,6 @@ $actionHandler = new ActionHandler(
 // =========================================================
 // ADMIN COMMANDS (GROUP ONLY)
 // =========================================================
-
-$scenario_settings = $objScenarios->getSettings($id_scenario);
 $administrators_raw = $scenario_settings['administrators'] ?? '';
 $admin_destinations = ReportingHelper::parseDestinations($administrators_raw);
 
@@ -637,9 +637,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                 if ($lastStepType === 'trigger') {
                 } else {
                     // Check if scenario has save_all_steps_to_history enabled
-                    $sql_scenario_setting = "SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1";
-                    $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], false, true);
-                    $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
+                    if (empty($scenario_settings)) {
+                        $scenario_settings = $objScenarios->getSettings($id_scenario);
+                    }
+                    $save_all_steps_to_history = !empty($scenario_settings['save_all_steps_to_history']) ? 1 : 0;
 
                     // Check if previous step has saveUserAnswer action
                     $actionsOnExit = !empty($lastStepData['actions_json']) ? json_decode($lastStepData['actions_json'], true) : array();
