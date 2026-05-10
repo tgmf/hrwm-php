@@ -367,7 +367,7 @@ logEvent('Debug message', ['data' => $value], 'INFO');
 - name: Schedule name
 - id_scenario: Associated scenario
 - booking_window_days: Advance booking limit
-- reporting_group_id: Telegram group for reports
+- destinations: Telegram group for reports
 ```
 
 **tests** - Quiz definitions

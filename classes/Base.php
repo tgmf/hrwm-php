@@ -72,5 +72,5 @@ abstract class Base
 	public function getObjDatabase(Data $objDatabase)
 	{
 		$this -> objDatabase = $objDatabase;
-	}	
+	}
 }

@@ -37,7 +37,7 @@ $schedule_id = isset($payload['schedule_id']) ? (int)$payload['schedule_id'] : 0
 $schedule_name = isset($payload['schedule_name']) ? trim($payload['schedule_name']) : '';
 $lead_time = isset($payload['booking_lead_time_minutes']) ? (int)$payload['booking_lead_time_minutes'] : 0;
 $window_days = isset($payload['booking_window_days']) ? (int)$payload['booking_window_days'] : 7;
-$reporting_group_id = isset($payload['reporting_group_id']) ? trim($payload['reporting_group_id']) : '';
+$destinations = isset($payload['destinations']) ? trim($payload['destinations']) : '';
 
 // Проверяем обязательные поля
 if (empty($schedule_id) || empty($schedule_name)) {
@@ -54,20 +54,20 @@ try {
             name = :name, 
             booking_lead_time_minutes = :lead_time,
             booking_window_days = :window_days,
-            reporting_group_id = :reporting_group_id
+            destinations = :destinations
         WHERE 
             id = :id AND id_user = :id_user
     ";
     
     // Подготавливаем ID группы для базы данных (null, если пустая строка)
-    $reporting_group_id_to_db = $reporting_group_id !== '' ? $reporting_group_id : null;
+    $destinations_to_db = $destinations !== '' ? $destinations : null;
     
     // Готовим массив параметров для запроса
     $params = [
         ':name' => $schedule_name,
         ':lead_time' => $lead_time,
         ':window_days' => $window_days,
-        ':reporting_group_id' => $reporting_group_id_to_db,
+        ':destinations' => $destinations_to_db,
         ':id' => $schedule_id,
         ':id_user' => $id_user
     ];

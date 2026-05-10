@@ -1000,7 +1000,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_08_28' => [
@@ -1012,7 +1012,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_08_29' => [
@@ -1024,7 +1024,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_08_30' => [
@@ -1036,7 +1036,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_08_31' => [
@@ -1048,7 +1048,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_09_01' => [
@@ -1060,7 +1060,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_09_02' => [
@@ -1072,7 +1072,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'schedules_backup_2025_09_03' => [
@@ -1084,7 +1084,7 @@ $tables = [
         'created_at' => 'timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP',
         'booking_lead_time_minutes' => 'int(11) NOT NULL DEFAULT \'0\' COMMENT \'Запретить бронь менее чем за X минут\'',
         'booking_window_days' => 'int(11) NOT NULL DEFAULT \'90\' COMMENT \'Показывать слоты на Y дней вперед\'',
-        'reporting_group_id' => 'bigint(20) DEFAULT NULL',
+        'destinations' => 'bigint(20) DEFAULT NULL',
     ],
 
     'subscribers' => [

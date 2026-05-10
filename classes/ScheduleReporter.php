@@ -27,7 +27,7 @@ class ScheduleReporter
     {
         try {
             // Get all schedules for this bot via scenario
-            $sql = 'SELECT s.id, s.name, s.reporting_group_id, s.id_scenario
+            $sql = 'SELECT s.id, s.name, s.destinations, s.id_scenario
                     FROM schedules s
                     JOIN scenarios sc ON s.id_scenario = sc.id_scenario
                     WHERE sc.id_bot = :id_bot';
@@ -45,7 +45,7 @@ class ScheduleReporter
 
                 // Resolve destinations: schedule setting takes priority, fall back to scenario settings
                 $settings = $this->objScenarios->getSettings($id_scenario);
-                $destinations = ReportingHelper::parseDestinations($schedule['reporting_group_id'] ?? $settings['destinations'] ?? '');
+                $destinations = ReportingHelper::parseDestinations($schedule['destinations'] ?? $settings['destinations'] ?? '');
 
                 if (empty($destinations)) {
                     logEvent('[ScheduleReporter] No destinations for schedule', ['schedule_id' => $schedule_id]);
@@ -281,14 +281,6 @@ class ScheduleReporter
 
         return $header . "\n\n" . implode("\n", $report_lines);
     }
-
-    // /**
-    //  * Получает расписания по ID группы отчетов
-    //  */
-    // private function getSchedulesByGroupId($group_id) {
-    //     $sql = 'SELECT id, name FROM schedules WHERE reporting_group_id = :group_id';
-    //     return $this->objData->Query($sql, [':group_id' => $group_id], true, true);
-    // }
 
     /**
     * Публикует или обновляет сообщение с отчетом

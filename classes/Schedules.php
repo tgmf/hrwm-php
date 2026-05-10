@@ -5,6 +5,11 @@ Schedules.php
  
 class Schedules extends Base
 {
+
+    private $schedules;
+    private $schedule_bookings; 
+    private $schedule_slots;
+    private $fsmStates;
 	
     public function __construct(array $config)
     {
@@ -12,9 +17,10 @@ class Schedules extends Base
         parent::__construct($config); 
 		
 		// определяем таблицы из конфига 
-		$this->schedules = $this->getFromConfig('tables.schedules'); 
-		$this->schedule_bookings = $this->getFromConfig('tables.schedule_bookings'); 
-		$this->schedule_slots = $this->getFromConfig('tables.schedule_slots');   
+		$this->schedules = $this->getFromConfig('tables.schedules');
+		$this->schedule_bookings = $this->getFromConfig('tables.schedule_bookings');
+		$this->schedule_slots = $this->getFromConfig('tables.schedule_slots');
+        $this->fsmStates = $this->getFromConfig('tables.fsm_states'); 
 		 
     } 
 	
@@ -62,7 +68,7 @@ class Schedules extends Base
          
 		$this->objDatabase->Query($query, $params, 0, 0);
 	}
-    // >>> НАЧАЛО НОВОГО МЕТОДА <<<
+
     /**
      * Получает все расписания, привязанные к конкретному сценарию.
      * Используется в конструкторе сценариев для построения списка выбора.
@@ -92,45 +98,49 @@ class Schedules extends Base
         
         return $this->objDatabase->Query($query, $params, 1, 1);
     }
-    // >>> КОНЕЦ НОВОГО МЕТОДА <<<
-	
-	
-	
 
-// Нам нужны ВСЕ расписания этого пользователя, чтобы он мог выбрать любое в роутере.
-public function getSchedulesForUser($id_user)
-{
-     if (empty($id_user)) {
-            return [];
-     }
 
-        $query = "
-            SELECT
-                id,
-                name
-            FROM
-                {$this->schedules}
-            WHERE
-                id_user = :id_user
-            ORDER BY
-                id ASC
-        ";
+    public function getSchedulesForUser($id_user)
+    {
+        if (empty($id_user)) {
+                return [];
+        }
 
-    $params = [':id_user' => (int)$id_user];
-        
-    return $this->objDatabase->Query($query, $params, 1, 1);
-}
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
+            $query = "
+                SELECT
+                    id,
+                    name
+                FROM
+                    {$this->schedules}
+                WHERE
+                    id_user = :id_user
+                ORDER BY
+                    id ASC
+            ";
+
+        $params = [':id_user' => (int)$id_user];
+            
+        return $this->objDatabase->Query($query, $params, 1, 1);
+    }
+
+    /**
+     * Syncs destinations field from scenario block params_json to schedules table.
+     * Called on scenario publish and bot link/unlink.
+     * Reads $.destinations from params_json of schedule module blocks
+     * and writes it to schedules.destinations.
+     *
+     * @param int $id_scenario
+     */
+    public function syncDestinations(int $id_scenario): void
+    {
+        $this->objDatabase->Query(
+            'UPDATE ' . $this->schedules . ' s
+            JOIN ' . $this->fsmStates . ' fs ON fs.next_module_id = s.id
+            SET s.destinations = NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\')
+            WHERE fs.id_scenario = :id_scenario
+            AND fs.module_key = :module_key',
+            [':id_scenario' => $id_scenario, ':module_key' => 'schedule'],
+            false, false
+        );
+    }
 }

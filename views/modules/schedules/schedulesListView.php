@@ -62,7 +62,7 @@
                                                 data-schedule-name="<?php echo htmlspecialchars($schedule['name']); ?>"
                                                 data-lead-time="<?php echo htmlspecialchars($schedule['booking_lead_time_minutes']); ?>"
                                                 data-window-days="<?php echo htmlspecialchars($schedule['booking_window_days']); ?>"
-                                                data-reporting-group-id="<?php echo htmlspecialchars($schedule['reporting_group_id']); ?>"
+                                                data-destinations="<?php echo htmlspecialchars($schedule['destinations']); ?>"
                                                 title="Настройки расписания">
                                             <i class="fa-solid fa-gear"></i>
                                         </button>
@@ -106,9 +106,11 @@
             </div>
             <hr>
             <div class="mb-3">
-                <label for="modal_reporting_group_id" class="form-label">ID группы для авто-отчетов</label>
-                <input type="text" class="form-control" id="modal_reporting_group_id" name="reporting_group_id" placeholder="Например: -100123456789 или -100123456789:42,-100987654321">
-                <div class="form-text">Один или несколько получателей через запятую. Формат: chat_id или chat_id:thread_id. Если пусто — используются настройки сценария.</div>
+                <label for="modal_destinations" class="form-label">ID групп для авто-отчетов</label>
+                <input type="text" class="form-control" id="modal_destinations" name="destinations" 
+                    placeholder="Например: -100123456789 или -100123456789:42,-100987654321"
+                    readonly>
+                <div class="form-text">Настраивается в сайдбаре блока расписания в редакторе сценария.</div>
             </div>
         </form>
       </div>
@@ -157,7 +159,7 @@ document.addEventListener('DOMContentLoaded', function() {
             modalForm.querySelector('#modal_schedule_name').value = button.dataset.scheduleName;
             modalForm.querySelector('#modal_lead_time').value = button.dataset.leadTime;
             modalForm.querySelector('#modal_window_days').value = button.dataset.windowDays;
-            modalForm.querySelector('#modal_reporting_group_id').value = button.dataset.reportingGroupId;
+            modalForm.querySelector('#modal_destinations').value = button.dataset.destinations;
         });
 
         document.getElementById('saveSettingsBtn').addEventListener('click', function() {
@@ -186,7 +188,6 @@ document.addEventListener('DOMContentLoaded', function() {
                             settingsBtn.dataset.scheduleName = payload.schedule_name;
                             settingsBtn.dataset.leadTime = payload.booking_lead_time_minutes;
                             settingsBtn.dataset.windowDays = payload.booking_window_days;
-                            settingsBtn.dataset.reportingGroupId = payload.reporting_group_id;
                         }
                     }
                     settingsModal.hide();

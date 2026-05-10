@@ -188,7 +188,7 @@ class AnalyticsModule extends Base
             'INSERT INTO ' . $this->tableAnalyticsBlocksIndex . '
                 (id_bot, id_scenario, state_key, id_template, destination)
             SELECT sc.id_bot, fs.id_scenario, fs.state_key, fs.next_module_id,
-                    JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.thread_id\'))
+                    JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\'))
             FROM ' . $this->tableFsmStates . ' fs
             JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = fs.id_scenario
             WHERE fs.id_scenario = :id_scenario

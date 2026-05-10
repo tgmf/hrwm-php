@@ -4125,19 +4125,112 @@ function renderSidebarModuleEditor(blockData) {
         }
     }
     populateInstances(blockData.moduleType);
+
     typeSelect.onchange = function() {
         const newType = this.value;
         blockData.moduleType = newType;
         blockData.moduleId = Object.keys(availableModules[newType].items)[0];
+        blockData.params = {};
         populateInstances(newType);
         updateModuleBlockVisuals(blockEl, blockData);
+        renderModuleParams(blockData);
         saveAllBlocks();
     };
     instanceSelect.onchange = function() {
         blockData.moduleId = this.value;
         updateModuleBlockVisuals(blockEl, blockData);
+        renderModuleParams(blockData);
         saveAllBlocks();
     };
+
+    renderModuleParams(blockData);
+}
+
+/**
+ * Renders module-specific params section in the sidebar.
+ * Currently supports: analytics, schedule.
+ * Called on sidebar open and whenever moduleType or moduleId changes.
+ *
+ * @param {Object} blockData - The block data object from the blocks array.
+ */
+function renderModuleParams(blockData) {
+    const paramsSection = document.getElementById('moduleParamsSection');
+    paramsSection.innerHTML = '';
+
+    // Only analytics and schedule modules have configurable params
+    if (blockData.moduleType !== 'analytics' && blockData.moduleType !== 'schedule') return;
+
+    if (!blockData.params) blockData.params = {};
+
+    // --- Shared: destination override ---
+    // Both analytics and schedule support a per-block destination override.
+    // If empty, falls back to scenario settings destinations.
+    paramsSection.innerHTML = `
+        <hr>
+        <div class="mb-3">
+            <label class="form-label">Назначение (переопределить)</label>
+            <input type="text" class="form-control" id="moduleDestination"
+                value="${blockData.params.destinations || ''}"
+                placeholder="-100123456 или -100123456:42">
+            <small class="form-text text-muted">Один или несколько получателей через запятую. Формат: chat_id или chat_id:thread_id. Если пусто — используются настройки сценария.</small>
+        </div>`;
+
+    document.getElementById('moduleDestination').addEventListener('input', function() {
+        blockData.params.destinations = this.value.trim();
+        saveAllBlocks();
+    });
+
+    // Schedule has no additional params beyond destination
+    if (blockData.moduleType !== 'analytics') return;
+
+    // --- Analytics only: inline template (shown only when no template selected) ---
+    // When moduleId is '0' (Не выбран), user can enter template text directly
+    // instead of linking to a saved template.
+    const noTemplate = !blockData.moduleId || blockData.moduleId == '0';
+
+    if (noTemplate) {
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="mb-2">
+                <label class="form-label">Вставить переменную</label>
+                <div class="input-group input-group-sm">
+                    <select class="form-select" id="analyticsVarSelect">
+                        <option value="">Выбрать переменную...</option>
+                    </select>
+                    <button class="btn btn-outline-secondary" type="button" id="analyticsInsertVarBtn">Вставить</button>
+                </div>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Текст шаблона <span class="text-danger">*</span></label>
+                <textarea class="form-control font-monospace" id="analyticsTemplateText" rows="6"
+                    placeholder="{default:agg.funnel.started}">${blockData.params.template_text || ''}</textarea>
+            </div>`);
+
+        // Populate agg var dropdown from registered aggregated variables
+        const varSelect = document.getElementById('analyticsVarSelect');
+        for (const [key, data] of Object.entries(aggVariables)) {
+            const opt = document.createElement('option');
+            opt.value = key;
+            opt.textContent = key + ' — ' + data.label;
+            varSelect.appendChild(opt);
+        }
+
+        // Register textarea as last focused field so the global insert button works
+        const templateTextarea = document.getElementById('analyticsTemplateText');
+        templateTextarea.addEventListener('focusin', function() {
+            lastFocusedTextField = this;
+        });
+        templateTextarea.addEventListener('input', function() {
+            blockData.params.template_text = this.value;
+            saveAllBlocks();
+        });
+
+        document.getElementById('analyticsInsertVarBtn').addEventListener('click', function() {
+            insertVariableIntoText('analyticsVarSelect');
+        });
+    } else {
+        // Template selected — clear any previously stored inline text
+        blockData.params.template_text = '';
+    }
 }
 
 function updateModuleBlockVisuals(blockEl, blockData) {

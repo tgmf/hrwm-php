@@ -19,9 +19,9 @@ try {
             s.name, 
             s.created_at,
             s.id_scenario,
-            s.booking_lead_time_minutes, -- <-- Просим это поле
+            s.booking_lead_time_minutes,
             s.booking_window_days, 
-    s.reporting_group_id -- <<<< ВОТ САМАЯ ВАЖНАЯ СТРОКА
+            s.destinations
         FROM 
             schedules s
         WHERE 
