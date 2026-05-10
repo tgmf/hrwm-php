@@ -79,7 +79,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     position: fixed;
     top: 20px;         /* ⬆️ Переносим вверх */
     right: 20px;       /* ➡️ Оставляем справа */
-    z-index: 100;
+    z-index: 1090;
     background: none;  /* ❌ Убираем фон */
     padding: 0;        /* ❌ Убираем отступы */
     border-radius: 0;

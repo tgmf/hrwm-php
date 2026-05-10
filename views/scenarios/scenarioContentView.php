@@ -180,6 +180,7 @@ echo '
                 <label for="selectModuleInstance" class="form-label">Выбрать модуль</label>
                 <select class="form-select" id="selectModuleInstance"></select>
             </div>
+            <div id="moduleParamsSection"></div>
         </div>
         
         <!-- Группа для редактирования РОУТЕРА (JS вставит сюда #routerEditorGroup) -->
