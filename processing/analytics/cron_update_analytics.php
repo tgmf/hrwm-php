@@ -65,4 +65,18 @@ try {
     analytics_cron_log('[CRON Analytics] КРИТИЧЕСКАЯ ОШИБКА: ' . $e->getMessage());
 }
 
+// Clean up stale bot_pinned_messages — entries older than 2 months that are not linked to any existing analytics block
+$objData->Query(
+    'DELETE FROM bot_pinned_messages
+    WHERE last_updated < DATE_SUB(NOW(), INTERVAL 2 MONTH)
+    AND message_type LIKE \'analytics_%\'
+    AND NOT EXISTS (
+        SELECT 1 FROM analytics_blocks_index idx
+        WHERE CONCAT(\'analytics_\', idx.id_template, \'_\', idx.id_scenario) = bot_pinned_messages.message_type
+           OR CONCAT(\'analytics_anon_\', idx.state_key) = bot_pinned_messages.message_type
+    )',
+    [], false, false
+);
+analytics_cron_log('[CRON Analytics] Stale bot_pinned_messages cleaned up');
+
 analytics_cron_log('--- [CRON Analytics END] Обновление аналитики завершено ---');

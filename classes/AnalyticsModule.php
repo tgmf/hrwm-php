@@ -15,6 +15,9 @@ class AnalyticsModule extends Base
     // Consider a DI container or at minimum rename to 'setObj*' and wire in requireClasses.php.
     private $objAnalytics = null;
 
+    /**
+     * @param array $config Shared application config array passed down from the entry point.
+     */
     public function __construct(array $config)
     {
         parent::__construct($config);
@@ -24,6 +27,11 @@ class AnalyticsModule extends Base
         $this->tableAnalyticsBlocksIndex = $this->getFromConfig('tables.analytics_blocks_index');
     }
 
+    /**
+     * Injects the Analytics data-layer dependency.
+     *
+     * @param Analytics $objAnalytics
+     */
     public function setObjAnalytics(Analytics $objAnalytics): void
     {
         $this->objAnalytics = $objAnalytics;
@@ -33,6 +41,12 @@ class AnalyticsModule extends Base
     // VARIABLE REGISTRY — merged into VariableRegistry by scenario controller
     // ------------------------------------------------------------------
 
+    /**
+     * Returns the full map of aggregated variable tokens recognised by this module.
+     * Merged into the global VariableRegistry by the scenario controller on boot.
+     *
+     * @return array<string, array{label: string, type: string, source: string, count: int, group: string}>
+     */
     public static function getRegisteredAggVars(): array
     {
         return [
@@ -87,6 +101,12 @@ class AnalyticsModule extends Base
     // TEMPLATE CRUD
     // ------------------------------------------------------------------
 
+    /**
+     * Fetches a single analytics template row by its primary key.
+     *
+     * @param  int        $id Template ID.
+     * @return array|null     Associative row, or null when not found.
+     */
     public function getTemplate(int $id): ?array
     {
         $sql = 'SELECT * FROM ' . $this->tableAnalyticsTemplates . ' WHERE id = :id LIMIT 1';
@@ -94,6 +114,13 @@ class AnalyticsModule extends Base
         return $result ?: null;
     }
 
+    /**
+     * Returns all templates visible to the given user: their own templates
+     * plus global (id_user IS NULL) templates, ordered globals-first then by name.
+     *
+     * @param  int   $id_user
+     * @return array List of associative template rows.
+     */
     public function getTemplatesForUser(int $id_user): array
     {
         $sql = 'SELECT * FROM ' . $this->tableAnalyticsTemplates . '
@@ -102,6 +129,18 @@ class AnalyticsModule extends Base
         return $this->objDatabase->Query($sql, [':id_user' => $id_user], true, true) ?: [];
     }
 
+    /**
+     * Inserts a new template or updates an existing one.
+     * When $id > 0 an UPDATE is issued (ownership is enforced — only the owner may update).
+     * When $id == 0 an INSERT is issued and the new row's ID is returned.
+     *
+     * @param  int    $id_user
+     * @param  string $name
+     * @param  string $template_text  Raw template body (may contain {variables}).
+     * @param  string $description
+     * @param  int    $id             Existing template ID for update; 0 to create.
+     * @return int                    Saved template ID.
+     */
     public function saveTemplate(int $id_user, string $name, string $template_text, string $description = '', int $id = 0): int
     {
         if ($id) {
@@ -122,6 +161,13 @@ class AnalyticsModule extends Base
         return (int)$this->objDatabase->getPDO()->lastInsertId();
     }
 
+    /**
+     * Deletes a user-owned template. Global templates (id_user IS NULL) are protected.
+     *
+     * @param  int  $id      Template ID to delete.
+     * @param  int  $id_user Must match the template owner.
+     * @return bool          True when a row was actually deleted.
+     */
     public function deleteTemplate(int $id, int $id_user): bool
     {
         $sql = 'DELETE FROM ' . $this->tableAnalyticsTemplates . '
@@ -129,6 +175,14 @@ class AnalyticsModule extends Base
         return (bool)$this->objDatabase->Query($sql, [':id' => $id, ':id_user' => $id_user], false, false);
     }
 
+    /**
+     * Creates a personal copy of any template (own or global) for the given user.
+     * The copy name gets a ' (копия)' suffix.
+     *
+     * @param  int $id      Source template ID.
+     * @param  int $id_user Owner of the new clone.
+     * @return int          New template ID, or 0 when the source was not found.
+     */
     public function cloneTemplate(int $id, int $id_user): int
     {
         $tpl = $this->getTemplate($id);
@@ -143,11 +197,14 @@ class AnalyticsModule extends Base
     /**
      * Returns all analytics blocks for a bot with resolved template text.
      * Reads from analytics_blocks_index joined with analytics_templates.
-     * Each entry: state_key, id_scenario, id_template, template_text, destination.
+     * Blocks without a template_text are silently skipped.
+     *
+     * @param  int   $id_bot
+     * @return array List of entries with keys: state_key, id_scenario, id_template, template_text, destinations.
      */
     public function getAnalyticsBlocksForBot(int $id_bot): array
     {
-        $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_template, idx.destination,
+        $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_template, idx.destinations,
                     tpl.template_text
                 FROM ' . $this->tableAnalyticsBlocksIndex . ' idx
                 LEFT JOIN ' . $this->tableAnalyticsTemplates . ' tpl ON tpl.id = idx.id_template
@@ -166,7 +223,7 @@ class AnalyticsModule extends Base
                 'id_scenario'   => (int)$block['id_scenario'],
                 'id_template'   => $block['id_template'] ? (int)$block['id_template'] : null,
                 'template_text' => $block['template_text'],
-                'destination'     => $block['destination'],
+                'destinations'     => $block['destinations'],
             ];
         }
         return $result;
@@ -176,6 +233,13 @@ class AnalyticsModule extends Base
     // ANALYTICS BLOCKS INDEX — maintained on publish / bot connect-disconnect
     // ------------------------------------------------------------------
 
+    /**
+     * Rebuilds the analytics_blocks_index for a single scenario.
+     * Deletes existing rows for the scenario, then re-inserts from FSM states
+     * where module_key = 'analytics' and the scenario is attached to a real bot.
+     *
+     * @param int $id_scenario
+     */
     public function rebuildIndexForScenario(int $id_scenario): void
     {
         $this->objDatabase->Query(
@@ -186,9 +250,9 @@ class AnalyticsModule extends Base
 
         $this->objDatabase->Query(
             'INSERT INTO ' . $this->tableAnalyticsBlocksIndex . '
-                (id_bot, id_scenario, state_key, id_template, destination)
+                (id_bot, id_scenario, state_key, id_template, destinations)
             SELECT sc.id_bot, fs.id_scenario, fs.state_key, fs.next_module_id,
-                    JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\'))
+                    NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\'), \'\')
             FROM ' . $this->tableFsmStates . ' fs
             JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = fs.id_scenario
             WHERE fs.id_scenario = :id_scenario
@@ -200,6 +264,12 @@ class AnalyticsModule extends Base
         );
     }
 
+    /**
+     * Returns a list of distinct bot IDs that have at least one analytics block in the index.
+     * Used by the reporting cron to know which bots to process.
+     *
+     * @return int[] List of id_bot values.
+     */
     public function getBotsWithAnalyticsBlocks(): array
     {
         $rows = $this->objDatabase->Query(

@@ -45,7 +45,7 @@ class ScheduleReporter
 
                 // Resolve destinations: schedule setting takes priority, fall back to scenario settings
                 $settings = $this->objScenarios->getSettings($id_scenario);
-                $destinations = ReportingHelper::parseDestinations($schedule['destinations'] ?? $settings['destinations'] ?? '');
+                $destinations = ReportingHelper::parseDestinations($schedule['destinations'] ?: $settings['destinations'] ?? '', $settings);
 
                 if (empty($destinations)) {
                     logEvent('[ScheduleReporter] No destinations for schedule', ['schedule_id' => $schedule_id]);
@@ -279,7 +279,36 @@ class ScheduleReporter
             $report_lines[] = $line;
         }
 
-        return $header . "\n\n" . implode("\n", $report_lines);
+        // Fit as many complete days as possible within Telegram's 4096 char limit.
+        // Never cut mid-day — if a day block doesn't fit, stop before it.
+        $limit = 4000;
+        $output = $header . "\n\n";
+        $current_day_lines = [];
+
+        foreach ($report_lines as $line) {
+            $is_day_header = (strpos($line, '🗓') !== false);
+
+            if ($is_day_header && !empty($current_day_lines)) {
+                $day_block = implode("\n", $current_day_lines) . "\n";
+                if (strlen($output . $day_block) > $limit) {
+                    break;
+                }
+                $output .= $day_block;
+                $current_day_lines = [];
+            }
+
+            $current_day_lines[] = $line;
+        }
+
+        // Append final day if it fits
+        if (!empty($current_day_lines)) {
+            $day_block = implode("\n", $current_day_lines);
+            if (strlen($output . $day_block) <= $limit) {
+                $output .= $day_block;
+            }
+        }
+
+        return $output;
     }
 
     /**
@@ -308,7 +337,7 @@ class ScheduleReporter
             $options['message_thread_id'] = (int)$thread_id;
         }
 
-        if ($message_id_to_edit) {      
+        if ($message_id_to_edit) {    
             // ✅ Update existing message with HTML formatting
             $update_result = $this->objTGbot->editMessageText(
                 $bot_token, 
@@ -318,6 +347,8 @@ class ScheduleReporter
                 null, 
                 $options
             );
+
+
             
             // Check if update failed because message was deleted
             if (isset($update_result['ok']) && $update_result['ok'] === false) {
@@ -336,7 +367,12 @@ class ScheduleReporter
                     return;
                 }
             } else {
-                // Update was successful, return
+                // Update was successful, update last_updated timestamp
+                $this->objData->Query(
+                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ?',
+                    [$group_chat_id, $message_type],
+                    false, false
+                );
                 return;
             }
         }
@@ -367,5 +403,20 @@ class ScheduleReporter
                 logEvent("[ScheduleReporter] ERROR: Failed to send new message", ['response' => $response], 'ERROR');
             }
         }
+    }
+
+    private function splitIntoChunks(string $text, int $limit = 3900): array
+    {
+        if (strlen($text) <= $limit) return [$text];
+
+        $chunks = [];
+        while (strlen($text) > $limit) {
+            $pos = strrpos(substr($text, 0, $limit), "\n");
+            $pos = ($pos !== false && $pos > $limit * 0.7) ? $pos : $limit;
+            $chunks[] = substr($text, 0, $pos);
+            $text = ltrim(substr($text, $pos), "\n");
+        }
+        if ($text !== '') $chunks[] = $text;
+        return $chunks;
     }
 }

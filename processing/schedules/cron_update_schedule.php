@@ -3,32 +3,28 @@
 // Этот файл запускается по расписанию (крон)
 
 // Set execution limits to prevent timeout
-set_time_limit(300); // 5 minutes max
-ini_set('memory_limit', '256M'); // Increase memory limit
+ini_set('display_errors', 1);
+error_reporting(E_ALL);
 
 $config = require(__DIR__ . '/../../config.php');
-// Подключаем все необходимое
 require_once __DIR__ . '/../../classes/requireClasses.php';
 require_once __DIR__ . '/../../classes/ScheduleReporter.php';
 
 // Определяем путь к файлу лога
 $log_file_path = __DIR__ . '/cron_log.txt';
+rotateLogIfNeeded($log_file_path, 1, 10);
 
 // Redirect error_log to our cron log file
 ini_set('error_log', $log_file_path);
 
 // Функция для логирования с автоматической ротацией
-function cron_log($message) {
+function schedule_cron_log($message) {
     global $log_file_path;
-    
-    // Проверяем и выполняем ротацию логов при необходимости (1MB, 10 файлов)
-    rotateLogIfNeeded($log_file_path, 1, 10);
-    
     // Записываем лог
     file_put_contents($log_file_path, date('Y-m-d H:i:s') . " | " . $message . "\n", FILE_APPEND);
 }
 
-cron_log("--- [CRON START] Запуск автоматического обновления отчетов ---");
+schedule_cron_log("--- [CRON START] Запуск автоматического обновления отчетов ---");
 
 // Инициализируем объекты, которые нам понадобятся
 $objBots->getObjDatabase($objData);
@@ -45,11 +41,11 @@ try {
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 
     if (empty($report_tasks)) {
-        cron_log("Активных задач на обновление не найдено. Завершение работы.");
+        schedule_cron_log("Активных задач на обновление не найдено. Завершение работы.");
         exit;
     }
 
-    cron_log("Найдено уникальных ботов для обновления: " . count($report_tasks));
+    schedule_cron_log("Найдено уникальных ботов для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего отчетника ОДИН РАЗ
     $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot, $objScenarios);
@@ -64,17 +60,31 @@ try {
         $token = $objBots->getTokenByIdBot($id_bot, 0); // 0 = только активные боты
 
         if (empty($token)) {
-            cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи.");
+            schedule_cron_log("ОШИБКА: Не найден токен для id_bot = {$id_bot}. Пропуск задачи.");
             continue;
         }
 
-        cron_log("Обработка бота {$id_bot}");
+        schedule_cron_log("Обработка бота {$id_bot}");
         $reporter->generateReportForGroup($token, $id_bot, 'week');
         sleep(1);
     }
 
 } catch (Exception $e) {
-    cron_log("КРИТИЧЕСКАЯ ОШИБКА: " . $e->getMessage());
+    schedule_cron_log("КРИТИЧЕСКАЯ ОШИБКА: " . $e->getMessage());
 }
 
-cron_log("--- [CRON END] Обновление отчетов завершено ---");
+// Clean up stale bot_pinned_messages — entries older than 2 months
+// with no corresponding active schedule block
+$objData->Query(
+    'DELETE FROM bot_pinned_messages
+    WHERE last_updated < DATE_SUB(NOW(), INTERVAL 2 MONTH)
+    AND message_type LIKE \'schedule_report_%\'
+    AND NOT EXISTS (
+        SELECT 1 FROM schedules s
+        WHERE CONCAT(\'schedule_report_\', s.id) = bot_pinned_messages.message_type
+    )',
+    [], false, false
+);
+schedule_cron_log('Stale bot_pinned_messages cleaned up');
+
+schedule_cron_log("--- [CRON END] Обновление отчетов завершено ---");

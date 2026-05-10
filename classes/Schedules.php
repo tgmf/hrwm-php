@@ -133,10 +133,13 @@ class Schedules extends Base
      */
     public function syncDestinations(int $id_scenario): void
     {
+        // JOIN on next_module_id = s.id links the fsm block to its schedule row.
+        // Double NULLIF normalises both JSON null ('null') and empty string ('')
+        // to SQL NULL — ensures ?: fallback in ScheduleReporter works correctly.
         $this->objDatabase->Query(
             'UPDATE ' . $this->schedules . ' s
             JOIN ' . $this->fsmStates . ' fs ON fs.next_module_id = s.id
-            SET s.destinations = NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\')
+            SET s.destinations = NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\'), \'\')
             WHERE fs.id_scenario = :id_scenario
             AND fs.module_key = :module_key',
             [':id_scenario' => $id_scenario, ':module_key' => 'schedule'],

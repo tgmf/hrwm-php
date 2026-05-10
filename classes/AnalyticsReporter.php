@@ -52,7 +52,7 @@ class AnalyticsReporter
             try {
                 $id_scenario  = $block['id_scenario'];
                 $settings = $this->objScenarios->getSettings($id_scenario);
-                $destinations = ReportingHelper::parseDestinations($block['destination'] ?? $settings['destinations'] ?? '');
+                $destinations = ReportingHelper::parseDestinations($block['destinations'] ?: $settings['destinations'] ?? '', $settings);
 
                 if (empty($destinations)) {
                     logEvent('[AnalyticsReporter] No destinations resolved', [
@@ -120,10 +120,7 @@ class AnalyticsReporter
         );
         $message_id = is_array($result) && isset($result['message_id']) ? $result['message_id'] : null;
 
-        logEvent('[AnalyticsReporter] postOrUpdateMessage start', ['id_bot' => $id_bot, 'group_chat_id' => $group_chat_id, 'message_type' => $message_type, 'existing_message_id' => $message_id], 'INFO');
-
         if ($message_id) {
-            logEvent('[AnalyticsReporter] Claiming rate slot for edit', ['id_bot' => $id_bot], 'INFO');
             if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
                 logEvent('[AnalyticsReporter] Rate limit deadline exceeded, skipping edit', [
                     'id_bot'       => $id_bot,
@@ -133,13 +130,12 @@ class AnalyticsReporter
             }
             $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
-            logEvent('[AnalyticsReporter] Calling editMessageText', ['id_bot' => $id_bot, 'message_id' => $message_id], 'INFO');
             $update = $this->objTGbot->editMessageText($bot_token, $group_chat_id, $message_id, $text, null, $options);
-            logEvent('[AnalyticsReporter] editMessageText response', ['id_bot' => $id_bot, 'response' => $update], 'INFO');
 
             if (isset($update['ok']) && $update['ok'] === false) {
                 $desc = $update['description'] ?? '';
                 if (strpos($desc, 'message to edit not found') !== false || strpos($desc, 'message not found') !== false) {
+                    // Message was deleted in Telegram, clean up DB record and proceed to send a new message
                     $this->objData->Query(
                         'DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?',
                         [$group_chat_id, $message_type],
@@ -148,6 +144,7 @@ class AnalyticsReporter
                     );
                     $message_id = null;
                 } else {
+                    // Some other error occurred, log and skip
                     logEvent('[AnalyticsReporter] editMessageText failed', [
                         'id_bot'      => $id_bot,
                         'description' => $desc,
@@ -155,12 +152,17 @@ class AnalyticsReporter
                     return;
                 }
             } else {
+                // Update was successful, update last_updated timestamp
+                $this->objData->Query(
+                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ?',
+                    [$group_chat_id, $message_type],
+                    false, false
+                );
                 return;
             }
         }
 
         // Send new message
-        logEvent('[AnalyticsReporter] Claiming rate slot for send', ['id_bot' => $id_bot], 'INFO');
         if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
             logEvent('[AnalyticsReporter] Rate limit deadline exceeded, skipping send', [
                 'id_bot'       => $id_bot,
@@ -170,9 +172,7 @@ class AnalyticsReporter
         }
         $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
-        logEvent('[AnalyticsReporter] Calling sendMessage', ['id_bot' => $id_bot, 'group_chat_id' => $group_chat_id], 'INFO');
         $response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
-        logEvent('[AnalyticsReporter] sendMessage response', ['id_bot' => $id_bot, 'response' => $response], 'INFO');
 
         if (isset($response['ok']) && $response['ok'] === true) {
             $this->objData->Query(
@@ -181,7 +181,6 @@ class AnalyticsReporter
                 false,
                 false
             );
-            logEvent('[AnalyticsReporter] Message saved to bot_pinned_messages', ['id_bot' => $id_bot, 'new_message_id' => $response['result']['message_id']], 'INFO');
         } else {
             logEvent('[AnalyticsReporter] sendMessage failed', [
                 'id_bot'   => $id_bot,
