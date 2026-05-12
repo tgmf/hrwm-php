@@ -110,7 +110,7 @@
                 </div>
                 <div class="mb-3">
                     <label for="modal_template_description" class="form-label">Описание <span class="text-muted fw-normal">(необязательно)</span></label>
-                    <textarea class="form-control" id="modal_template_description" rows="3"
+                    <textarea class="form-control" id="modal_template_description" rows="2"
                             placeholder="Комментарий для администратора..."></textarea>
                 </div>
                 <div class="mb-3">
@@ -125,11 +125,57 @@
                 <div class="mb-3">
                     <label for="modal_template_text" class="form-label">Текст шаблона <span class="text-danger">*</span></label>
                     <small class="form-text text-muted d-block mb-1">
-                        Используйте <code>{tag:agg.funnel.started}</code> для агрегированных метрик
+                        Используйте <code>{tag:agg.avg.total_score}</code> для агрегированных метрик
                         и <code>{tag:var_name}</code> для обычных переменных сценария.
                     </small>
                     <textarea class="form-control font-monospace" id="modal_template_text" rows="8"
-                              placeholder="📊 Воронка&#10;&#10;Старт: {agg.funnel.started}&#10;Анкета: {agg.funnel.applied}"></textarea>
+                              placeholder="📊 Воронка&#10;&#10;Старт: {agg.count.subscribers}&#10;Анкета: {agg.count.attempt_count}"></textarea>
+
+                    <!-- Variable reference accordion -->
+                    <div class="accordion accordion-flush mt-2" id="templateHelpAccordion">
+                        <div class="accordion-item border rounded">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed py-2 small" type="button"
+                                        data-bs-toggle="collapse" data-bs-target="#templateHelpBody">
+                                    📖 Справка по переменным
+                                </button>
+                            </h2>
+                            <div id="templateHelpBody" class="accordion-collapse collapse">
+                                <div class="accordion-body pt-2 pb-3 small">
+
+                                    <p class="text-muted mb-2">Синтаксис: <code>{tag:agg.func.var_name}</code> — агрегация по всем пользователям бота в рамках тега.</p>
+                                    <p class="text-muted mb-3">Так же доступны переменные из настроек сценария.</p>
+
+                                    <strong class="d-block mb-1">Встроенные переменные</strong>
+                                    <table class="table table-sm table-bordered mb-3">
+                                        <tbody>
+                                            <tr><td><code>{default:agg.funnel.started}</code></td><td>Всего запустили бота</td></tr>
+                                            <tr><td><code>{default:agg.funnel.applied}</code></td><td>Начали анкету</td></tr>
+                                            <tr><td><code>{default:agg.funnel.dropped}</code></td><td>Отсеяны</td></tr>
+                                            <tr><td><code>{default:agg.funnel.booked}</code></td><td>Записались</td></tr>
+                                            <tr><td><code>{default:agg.funnel.cancelled}</code></td><td>Отменили</td></tr>
+                                            <tr><td><code>{default:agg.funnel.stuck}</code></td><td>Прошли анкету, нет записи</td></tr>
+                                        </tbody>
+                                    </table>
+
+                                    <strong class="d-block mb-1">Динамические функции</strong>
+                                    <table class="table table-sm table-bordered mb-2">
+                                        <thead class="table-light">
+                                            <tr><th>Функция</th><th>Пример</th><th>Описание</th></tr>
+                                        </thead>
+                                        <tbody class="small">
+                                            <tr><td><code>agg.count</code></td><td><code>{agg.count.application_passed}</code></td><td>Кол-во пользователей, у которых переменная задана и не false/0</td></tr>
+                                            <tr><td><code>agg.avg</code></td><td><code>{agg.avg.total_score}</code></td><td>Среднее значение (1 знак после запятой)</td></tr>
+                                            <tr><td><code>agg.sum</code></td><td><code>{promo:agg.sum.bonus_points}</code></td><td>Сумма значений</td></tr>
+                                            <tr><td><code>agg.min</code></td><td><code>{quiz2:agg.min.total_score}</code></td><td>Минимальное значение</td></tr>
+                                            <tr><td><code>agg.max</code></td><td><code>{quiz2:agg.max.total_score}</code></td><td>Максимальное значение</td></tr>
+                                        </tbody>
+                                    </table>
+                                    <p class="text-muted mb-0">Тег скоупит на конкретный сценарий. Пример: <code>{interview:agg.avg.total_score}</code></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
             <div class="modal-footer">

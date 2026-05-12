@@ -56,8 +56,7 @@ class AnalyticsModule extends Base
             '{agg.funnel.booked}'    => ['label' => 'Воронка: записались хотя бы раз',   'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.cancelled}' => ['label' => 'Воронка: отменили и не вернулись',  'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.stuck}'     => ['label' => 'Воронка: нет активной записи',      'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
-            '{agg.score.avg}'        => ['label' => 'Средний балл (валидные попытки)',    'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
-            '{agg.score.ai_avg}'     => ['label' => 'Средний AI-балл',                   'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
+            '{agg.func.var_name}'    => ['label' => 'Динамическая агрегированная переменная', 'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
         ];
     }
 
@@ -70,10 +69,13 @@ class AnalyticsModule extends Base
      * Called by VariableManager when it detects the 'agg.' prefix in {tag:agg.metric.key}.
      * Returns empty string if Analytics is not injected or key is unknown.
      *
-     * @param string $var_key  e.g. 'agg.funnel.started'
+     * @param string $var_key  Hardcoded key (e.g. 'agg.funnel.started') or dynamic pattern
+     *                         'agg.{func}.{var_name}' (e.g. 'agg.avg.total_score').
+     *                         Dynamic vars aggregate scenario_variables across all bot subscribers.
      * @param string $tag      Tag scope for the query (e.g. 'default', 'interview')
      * @param int    $id_bot
      * @param int    $id_scenario
+     * @return string
      */
     public function resolveAggVar(string $var_key, string $tag, int $id_bot, int $id_scenario)
     {
@@ -83,15 +85,18 @@ class AnalyticsModule extends Base
         }
 
         switch ($var_key) {
-            case 'agg.funnel.started':   return $this->objAnalytics->getFunnelStarted($id_bot);
+            case 'agg.funnel.started': case 'agg.count.subscribers':   return $this->objAnalytics->getFunnelStarted($id_bot);
             case 'agg.funnel.applied':   return $this->objAnalytics->getFunnelApplied($id_bot, $tag);
             case 'agg.funnel.dropped':   return $this->objAnalytics->getFunnelDropped($id_bot, $tag);
             case 'agg.funnel.booked':    return $this->objAnalytics->getFunnelBooked($id_bot, $tag);
             case 'agg.funnel.cancelled': return $this->objAnalytics->getFunnelCancelled($id_bot, $tag);
             case 'agg.funnel.stuck':     return $this->objAnalytics->getFunnelStuck($id_bot, $tag);
-            case 'agg.score.avg':        return $this->objAnalytics->getAvgScore($id_bot, $tag);
-            case 'agg.score.ai_avg':     return $this->objAnalytics->getAvgAiScore($id_bot, $tag);
             default:
+                // Dynamic agg vars: agg.{func}.{var_name}
+                $parts = explode('.', $var_key, 3); // ['agg', 'avg', 'total_score']
+                if (count($parts) === 3 && in_array($parts[1], ['avg', 'sum', 'count', 'min', 'max'])) {
+                    return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $tag, $id_bot);
+                }
                 logEvent('[AnalyticsModule] Unknown agg var', ['var_key' => $var_key, 'id_bot' => $id_bot], 'WARNING');
                 return '';
         }

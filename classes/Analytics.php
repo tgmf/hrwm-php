@@ -257,46 +257,59 @@ class Analytics extends Base
     // ------------------------------------------------------------------
 
     /**
-     * Average total score across valid attempts (no negative scores) for tag.
+     * Generic aggregation over scenario_variables for any user-defined variable.
+     * Called by AnalyticsModule::resolveAggVar() for dynamic agg.* vars.
+     *
+     * Supported functions:
+     *   count — users where var exists and is not falsy (false/0/"false"/"0"/"")
+     *   avg   — average numeric value (1 decimal), NULLs excluded
+     *   sum   — sum of numeric values, NULLs excluded
+     *   min   — minimum numeric value, NULLs excluded
+     *   max   — maximum numeric value, NULLs excluded
+     *
+     * @param string $func     Aggregation function: avg|sum|count|min|max
+     * @param string $var_name Variable name as stored under the tag key, e.g. 'total_score'
+     * @param string $tag      Tag scope, e.g. 'default', 'interview'
+     * @param int    $id_bot   Bot ID — aggregation is bot-wide across all scenarios
+     * @return string          Numeric result as string, or '' for unknown func / no rows
      */
-    public function getAvgScore(int $id_bot, string $tag = 'default'): float
+    public function getDynamicAgg(string $func, string $var_name, string $tag, int $id_bot): string
     {
-        $r = $this->objDatabase->Query(
-            'SELECT AVG(s.total_score) as avg
-             FROM (
-                 SELECT SUM(score) AS total_score, chat_id, num_try
-                 FROM ' . $this->tableFsmHistory . '
-                 WHERE id_bot = :id_bot
-                 AND (primary_tag = :tag OR (primary_tag IS NULL AND :tag2 = \'default\'))
-                 GROUP BY chat_id, num_try
-             ) AS s
-             WHERE NOT EXISTS (
-                 SELECT 1 FROM ' . $this->tableFsmHistory . ' bad
-                 WHERE bad.id_bot = :id_bot2
-                 AND bad.chat_id = s.chat_id AND bad.num_try = s.num_try AND bad.score < 0
-                 AND (bad.primary_tag = :tag3 OR (bad.primary_tag IS NULL AND :tag4 = \'default\'))
-             )',
-            [
-                ':id_bot'  => $id_bot, ':tag'     => $tag, ':tag2'    => $tag,
-                ':id_bot2' => $id_bot, ':tag3'    => $tag, ':tag4'    => $tag,
-            ], false, true
-        );
-        return round((float)($r['avg'] ?? 0), 1);
-    }
+        // JSON path: $.tag.var_name — matches how VariableManager stores user vars
+        $path = '$.' . $tag . '.' . $var_name;
 
-    /**
-     * Average AI overall score from scenario_variables for tag.
-     */
-    public function getAvgAiScore(int $id_bot, string $tag = 'default'): float
-    {
-        $path = '$.' . $tag . '.ai_overall_score';
+        if ($func === 'count') {
+            // Count users where var exists AND is not falsy
+            // JSON_EXTRACT returns NULL if path missing; NOT IN filters false/0/empty string
+            $r = $this->objDatabase->Query(
+                'SELECT COUNT(*) as result FROM ' . $this->tableFsmSubscribers . '
+                WHERE id_bot = :id_bot
+                AND JSON_EXTRACT(scenario_variables, :path) IS NOT NULL
+                AND JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path2)) NOT IN (\'false\', \'0\', \'\')',
+                [':id_bot' => $id_bot, ':path' => $path, ':path2' => $path],
+                false, true
+            );
+            return (string)(int)($r['result'] ?? 0);
+        }
+
+        // Map func name to SQL aggregate — null means unsupported
+        $sql_func_map = ['avg' => 'AVG', 'sum' => 'SUM', 'min' => 'MIN', 'max' => 'MAX'];
+        $sql_func = $sql_func_map[$func] ?? null;
+
+        if (!$sql_func) return '';
+
+        // Cast to DECIMAL for numeric aggregation; NULLs (missing var) are excluded by AVG/SUM/MIN/MAX automatically
         $r = $this->objDatabase->Query(
-            'SELECT AVG(CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(10,2))) as avg
-             FROM ' . $this->tableFsmSubscribers . '
-             WHERE id_bot = :id_bot
-             AND JSON_EXTRACT(scenario_variables, :path2) IS NOT NULL',
-            [':id_bot' => $id_bot, ':path' => $path, ':path2' => $path], false, true
+            'SELECT ' . $sql_func . '(CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(10,2))) as result
+            FROM ' . $this->tableFsmSubscribers . '
+            WHERE id_bot = :id_bot
+            AND JSON_EXTRACT(scenario_variables, :path2) IS NOT NULL',
+            [':id_bot' => $id_bot, ':path' => $path, ':path2' => $path],
+            false, true
         );
-        return round((float)($r['avg'] ?? 0), 1);
+
+        $val = $r['result'] ?? null;
+        if ($val === null) return '';
+        return $func === 'avg' ? (string)round((float)$val, 1) : (string)(float)$val;
     }
 }
