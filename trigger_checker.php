@@ -69,11 +69,12 @@ $sql = "SELECT
         FROM 
             fsm_subscribers AS fsm 
         JOIN 
-            bots ON fsm.id_bot = bots.id_bot 
+            bots ON fsm.id_bot = bots.id_bot
+        JOIN
+            scenarios ON scenarios.id_scenario = fsm.id_scenario
         WHERE 
             (fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')
             AND scenarios.id_bot != 'disconnect'
-            AND scenarios.id_bot = fsm.id_bot
     ";
 
 $stuck_users = $objData->Query($sql, [], true, true);
@@ -614,10 +615,11 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
-// logEvent("[DEBUG] Starting absolute triggers check");
-$sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq JOIN bots AS b ON tq.id_bot = b.id_bot WHERE tq.status = 'pending' AND sc.id_bot != 'disconnect' AND sc.id_bot = tq.id_bot";
+$sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq 
+            JOIN bots AS b ON tq.id_bot = b.id_bot 
+            JOIN scenarios AS sc ON sc.id_scenario = tq.id_scenario
+            WHERE tq.status = 'pending' AND sc.id_bot != 'disconnect'";
 $tasks = $objData->Query($sql_tasks, [], true, true);
-// logEvent("[DEBUG] Found absolute trigger tasks", ['count' => count($tasks)]);
 
 if (!empty($tasks)) {
     $now = time();
@@ -625,8 +627,6 @@ if (!empty($tasks)) {
     foreach ($tasks as $task) {
         $chat_id = $task['chat_id'];
         $id_user = $task['id_user'];
-
-        // logEvent("Обработка задачи из очереди", ['task_id' => $task['id'], 'chat_id' => $task['chat_id'], 'trigger' => $task['trigger_block_key']]);
 
         $sql_booking = "SELECT b.id, sl.slot_time_start, b.status FROM schedule_bookings AS b JOIN schedule_slots AS sl ON b.id_slot = sl.id JOIN schedules AS s ON sl.id_schedule = s.id WHERE b.chat_id = :chat_id AND s.id_scenario = :id_scenario AND b.status = 'active' ORDER BY sl.slot_time_start DESC LIMIT 1";
         $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario']], false, true);
@@ -693,7 +693,6 @@ if (!empty($tasks)) {
                     $tolerance_seconds = 600;
 
                     if ($now >= $trigger_time && ($now - $trigger_time) <= $tolerance_seconds) {
-                        // logEvent("Время триггера наступило. Отправляем уведомление.",['chat_id' => $task['chat_id'], 'target' => $condition['target']]);
 
                         $sql_user = 'SELECT * FROM fsm_subscribers WHERE chat_id = :chat_id AND id_bot = :id_bot';
                         $user_data = $objData->Query($sql_user, ['chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot']], false, true);
