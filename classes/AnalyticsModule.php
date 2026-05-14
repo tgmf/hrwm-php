@@ -74,10 +74,9 @@ class AnalyticsModule extends Base
      *                         Dynamic vars aggregate scenario_variables across all bot subscribers.
      * @param string $tag      Tag scope for the query (e.g. 'default', 'interview')
      * @param int    $id_bot
-     * @param int    $id_scenario
      * @return string
      */
-    public function resolveAggVar(string $var_key, string $tag, int $id_bot, int $id_scenario)
+    public function resolveAggVar(string $var_key, string $tag, int $id_bot)
     {
         if (!$this->objAnalytics) {
             logEvent('[AnalyticsModule] resolveAggVar called without objAnalytics', ['var_key' => $var_key], 'WARNING');
@@ -87,6 +86,7 @@ class AnalyticsModule extends Base
         switch ($var_key) {
             case 'agg.funnel.started': case 'agg.count.subscribers':   return $this->objAnalytics->getFunnelStarted($id_bot);
             case 'agg.funnel.applied':   return $this->objAnalytics->getFunnelApplied($id_bot, $tag);
+            case 'agg.funnel.passed':    return $this->objAnalytics->getDynamicAgg('count', 'application_passed', $id_bot, $tag);
             case 'agg.funnel.dropped':   return $this->objAnalytics->getFunnelDropped($id_bot, $tag);
             case 'agg.funnel.booked':    return $this->objAnalytics->getFunnelBooked($id_bot, $tag);
             case 'agg.funnel.cancelled': return $this->objAnalytics->getFunnelCancelled($id_bot, $tag);
@@ -95,7 +95,7 @@ class AnalyticsModule extends Base
                 // Dynamic agg vars: agg.{func}.{var_name}
                 $parts = explode('.', $var_key, 3); // ['agg', 'avg', 'total_score']
                 if (count($parts) === 3 && in_array($parts[1], ['avg', 'sum', 'count', 'min', 'max'])) {
-                    return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $tag, $id_bot);
+                    return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $id_bot, $tag);
                 }
                 logEvent('[AnalyticsModule] Unknown agg var', ['var_key' => $var_key, 'id_bot' => $id_bot], 'WARNING');
                 return '';

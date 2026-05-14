@@ -269,11 +269,11 @@ class Analytics extends Base
      *
      * @param string $func     Aggregation function: avg|sum|count|min|max
      * @param string $var_name Variable name as stored under the tag key, e.g. 'total_score'
-     * @param string $tag      Tag scope, e.g. 'default', 'interview'
      * @param int    $id_bot   Bot ID — aggregation is bot-wide across all scenarios
+     * @param string $tag      Tag scope, e.g. 'default', 'interview'
      * @return string          Numeric result as string, or '' for unknown func / no rows
      */
-    public function getDynamicAgg(string $func, string $var_name, string $tag, int $id_bot): string
+    public function getDynamicAgg(string $func, string $var_name, int $id_bot, string $tag): string
     {
         // JSON path: $.tag.var_name — matches how VariableManager stores user vars
         $path = '$.' . $tag . '.' . $var_name;
