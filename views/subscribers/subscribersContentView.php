@@ -18,7 +18,7 @@ $selected_stuck = $current_filter['stuck_on_step'] ?? '';
 $selected_has_booking = $current_filter['has_active_booking'] ?? '';
 $date_from = $current_filter['date_from'] ?? '';
 $date_to = $current_filter['date_to'] ?? '';
-$filter_tag = $current_filter['filter_tag'] ?? '';
+$tag = $current_filter['tag'] ?? '';
 $current_state = $current_filter['current_state'] ?? '';
 $days_since_visit = $current_filter['days_since_last_visit'] ?? '';
 $cancel_min = $current_filter['cancellation_count_min'] ?? '';
@@ -165,14 +165,14 @@ echo '				</select>
                 </div>
                 <div class="col-md-3">
                     <label class="form-label">Тег брони</label>
-                    <input type="text" class="form-control" name="filter_tag" value="' . htmlspecialchars($filter_tag) . '">
+                    <input type="text" class="form-control" name="tag" value="' . htmlspecialchars($tag) . '">
                 </div>
 			</div>';
 			// TODO: tag-var pair filtering UI
 			// <div class="row g-3 align-items-end">
 			// 	<div class="col-md-3">
 			// 		<label class="form-label">Тег</label>
-			// 		<input type="text" class="form-control" name="filter_tag" value="' . htmlspecialchars($filter_tag) . '" placeholder="vip">
+			// 		<input type="text" class="form-control" name="tag" value="' . htmlspecialchars($tag) . '" placeholder="vip">
 			// 	</div>
 			// 	<div class="col-md-3">
 			// 		<label class="form-label">Переменная сценария</label>
@@ -420,9 +420,9 @@ function removeToast(toast) {
 			return true;
 		}
 		
-		// Check for array values (except filter_tag which can be simple array)
+		// Check for array values (except tag which can be simple array)
 		for (const key in jsonObj) {
-			if (key === 'filter_tag') continue;
+			if (key === 'tag') continue;
 			
 			const value = jsonObj[key];
 			if (Array.isArray(value)) {
@@ -603,9 +603,9 @@ function removeToast(toast) {
 		}
 		
 		// Filter tag
-		const filterTag = form.querySelector('[name=\"filter_tag\"]');
-		if (filterTag && filterTag.value.trim() !== '') {
-			filter.filter_tag = filterTag.value.trim();
+		const tagInput = form.querySelector('[name=\"tag\"]');
+		if (tagInput && tagInput.value.trim() !== '') {
+			filter.tag = tagInput.value.trim();
 		}
 		
 		return filter;
@@ -768,9 +768,9 @@ function removeToast(toast) {
 		}
 		
 		// Filter tag
-		const filterTag = form.querySelector('[name=\"filter_tag\"]');
-		if (filterTag) {
-			filterTag.value = jsonObj.filter_tag || '';
+		const tagInput = form.querySelector('[name=\"tag\"]');
+		if (tagInput) {
+			tagInput.value = jsonObj.tag || '';
 		}
 		
 		// Re-enable listeners
@@ -925,12 +925,14 @@ echo '
 				
 				<!-- Tag Behavior Section -->
 				<div class="alert alert-info">
-					<h6 class="alert-heading">🎯 Особенность фильтра по тегу (filter_tag)</h6>
-					<p class="mb-2"><strong>Два режима работы:</strong></p>
-					<ol class="mb-0 small">
-						<li><strong>Standalone</strong> (только filter_tag) → ищет тег где угодно (брони, история, переменные)</li>
-						<li><strong>Контекст</strong> (filter_tag + другие поля) → применяет контекст тега к связанным полям</li>
-					</ol>
+					<h6 class="alert-heading">🎯 Теги и контекст</h6>
+					<p class="mb-2"><strong>Три тег-ключа:</strong></p>
+					<ul class="mb-0 small">
+						<li><code>tag</code> — глобальный контекст для всех таблиц. Standalone → ищет везде</li>
+						<li><code>booking_tag</code> — переопределяет <code>tag</code> для бронирований. Standalone → ищет только в брони</li>
+						<li><code>history_tag</code> — переопределяет <code>tag</code> для истории. Standalone → ищет только в истории</li>
+						<li>В <code>$or</code> группах каждая группа строит свой контекст независимо</li>
+					</ul>
 				</div>
 
 				<!-- Subscribers Table -->
@@ -1130,16 +1132,10 @@ echo '
 								<td><code>{"booking_status": ["active", "completed"]}</code></td>
 							</tr>
 							<tr>
-								<td><code>booking_tag</code></td>
-								<td><span class="badge bg-success">ДА</span></td>
-								<td>Поиск по тегу в брони</td>
-								<td><code>{"booking_tag": ["tech_round", "screening"]}</code></td>
-							</tr>
-							<tr>
-								<td><code>booking_tag_exact</code></td>
-								<td><span class="badge bg-success">ДА</span></td>
-								<td>Точный primary_tag</td>
-								<td><code>{"booking_tag_exact": ["interview", "test"]}</code></td>
+								<td><code>booking_date</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Точная дата брони</td>
+								<td><code>{"booking_date":"2024-12-15"}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_date_from</code></td>
@@ -1149,7 +1145,7 @@ echo '
 							</tr>
 							<tr>
 								<td><code>booking_date_to</code></td>
-								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td><span class="badge bg-secondary">ДА</span></td>
 								<td>Брони до даты</td>
 								<td><code>{"booking_date_to":"2024-12-31"}</code></td>
 							</tr>
@@ -1158,14 +1154,14 @@ echo '
 				</div>
 
 				<!-- History -->
-				<h6 class="text-primary mt-4">📜 История</h6>
+				<h6 class="text-primary mt-4">📜 История <span class="badge bg-warning text-dark">TAG-AWARE</span></h6>
 				<div class="table-responsive">
 					<table class="table table-sm table-bordered">
 						<thead class="table-light">
 							<tr>
 								<th>Поле</th>
 								<th>OR?</th>
-								<th>Tag-Aware?</th>
+								<th>Описание</th>
 								<th>Пример</th>
 							</tr>
 						</thead>
@@ -1173,39 +1169,51 @@ echo '
 							<tr>
 								<td><code>history_state_key</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
-								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>ID шага в истории</td>
 								<td><code>{"history_state_key": ["144", "145"]}</code></td>
-							</tr>
-							<tr>
-								<td><code>history_tag</code></td>
-								<td><span class="badge bg-success">ДА</span></td>
-								<td><span class="badge bg-secondary">НЕТ</span> (явный)</td>
-								<td><code>{"history_tag": ["screening", "interview"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_answer_contains</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
-								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td>Ответ содержит текст</td>
 								<td><code>{"history_answer_contains": ["yes", "approved"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_score_min</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td>Минимальный балл</td>
 								<td><code>{"history_score_min":70}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_score_max</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Максимальный балл</td>
+								<td><code>{"history_score_max":100}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_date_from</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td><span class="badge bg-warning text-dark">ДА</span></td>
+								<td>История от даты</td>
 								<td><code>{"history_date_from":"2024-01-01"}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_date_to</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>История до даты</td>
+								<td><code>{"history_date_to":"2024-12-31"}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_try_count_min</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Минимум попыток</td>
+								<td><code>{"history_try_count_min":2}</code></td>
 							</tr>
 						</tbody>
 					</table>
 				</div>
 
 				<!-- Special Filter -->
-				<h6 class="text-primary mt-4">⚡ Специальный фильтр</h6>
+				<h6 class="text-primary mt-4">⚡ Специальные фильтр</h6>
 				<div class="table-responsive">
 					<table class="table table-sm table-bordered">
 						<thead class="table-light">
@@ -1217,9 +1225,19 @@ echo '
 						</thead>
 						<tbody class="small">
 							<tr>
-								<td><code>filter_tag</code></td>
+								<td><code>tag</code></td>
 								<td>Контекстный или standalone тег</td>
-								<td><code>{"filter_tag":"screening"}</code></td>
+								<td><code>{"tag":"screening"}</code></td>
+							</tr>
+							<tr>
+								<td><code>booking_tag</code></td>
+								<td>Контекст тега для бронирований или standalone (ищет только в брони). Переопределяет <code>tag</code> для бронирований</td>
+								<td><code>{"booking_tag":"interview", "tag":"quiz1", "scenario_variable_gt": {"total_score":85}}</code></td>
+							</tr>
+							<tr>
+								<td><code>history_tag</code></td>
+								<td>Контекст тега для истории или standalone (ищет только в истории). Переопределяет <code>tag</code> для истории</td>
+								<td><code>{"history_tag":"screening", "history_score_min":70}</code></td>
 							</tr>
 							<tr>
 								<td><code>$or</code></td>
@@ -1257,17 +1275,17 @@ echo '
 						<div id="example_or_complex" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
 								<pre class="bg-light p-2 rounded"><code>{
-  "id_bot": 5,
-  "$or": [
-    {
-      "filter_tag": "screening",
-      "scenario_variable_gt": {"score": 85}
-    },
-    {
-      "has_active_booking": "1"
-    }
-  ]
-}</code></pre>
+									"id_bot": 5,
+									"$or": [
+										{
+										"tag": "screening",
+										"scenario_variable_gt": {"score": 85}
+										},
+										{
+										"has_active_booking": "1"
+										}
+									]
+								}</code></pre>
 								<small class="text-muted">Бот 5 И (высокие баллы screening ИЛИ есть активная бронь)</small>
 							</div>
 						</div>
@@ -1282,20 +1300,20 @@ echo '
 						<div id="example_or_nested" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
 								<pre class="bg-light p-2 rounded"><code>{
-  "id_bot": [5, 7],
-  "$or": [
-    {
-      "filter_tag": "screening",
-      "scenario_variable_gt": [{"score": 85}, {"rating": 90}]
-    },
-    {
-      "$or": [
-        {"has_active_booking": "1"},
-        {"history_answer_contains": ["yes", "approved"]}
-      ]
-    }
-  ]
-}</code></pre>
+									"id_bot": [5, 7],
+									"$or": [
+										{
+										"tag": "screening",
+										"scenario_variable_gt": [{"score": 85}, {"rating": 90}]
+										},
+										{
+										"$or": [
+											{"has_active_booking": "1"},
+											{"history_answer_contains": ["yes", "approved"]}
+										]
+										}
+									]
+									}</code></pre>
 								<small class="text-muted">Боты 5 или 7 И ((высокие баллы screening) ИЛИ (активная бронь ИЛИ положительные ответы))</small>
 							</div>
 						</div>
@@ -1323,7 +1341,7 @@ echo '
 						</h2>
 						<div id="example2" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"screening","scenario_variable_gt":{"total_score":85},"has_active_booking":"0"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"tag":"screening","scenario_variable_gt":{"total_score":85},"has_active_booking":"0"}</code></pre>
 								<small class="text-muted">Тег "screening" как контекст → переменные с этим тегом > 85, без активной брони</small>
 							</div>
 						</div>
@@ -1351,7 +1369,7 @@ echo '
 						</h2>
 						<div id="example4" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"tech_round","booking_date_from":"2024-12-01"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"tag":"tech_round","booking_date_from":"2024-12-01"}</code></pre>
 								<small class="text-muted">Тег "tech_round" как контекст → брони с этим тегом от 1 декабря</small>
 							</div>
 						</div>
@@ -1365,7 +1383,7 @@ echo '
 						</h2>
 						<div id="example5" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"filter_tag":"screening"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"tag":"screening"}</code></pre>
 								<small class="text-muted">Тег "screening" где угодно: в бронях ИЛИ истории ИЛИ переменных</small>
 							</div>
 						</div>
@@ -1385,6 +1403,19 @@ echo '
 						</div>
 					</div>
 
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_two_tags">
+								Разные теги для бронирований и переменных
+							</button>
+						</h2>
+						<div id="example_two_tags" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"tag":"quiz1","booking_tag":"interview","scenario_variable_gt":{"total_score":85},"booking_date_from":"2024-10-10"}</code></pre>
+								<small class="text-muted">Переменные из тега "quiz1" > 85 И брони с тегом "interview" от 10 октября</small>
+							</div>
+						</div>
+					</div>
 				</div>
 				
 				<!-- Logic Explanation -->

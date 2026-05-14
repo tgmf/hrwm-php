@@ -618,17 +618,7 @@ public function createSubscriber(
 	{
 		// проверяем переменные id_user id_bot chat_id, если они пусты, то мы не можем получить всех подписчиков 
 		if( $chat_id != '' && $id_bot != '' && $id_user != '')
-		{	
-			/*
-				УДАЛИТЬ ИСТОРИЮ ВСЕХ ОТВЕТОВ ПОПЫТОК В ТАБЛИЦАХ 
-				$this->tableSubscribers = $this->getFromConfig('tables.subscribers'); 
-				$this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
-				$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
-				$this->tableUserScheduleStats = $this->getFromConfig('tables.user_schedule_stats'); 
-				$this->tablescheduleslots = $this->getFromConfig('tables.schedule_slots'); 
-				$this->tableschedulebookings = $this->getFromConfig('tables.schedule_bookings');  
-			*/
-			
+		{				
 			// УДАЛЯЕМ ПОДПИСЧИКА ИЗ ТАБЛИЦЫ ПОДПИСЧИКОВ tableSubscribers
 			$this -> deleteSubscriber(
 				$id_user,		// пользователя сайта (админ бота) 
@@ -1044,15 +1034,19 @@ public function createSubscriber(
 
 	/**
 	 * Recursively build WHERE conditions supporting $or operator
-	 * 
+	 *
+	 * Standalone tag behavior (no table-specific fields present):
+	 * - booking_tag alone → filters schedule_bookings only
+	 * - history_tag alone → filters fsm_states_history only
+	 * - tag alone         → searches across all tables (bookings + history + scenario_variables)
+	 *
 	 * @param array $criteria Filter criteria (can contain $or)
 	 * @param array &$joins Reference to joins array
 	 * @param array &$params Reference to params array
-	 * @param string|null $context_tag Optional tag context from parent
 	 * @param int $depth Current recursion depth (prevents infinite loops)
 	 * @return string SQL WHERE clause fragment
 	 */
-	private function buildWhereConditions($criteria, &$joins, &$params, $context_tag = null, $depth = 0)
+	private function buildWhereConditions($criteria, &$joins, &$params, $depth = 0)
 	{
 		// Prevent excessive recursion
 		if ($depth > 5) {
@@ -1060,30 +1054,26 @@ public function createSubscriber(
 			return '';
 		}
 		
-		// Detect context tag from current criteria (if not inherited)
-		if ($context_tag === null && isset($criteria['filter_tag'])) {
-			// Check if this is standalone tag filter or context
-			$has_tag_filters = $this->hasTagAwareFilters($criteria);
-			if ($has_tag_filters) {
-				$context_tag = $criteria['filter_tag'];
-			}
-		}
-		
+		// Detect context tag from current criteria
+		// booking_tag/history_tag override global tag for their respective tables
+		$context_tag = [
+			'booking'  => $criteria['booking_tag'] ?? $criteria['tag'] ?? null,
+			'history'  => $criteria['history_tag'] ?? $criteria['tag'] ?? null,
+			'variable' => $criteria['tag'] ?? null,
+		];
+
 		$conditions = [];
 		
 		foreach ($criteria as $field => $value) {
 			// Handle $or operator specially
 			if ($field === '$or') {
-				if (!is_array($value) || empty($value)) {
-					continue;
-				}
-				
+				if (!is_array($value) || empty($value)) continue;
 				$or_groups = [];
 				foreach ($value as $or_group) {
 					if (!is_array($or_group)) continue;
 					
-					// Recursively build each OR group (inherit context_tag)
-					$group_condition = $this->buildWhereConditions($or_group, $joins, $params, $context_tag, $depth + 1);
+					// Recursively build each OR group (fresh context_tag)
+					$group_condition = $this->buildWhereConditions($or_group, $joins, $params, $depth + 1);
 					if (!empty($group_condition)) {
 						$or_groups[] = '(' . $group_condition . ')';
 					}
@@ -1096,7 +1086,7 @@ public function createSubscriber(
 			}
 			
 			// Skip special fields and empty values
-			if ($field === 'filter_tag' || $value === '' || $value === null) {
+			if (in_array($field, ['tag', 'booking_tag', 'history_tag']) || $value === '' || $value === null) {
 				continue;
 			}
 			
@@ -1107,9 +1097,15 @@ public function createSubscriber(
 			}
 		}
 		
-		// Handle standalone filter_tag (no tag-aware filters present)
-		if ($context_tag !== null && !$this->hasTagAwareFilters($criteria) && !isset($criteria['$or'])) {
-			$standalone_condition = $this->buildStandaloneTagFilter($context_tag, $joins, $params);
+		// Handle standalone tag (no tag-aware filters present)
+		if (!empty($context_tag['booking']) && !$this->hasBookingAwareFilters($criteria)) {
+			$conditions[] = $this->buildStandaloneBookingTagFilter($context_tag['booking'], $joins, $params);
+		}
+		if (!empty($context_tag['history']) && !$this->hasHistoryAwareFilters($criteria)) {
+			$conditions[] = $this->buildStandaloneHistoryTagFilter($context_tag['history'], $joins, $params);
+		}
+		if (!empty($context_tag['variable']) && !$this->hasTagAwareFilters($criteria)) {
+			$standalone_condition = $this->buildStandaloneTagFilter($context_tag['variable'], $joins, $params);
 			if (!empty($standalone_condition)) {
 				$conditions[] = $standalone_condition;
 			}
@@ -1125,29 +1121,60 @@ public function createSubscriber(
 	 * @param array $criteria Filter criteria
 	 * @return bool True if tag-aware filters present
 	 */
-	private function hasTagAwareFilters($criteria)
+	private function hasTagAwareFilters(array $criteria)
 	{
-		$tag_aware_fields = [
-			'has_active_booking', 'booking_date_from', 'booking_date_to', 'booking_status', 'booking_id_slot',
-			'history_answer_contains', 'history_score_min', 'history_score_max', 'history_date_from', 'history_date_to',
-			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt', 'scenario_variable_contains', 'scenario_variable_exists'
+		if ($this->hasBookingAwareFilters($criteria) || $this->hasHistoryAwareFilters($criteria)) return true;
+
+		$variable_fields = [
+			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt',
+			'scenario_variable_contains', 'scenario_variable_exists'
 		];
-		
-		foreach ($tag_aware_fields as $field) {
-			if (isset($criteria[$field])) {
-				return true;
-			}
+		foreach ($variable_fields as $field) {
+			if (isset($criteria[$field])) return true;
 		}
-		
-		// Check recursively in $or groups
+
 		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
 			foreach ($criteria['$or'] as $or_group) {
-				if (is_array($or_group) && $this->hasTagAwareFilters($or_group)) {
-					return true;
-				}
+				if (is_array($or_group) && $this->hasTagAwareFilters($or_group)) return true;
 			}
 		}
-		
+
+		return false;
+	}
+
+	/**
+	 * Check if criteria contains any booking-aware filter fields.
+	 * Checks recursively into $or groups.
+	 */
+	private function hasBookingAwareFilters(array $criteria)
+	{
+		$fields = ['has_active_booking', 'booking_date_from', 'booking_date', 'booking_date_to', 'booking_status', 'booking_id_slot'];
+		foreach ($fields as $field) {
+			if (isset($criteria[$field])) return true;
+		}
+		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
+			foreach ($criteria['$or'] as $or_group) {
+				if (is_array($or_group) && $this->hasBookingAwareFilters($or_group)) return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Check if criteria contains any history-aware filter fields.
+	 * Checks recursively into $or groups.
+	 */
+	private function hasHistoryAwareFilters(array $criteria)
+	{
+		$fields = ['history_answer_contains', 'history_score_min', 'history_score_max', 'history_date_from', 'history_date_to', 'history_try_count_min'];
+		foreach ($fields as $field) {
+			if (isset($criteria[$field])) return true;
+		}
+		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
+			foreach ($criteria['$or'] as $or_group) {
+				if (is_array($or_group) && $this->hasHistoryAwareFilters($or_group)) return true;
+			}
+		}
 		return false;
 	}
 
@@ -1176,17 +1203,17 @@ public function createSubscriber(
 			
 			$tag_subqueries[] = '
 				SELECT DISTINCT chat_id FROM (
-					SELECT chat_id FROM schedule_bookings 
+					SELECT chat_id FROM ' . $this->tableScheduleBookings . ' 
 					WHERE JSON_CONTAINS(block_tags, :' . $tag_json_key1 . ')
 					
 					UNION
 					
-					SELECT chat_id FROM fsm_states_history 
+					SELECT chat_id FROM ' . $this->tableFsmStatesHistory . ' 
 					WHERE JSON_CONTAINS(block_tags, :' . $tag_json_key2 . ')
 					
 					UNION
 					
-					SELECT chat_id FROM fsm_subscribers
+					SELECT chat_id FROM ' . $this->tableFsmSubscribers . '
 					WHERE scenario_variables IS NOT NULL 
 					AND JSON_CONTAINS_PATH(scenario_variables, \'one\', :' . $tag_path_key . ')
 				) AS tag_matches_' . $tag_idx;
@@ -1196,16 +1223,54 @@ public function createSubscriber(
 	}
 
 	/**
+	 * Build standalone booking tag filter.
+	 * Used when booking_tag is present with no other booking-aware fields.
+	 * Filters schedule_bookings only.
+	 *
+	 * @param string $tag Tag to search for in block_tags
+	 * @param array &$joins Reference to joins array
+	 * @param array &$params Reference to params array
+	 * @return string SQL WHERE clause fragment
+	 */
+	private function buildStandaloneBookingTagFilter($tag, &$joins, &$params)
+	{
+		$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+		$suffix = '_' . $this->paramCounter++;
+		$key = 'standalone_booking_tag' . $suffix;
+		$params[$key] = json_encode($tag);
+		return 'JSON_CONTAINS(b.block_tags, :' . $key . ')';
+	}
+
+	/**
+	 * Build standalone history tag filter.
+	 * Used when history_tag is present with no other history-aware fields.
+	 * Filters fsm_states_history only.
+	 *
+	 * @param string $tag Tag to search for in block_tags
+	 * @param array &$joins Reference to joins array
+	 * @param array &$params Reference to params array
+	 * @return string SQL WHERE clause fragment
+	 */
+	private function buildStandaloneHistoryTagFilter($tag, &$joins, &$params)
+	{
+		$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+		$suffix = '_' . $this->paramCounter++;
+		$key = 'standalone_history_tag' . $suffix;
+		$params[$key] = json_encode($tag);
+		return 'JSON_CONTAINS(h.block_tags, :' . $key . ')';
+	}
+
+	/**
 	 * Build condition for a single field (handles array OR within field)
 	 * 
 	 * @param string $field Field name
 	 * @param mixed $value Field value (can be array for implicit OR)
 	 * @param array &$joins Reference to joins array
 	 * @param array &$params Reference to params array
-	 * @param string|null $context_tag Tag context
+	 * @param array $context_tag Tags in context
 	 * @return string SQL condition fragment
 	 */
-	private function buildFieldCondition($field, $value, &$joins, &$params, $context_tag = null)
+	private function buildFieldCondition($field, $value, &$joins, &$params, $context_tag = [])
 	{
 		$suffix = '_' . $this->paramCounter++;
 		
@@ -1316,7 +1381,7 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'id_scenario':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1333,7 +1398,7 @@ public function createSubscriber(
 				}
 				
 			case 'current_state':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1350,7 +1415,7 @@ public function createSubscriber(
 				}
 				
 			case 'current_state_like':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					$like_clauses = [];
@@ -1367,7 +1432,7 @@ public function createSubscriber(
 				}
 				
 			case 'module_key':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1384,7 +1449,7 @@ public function createSubscriber(
 				}
 				
 			case 'stuck_on_step':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					// Array of specific step IDs
@@ -1409,28 +1474,28 @@ public function createSubscriber(
 				}
 				
 			case 'days_since_last_visit':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				$key = 'days_visit' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit <= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'days_since_last_visit_max':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				$key = 'days_visit_max' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'date_last_visit_from':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				$key = 'dlv_from' . $suffix;
 				$params[$key] = $value;
 				return 'f.date_last_visit >= :' . $key;
 				
 			case 'date_last_visit_to':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				$key = 'dlv_to' . $suffix;
 				$params[$key] = $value . ' 23:59:59';
@@ -1441,19 +1506,19 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'scenario_variable_exists':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				if (is_array($value)) {
 					$path_clauses = [];
 					foreach ($value as $idx => $var_name) {
-						$path = $context_tag ? ('$.' . $context_tag . '.' . $var_name) : ('$.' . $var_name);
+						$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $var_name) : ('$.' . $var_name);
 						$key = 'var_exists_path_' . $idx . $suffix;
 						$path_clauses[] = 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
 						$params[$key] = $path;
 					}
 					return '(' . implode(' OR ', $path_clauses) . ')';
 				} else {
-					$path = $context_tag ? ('$.' . $context_tag . '.' . $value) : ('$.' . $value);
+					$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $value) : ('$.' . $value);
 					$key = 'var_exists_path' . $suffix;
 					$params[$key] = $path;
 					return 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
@@ -1463,7 +1528,7 @@ public function createSubscriber(
 			case 'scenario_variable_gt':
 			case 'scenario_variable_lt':
 			case 'scenario_variable_contains':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN fsm_subscribers f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
 				
 				// Expect object like {"var_name": value} or [{"var1": val1}, {"var2": val2}]
 				$conditions_list = is_array($value) && !isset($value[0]) ? [$value] : $value;
@@ -1474,7 +1539,7 @@ public function createSubscriber(
 					if (!is_array($condition)) continue;
 					
 					foreach ($condition as $var_name => $var_value) {
-						$path = $context_tag ? ('$.' . $context_tag . '.' . $var_name) : ('$.' . $var_name);
+						$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $var_name) : ('$.' . $var_name);
 						$key_path = 'var_' . $field . '_path_' . $cond_idx . $suffix;
 						$key_val = 'var_' . $field . '_val_' . $cond_idx . $suffix;
 						
@@ -1512,24 +1577,24 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'has_active_booking':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
 				
 				$booking_condition = 'b.status = \'active\'';
-				if ($context_tag) {
+				if (!empty($context_tag['booking'])) {
 					$key = 'tag_booking' . $suffix;
 					$booking_condition .= ' AND JSON_CONTAINS(b.block_tags, :' . $key . ')';
-					$params[$key] = json_encode($context_tag);
+					$params[$key] = json_encode($context_tag['booking']);
 				}
 
 				if ($value === "1") {
-					return 's.chat_id IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+					return 's.chat_id IN (SELECT DISTINCT chat_id FROM ' . $this->tableScheduleBookings . ' WHERE ' . $booking_condition . ')';
 				} elseif ($value === "0") {
-					return 's.chat_id NOT IN (SELECT DISTINCT chat_id FROM schedule_bookings WHERE ' . $booking_condition . ')';
+					return 's.chat_id NOT IN (SELECT DISTINCT chat_id FROM ' . $this->tableScheduleBookings . ' WHERE ' . $booking_condition . ')';
 				}
 				return '';
 				
 			case 'booking_status':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
 				
 				$status_clauses = [];
 				if (is_array($value)) {
@@ -1545,58 +1610,24 @@ public function createSubscriber(
 					$base_condition = 'b.status = :' . $key;
 				}
 				
-				if ($context_tag) {
+				if (!empty($context_tag['booking'])) {
 					$tag_key = 'tag_status' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['booking']);
 					return $base_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
 				}
 				
 				return $base_condition;
 				
-			case 'booking_tag':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
-				
-				if (is_array($value)) {
-					$tag_clauses = [];
-					foreach ($value as $idx => $tag) {
-						$key = 'booking_tag_' . $idx . $suffix;
-						$tag_clauses[] = 'JSON_CONTAINS(b.block_tags, :' . $key . ')';
-						$params[$key] = json_encode($tag);
-					}
-					return '(' . implode(' OR ', $tag_clauses) . ')';
-				} else {
-					$key = 'booking_tag' . $suffix;
-					$params[$key] = json_encode($value);
-					return 'JSON_CONTAINS(b.block_tags, :' . $key . ')';
-				}
-				
-			case 'booking_tag_exact':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
-				
-				if (is_array($value)) {
-					$placeholders = [];
-					foreach ($value as $idx => $tag) {
-						$key = 'booking_tag_exact_' . $idx . $suffix;
-						$placeholders[] = ':' . $key;
-						$params[$key] = $tag;
-					}
-					return 'b.primary_tag IN (' . implode(',', $placeholders) . ')';
-				} else {
-					$key = 'booking_tag_exact' . $suffix;
-					$params[$key] = $value;
-					return 'b.primary_tag = :' . $key;
-				}
-				
 			case 'booking_id_slot':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
 				
 				$key = 'booking_slot' . $suffix;
 				$params[$key] = (int)$value;
 				$base_condition = 'b.id_slot = :' . $key;
 				
-				if ($context_tag) {
+				if (!empty($context_tag['booking'])) {
 					$tag_key = 'tag_slot' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['booking']);
 					return $base_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
 				}
 				
@@ -1604,7 +1635,7 @@ public function createSubscriber(
 				
 			case 'booking_date_from':
 			case 'booking_date_to':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN schedule_bookings b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
 				
 				if ($field == 'booking_date_from') {
 					$key = 'booking_date_from' . $suffix;
@@ -1616,12 +1647,34 @@ public function createSubscriber(
 					$date_condition = 'b.slot_time_start <= :' . $key;
 				}
 				
-				if ($context_tag) {
+				if (!empty($context_tag['booking'])) {
 					$tag_key = 'tag_date' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['booking']);
 					return $date_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
 				}
 				
+				return $date_condition;
+
+			case 'booking_date':
+				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+				if (is_array($value)) {
+					$date_clauses = [];
+					foreach ($value as $idx => $val) {
+						$key = 'booking_date_' . $idx . $suffix;
+						$date_clauses[] = 'DATE(b.slot_time_start) = :' . $key;
+						$params[$key] = $val;
+					}
+					$date_condition = '(' . implode(' OR ', $date_clauses) . ')';
+				} else {
+					$key = 'booking_date' . $suffix;
+					$params[$key] = $value;
+					$date_condition = 'DATE(b.slot_time_start) = :' . $key;
+				}
+				if (!empty($context_tag['booking'])) {
+					$tag_key = 'tag_date' . $suffix;
+					$params[$tag_key] = json_encode($context_tag['booking']);
+					return $date_condition . ' AND JSON_CONTAINS(b.block_tags, :' . $tag_key . ')';
+				}
 				return $date_condition;
 				
 			// ============================================
@@ -1629,7 +1682,7 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'history_state_key':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1645,25 +1698,8 @@ public function createSubscriber(
 					return 'h.state_key = :' . $key;
 				}
 				
-			case 'history_tag':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
-				
-				if (is_array($value)) {
-					$tag_clauses = [];
-					foreach ($value as $idx => $tag) {
-						$key = 'history_tag_' . $idx . $suffix;
-						$tag_clauses[] = 'JSON_CONTAINS(h.block_tags, :' . $key . ')';
-						$params[$key] = json_encode($tag);
-					}
-					return '(' . implode(' OR ', $tag_clauses) . ')';
-				} else {
-					$key = 'history_tag' . $suffix;
-					$params[$key] = json_encode($value);
-					return 'JSON_CONTAINS(h.block_tags, :' . $key . ')';
-				}
-				
 			case 'history_answer_contains':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
 				
 				if (is_array($value)) {
 					$like_clauses = [];
@@ -1679,9 +1715,9 @@ public function createSubscriber(
 					$answer_condition = 'h.user_answer LIKE :' . $key;
 				}
 				
-				if ($context_tag) {
+				if (!empty($context_tag['history'])) {
 					$tag_key = 'tag_answer' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['history']);
 					return $answer_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
 				}
 				
@@ -1689,7 +1725,7 @@ public function createSubscriber(
 				
 			case 'history_score_min':
 			case 'history_score_max':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
 				
 				if ($field == 'history_score_min') {
 					$key = 'history_score_min' . $suffix;
@@ -1701,25 +1737,29 @@ public function createSubscriber(
 					$score_condition = 'h.score <= :' . $key;
 				}
 				
-				if ($context_tag) {
+				if (!empty($context_tag['history'])) {
 					$tag_key = 'tag_score' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['history']);
 					return $score_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
 				}
 				
 				return $score_condition;
 				
 			case 'history_try_count_min':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
-				
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
 				$key = 'history_try_min' . $suffix;
 				$params[$key] = (int)$value;
-				$subquery = 'SELECT chat_id FROM fsm_states_history WHERE try_count >= :' . $key;
-				return 's.chat_id IN (' . $subquery . ')';
+				$try_condition = 'h.try_count >= :' . $key;
+				if (!empty($context_tag['history'])) {
+					$tag_key = 'tag_try' . $suffix;
+					$params[$tag_key] = json_encode($context_tag['history']);
+					return $try_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
+				}
+				return $try_condition;
 				
 			case 'history_date_from':
 			case 'history_date_to':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN fsm_states_history h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
 				
 				if ($field == 'history_date_from') {
 					$key = 'history_date_from' . $suffix;
@@ -1731,9 +1771,9 @@ public function createSubscriber(
 					$date_condition = 'h.date_time_created <= :' . $key;
 				}
 				
-				if ($context_tag) {
+				if (!empty($context_tag['history'])) {
 					$tag_key = 'tag_history_date' . $suffix;
-					$params[$tag_key] = json_encode($context_tag);
+					$params[$tag_key] = json_encode($context_tag['history']);
 					return $date_condition . ' AND JSON_CONTAINS(h.block_tags, :' . $tag_key . ')';
 				}
 				
@@ -1763,7 +1803,6 @@ public function createSubscriber(
 	 * 
 	 * @param int $id_user User ID
 	 * @param string $filename CSV filename
-	 * @param array|null $selected_ids Optional: specific subscriber IDs to export (overrides filter)
 	 * @return bool|void Exits after sending file
 	 */
 	public function exportToCSV($id_user, $filename = 'subscribers.csv')
