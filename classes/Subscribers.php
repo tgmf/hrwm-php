@@ -1121,7 +1121,7 @@ public function createSubscriber(
 	 * @param array $criteria Filter criteria
 	 * @return bool True if tag-aware filters present
 	 */
-	private function hasTagAwareFilters(array $criteria)
+	private function hasTagAwareFilters(array $criteria): bool
 	{
 		if ($this->hasBookingAwareFilters($criteria) || $this->hasHistoryAwareFilters($criteria)) return true;
 
@@ -1133,47 +1133,29 @@ public function createSubscriber(
 			if (isset($criteria[$field])) return true;
 		}
 
-		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
-			foreach ($criteria['$or'] as $or_group) {
-				if (is_array($or_group) && $this->hasTagAwareFilters($or_group)) return true;
-			}
-		}
-
 		return false;
 	}
 
 	/**
 	 * Check if criteria contains any booking-aware filter fields.
-	 * Checks recursively into $or groups.
 	 */
-	private function hasBookingAwareFilters(array $criteria)
+	private function hasBookingAwareFilters(array $criteria): bool
 	{
 		$fields = ['has_active_booking', 'booking_date_from', 'booking_date', 'booking_date_to', 'booking_status', 'booking_id_slot'];
 		foreach ($fields as $field) {
 			if (isset($criteria[$field])) return true;
-		}
-		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
-			foreach ($criteria['$or'] as $or_group) {
-				if (is_array($or_group) && $this->hasBookingAwareFilters($or_group)) return true;
-			}
 		}
 		return false;
 	}
 
 	/**
 	 * Check if criteria contains any history-aware filter fields.
-	 * Checks recursively into $or groups.
 	 */
-	private function hasHistoryAwareFilters(array $criteria)
+	private function hasHistoryAwareFilters(array $criteria): bool
 	{
 		$fields = ['history_answer_contains', 'history_score_min', 'history_score_max', 'history_date_from', 'history_date_to', 'history_try_count_min'];
 		foreach ($fields as $field) {
 			if (isset($criteria[$field])) return true;
-		}
-		if (isset($criteria['$or']) && is_array($criteria['$or'])) {
-			foreach ($criteria['$or'] as $or_group) {
-				if (is_array($or_group) && $this->hasHistoryAwareFilters($or_group)) return true;
-			}
 		}
 		return false;
 	}
