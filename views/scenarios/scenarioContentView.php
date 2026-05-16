@@ -573,9 +573,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         currentBlock.conditions.push({
             uuid: 'cond_' + Date.now() + Math.random(),
-            variable: '{total_score}',
-            operator: '>=',
-            value: 0,
+            variable: '',
             target: null
         });
         renderSidebarRouter();
