@@ -128,6 +128,11 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     border-color: #22c55e !important;
 }
 
+.block.marked-blue {
+    background-color: #b6d6ff !important; /* Light blue */
+    border-color: #3b82f6 !important;
+}
+
 /* Smooth transition for color changes */
 .block {
     transition: background-color 0.2s ease, border-color 0.2s ease;
@@ -343,6 +348,30 @@ button[onclick="addTriggerBlock()"]:hover {
     border-color: #4f46e5 !important;
 }
 
+/* Comment block styles */
+.block.comment-block {
+    width: 180px;
+    background: #fef9c3;
+    border: 1px solid #fde047;
+    border-radius: 4px 16px 16px 16px;
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.12);
+    padding: 4px;
+    border-top-width: 16px;
+}
+.block.comment-block .comment-textarea {
+    width: 100%;
+    border: none;
+    background: transparent;
+    resize: none;
+    font-size: 16px;
+    color: #713f12;
+    overflow: hidden;
+    min-height: 48px;
+    outline: none;
+    font-family: inherit;
+    cursor: text;
+    display: block;
+}
 
 /*
 =====================================================

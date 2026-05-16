@@ -125,6 +125,8 @@ class Scenario extends Base
                 (:id_scenario, :state_key, :message_text, :media_id, :media_url, :next_state, :actions_json, :params_json, :type_text, :conditions_json, :module_key, :next_module_id, :block_tags)";
 
             foreach ($data['blocks'] as $block) {
+                if ($block['type'] === 'comment') continue;
+                
                 $params = [
                     'id_scenario'     => $id_scenario,
                     'state_key'       => $block['id'],

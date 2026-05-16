@@ -261,9 +261,10 @@ echo '
 <!-- ================================= -->
 <ul id="canvas-context-menu" class="dropdown-menu">
     <li><a class="dropdown-item" href="#" data-type="scenario"><i class="fa-solid fa-square-plus me-2"></i>Добавить Блок</a></li>
-    <li><a class="dropdown-item" href="#" data-type="module"><i class="fa-solid fa-puzzle-piece me-2"></i>Добавить Модуль</a></li>
-    <li><a class="dropdown-item" href="#" data-type="router"><i class="fa-solid fa-sitemap me-2"></i>Добавить Роутер</a></li>
     <li><a class="dropdown-item" href="#" data-type="trigger"><i class="fa-solid fa-hourglass-start me-2"></i>Добавить Триггер</a></li>
+    <li><a class="dropdown-item" href="#" data-type="router"><i class="fa-solid fa-sitemap me-2"></i>Добавить Роутер</a></li>
+    <li><a class="dropdown-item" href="#" data-type="module"><i class="fa-solid fa-puzzle-piece me-2"></i>Добавить Модуль</a></li>
+    <li><a class="dropdown-item" href="#" data-type="comment"><i class="fa-solid fa-note-sticky me-2"></i>Добавить Заметку</a></li>
     <li>
         <hr class="dropdown-divider">
     </li>
@@ -647,6 +648,9 @@ document.addEventListener("DOMContentLoaded", () => {
                     break;
                 case 'trigger':
                     addTriggerBlock(x, y);
+                    break;
+                case 'comment':
+                    addCommentBlock(x, y);
                     break;
             }
         }
@@ -1121,39 +1125,6 @@ function toggleBlockSelection(blockId) {
     }
 }
 
-
-
-/**
- * Добавляет на холст новый блок-триггер.
- * @param {number} [x] - Координата X.
- * @param {number} [y] - Координата Y.
- */
-function addTriggerBlock(x, y) {
-    blockCount++;
-
-    const finalX = (typeof x === 'number') ? x : 250;
-    const finalY = (typeof y === 'number') ? y : 250;
-
-    const newTriggerData = {
-        id: blockCount,
-        type: 'trigger', // Новый тип блока
-        x: finalX,
-        y: finalY,
-        target_else: null, // Выход по умолчанию, если ни одно условие не сработало
-        actions: [], // Триггеры тоже могут выполнять действия
-        conditions: [{ // Условие по умолчанию
-            uuid: 'cond_' + Date.now() + Math.random(),
-            time_operator: '>=',
-            time_value: 1,
-            time_unit: 'hours',
-            target: null
-        }]
-    };
-    blocks.push(newTriggerData);
-    addBlockToDOM(newTriggerData);
-    saveAllBlocks();
-}
-
 // --- ЕДИНЫЙ ОБРАБОТЧИК для всех КЛИКОВ внутри списка действий ---
 document.getElementById('actionStackList').addEventListener('click', function(e) {
     if (currentEditingBlockId === null) return;
@@ -1326,6 +1297,8 @@ function addBlockToDOM(blockData) {
         blockEl.classList.add('marked-red');
     } else if (blockData.colorMark === 'green') {
         blockEl.classList.add('marked-green');
+    } else if (blockData.colorMark === 'blue') {
+        blockEl.classList.add('marked-blue');
     }
 
     // Добавляем специальный класс для стартового блока
@@ -1387,6 +1360,11 @@ function addBlockToDOM(blockData) {
                 <div class="module-name">${moduleInstanceName}</div>
             </div>
         `;
+            break;
+
+        case 'comment':
+            blockEl.classList.add('comment-block');
+            innerHTML = `${deleteButtonHtml}<textarea class="comment-textarea" placeholder="Заметка...">${blockData.text || ''}</textarea>`;
             break;
 
         default: // 'scenario'
@@ -1495,12 +1473,14 @@ function addBlockToDOM(blockData) {
         }
     });
 
-    jsp.makeTarget(blockEl, {
-        anchor: "Left",
-        dropOptions: {
-            hoverClass: 'dragHover'
-        }
-    });
+    if (blockData.type !== 'comment') {
+        jsp.makeTarget(blockEl, {
+            anchor: "Left",
+            dropOptions: {
+                hoverClass: 'dragHover'
+            }
+        });
+    }
 
     const deleteBlockBtn = blockEl.querySelector('.delete-block-btn');
     if (deleteBlockBtn) {
@@ -1516,9 +1496,17 @@ function addBlockToDOM(blockData) {
     // Привязка открытия сайдбара
     const textarea = blockEl.querySelector('textarea');
     if (textarea) {
-        textarea.addEventListener('click', function() {
-            openSidebar(blockData.id);
-        });
+        if (blockData.type === 'comment') {
+            // inline editing — stop propagation to prevent color cycle on click
+            textarea.addEventListener('mousedown', e => e.stopPropagation());
+            textarea.addEventListener('click', e => e.stopPropagation());
+            const autoResize = () => { textarea.style.height = 'auto'; textarea.style.height = textarea.scrollHeight + 'px'; };
+            textarea.addEventListener('input', () => { blockData.text = textarea.value; autoResize(); saveAllBlocks(); });
+            setTimeout(autoResize, 0);
+        } else {
+            textarea.disabled = true;
+            textarea.addEventListener('click', function() { openSidebar(blockData.id); });
+        }
     }
 
     const moduleContent = blockEl.querySelector('.module-content, .router-content, .trigger-content');
@@ -1596,15 +1584,19 @@ function addBlockToDOM(blockData) {
             // Cycle through states: none -> red -> green -> none
             if (!blockData.colorMark || blockData.colorMark === 'none') {
                 blockData.colorMark = 'red';
-                blockEl.classList.remove('marked-green');
+                blockEl.classList.remove('marked-green', 'marked-blue');
                 blockEl.classList.add('marked-red');
             } else if (blockData.colorMark === 'red') {
                 blockData.colorMark = 'green';
-                blockEl.classList.remove('marked-red');
+                blockEl.classList.remove('marked-red', 'marked-blue');
                 blockEl.classList.add('marked-green');
+            } else if (blockData.colorMark === 'green') {
+                blockData.colorMark = 'blue';
+                blockEl.classList.remove('marked-red', 'marked-green');
+                blockEl.classList.add('marked-blue');
             } else {
                 blockData.colorMark = 'none';
-                blockEl.classList.remove('marked-red', 'marked-green');
+                blockEl.classList.remove('marked-red', 'marked-green', 'marked-blue');
             }
 
             saveAllBlocks();
@@ -1703,6 +1695,37 @@ function addRouterBlock(x, y) {
 }
 
 /**
+ * Добавляет на холст новый блок-триггер.
+ * @param {number} [x] - Координата X.
+ * @param {number} [y] - Координата Y.
+ */
+function addTriggerBlock(x, y) {
+    blockCount++;
+
+    const finalX = (typeof x === 'number') ? x : 250;
+    const finalY = (typeof y === 'number') ? y : 250;
+
+    const newTriggerData = {
+        id: blockCount,
+        type: 'trigger', // Новый тип блока
+        x: finalX,
+        y: finalY,
+        target_else: null, // Выход по умолчанию, если ни одно условие не сработало
+        actions: [], // Триггеры тоже могут выполнять действия
+        conditions: [{ // Условие по умолчанию
+            uuid: 'cond_' + Date.now() + Math.random(),
+            time_operator: '>=',
+            time_value: 1,
+            time_unit: 'hours',
+            target: null
+        }]
+    };
+    blocks.push(newTriggerData);
+    addBlockToDOM(newTriggerData);
+    saveAllBlocks();
+}
+
+/**
  * Добавляет на холст новый блок-модуль.
  * @param {number} [x] - Координата X. Если не указана, используется значение по умолчанию.
  * @param {number} [y] - Координата Y. Если не указана, используется значение по умолчанию.
@@ -1741,10 +1764,28 @@ function addModuleBlock(x, y) {
     saveAllBlocks();
 }
 
+function addCommentBlock(x, y) {
+    blockCount++;
+    const finalX = (typeof x === 'number') ? x : 300;
+    const finalY = (typeof y === 'number') ? y : 300;
+    const newBlockData = {
+        id: blockCount,
+        type: 'comment',
+        text: '',
+        x: finalX,
+        y: finalY,
+    };
+    blocks.push(newBlockData);
+    addBlockToDOM(newBlockData);
+    saveAllBlocks();
+}
+
 /**
  * Обновляет выходы для всех типов блоков.
  */
 function updateBlockOutputs(blockEl, blockData) {
+    if (blockData.type === 'comment') return;
+
     const buttonsContainer = blockEl.querySelector('.buttons-container');
     const portsContainer = blockEl.querySelector('.router-ports-container');
 
@@ -3753,24 +3794,26 @@ async function pasteBlocks(x, y) {
     // Second pass: Remap internal connections
     newBlocks.forEach((newBlock, index) => {
         const sourceBlock = sourceBlocks[index];
+        const srcTarget = sourceBlock.target !== null ? Number(sourceBlock.target) : null;
+        const srcTargetElse = sourceBlock.target_else !== null ? Number(sourceBlock.target_else) : null;
 
         // Remap main target if it was internal
-        if (sourceBlock.target && idMap.has(sourceBlock.target)) {
-            newBlock.target = idMap.get(sourceBlock.target);
+        if (srcTarget && idMap.has(srcTarget)) {
+            newBlock.target = idMap.get(srcTarget);
         }
 
         // Remap target_else if it was internal
-        if (sourceBlock.target_else && idMap.has(sourceBlock.target_else)) {
-            newBlock.target_else = idMap.get(sourceBlock.target_else);
+        if (srcTargetElse && idMap.has(srcTargetElse)) {
+            newBlock.target_else = idMap.get(srcTargetElse);
         }
 
         // Remap button targets if they were internal
         if (newBlock.buttons && sourceBlock.buttons) {
             newBlock.buttons.forEach((row, rowIdx) => {
                 row.forEach((btn, btnIdx) => {
-                    const sourceBtn = sourceBlock.buttons[rowIdx][btnIdx];
-                    if (sourceBtn.target && idMap.has(sourceBtn.target)) {
-                        btn.target = idMap.get(sourceBtn.target);
+                    const srcBtnTarget = Number(sourceBlock.buttons[rowIdx][btnIdx].target);
+                    if (srcBtnTarget && idMap.has(srcBtnTarget)) {
+                        btn.target = idMap.get(srcBtnTarget);
                     }
                 });
             });
@@ -3779,9 +3822,9 @@ async function pasteBlocks(x, y) {
         // Remap condition targets if they were internal
         if (newBlock.conditions && sourceBlock.conditions) {
             newBlock.conditions.forEach((cond, condIdx) => {
-                const sourceCond = sourceBlock.conditions[condIdx];
-                if (sourceCond.target && idMap.has(sourceCond.target)) {
-                    cond.target = idMap.get(sourceCond.target);
+                const srcCondTarget = sourceBlock.conditions[condIdx].target !== null ? Number(sourceBlock.conditions[condIdx].target) : null;
+                if (srcCondTarget && idMap.has(srcCondTarget)) {
+                    cond.target = idMap.get(srcCondTarget);
                 }
             });
         }
@@ -3793,12 +3836,12 @@ async function pasteBlocks(x, y) {
         addBlockToDOM(block);
     });
 
+    // Redraw connections
+    redrawEntireCanvas();
+
     // Select the newly pasted blocks
     clearSelection();
     newBlocks.forEach(block => selectBlock(block.id));
-
-    // Redraw connections
-    redrawEntireCanvas();
 
     // Save
     saveAllBlocks();
