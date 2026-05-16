@@ -129,7 +129,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 }
 
 .block.marked-blue {
-    background-color: #b6d6ff !important; /* Light blue */
+    background-color: #c1dafa !important; /* Light blue */
     border-color: #3b82f6 !important;
 }
 

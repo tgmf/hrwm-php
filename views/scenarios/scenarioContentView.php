@@ -1504,7 +1504,6 @@ function addBlockToDOM(blockData) {
             textarea.addEventListener('input', () => { blockData.text = textarea.value; autoResize(); saveAllBlocks(); });
             setTimeout(autoResize, 0);
         } else {
-            textarea.disabled = true;
             textarea.addEventListener('click', function() { openSidebar(blockData.id); });
         }
     }
