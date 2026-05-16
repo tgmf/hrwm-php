@@ -41,13 +41,19 @@ class Analytics extends Base
     /**
      * Count unique subscribers (ever started the bot).
      */
-    public function getSubscribersCount($id_user, $id_bot): int
+    public function getSubscribersCount(int $id_bot, string $tag = ''): int
     {
-        if (empty($id_user) || empty($id_bot)) return 0;
+        if (empty($id_bot)) return 0;
+        if (!empty($tag)) {
+            $tagCondition = ' AND scenario_variables IS NOT NULL 
+					AND JSON_CONTAINS_PATH(scenario_variables, \'one\', \'$.' . $tag . '\')';
+        } else {
+            $tagCondition = '';
+        }
         $r = $this->objDatabase->Query(
             'SELECT COUNT(DISTINCT chat_id) as total FROM ' . $this->tableSubscribers . '
-             WHERE id_bot = :id_bot AND id_user = :id_user',
-            [':id_bot' => $id_bot, ':id_user' => $id_user], false, true
+             WHERE id_bot = :id_bot' . $tagCondition,
+            [':id_bot' => $id_bot], false, true
         );
         return (int)($r['total'] ?? 0);
     }
@@ -55,13 +61,13 @@ class Analytics extends Base
     /**
      * Count banned subscribers.
      */
-    public function getBannedUsersCount($id_user, $id_bot): int
+    public function getBannedUsersCount(int $id_bot): int
     {
-        if (empty($id_user) || empty($id_bot)) return 0;
+        if (empty($id_bot)) return 0;
         $r = $this->objDatabase->Query(
             'SELECT COUNT(DISTINCT chat_id) as total FROM ' . $this->tableSubscribers . '
-             WHERE id_bot = :id_bot AND id_user = :id_user AND is_banned = 1',
-            [':id_bot' => $id_bot, ':id_user' => $id_user], false, true
+             WHERE id_bot = :id_bot AND is_banned = 1',
+            [':id_bot' => $id_bot], false, true
         );
         return (int)($r['total'] ?? 0);
     }
@@ -69,7 +75,7 @@ class Analytics extends Base
     /**
      * Count users who started the questionnaire (have any history record).
      */
-    public function getQuestionnaireStartersCount($id_bot, $id_scenario): int
+    public function getQuestionnaireStartersCount(int $id_bot, int $id_scenario): int
     {
         if (empty($id_bot) || empty($id_scenario)) return 0;
         $r = $this->objDatabase->Query(
@@ -83,7 +89,7 @@ class Analytics extends Base
     /**
      * Count users with at least one active booking for this bot.
      */
-    public function getActiveBookingsCount($id_bot): int
+    public function getActiveBookingsCount(int $id_bot): int
     {
         if (empty($id_bot)) return 0;
         $r = $this->objDatabase->Query(
@@ -101,7 +107,7 @@ class Analytics extends Base
     /**
      * Count users who cancelled at least once.
      */
-    public function getCancellationUsersCount($id_bot): int
+    public function getCancellationUsersCount(int $id_bot): int
     {
         if (empty($id_bot)) return 0;
         $r = $this->objDatabase->Query(
@@ -115,7 +121,7 @@ class Analytics extends Base
     /**
      * Count users who rescheduled at least once.
      */
-    public function getRescheduleUsersCount($id_bot): int
+    public function getRescheduleUsersCount(int $id_bot): int
     {
         if (empty($id_bot)) return 0;
         $r = $this->objDatabase->Query(
@@ -129,19 +135,6 @@ class Analytics extends Base
     // ------------------------------------------------------------------
     // FUNNEL METRICS — moved from AnalyticsModule
     // ------------------------------------------------------------------
-
-    /**
-     * Funnel: total subscribers (clicked /start).
-     */
-    public function getFunnelStarted(int $id_bot): int
-    {
-        $r = $this->objDatabase->Query(
-            'SELECT COUNT(DISTINCT chat_id) as cnt FROM ' . $this->tableSubscribers . '
-             WHERE id_bot = :id_bot',
-            [':id_bot' => $id_bot], false, true
-        );
-        return (int)($r['cnt'] ?? 0);
-    }
 
     /**
      * Funnel: users who started a questionnaire (attempt_count > 0 for tag).

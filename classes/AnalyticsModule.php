@@ -53,6 +53,7 @@ class AnalyticsModule extends Base
             '{agg.funnel.started}'   => ['label' => 'Воронка: запустили бота',          'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.applied}'   => ['label' => 'Воронка: начали анкету',            'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.dropped}'   => ['label' => 'Воронка: отсеяны / ушли',           'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
+            '{agg.funnel.passed}'    => ['label' => 'Воронка: прошли все фильтры',       'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.booked}'    => ['label' => 'Воронка: записались хотя бы раз',   'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.cancelled}' => ['label' => 'Воронка: отменили и не вернулись',  'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.stuck}'     => ['label' => 'Воронка: нет активной записи',      'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
@@ -84,7 +85,8 @@ class AnalyticsModule extends Base
         }
 
         switch ($var_key) {
-            case 'agg.funnel.started': case 'agg.count.subscribers':   return $this->objAnalytics->getFunnelStarted($id_bot);
+            case 'agg.funnel.started': case 'agg.count.subscribers': case 'agg.count':
+                                         return $this->objAnalytics->getSubscribersCount($id_bot, $tag);
             case 'agg.funnel.applied':   return $this->objAnalytics->getFunnelApplied($id_bot, $tag);
             case 'agg.funnel.passed':    return $this->objAnalytics->getDynamicAgg('count', 'application_passed', $id_bot, $tag);
             case 'agg.funnel.dropped':   return $this->objAnalytics->getFunnelDropped($id_bot, $tag);
@@ -210,7 +212,7 @@ class AnalyticsModule extends Base
     public function getAnalyticsBlocksForBot(int $id_bot): array
     {
         $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_template, idx.destinations,
-                    tpl.template_text
+                    tpl.template_text, tpl.custom_metrics
                 FROM ' . $this->tableAnalyticsBlocksIndex . ' idx
                 LEFT JOIN ' . $this->tableAnalyticsTemplates . ' tpl ON tpl.id = idx.id_template
                 WHERE idx.id_bot = :id_bot';
@@ -228,6 +230,7 @@ class AnalyticsModule extends Base
                 'id_scenario'   => (int)$block['id_scenario'],
                 'id_template'   => $block['id_template'] ? (int)$block['id_template'] : null,
                 'template_text' => $block['template_text'],
+                'custom_metrics' => $block['custom_metrics'],
                 'destinations'     => $block['destinations'],
             ];
         }
