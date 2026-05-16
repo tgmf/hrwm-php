@@ -1682,9 +1682,7 @@ function addRouterBlock(x, y) {
         target_else: null,
         conditions: [{
             uuid: 'cond_' + Date.now() + Math.random(),
-            variable: '{total_score}',
-            from: 10,
-            to: 20,
+            variable: '',
             target: null
         }]
     };
