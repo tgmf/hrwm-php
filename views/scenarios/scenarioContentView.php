@@ -3330,7 +3330,7 @@ function renderActionStack() {
                 </div>
                 <div class="mb-2">
                     <label class="form-label form-label-sm">Текст сообщения</label>
-                    <textarea class="form-control form-control-sm" data-param-name="message_template" rows="3">${action.params.message_template || ''}</textarea>
+                    <textarea class="form-control form-control-sm" data-param-name="message_template" rows="6">${action.params.message_template || ''}</textarea>
                     <small class="form-text text-muted">Доступны все переменные.</small>
                 </div>
                 `;
