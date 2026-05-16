@@ -658,6 +658,23 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     
                     // Save if: (1) has saveUserAnswer action, OR (2) save_all_steps_to_history is enabled
                     if ($hasSaveUserAnswer || $save_all_steps_to_history) {
+                        if ($callback_data && !empty($lastStepData['keyboard_json'])) {
+                            $kb = json_decode($lastStepData['keyboard_json'], true);
+                            if (!empty($kb['inline_keyboard'])) {
+                                foreach ($kb['inline_keyboard'] as &$row) {
+                                    foreach ($row as &$btn) {
+                                        if (strpos($btn['text'], '{') !== false) {
+                                            $btn['text'] = $objVariableManager->replaceVarsInText(
+                                                array_merge($lastStepData, ['message_text' => $btn['text']]),
+                                                $chat_id, $context, $objSubscribers, $objHistory, $id_bot_from_webhook
+                                            );
+                                        }
+                                    }
+                                }
+                                unset($row, $btn);
+                                $lastStepData['keyboard_json'] = json_encode($kb, JSON_UNESCAPED_UNICODE);
+                            }
+                        }
                         $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $userLeavingState, $id_user, $id_bot_from_webhook, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
                         
@@ -881,7 +898,24 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $objHistory,
         $id_bot_from_webhook,
     );
-    $keyboard = !empty($newStep['keyboard_json']) ? json_decode($newStep['keyboard_json'], true) : null;
+
+    $keyboard = null;
+    if (!empty($newStep['keyboard_json'])) {
+        $keyboard = json_decode($newStep['keyboard_json'], true);
+        if (!empty($keyboard['inline_keyboard'])) {
+            foreach ($keyboard['inline_keyboard'] as &$row) {
+                foreach ($row as &$btn) {
+                    if (strpos($btn['text'], '{') !== false) {
+                        $btn['text'] = $objVariableManager->replaceVarsInText(
+                            array_merge($newStep, ['message_text' => $btn['text']]),
+                            $chat_id, $context, $objSubscribers, $objHistory, $id_bot_from_webhook
+                        );
+                    }
+                }
+            }
+            unset($row, $btn);
+        }
+    }
     
     $has_text = !empty($message_text);
     $has_media = !empty($newStep['media_id']);

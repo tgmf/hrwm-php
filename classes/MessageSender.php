@@ -181,6 +181,20 @@ class MessageSender extends Base
         $keyboard_array = !empty($step['keyboard_json'])
             ? json_decode($step['keyboard_json'], true)
             : ['inline_keyboard' => []];
+
+        if (!empty($keyboard_array['inline_keyboard'])) {
+            foreach ($keyboard_array['inline_keyboard'] as &$row) {
+                foreach ($row as &$btn) {
+                    if (strpos($btn['text'], '{') !== false) {
+                        $btn['text'] = $objVariableManager->replaceVarsInText(
+                            array_merge($step, ['message_text' => $btn['text']]),
+                            $chat_id, $context, $objSubscribers, $objHistory, $id_bot
+                        );
+                    }
+                }
+            }
+            unset($row, $btn);
+        }
         
         // ====================================================================
         // STEP 5: UPDATE USER'S FSM STATE
