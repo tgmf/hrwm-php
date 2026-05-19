@@ -514,33 +514,39 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
         $conditions = [];
     }
 
+    // Group flat conditions into AND-groups.
+    // Conditions with no group_id form standalone single-condition groups.
+    $groups = [];
+    $gid_index = []; // group_id => index in $groups
+    
     foreach ($conditions as $condition) {
-        if (!isset($condition['variable'])) {
-            continue;
+        if (!isset($condition['variable'])) continue; // skip malformed conditions
+
+        $gid = $condition['group_id'] ?? null;
+
+        if ($gid === null) {
+            // Standalone condition — its own group
+            $groups[] = [$condition];
+        } elseif (isset($gid_index[$gid])) {
+            // Append to existing named group
+            $groups[$gid_index[$gid]][] = $condition;
+        } else {
+            // First condition of a new named group
+            $gid_index[$gid] = count($groups);
+            $groups[] = [$condition];
         }
+    }
 
-        $variableName = $condition['variable'];
-        $actualValue = $objVariableManager->replaceVarsInText(
-            array_merge($stepData, ['message_text' => $variableName]),
-            $context['chat_id'],
-            $context,
-            $objSubscribers,
-            $objHistory,
-            $context['id_bot']
-        );
+    // Evaluate groups in order — first group where ALL conditions match fires its target
+    foreach ($groups as $group) {
+        $group_matched = true;
+        $group_target  = $group[0]['target'] ?? null; // all conditions in group carry same target
 
-        $ruleMatched = false;
-
-        if (isset($condition['from']) || isset($condition['to'])) {
-            $valueAsNumber = (float)$actualValue;
-            $from = (isset($condition['from']) && $condition['from'] !== '') ? (float)$condition['from'] : -INF;
-            $to   = (isset($condition['to'])   && $condition['to']   !== '') ? (float)$condition['to']   :  INF;
-            $ruleMatched = ($valueAsNumber >= $from && $valueAsNumber <= $to);
-        } elseif (isset($condition['operator'])) {
-            $operator     = $condition['operator'];
-            $valueToCompare = isset($condition['value']) ? $condition['value'] : '';
-            $valueToCompare = $objVariableManager->replaceVarsInText(
-                array_merge($stepData, ['message_text' => $valueToCompare]),
+        foreach ($group as $condition) {
+        
+            $variableName = $condition['variable'];
+            $actualValue = $objVariableManager->replaceVarsInText(
+                array_merge($stepData, ['message_text' => $variableName]),
                 $context['chat_id'],
                 $context,
                 $objSubscribers,
@@ -548,65 +554,98 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
                 $context['id_bot']
             );
 
-            $leftIsNum  = is_numeric($actualValue);
-            $rightIsNum = is_numeric($valueToCompare);
-            if ($leftIsNum || $rightIsNum) {
-                $leftValue  = (float)$actualValue;
-                $rightValue = (float)$valueToCompare;
-            } else {
-                $leftValue  = (string)$actualValue;
-                $rightValue = (string)$valueToCompare;
+            $ruleMatched = false;
+
+            // RANGE OPERATOR (backward compatibility)
+            if (isset($condition['from']) || isset($condition['to'])) {
+                // ЛОГИКА ДЛЯ ДИАПАЗОНОВ
+                $valueAsNumber = (float)$actualValue;
+                $from = (isset($condition['from']) && $condition['from'] !== '') ? (float)$condition['from'] : -INF;
+                $to = (isset($condition['to']) && $condition['to'] !== '') ? (float)$condition['to'] : INF;
+                $ruleMatched = ($valueAsNumber >= $from && $valueAsNumber <= $to);
+            } elseif (isset($condition['operator'])) {
+                // ЛОГИКА ДЛЯ ОПЕРАТОРОВ
+                $operator = $condition['operator'];
+                $valueToCompare = $condition['value'] ?? '';
+                
+                // Resolve valueToCompare if it contains variables
+                $valueToCompare = $objVariableManager->replaceVarsInText(
+                    array_merge($stepData, ['message_text' => $valueToCompare]),
+                    $context['chat_id'],
+                    $context,
+                    $objSubscribers,
+                    $objHistory,
+                    $context['id_bot']
+                );
+                
+                // Determine comparison type: if at least one value is numeric, compare as numbers
+                $leftIsNum  = is_numeric($actualValue);
+                $rightIsNum = is_numeric($valueToCompare);
+                if ($leftIsNum || $rightIsNum) {
+                    $leftValue  = (float)$actualValue;
+                    $rightValue = (float)$valueToCompare;
+                } else {
+                    $leftValue  = (string)$actualValue;
+                    $rightValue = (string)$valueToCompare;
+                }
+
+                switch ($operator) {
+                    case '==': $ruleMatched = ($leftValue == $rightValue); break;
+                    case '!=': $ruleMatched = ($leftValue != $rightValue); break;
+                    case '>':  $ruleMatched = ($leftValue >  $rightValue); break;
+                    case '>=': $ruleMatched = ($leftValue >= $rightValue); break;
+                    case '<':  $ruleMatched = ($leftValue <  $rightValue); break;
+                    case '<=': $ruleMatched = ($leftValue <= $rightValue); break;
+                    case 'range':
+                        $from = isset($condition['from']) && $condition['from'] !== '' ? (float)$condition['from'] : -INF;
+                        $to   = isset($condition['to'])   && $condition['to']   !== '' ? (float)$condition['to']   :  INF;
+                        $ruleMatched = ((float)$actualValue >= $from && (float)$actualValue <= $to);
+                        break;
+                    case 'contains':
+                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') !== false);
+                        break;
+                    case 'not_contains':
+                        $ruleMatched = (mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === false);
+                        break;
+                    case 'starts_with':
+                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === 0);
+                        break;
+                    case 'ends_with':
+                        if ($valueToCompare !== '') {
+                            $as = (string)$actualValue;
+                            $cs = (string)$valueToCompare;
+                            $pos = mb_strlen($as, 'UTF-8') - mb_strlen($cs, 'UTF-8');
+                            $ruleMatched = ($pos >= 0 && mb_stripos($as, $cs, 0, 'UTF-8') === $pos);
+                        }
+                        break;
+                    case 'in':
+                    case 'not_in':
+                        $listItems = array_map('trim', explode(',', (string)$valueToCompare));
+                        $found = false;
+                        foreach ($listItems as $item) {
+                            if (strcasecmp((string)$actualValue, $item) === 0) { $found = true; break; }
+                        }
+                        $ruleMatched = ($operator === 'in') ? $found : !$found;
+                        break;
+                    case 'is_empty':
+                        $ruleMatched = ($actualValue === null || $actualValue === '');
+                        break;
+                    case 'is_not_empty':
+                        $ruleMatched = ($actualValue !== null && $actualValue !== '');
+                        break;
+                }
             }
 
-            switch ($operator) {
-                case '==': $ruleMatched = ($leftValue == $rightValue); break;
-                case '!=': $ruleMatched = ($leftValue != $rightValue); break;
-                case '>':  $ruleMatched = ($leftValue >  $rightValue); break;
-                case '>=': $ruleMatched = ($leftValue >= $rightValue); break;
-                case '<':  $ruleMatched = ($leftValue <  $rightValue); break;
-                case '<=': $ruleMatched = ($leftValue <= $rightValue); break;
-                case 'range':
-                    $from = isset($condition['from']) && $condition['from'] !== '' ? (float)$condition['from'] : -INF;
-                    $to   = isset($condition['to'])   && $condition['to']   !== '' ? (float)$condition['to']   :  INF;
-                    $ruleMatched = ((float)$actualValue >= $from && (float)$actualValue <= $to);
-                    break;
-                case 'contains':
-                    $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') !== false);
-                    break;
-                case 'not_contains':
-                    $ruleMatched = (mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === false);
-                    break;
-                case 'starts_with':
-                    $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === 0);
-                    break;
-                case 'ends_with':
-                    if ($valueToCompare !== '') {
-                        $as = (string)$actualValue;
-                        $cs = (string)$valueToCompare;
-                        $pos = mb_strlen($as, 'UTF-8') - mb_strlen($cs, 'UTF-8');
-                        $ruleMatched = ($pos >= 0 && mb_stripos($as, $cs, 0, 'UTF-8') === $pos);
-                    }
-                    break;
-                case 'in':
-                case 'not_in':
-                    $listItems = array_map('trim', explode(',', (string)$valueToCompare));
-                    $found = false;
-                    foreach ($listItems as $item) {
-                        if (strcasecmp((string)$actualValue, $item) === 0) { $found = true; break; }
-                    }
-                    $ruleMatched = ($operator === 'in') ? $found : !$found;
-                    break;
-                case 'is_empty':
-                    $ruleMatched = ($actualValue === null || $actualValue === '');
-                    break;
-                case 'is_not_empty':
-                    $ruleMatched = ($actualValue !== null && $actualValue !== '');
-                    break;
+            // --- Если правило не сработало ---
+            if (!$ruleMatched) {
+                $group_matched = false;
+                break;
             }
         }
 
-        if ($ruleMatched) {
-            return $condition['target'];
+        if ($group_matched) {
+            logEvent("Роутер: группа сработала. Цель: '{$group_target}'.");
+            return $group_target;
         }
     }
 

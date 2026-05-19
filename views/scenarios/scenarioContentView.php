@@ -797,7 +797,17 @@ document.addEventListener("DOMContentLoaded", () => {
                 sourceBlockData.target_else = targetId;
             } else {
                 const condition = sourceBlockData.conditions.find(c => c.uuid === info.sourceId);
-                if (condition) condition.target = targetId;
+                if (condition) {
+                    // Propagate target to all conditions sharing the same group_id
+                    const gid = condition.group_id || null;
+                    sourceBlockData.conditions.forEach(c => {
+                        if ((c.group_id || null) === gid && c.uuid === condition.uuid) {
+                            c.target = targetId; // always set on the matched condition
+                        } else if (gid !== null && c.group_id === gid) {
+                            c.target = targetId; // propagate to group siblings
+                        }
+                    });
+                }
             }
         } else {
             const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === info.sourceId);
@@ -822,7 +832,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 sourceBlockData.target_else = null;
             } else {
                 const condition = (sourceBlockData.conditions || []).find(c => c.uuid === conn.sourceId);
-                if (condition) condition.target = null;
+                if (condition) {
+                    const gid = condition.group_id || null;
+                    sourceBlockData.conditions.forEach(c => {
+                        if (c.uuid === condition.uuid || (gid !== null && c.group_id === gid)) {
+                            c.target = null;
+                        }
+                    });
+                }
             }
         } else {
             const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === conn.sourceId);
@@ -1820,75 +1837,58 @@ function updateBlockOutputs(blockEl, blockData) {
                 ]
             });
 
-            (blockData.conditions || []).forEach(cond => {
-                let label = 'Ошибка: правило не настроено';
-                if (cond.variable) {
-                    let varLabel = cond.variable;
+            // One port per AND-group, label shows all conditions joined by AND
+            getConditionGroups(blockData.conditions || []).forEach(group => {
+                const firstCond = group[0];
+                if (!firstCond.variable) return; // skip unconfigured groups
 
-                    // Direct lookup in flat structure!
-                    if (allVariables[cond.variable]) {
-                        varLabel = allVariables[cond.variable].label;
-                    }
+                // Build composite label from all conditions in group
+                const label = group.map(c => {
+    let varLabel = c.variable;
+    if (allVariables[c.variable]) varLabel = allVariables[c.variable].label;
 
-                    // Check if this condition uses range format (backward compatibility)
-                    const usesRange = cond.operator === 'range' ||
-                        (cond.from !== undefined || cond.to !== undefined);
+    const usesRange = c.operator === 'range' || (c.from !== undefined || c.to !== undefined);
 
-                    if (usesRange) {
-                        // Range display: "Score: [0 .. 100]"
-                        const from = (cond.from !== null && cond.from !== undefined && cond.from !== '') ?
-                            cond.from : '-∞';
-                        const to = (cond.to !== null && cond.to !== undefined && cond.to !== '') ?
-                            cond.to : '+∞';
-                        label = `${varLabel}: [${from} .. ${to}]`;
-                    } else if (cond.operator === 'is_empty') {
-                        label = `${varLabel} пусто`;
-                    } else if (cond.operator === 'is_not_empty') {
-                        label = `${varLabel} не пусто`;
-                    } else if (cond.operator && cond.value !== undefined) {
-                        // Operator display with readable operator text
-                        const operatorText = {
-                            '==': '=',
-                            '!=': '≠',
-                            '>': '>',
-                            '>=': '≥',
-                            '<': '<',
-                            '<=': '≤',
-                            'contains': 'содержит',
-                            'not_contains': 'не содержит',
-                            'starts_with': 'начинается с',
-                            'ends_with': 'заканчивается на',
-                            'in': 'входит в',
-                            'not_in': 'не входит в'
-                        } [cond.operator] || cond.operator;
+    if (usesRange) {
+        const from = (c.from !== null && c.from !== undefined && c.from !== '') ? c.from : '-∞';
+        const to   = (c.to   !== null && c.to   !== undefined && c.to   !== '') ? c.to   : '+∞';
+        return `${varLabel}: [${from}..${to}]`;
+    } else if (c.operator === 'is_empty') {
+        return `${varLabel} пусто`;
+    } else if (c.operator === 'is_not_empty') {
+        return `${varLabel} не пусто`;
+    } else if (c.operator && c.value !== undefined) {
+        const operatorText = {
+            '==':          '=',
+            '!=':          '≠',
+            '>':           '>',
+            '>=':          '≥',
+            '<':           '<',
+            '<=':          '≤',
+            'contains':    'содержит',
+            'not_contains':'не содержит',
+            'starts_with': 'начинается с',
+            'ends_with':   'заканчивается на',
+            'in':          'входит в',
+            'not_in':      'не входит в'
+        }[c.operator] || c.operator;
+        return `${varLabel} ${operatorText} "${c.value}"`;
+    } else {
+        return `${varLabel} (не настроено)`;
+    }
+}).join(' AND ');
 
-                        label = `${varLabel} ${operatorText} "${cond.value}"`;
-                    } else {
-                        label = `${varLabel} (не настроено)`;
-                    }
-                }
                 const condPortRow = document.createElement('div');
-
                 condPortRow.className = 'router-port';
-                condPortRow.innerHTML = `<span class="router-port-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span><div id="${cond.uuid}" class="router-port-handle"></div>`;
+                condPortRow.innerHTML = `<span class="router-port-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span><div id="${firstCond.uuid}" class="router-port-handle"></div>`;
                 portsContainer.appendChild(condPortRow);
-                jsp.makeSource(cond.uuid, {
-                    anchor: "Right",
+                jsp.makeSource(firstCond.uuid, {
+                    anchor: 'Right',
                     maxConnections: 1,
-                    connector: ["StateMachine", {
-                        stub: [50, 0]
-                    }],
+                    connector: ['StateMachine', { stub: [50, 0] }],
                     connectionOverlays: [
-                        ["Arrow", {
-                            width: 10,
-                            length: 10,
-                            location: 1
-                        }],
-                        ["Label", {
-                            label,
-                            location: 0.3,
-                            cssClass: "link-label"
-                        }]
+                        ['Arrow', { width: 10, length: 10, location: 1 }],
+                        ['Label', { label, location: 0.3, cssClass: 'link-label' }]
                     ]
                 });
             });
@@ -2043,40 +2043,7 @@ function updateBlockOutputs(blockEl, blockData) {
     });
 
     // 3. Восстановление связей
-    setTimeout(() => {
-        if (blockData.type === 'router' || blockData.type === 'trigger') {
-            if (blockData.target_else && document.getElementById('else-' + blockData.id) && document.getElementById(String(blockData.target_else))) {
-                jsp.connect({
-                    source: 'else-' + blockData.id,
-                    target: String(blockData.target_else)
-                });
-            }
-            (blockData.conditions || []).forEach(cond => {
-                if (cond.target && document.getElementById(cond.uuid) && document.getElementById(String(cond.target))) {
-                    jsp.connect({
-                        source: cond.uuid,
-                        target: String(cond.target)
-                    });
-                }
-            });
-        } else {
-            if (blockData.buttons && blockData.buttons.flat().length > 0) {
-                blockData.buttons.flat().forEach(btn => {
-                    if (btn.target && document.getElementById(btn.uuid) && document.getElementById(String(btn.target))) {
-                        jsp.connect({
-                            source: btn.uuid,
-                            target: String(btn.target)
-                        });
-                    }
-                });
-            } else if (blockData.target && document.getElementById('source-point-' + blockData.id) && document.getElementById(String(blockData.target))) {
-                jsp.connect({
-                    source: 'source-point-' + blockData.id,
-                    target: String(blockData.target)
-                });
-            }
-        }
-    }, 0);
+    setTimeout(() => restoreConnectionsForBlock(blockData), 0);
 }
 
 /**
@@ -2123,31 +2090,33 @@ function restoreConnectionsForBlock(blockData) {
                 target: String(blockData.target_else)
             });
         }
-        if (blockData.conditions) {
-            blockData.conditions.forEach(cond => {
-                if (cond.target) {
-                    connectionsToMake.push({
-                        source: cond.uuid,
-                        target: String(cond.target)
-                    });
-                }
-            });
+        // Only first condition of each AND-group holds the port
+        getConditionGroups(blockData.conditions || []).forEach(group => {
+            const firstCond = group[0];
+            if (firstCond.target) {
+                connectionsToMake.push({ source: firstCond.uuid, target: String(firstCond.target) });
+            }
+        });
+    } else if (blockData.type === 'trigger') {
+        // Trigger has no AND-grouping — each condition has its own port
+        if (blockData.target_else) {
+            connectionsToMake.push({ source: 'else-' + blockData.id, target: String(blockData.target_else) });
         }
-    } else { // Для обычных блоков
+        (blockData.conditions || []).forEach(cond => {
+            if (cond.target) {
+                connectionsToMake.push({ source: cond.uuid, target: String(cond.target) });
+            }
+        });
+
+    } else {
         if (blockData.buttons && blockData.buttons.flat().length > 0) {
             blockData.buttons.flat().forEach(btn => {
                 if (btn.target) {
-                    connectionsToMake.push({
-                        source: btn.uuid,
-                        target: String(btn.target)
-                    });
+                    connectionsToMake.push({ source: btn.uuid, target: String(btn.target) });
                 }
             });
         } else if (blockData.target) {
-            connectionsToMake.push({
-                source: 'source-point-' + blockData.id,
-                target: String(blockData.target)
-            });
+            connectionsToMake.push({ source: 'source-point-' + blockData.id, target: String(blockData.target) });
         }
     }
 
@@ -2318,7 +2287,39 @@ function openSidebar(blockId) {
 }
 
 /**
- * Рендерит интерфейс Роутера.
+ * Groups flat conditions array into AND-groups by group_id.
+ * Conditions with group_id=null each form their own standalone group.
+ * Order of groups matches first appearance of each group_id in the array.
+ *
+ * @param {Array} conditions - Flat conditions array from blockData.conditions
+ * @returns {Array} Array of groups, each group is an array of condition objects
+ */
+function getConditionGroups(conditions) {
+    const groups = [];
+    const gidIndex = {}; // group_id → index in groups array
+
+    (conditions || []).forEach(cond => {
+        const gid = cond.group_id || null;
+        if (gid === null) {
+            // Standalone condition — own group
+            groups.push([cond]);
+        } else if (gid in gidIndex) {
+            // Append to existing group
+            groups[gidIndex[gid]].push(cond);
+        } else {
+            // First condition of a new named group
+            gidIndex[gid] = groups.length;
+            groups.push([cond]);
+        }
+    });
+
+    return groups;
+}
+
+/**
+ * Renders the router condition editor in the sidebar.
+ * Supports AND-groups: conditions sharing a group_id are evaluated together
+ * (all must match). Groups are evaluated in order, first match fires its target.
  */
 function renderSidebarRouter() {
     if (currentEditingBlockId === null) return;
@@ -2330,82 +2331,46 @@ function renderSidebarRouter() {
 
     if (!blockData.conditions) blockData.conditions = [];
 
-    // Operator groups with separators
+    // ── Operator dropdown config ──────────────────────────────────────────────
     const operatorGroups = [
-        [{
-                value: '==',
-                text: 'равно (=)'
-            },
-            {
-                value: '!=',
-                text: 'не равно (≠)'
-            }
+        [
+            { value: '==',  text: 'равно (=)'            },
+            { value: '!=',  text: 'не равно (≠)'          }
         ],
-        [{
-                value: '>',
-                text: 'больше (>)'
-            },
-            {
-                value: '>=',
-                text: 'больше или равно (≥)'
-            },
-            {
-                value: '<',
-                text: 'меньше (<)'
-            },
-            {
-                value: '<=',
-                text: 'меньше или равно (≤)'
-            },
-            {
-                value: 'range',
-                text: 'диапазон [от..до]'
-            }
+        [
+            { value: '>',     text: 'больше (>)'            },
+            { value: '>=',    text: 'больше или равно (≥)'  },
+            { value: '<',     text: 'меньше (<)'            },
+            { value: '<=',    text: 'меньше или равно (≤)'  },
+            { value: 'range', text: 'диапазон [от..до]'     }
         ],
-        [{
-                value: 'contains',
-                text: 'содержит'
-            },
-            {
-                value: 'not_contains',
-                text: 'не содержит'
-            },
-            {
-                value: 'starts_with',
-                text: 'начинается с'
-            },
-            {
-                value: 'ends_with',
-                text: 'заканчивается на'
-            }
+        [
+            { value: 'contains',     text: 'содержит'         },
+            { value: 'not_contains', text: 'не содержит'      },
+            { value: 'starts_with',  text: 'начинается с'     },
+            { value: 'ends_with',    text: 'заканчивается на' }
         ],
-        [{
-                value: 'in',
-                text: 'входит в список'
-            },
-            {
-                value: 'not_in',
-                text: 'не входит в список'
-            }
+        [
+            { value: 'in',     text: 'входит в список'    },
+            { value: 'not_in', text: 'не входит в список' }
         ],
-        [{
-                value: 'is_empty',
-                text: 'пусто'
-            },
-            {
-                value: 'is_not_empty',
-                text: 'не пусто'
-            }
+        [
+            { value: 'is_empty',     text: 'пусто'    },
+            { value: 'is_not_empty', text: 'не пусто' }
         ]
     ];
 
+    /**
+     * Builds <option> HTML for operator <select>.
+     * @param {string|null} selectedValue - Currently selected operator value
+     * @returns {string} HTML string of <option> elements with group separators
+     */
     const buildOperatorOptions = (selectedValue) => {
         let html = '';
         operatorGroups.forEach((group, groupIndex) => {
             group.forEach(opt => {
-                html += `<option value="${opt.value}" ${opt.value == selectedValue ? 'selected' : ''}>${opt.text}</option>`;
+                html += `<option value="${opt.value}" ${opt.value === selectedValue ? 'selected' : ''}>${opt.text}</option>`;
             });
-            // Add separator after each group except the last
             if (groupIndex < operatorGroups.length - 1) {
                 html += '<option disabled>──────────</option>';
             }
@@ -2413,97 +2378,127 @@ function renderSidebarRouter() {
         return html;
     };
 
-    blockData.conditions.forEach((condition, index) => {
-        const group = document.createElement('div');
-        group.className = 'border rounded p-2 mb-2';
+    // ── Debounce timers — one per toggler, keyed by condition index ───────────
+    // 1500ms: sits between saveAllBlocks debounce (1000ms) and feels deliberate.
+    const togglerTimers = {};
+    const TOGGLER_DEBOUNCE_MS = 1500;
 
-        // Determine current operator (backward compatibility)
+    // ── Render flat conditions with group wrappers and togglers ───────────────
+    // We iterate the flat conditions array. Group wrappers are opened/closed
+    // as group_id changes. Togglers appear between every adjacent pair.
+    let currentGroupEl = null;  // the currently open group wrapper div
+    let currentGroupId = null;  // group_id of the currently open wrapper
+
+    blockData.conditions.forEach((condition, index) => {
+
+        // ── Open/close group wrapper as group_id changes ──────────────────────
+        const gid = condition.group_id || null;
+        const isInGroup = gid !== null;
+
+        if (gid !== currentGroupId) {
+            // Close previous wrapper if open
+            if (currentGroupEl) {
+                container.appendChild(currentGroupEl);
+                currentGroupEl = null;
+            }
+            currentGroupId = gid;
+
+            if (isInGroup) {
+                // Open new group wrapper with blue border
+                currentGroupEl = document.createElement('div');
+                currentGroupEl.className = 'border border-primary rounded p-1 mb-2';
+                currentGroupEl.style.borderWidth = '2px';
+            }
+        }
+
+        // ── Determine active operator (backward compat: range has no operator key) ──
         let currentOperator = condition.operator || null;
         if (!currentOperator && (condition.from !== undefined || condition.to !== undefined)) {
             currentOperator = 'range';
         }
 
-        // Create variable autocomplete
+        // ── Variable autocomplete ─────────────────────────────────────────────
         const variableAutocomplete = createVariableAutocomplete(
             condition.variable || '',
             (newVariable) => {
                 condition.variable = newVariable;
-                delete condition.from;
-                delete condition.to;
-                delete condition.operator;
-                delete condition.value;
                 renderSidebarRouter();
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             }
         );
 
-        // Build condition fields based on operator
+        // ── Operator + value fields ───────────────────────────────────────────
         let conditionFieldsHtml = '';
         if (currentOperator === 'range') {
             conditionFieldsHtml = `
-            <select class="form-select operator-select" style="flex-grow: 2;">${buildOperatorOptions(currentOperator)}</select>
-            <span class="input-group-text">От</span>
-            <input type="number" class="form-control condition-from" placeholder="От" value="${condition.from || ''}">
-            <span class="input-group-text">до</span>
-            <input type="number" class="form-control condition-to" placeholder="До" value="${condition.to || ''}">
-        `;
+                <select class="form-select operator-select" style="flex-grow: 2;">${buildOperatorOptions(currentOperator)}</select>
+                <span class="input-group-text">От</span>
+                <input type="number" class="form-control condition-from" placeholder="От" value="${condition.from || ''}">
+                <span class="input-group-text">до</span>
+                <input type="number" class="form-control condition-to" placeholder="До" value="${condition.to || ''}">
+            `;
         } else if (currentOperator) {
             const showValueInput = currentOperator !== 'is_empty' && currentOperator !== 'is_not_empty';
             conditionFieldsHtml = `
-            <select class="form-select operator-select" style="flex-grow: 0.62;">${buildOperatorOptions(currentOperator)}</select>
-            <input type="text" class="form-control value-input" placeholder="Значение" value="${condition.value || ''}" 
+                <select class="form-select operator-select" style="flex-grow: 0.62;">${buildOperatorOptions(currentOperator)}</select>
+                <input type="text" class="form-control value-input" placeholder="Значение" value="${condition.value || ''}"
                     ${!showValueInput ? 'style="display:none;"' : ''}>
-        `;
+            `;
         } else {
-            // No operator selected yet - show just operator dropdown
+            // No operator chosen yet
             conditionFieldsHtml = `
-            <select class="form-select operator-select" style="flex-grow: 1;">
-                <option value="">Выберите операцию...</option>
-                ${buildOperatorOptions('')}
-            </select>
-            <input type="text" class="form-control value-input" placeholder="Значение" value="" style="display:none;">
-        `;
+                <select class="form-select operator-select" style="flex-grow: 1;">
+                    <option value="">Выберите операцию...</option>
+                    ${buildOperatorOptions('')}
+                </select>
+                <input type="text" class="form-control value-input" placeholder="Значение" value="" style="display:none;">
+            `;
         }
 
-        // Create the condition group HTML structure
-        const groupWrapper = document.createElement('div');
-        groupWrapper.className = 'mb-2';
-        groupWrapper.appendChild(variableAutocomplete);
+        // ── Condition card ────────────────────────────────────────────────────
+        const condCard = document.createElement('div');
+        condCard.className = 'border rounded p-2 mb-1';
+
+        const autocompleteRow = document.createElement('div');
+        autocompleteRow.className = 'mb-1';
+        autocompleteRow.appendChild(variableAutocomplete);
+        condCard.appendChild(autocompleteRow);
 
         const inputGroupDiv = document.createElement('div');
-        inputGroupDiv.className = 'input-group input-group-sm mt-2 condition-inputs';
+        inputGroupDiv.className = 'input-group input-group-sm mt-1';
         inputGroupDiv.innerHTML = `
-        ${conditionFieldsHtml}
-        <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
-    `;
+            ${conditionFieldsHtml}
+            <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие">
+                <i class="fa-solid fa-times"></i>
+            </button>
+        `;
+        condCard.appendChild(inputGroupDiv);
 
-        group.appendChild(groupWrapper);
-        group.appendChild(inputGroupDiv);
-        container.appendChild(group);
+        // Append card to group wrapper or directly to container
+        if (currentGroupEl) {
+            currentGroupEl.appendChild(condCard);
+        } else {
+            container.appendChild(condCard);
+        }
 
-        // Event handlers
-        const operatorSelect = group.querySelector('.operator-select');
-        const valueInput = group.querySelector('.value-input');
-        const conditionFrom = group.querySelector('.condition-from');
-        const conditionTo = group.querySelector('.condition-to');
-        const deleteConditionBtn = group.querySelector('.delete-condition-btn');
+        // ── Event handlers ────────────────────────────────────────────────────
+        const operatorSelect     = condCard.querySelector('.operator-select');
+        const valueInput         = condCard.querySelector('.value-input');
+        const conditionFrom      = condCard.querySelector('.condition-from');
+        const conditionTo        = condCard.querySelector('.condition-to');
+        const deleteConditionBtn = condCard.querySelector('.delete-condition-btn');
 
-        // Operator change: rebuild UI and update data
         if (operatorSelect) {
             operatorSelect.onchange = function() {
                 const newOperator = this.value;
-
-                if (!newOperator) return; // "Выберите операцию..." selected
-
+                if (!newOperator) return;
                 if (newOperator === 'range') {
-                    // Switch to range mode
                     delete condition.operator;
                     delete condition.value;
                     condition.from = condition.from || '';
-                    condition.to = condition.to || '';
+                    condition.to   = condition.to   || '';
                 } else {
-                    // Switch to operator mode
                     delete condition.from;
                     delete condition.to;
                     condition.operator = newOperator;
@@ -2513,49 +2508,138 @@ function renderSidebarRouter() {
                         delete condition.value;
                     }
                 }
-
                 renderSidebarRouter();
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             };
         }
 
-        // Value/range inputs
-        if (currentOperator === 'range') {
-            if (conditionFrom) {
-                conditionFrom.oninput = function() {
-                    condition.from = this.value;
-                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-                    saveAllBlocks();
-                };
-            }
-            if (conditionTo) {
-                conditionTo.oninput = function() {
-                    condition.to = this.value;
-                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-                    saveAllBlocks();
-                };
-            }
-        } else {
-            if (valueInput) {
-                valueInput.oninput = function() {
-                    condition.value = this.value;
-                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-                    saveAllBlocks();
-                };
-            }
+        if (conditionFrom) {
+            conditionFrom.oninput = () => {
+                condition.from = conditionFrom.value;
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            };
+        }
+        if (conditionTo) {
+            conditionTo.oninput = () => {
+                condition.to = conditionTo.value;
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            };
+        }
+        if (valueInput) {
+            valueInput.oninput = () => {
+                condition.value = valueInput.value;
+                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                saveAllBlocks();
+            };
         }
 
-        // Delete button
         if (deleteConditionBtn) {
-            deleteConditionBtn.onclick = function() {
+            deleteConditionBtn.onclick = () => {
                 blockData.conditions.splice(index, 1);
+                // Dissolve group if only one condition remains in it
+                if (condition.group_id) {
+                    const remaining = blockData.conditions.filter(c => c.group_id === condition.group_id);
+                    if (remaining.length === 1) remaining[0].group_id = null;
+                }
                 renderSidebarRouter();
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             };
         }
-    });
+
+        // ── Toggler between this condition and the next ───────────────────────
+        // One toggler per adjacent pair, state depends on whether they share group_id.
+        // Visual updates immediately on click; data commit is debounced 1500ms.
+        if (index < blockData.conditions.length - 1) {
+            const nextCondition = blockData.conditions[index + 1];
+            const currentlyAnded = gid !== null && gid === (nextCondition.group_id || null);
+
+            // Track pending visual state independently from committed data
+            let pendingState = currentlyAnded ? 'and' : 'separate';
+
+            const togglerBtn = document.createElement('button');
+            togglerBtn.className = currentlyAnded
+                ? 'btn btn-primary btn-sm px-2 py-0'
+                : 'btn btn-outline-secondary btn-sm px-2 py-0';
+            togglerBtn.style.cssText = `font-size:0.7rem; border-style:${currentlyAnded ? 'solid' : 'dashed'};`;
+            togglerBtn.textContent = currentlyAnded ? 'AND' : '+ AND';
+            togglerBtn.title = currentlyAnded
+                ? 'AND — нажмите чтобы разделить'
+                : 'Нажмите чтобы объединить через AND';
+
+            togglerBtn.onclick = function() {
+                // Toggle pending state and update visual immediately
+                pendingState = pendingState === 'and' ? 'separate' : 'and';
+
+                if (pendingState === 'and') {
+                    togglerBtn.textContent = 'AND';
+                    togglerBtn.className = 'btn btn-primary btn-sm px-2 py-0';
+                    togglerBtn.style.borderStyle = 'solid';
+                    togglerBtn.title = 'AND — нажмите чтобы разделить';
+                } else {
+                    togglerBtn.textContent = '+ AND';
+                    togglerBtn.className = 'btn btn-outline-secondary btn-sm px-2 py-0';
+                    togglerBtn.style.borderStyle = 'dashed';
+                    togglerBtn.title = 'Нажмите чтобы объединить через AND';
+                }
+
+                // Debounce commit — resets timer on each click,
+                // only fires after user stops clicking for TOGGLER_DEBOUNCE_MS
+                const key = `toggler-${index}`;
+                clearTimeout(togglerTimers[key]);
+                togglerTimers[key] = setTimeout(() => {
+                    if (pendingState === 'and') {
+                        // Merge: give both conditions the same group_id
+                        let newGid = condition.group_id;
+                        if (!newGid) {
+                            newGid = 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+                            condition.group_id = newGid;
+                        }
+                        nextCondition.group_id = newGid;
+                    } else {
+                        // Split: detach nextCondition from current group
+                        const oldGid = nextCondition.group_id;
+                        nextCondition.group_id = null;
+                        // Dissolve old group if only one condition remains
+                        if (oldGid) {
+                            const remaining = blockData.conditions.filter(c => c.group_id === oldGid);
+                            if (remaining.length === 1) remaining[0].group_id = null;
+                        }
+                    }
+                    renderSidebarRouter();
+                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                    saveAllBlocks();
+                    delete togglerTimers[key];
+                }, TOGGLER_DEBOUNCE_MS);
+            };
+
+            const togglerRow = document.createElement('div');
+            togglerRow.className = 'text-center my-1';
+            togglerRow.appendChild(togglerBtn);
+
+            // Toggler inside group wrapper if both conditions share a group,
+            // outside (directly in container) if they don't
+            if (currentlyAnded && currentGroupEl) {
+                currentGroupEl.appendChild(togglerRow);
+            } else {
+                // Flush current group wrapper before appending toggler between groups
+                if (currentGroupEl) {
+                    container.appendChild(currentGroupEl);
+                    currentGroupEl = null;
+                    currentGroupId = null;
+                }
+                container.appendChild(togglerRow);
+            }
+        }
+    }); // end conditions.forEach
+
+    // Flush any remaining open group wrapper
+    if (currentGroupEl) {
+        container.appendChild(currentGroupEl);
+    }
 }
 
 /**
@@ -3776,11 +3860,22 @@ async function pasteBlocks(x, y) {
 
         // Regenerate UUIDs for conditions (router/trigger)
         if (newBlock.conditions) {
-            newBlock.conditions = newBlock.conditions.map(cond => ({
-                ...cond,
-                uuid: 'cond_' + Date.now() + Math.random(),
-                target: null // Clear target, will remap if internal
-            }));
+            const gidMap = new Map(); // old group_id → new group_id
+            newBlock.conditions = newBlock.conditions.map(cond => {
+                const newCond = {
+                    ...cond,
+                    uuid: 'cond_' + Date.now() + Math.random(),
+                    target: null
+                };
+                // Remap group_id — all conditions sharing a group_id get the same new one
+                if (cond.group_id) {
+                    if (!gidMap.has(cond.group_id)) {
+                        gidMap.set(cond.group_id, 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2));
+                    }
+                    newCond.group_id = gidMap.get(cond.group_id);
+                }
+                return newCond;
+            });
         }
 
         newBlocks.push(newBlock);
