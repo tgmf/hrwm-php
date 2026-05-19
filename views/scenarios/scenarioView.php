@@ -28,17 +28,17 @@ print '
 
         <!-- Твой кастомный CSS -->
         <link href="../../css/style1.css" rel="stylesheet" type="text/css">    
-
-
 <style>
- 
-
-
 /* --- Ваши базовые стили (без изменений) --- */
 #canvasContainer { position: relative; width: 100%; height: 90vh; overflow: auto; border: 1px solid #ccc; }
 #canvas { position: relative; width: 48000px; height: 48000px; transform-origin: 0 0; background-color: #f4f7fa; background-image: linear-gradient(to right, #e0e6eb 1px, transparent 1px), linear-gradient(to bottom, #e0e6eb 1px, transparent 1px); background-size: 20px 20px; }
 .block { position: absolute; width: 240px; background: #ffffff; border: 1px solid #d0d7de; padding: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06); border-radius: 16px; transition: box-shadow 0.2s ease; }
 .block:hover { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08); }
+
+.offcanvas.offcanvas-end {
+    top: 3.8rem;
+    bottom:0;
+}
 
 textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; resize: vertical; border: 1px solid #cfd8dc; border-radius: 6px; font-size: 14px; font-family: inherit; background: #fefefe; }
 .offcanvas-body textarea { height: auto; min-height: 60px; }
@@ -72,7 +72,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 .buttons-container { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .bot-button { background: #4a90e2; color: white; border: none; padding: 6px 10px; border-radius: 6px; text-align: center; font-size: 14px; cursor: pointer; transition: background 0.2s ease; }
 .link-label { color: #000; background: #fff; padding: 2px 6px; font-size: 12px; border-radius: 4px; border: 1px solid #ccc; }
-
 
 //#zoom-controls { position: fixed; bottom: 20px; right: 20px; z-index: 100; background: rgba(255, 255, 255, 0.8); padding: 5px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); }  
 #zoom-controls {
@@ -108,7 +107,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 ::-webkit-scrollbar-thumb:hover {
     background-color: #999;
 }
-
 
 #add-block-btn { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100; padding: 12px 24px; font-size: 16px; font-weight: bold; color: white; background-color: #0d6efd; border: none; border-radius: 50px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.2s ease-in-out; }
 #add-block-btn:hover { background-color: #0b5ed7; transform: translateX(-50%) scale(1.05); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
@@ -228,7 +226,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     margin-top: 4px;
 }
 
-
 /* Сначала добавим стиль для нашего нового контейнера */
 .block-content-wrapper {
     padding: 8px; /* Внутренние отступы для всего контента */
@@ -304,7 +301,6 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 }
 .router-port-else { font-weight: bold !important; }
 .router-port-handle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; cursor: pointer; }
-
 
 /* --- ЦВЕТОВАЯ СХЕМА ДЛЯ РОУТЕРА (ЖЕЛТЫЙ) --- */
 .router-block { 

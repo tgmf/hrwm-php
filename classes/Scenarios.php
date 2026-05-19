@@ -356,52 +356,7 @@ public function getAllScenariosForUser($id_user)
 						];
 			$this -> objDatabase -> Query($query, $params, 0, 0);			
 		}
-	}  
-
-	// изменить сценарий 
-	public function editScenario(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-	}  
-	
-	// блокировать сценарий 
-	public function blockScenario(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
-	)
-	{ 
-	} 
-	 
-	
-	// проверить сценарий 
-	public function checkScenario(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-	} 
-
-	// получить боты сценария  
-	public function getStatusScenario(
-			$id_user,	// пользователя сайта (админ бота)
-			$filt_status	// Active чтобы показать после фильтра 
-	)
-	{
-	} 
-	 	
-	// установить статус сценария 
-	public function setStatusScenario(
-			$id_user,	// пользователя сайта (админ бота)
-			$filt_status,	// Active чтобы показать после фильтра
-			$id_bot		// id_bot
-	)
-	{
-	} 	
+	}
 	
 	// получим список всех сценариев у пользователя 
 	public function getAllScenarios(
