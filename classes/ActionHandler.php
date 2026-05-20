@@ -1467,18 +1467,9 @@ class ActionHandler
         $sentTextMessage = $this->objTGbot->sendMessage($this->token, $chat_id, $formatted_error_text, null, $options);
         
         if (isset($sentTextMessage['ok']) && $sentTextMessage['ok'] === true && isset($sentTextMessage['result']['message_id'])) {
-            $text_message_id = $sentTextMessage['result']['message_id'];
             if (function_exists('fastcgi_finish_request')) {
                 fastcgi_finish_request();
             }
-            /* sleep(4);
-            $sentStickerMessage = $this->objTGbot->sendSticker($this->token, $chat_id, self::DELETION_EFFECT_STICKER_ID);
-            $this->objTGbot->deleteMessage($this->token, $chat_id, $text_message_id);
-            if (isset($sentStickerMessage['ok']) && $sentStickerMessage['ok'] === true && isset($sentStickerMessage['result']['message_id'])) {
-                $sticker_message_id = $sentStickerMessage['result']['message_id'];
-                usleep(1500000);
-                $this->objTGbot->deleteMessage($this->token, $chat_id, $sticker_message_id);
-            } */
         }
     }
 

@@ -176,20 +176,7 @@ public function createSubscriber(
 				// получаем данные 
 				$this -> objDatabase -> Query($query, $params, 0, 0);	
 		}		
-	}  
-	
-	// изменить подписчика 
-	public function editSubscriber(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
-		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
-		{		
-		}		
-	}  
+	}
 	
 	// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ 
 	public function blockSubscriber(
@@ -271,35 +258,7 @@ public function createSubscriber(
 		// Only redirect if not in API mode
 		$this->redirect($this->urlSubscribers);
 		exit();
-	} 
-	
-	// внести в черный список 
-	public function addToBlacklist(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бот
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-		// проверяем переменные id_user id_bot chat_id
-		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
-		{		
-	
-		}		
-	}  
-	
-	// внести в стоп лист 
-	public function addToStoplist(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бот
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-		// проверяем переменные id_user id_bot chat_id
-		if( $id_user != '' AND $id_bot != '' AND $chat_id != '' )
-		{		
-	
-		}  		
-	}  
+	}
 	
 	// проверить подписчика 
 	public function checkSubscriber(
