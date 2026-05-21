@@ -1,11 +1,6 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
-
 // login.php
-// контроллер сайта
-// https://helpseller.ru/__HR/login.php
-
-// echo 'Контроллер сайта подключен.' . '<br>';
 
 // переменная для включения отладочного режима
 $ViewAll = 0; // ← включай/выключай отладку тут

@@ -56,8 +56,8 @@ if (empty($botInfo)) {
     exit('Error: Bot not found.');
 }
 
-$token = $botInfo[0]['token'];
-$id_user = $botInfo[0]['id_user'];
+$token = $botInfo['token'];
+$id_user = $botInfo['id_user'];
 
 $id_scenario = $objScenarios->getIdScenarioByIdBot($id_bot_from_webhook);
 if (empty($id_scenario)) {
@@ -306,7 +306,7 @@ if ($user_input_text === '/start') {
         isset($update['message']['from']['username']) ? $update['message']['from']['username'] : ''
     );
 
-    $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
+    $objFSM->getFsmSubscriber($chat_id, $id_scenario);
 
     $target_state_key = 'start';
 } elseif ($is_callback) {
@@ -539,20 +539,18 @@ if ($user_input_text === '/start') {
     }
 } else {
     // --- БЛОК ОБРАБОТКА ТЕКСТОВОГО ВВОДА ПОЛЬЗОВАТЕЛЯ ---
-    $userStateArr = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-    if (empty($userStateArr)) {
+    $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+    if (empty($fsmSubscriber)) {
         // Улика: "Пользователь-призрак"
         logEvent("Попытка обработать текст от пользователя без сохраненного состояния (FSM).", [], 'WARNING');
         exit();
     }
 
-    $userState = $userStateArr[0];
-
-    $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $userState['current_state']);
+    $currentStepDataArray = $objFSMstates->getCurrentStep($id_scenario, $fsmSubscriber['current_state']);
     if (empty($currentStepDataArray)) {
         // Состояние есть, а шага нет (ошибка в логике сценария)
-        logEvent("Критическая ошибка: Не найден шаг в базе для существующего состояния '{$userState['current_state']}'!", [], 'ERROR');
-        exit('Error: Step not found for state ' . $userState['current_state']);
+        logEvent("Критическая ошибка: Не найден шаг в базе для существующего состояния '{$fsmSubscriber['current_state']}'!", [], 'ERROR');
+        exit('Error: Step not found for state ' . $fsmSubscriber['current_state']);
     }
     $currentStepData = $currentStepDataArray[0];
 
@@ -576,7 +574,7 @@ if ($user_input_text === '/start') {
 
 // Если не удалось определить следующий шаг, логируем и завершаем
 if (!$target_state_key) {
-    logEvent("Не удалось определить следующий шаг. Работа остановлена.", ['last_known_state' => isset($userState) ? $userState['current_state'] : null], 'WARNING');
+    logEvent("Не удалось определить следующий шаг. Работа остановлена.", ['last_known_state' => isset($fsmSubscriber) ? $fsmSubscriber['current_state'] : null], 'WARNING');
     exit('No target state found.');
 }
 
@@ -627,10 +625,9 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 
     // Блок "При уходе"
     if ($user_input_text !== '/start') {
-        $userLeavingStateArr = $objFSM->getCurrentState($chat_id, $id_bot_from_webhook);
-        $userLeavingState = $userLeavingStateArr[0] ?? null;
-        if ($userLeavingState) {
-            $lastStepArr = $objFSMstates->getCurrentStep($id_scenario, $userLeavingState['current_state']);
+        $fsmSubscriberLeaving = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+        if ($fsmSubscriberLeaving) {
+            $lastStepArr = $objFSMstates->getCurrentStep($id_scenario, $fsmSubscriberLeaving['current_state']);
             if (isset($lastStepArr[0])) {
                 $lastStepData = $lastStepArr[0];
                 $lastStepType = $lastStepData['type_text'] ?? null;
@@ -675,7 +672,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                                 $lastStepData['keyboard_json'] = json_encode($kb, JSON_UNESCAPED_UNICODE);
                             }
                         }
-                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $userLeavingState, $id_user, $id_bot_from_webhook, $id_scenario);
+                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $fsmSubscriberLeaving, $id_user, $id_bot_from_webhook, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
                         
                         // Create q_[state_key] and a_[state_key] variables for easy access in scenarios
@@ -751,7 +748,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     $newStep = $newStepArr[0];
 
     // Обновляем состояние пользователя ДО обработки
-    $objFSM->setCurrentState($chat_id, $id_bot_from_webhook, $state_key, $module_key, $module_id, null, $id_scenario);
+    $objFSM->setFsmSubscriber($chat_id, $id_scenario, $state_key, $module_key, $module_id);
 
     // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
     $context['chat_id'] = $chat_id;
@@ -847,7 +844,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         return;
     }
 
-    // Если это МОДУЛЬ
+    // Если это расписание, то обрабатываем его особым образом - показываем интерфейс расписания и выходим, не доходя до отправки обычного сообщения
     if (isset($newStep['module_key']) && $newStep['module_key'] === 'schedule') {
         $schedule_id = $newStep['next_module_id'];
         $parent_state_id = $newStep['id_state'];
@@ -881,9 +878,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         }
 
         if ($sent_message && isset($sent_message['result']['message_id'])) {
-            $new_message_id = $sent_message['result']['message_id'];
-            $sql = "UPDATE fsm_subscribers SET last_bot_message_id = :msg_id WHERE chat_id = :chat_id AND id_bot = :id_bot";
-            $objData->Query($sql, ['msg_id' => $new_message_id, 'chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+            $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot_from_webhook, $sent_message['result']['message_id'], false);
         }
 
         return;
@@ -966,22 +961,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     }
 
     if ($sent_message && isset($sent_message['result']['message_id'])) {
-        $new_message_id = $sent_message['result']['message_id'];
-
         // ПРАВИЛЬНЫЙ UPDATE:
-        // 1. Записываем ID нового сообщения в last_bot_message_id.
-        // 2. ОБЯЗАТЕЛЬНО обнуляем last_notification_message_id, чтобы крон не путался.
-        $sql = "UPDATE fsm_subscribers 
-                SET 
-                    last_bot_message_id = :msg_id,
-                    last_notification_message_id = NULL
-                WHERE chat_id = :chat_id AND id_bot = :id_bot";
-
-        $objData->Query($sql, [
-            'msg_id' => $new_message_id,
-            'chat_id' => $chat_id,
-            'id_bot' => $id_bot_from_webhook
-        ]);
+        // Записываем ID нового сообщения в last_bot_message_id.
+        $new_message_id = $sent_message['result']['message_id'];
+        $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot_from_webhook, $new_message_id, $has_media);
     }
 
     // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ ПОСЛЕ ОТПРАВКИ СООБЩЕНИЯ ('after_send') ---

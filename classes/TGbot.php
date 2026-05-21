@@ -242,14 +242,14 @@ class TGbot extends Base
     public function sendStepMessage($objData, $token, $chat_id, $id_bot, $step, $text, $keyboard, $is_callback, $last_message_id)
     {
         $has_media = !empty($step['media_id']);
-        $last_was_media = $this->wasLastMessageMedia($objData, $chat_id, $id_bot);
+        $last_message_has_media = $this->lastMessageHasMedia($objData, $chat_id, $id_bot);
         
         // ====================================================================
         // SCENARIO 1: Text-only message
         // ====================================================================
         if (!$has_media) {
             if ($is_callback && $last_message_id) {
-                if ($last_was_media) {
+                if ($last_message_has_media) {
                     $this->deleteMessage($token, $chat_id, $last_message_id);
                     $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
                 } else {
@@ -286,7 +286,7 @@ class TGbot extends Base
         
         // Send or edit
         if ($is_callback && $last_message_id) {
-            if ($last_was_media) {
+            if ($last_message_has_media) {
                 $result = $this->editMessageMedia($token, $chat_id, $last_message_id, $media_type, $media_source, $text, $keyboard);
             } else {
                 $this->deleteMessage($token, $chat_id, $last_message_id);
@@ -710,15 +710,23 @@ class TGbot extends Base
     }
 
     /**
-     * Check if last message had media
+     * Check if the last message sent to this user by this bot contained media.
+     * Used to decide whether to delete+resend or editMessageMedia on callback.
+     *
+     * @param object $objData Database object for querying.
+     * @param int|string $chat_id User's chat_id.
+     * @param int $id_bot Bot ID.
+     * @return bool True if last message had media, false otherwise.
      */
-    private function wasLastMessageMedia($objData, $chat_id, $id_bot)
+    private function lastMessageHasMedia($objData, $chat_id, $id_bot)
     {
+        // [DEBUG] transition check
+        log_to_file('[TGbot::lastMessageHasMedia] chat_id=' . $chat_id . ' id_bot=' . $id_bot);
+
         $sql = 'SELECT last_message_has_media 
-                FROM fsm_subscribers 
+                FROM subscribers 
                 WHERE chat_id = :chat_id 
-                AND id_bot = :id_bot 
-                LIMIT 1';
+                AND id_bot = :id_bot';
         
         $result = $objData->Query($sql, [
             'chat_id' => $chat_id,
@@ -729,11 +737,20 @@ class TGbot extends Base
     }
 
     /**
-     * Update message tracking in fsm_subscribers
+     * Persist the last sent message ID and media flag for this bot-user pair.
+     * @param object $objData Database object for querying.
+     * @param int|string $chat_id User's chat_id.
+     * @param int $id_bot Bot ID.
+     * @param int $message_id Message ID.
+     * @param bool $has_media Whether the message has media.
+     * @return bool True on success, false on failure.
      */
-    private function updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media)
+    public function updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media)
     {
-        $sql = 'UPDATE fsm_subscribers 
+        // [DEBUG] transition check
+        log_to_file('[TGbot::updateMessageTracking] chat_id=' . $chat_id . ' id_bot=' . $id_bot . ' msg_id=' . $message_id);
+
+        $sql = 'UPDATE subscribers 
                 SET last_bot_message_id = :message_id,
                     last_message_has_media = :has_media
                 WHERE chat_id = :chat_id 

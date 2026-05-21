@@ -131,13 +131,14 @@ The FSM tracks user conversation state and manages transitions between steps.
 
 ```php
 // Get user's current state
-$currentState = $objFSM->getCurrentState($chat_id, $id_bot);
+$fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+$current_state = $fsmSubscriber['current_state'] ?? null;
 
 // Process and get next step data from scenario
-$nextStepData = $objFSMstates->getCurrentStep($id_scenario, $state_key, $module_key, $module_id);
+$nextStepData = $objFSMstates->getCurrentStep($id_scenario, $current_state, $module_key, $module_id);
 
 // Update user state
-$objFSM->setCurrentState($chat_id, $id_bot, $state_key, $module_key, $module_id, null, $id_scenario);
+$objFSM->setFsmSubscriber($chat_id, $id_scenario, $state_key, $module_key, $module_id);
 ```
 
 **Key Tables:**
@@ -342,8 +343,6 @@ logEvent('Debug message', ['data' => $value], 'INFO');
 - id_scenario: Current scenario ID
 - scenario_variables: JSON storage for tag-scoped variables
 - date_last_visit: Last activity timestamp
-- last_bot_message_id: Last message ID from bot
-- last_notification_message_id: Last notification message ID
 ```
 
 **fsm_states** - Conversation steps
@@ -368,13 +367,6 @@ logEvent('Debug message', ['data' => $value], 'INFO');
 - id_scenario: Associated scenario
 - booking_window_days: Advance booking limit
 - destinations: Telegram group for reports
-```
-
-**tests** - Quiz definitions
-```sql
-- name: Test name
-- questions_json: Question configuration
-- scoring_config: Score calculation rules
 ```
 
 ---

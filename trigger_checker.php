@@ -54,32 +54,28 @@ logEvent("Начало проверки 'залипших' пользовате�
 
 $now_time = date('Y-m-d H:i:s');
 $sql = "SELECT 
-            fsm.chat_id, 
-            fsm.id_bot, 
-            bots.id_user, 
+            fsm.chat_id,
+            sc.id_bot,
+            bots.id_user,
             fsm.id_scenario,
             COALESCE(fsm.stuck_on_step, fsm.current_state) AS stuck_state_key,
-            fsm.date_last_visit, 
-            fsm.last_notification_message_id, 
-            fsm.last_bot_message_id, 
-            bots.token, 
+            fsm.date_last_visit,
+            s.last_bot_message_id,
+            s.last_message_has_media,
+            bots.token,
             fsm.current_try,
             fsm.current_try_with_tag,
-            fsm.sent_relative_triggers 
-        FROM 
-            fsm_subscribers AS fsm 
-        JOIN 
-            bots ON fsm.id_bot = bots.id_bot
-        JOIN
-            scenarios ON scenarios.id_scenario = fsm.id_scenario
-        WHERE 
+            fsm.sent_relative_triggers
+        FROM fsm_subscribers AS fsm
+        JOIN scenarios AS sc ON sc.id_scenario = fsm.id_scenario
+        JOIN bots ON bots.id_bot = sc.id_bot
+        LEFT JOIN subscribers AS s ON s.chat_id = fsm.chat_id AND s.id_bot = sc.id_bot
+        WHERE
             (fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')
-            AND scenarios.id_bot != 'disconnect'
+            AND sc.id_bot != 'disconnect'
     ";
 
 $stuck_users = $objData->Query($sql, [], true, true);
-
-// logEvent("[DEBUG] Результат запроса stuck_users", ['count' => count($stuck_users), 'delay_microseconds' => $delay_microseconds]);
 
 if (empty($stuck_users)) {
     logEvent("Кандидатов на 'залипание' не найдено.");
@@ -89,28 +85,12 @@ if (empty($stuck_users)) {
     foreach ($stuck_users as $user) {
         $chat_id = $user['chat_id'];
         $id_user = $user['id_user'];
-        
-        // Debug logging only for specific users
-        // $debug_this_user = in_array($chat_id, ['138352448', '1741775152']);
-        
-        // if ($debug_this_user) {
-        //     logEvent("[DEBUG] Processing stuck user", ['chat_id' => $chat_id, 'id_scenario' => $user['id_scenario'] ?? 'NULL', 'stuck_state_key' => $user['stuck_state_key'] ?? 'NULL']);
-        // }
 
-        if (empty($user['id_scenario'])) {
-            // if ($debug_this_user) {
-            //     logEvent("[DEBUG] Skip user - no scenario", ['chat_id' => $chat_id]);
-            // }
-            continue;
-        }
+        if (empty($user['id_scenario'])) continue;
 
         $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key']);
-        if (empty($stuck_step_data_array)) {
-            // if ($debug_this_user) {
-            //     logEvent("[DEBUG] No stuck step data found", ['chat_id' => $chat_id, 'stuck_state_key' => $user['stuck_state_key']]);
-            // }
-            continue;
-        }
+        if (empty($stuck_step_data_array)) continue;
+            
         $stuck_step_data = $stuck_step_data_array[0];
 
         // "Всевидящий" поиск выходов
@@ -140,31 +120,13 @@ if (empty($stuck_users)) {
         }
 
         $possible_trigger_keys = array_unique($possible_trigger_keys);
-        
-        // if ($debug_this_user) {
-        //     logEvent("[DEBUG] Found possible_trigger_keys", ['chat_id' => $chat_id, 'keys' => $possible_trigger_keys, 'count' => count($possible_trigger_keys)]);
-        // }
 
-        if (empty($possible_trigger_keys)) {
-            // if ($debug_this_user) {
-            //     logEvent("[DEBUG] No possible trigger keys - skipping user", ['chat_id' => $chat_id]);
-            // }
-            continue;
-        }
+        if (empty($possible_trigger_keys)) continue;
 
         foreach ($possible_trigger_keys as $trigger_state_key) {
             $trigger_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $trigger_state_key);
-            
-            // if ($debug_this_user) {
-            //     logEvent("[DEBUG] Checking trigger_state_key", ['chat_id' => $chat_id, 'trigger_state_key' => $trigger_state_key, 'found' => !empty($trigger_data_array), 'type' => $trigger_data_array[0]['type_text'] ?? 'N/A']);
-            // }
 
-            if (empty($trigger_data_array) || $trigger_data_array[0]['type_text'] !== 'trigger') {
-                // if ($debug_this_user) {
-                //     logEvent("[DEBUG] Skip - not a trigger", ['trigger_state_key' => $trigger_state_key]);
-                // }
-                continue;
-            }
+            if (empty($trigger_data_array) || $trigger_data_array[0]['type_text'] !== 'trigger') continue;
 
             $time_since_stuck = time() - strtotime($user['date_last_visit']);
             $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
@@ -176,9 +138,7 @@ if (empty($stuck_users)) {
             }
 
             $sent_notifications = !empty($user['sent_relative_triggers']) ? json_decode($user['sent_relative_triggers'], true) : [];
-            if (!is_array($sent_notifications)) {
-                $sent_notifications = [];
-            }
+            if (!is_array($sent_notifications)) $sent_notifications = [];
 
             $best_notification_target = null;
 
@@ -200,12 +160,8 @@ if (empty($stuck_users)) {
 
             // Sanitize missing required fields (defensive fallback for malformed conditions)
             foreach ($conditions as $index => $condition) {
-                if (empty($conditions[$index]['time_unit'])) {
-                    $conditions[$index]['time_unit'] = 'hours';
-                }
-                if (empty($conditions[$index]['time_operator'])) {
-                    $conditions[$index]['time_operator'] = '>=';
-                }
+                if (empty($conditions[$index]['time_unit'])) $conditions[$index]['time_unit'] = 'hours';
+                if (empty($conditions[$index]['time_operator'])) $conditions[$index]['time_operator'] = '>=';
             }
 
             // Сначала отсортируем условия по времени, от меньшего к большему
@@ -308,11 +264,8 @@ if (empty($stuck_users)) {
                 if (empty($notification_step_data_array)) continue;
 
                 // ================= НАЧАЛО БЛОКА УДАЛЕНИЯ =================
-                $message_to_delete = !empty($user['last_notification_message_id']) ? $user['last_notification_message_id'] : $user['last_bot_message_id'];
-                $delete_source = !empty($user['last_notification_message_id']) ? 'last_notification_message_id' : 'last_bot_message_id';
-
-                if (!empty($message_to_delete)) {
-                    $delete_result = $objTGbot->deleteMessage($user['token'], $user['chat_id'], $message_to_delete);
+                if (!empty($user['last_bot_message_id'])) {
+                    $delete_result = $objTGbot->deleteMessage($user['token'], $user['chat_id'],  $user['last_bot_message_id']);
                 }
 
                 $context = [];
@@ -398,10 +351,10 @@ if (empty($stuck_users)) {
                     $sent_notifications[] = $next_trigger_in_queue['uuid'];
 
                     // Get user's current FSM state for building history
-                    $userStateCron = $objFSM->getCurrentState($user['chat_id'], $user['id_bot']);
-                    if (!empty($userStateCron[0])) {
+                    $fsmSubscriber = $objFSM->getFsmSubscriber($user['chat_id'], $user['id_scenario']);
+                    if (!empty($fsmSubscriber)) {
                         // Check if scenario has save_all_steps_to_history enabled
-                        $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
+                        $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario';
                         $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $user['id_scenario']], false, true);
                         $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
@@ -437,15 +390,14 @@ if (empty($stuck_users)) {
                             $trigger_step_for_history = $trigger_step_data;
                             $trigger_step_for_history['message_text'] = $conditions_text;
                             
-                            // Create custom user state with trigger's state_key
-                            $customUserState = $userStateCron[0];
-                            $customUserState['current_state'] = $trigger_state_key;
+                            // Update user state with trigger's state_key
+                            $fsmSubscriber['current_state'] = $trigger_state_key;
                             
                             $historyData = $objHistory->buildHistoryData(
                                 null, // no callback_data for cron notification
                                 null, // no user_input_text
                                 $trigger_step_for_history, // trigger block with formatted conditions
-                                $customUserState, // user state with trigger's state_key
+                                $fsmSubscriber, // user state with trigger's state_key
                                 $user['id_user'], // from bots table join
                                 $user['id_bot'],
                                 $user['id_scenario']
@@ -458,17 +410,15 @@ if (empty($stuck_users)) {
                     $sql_update = "UPDATE fsm_subscribers SET
                                     stuck_on_step = COALESCE(stuck_on_step, :original_step),
                                     current_state = :trigger_state,
-                                    last_notification_message_id = :new_id,
                                     sent_relative_triggers = :processed
-                                WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
 
                     $objData->Query($sql_update, [
                         'original_step' => $user['stuck_state_key'],
                         'trigger_state' => $resolved_step_key,
-                        'new_id'    => $new_notification_id,
                         'processed' => json_encode($sent_notifications),
                         'chat_id'   => $user['chat_id'],
-                        'id_bot'    => $user['id_bot']
+                        'id_scenario' => $user['id_scenario']
                     ]);
                 } else if ($is_permanent_failure) {
                     // Mark trigger as sent even though message failed
@@ -476,12 +426,12 @@ if (empty($stuck_users)) {
                     
                     $sql_update = "UPDATE fsm_subscribers SET
                                     sent_relative_triggers = :processed
-                                WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
 
                     $objData->Query($sql_update, [
                         'processed' => json_encode($sent_notifications),
                         'chat_id'   => $user['chat_id'],
-                        'id_bot'    => $user['id_bot']
+                        'id_scenario' => $user['id_scenario']
                     ]);
                 }
 
@@ -489,14 +439,7 @@ if (empty($stuck_users)) {
                 break;
             }
         }
-        
-        // If we got here, no trigger was fired for this user
-        // if ($debug_this_user) {
-        //     logEvent("[DEBUG] No trigger fired for user", ['chat_id' => $chat_id, 'checked_keys' => count($possible_trigger_keys)]);
-        // }
     }
-    
-    // logEvent("[DEBUG] Finished processing all stuck users");
 }
 
 // ===================================================================
@@ -654,9 +597,10 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
-$sql_tasks = "SELECT tq.*, b.id_user FROM trigger_queue AS tq 
-            JOIN bots AS b ON tq.id_bot = b.id_bot 
+$sql_tasks = "SELECT tq.*, sc.id_bot, b.id_user, b.token
+            FROM trigger_queue AS tq
             JOIN scenarios AS sc ON sc.id_scenario = tq.id_scenario
+            JOIN bots AS b ON b.id_bot = sc.id_bot
             WHERE tq.status = 'pending' AND sc.id_bot != 'disconnect'";
 $tasks = $objData->Query($sql_tasks, [], true, true);
 
@@ -733,17 +677,22 @@ if (!empty($tasks)) {
 
                     if ($now >= $trigger_time && ($now - $trigger_time) <= $tolerance_seconds) {
 
-                        $sql_user = 'SELECT * FROM fsm_subscribers WHERE chat_id = :chat_id AND id_bot = :id_bot';
-                        $user_data = $objData->Query($sql_user, ['chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot']], false, true);
+                        $sql_user = 'SELECT fsm.*, s.last_bot_message_id, s.last_message_has_media
+                                    FROM fsm_subscribers AS fsm
+                                    LEFT JOIN subscribers AS s ON s.chat_id = fsm.chat_id AND s.id_bot = :id_bot
+                                    WHERE fsm.chat_id = :chat_id AND fsm.id_scenario = :id_scenario';
+                        $user_data = $objData->Query($sql_user, [
+                            'chat_id'     => $task['chat_id'],
+                            'id_scenario' => $task['id_scenario'],
+                            'id_bot'      => $task['id_bot']  // from sc.id_bot in tasks query
+                        ], false, true);
                         if (empty($user_data)) continue;
 
-                        $botInfo = $objBots->getAllAboutBot($task['id_bot']);
-                        if (empty($botInfo)) continue;
-                        $token = $botInfo[0]['token'];
+                        // $token already selected in $sql_tasks — no extra query needed
+                        $token = $task['token'];
 
-                        $message_to_delete = !empty($user_data['last_notification_message_id']) ? $user_data['last_notification_message_id'] : $user_data['last_bot_message_id'];
-                        if (!empty($message_to_delete)) {
-                            $objTGbot->deleteMessage($token, $task['chat_id'], $message_to_delete);
+                        if (!empty($user_data['last_bot_message_id'])) {
+                            $objTGbot->deleteMessage($token, $task['chat_id'], $user_data['last_bot_message_id']);
                         }
 
                         $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target']);
@@ -751,12 +700,11 @@ if (!empty($tasks)) {
 
                         $step = $notification_step_data_array[0];
 
-                        // Format booking datetime in user-friendly bot timezone format
                         $booking_formatted = $booking_dt->format('d.m.Y в H:i');
                         $context = array_merge($user_data, [
-                            'booking_datetime' => $booking_formatted, 
-                            'id_bot' => $task['id_bot'],
-                            'id_scenario' => $task['id_scenario']
+                            'booking_datetime' => $booking_formatted,
+                            'id_bot'           => $task['id_bot'],
+                            'id_scenario'      => $task['id_scenario']
                         ]);
                         
                         // Load scenario settings for actions that need them (e.g., notifyAdmins)
@@ -814,8 +762,8 @@ if (!empty($tasks)) {
                             $target_step_key = $resolved_step_key;
 
                             // Get user's current FSM state
-                            $userStateCron = $objFSM->getCurrentState($task['chat_id'], $task['id_bot']);
-                            if (!empty($userStateCron[0])) {
+                            $fsmSubscriber = $objFSM->getFsmSubscriber($task['chat_id'], $task['id_scenario']);
+                            if (!empty($fsmSubscriber)) {
                                 // Prepare trigger block data with formatted conditions for history
                                 $trigger_step_data = $trigger_data_array[0];
                                 
@@ -856,14 +804,13 @@ if (!empty($tasks)) {
                                 $trigger_step_for_history['message_text'] = $conditions_text;
                                 
                                 // Create custom user state with trigger's state_key
-                                $customUserState = $userStateCron[0];
-                                $customUserState['current_state'] = $task['trigger_block_key'];
+                                $fsmSubscriber['current_state'] = $task['trigger_block_key'];
                                 
                                 $historyData = $objHistory->buildHistoryData(
                                     null, // no callback_data
                                     null, // no user_input_text  
                                     $trigger_step_for_history, // trigger block with formatted conditions
-                                    $customUserState, // user state with trigger's state_key
+                                    $fsmSubscriber, // user state with trigger's state_key
                                     $task['id_user'], // from JOIN
                                     $task['id_bot'],
                                     $task['id_scenario']
@@ -872,23 +819,19 @@ if (!empty($tasks)) {
                                 logEvent("Сохранена нотификация в историю", ['chat_id' => $task['chat_id'], 'trigger_step' => $task['trigger_block_key']]);
                             }
 
-                            // 1. Записываем ID нового уведомления в last_notification_message_id
-                            // 2. Обнуляем last_bot_message_id, чтобы он больше не мешал
-                            // 3. Обновляем текущее состояние пользователя
+                            // Обновляем текущее состояние пользователя
                             $sql_update_fsm = 'UPDATE fsm_subscribers 
                                                 SET 
-                                                    last_notification_message_id = :new_id, 
-                                                    last_bot_message_id = NULL,
                                                     current_state = :new_state,
                                                     date_last_visit = :date_last_visit
-                                                WHERE chat_id = :chat_id AND id_bot = :id_bot';
+                                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario';
 
                             $objData->Query($sql_update_fsm, [
                                 'new_id' => $new_notification_id,
                                 'new_state' => $target_step_key,
                                 'date_last_visit' => date('Y-m-d H:i:s'),
                                 'chat_id' => $task['chat_id'],
-                                'id_bot' => $task['id_bot']
+                                'id_scenario' => $task['id_scenario']
                             ]);
 
                             $processed_conditions[] = $condition['uuid'];

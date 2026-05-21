@@ -200,14 +200,13 @@ class MessageSender extends Base
         // STEP 5: UPDATE USER'S FSM STATE
         // ====================================================================
 
-        $objFSM->setCurrentState(
+        $objFSM->setFsmSubscriber(
             $chat_id,
-            $id_bot,
+            $id_scenario,
             $target_step_key,
-            'bulkMessages',  // module_key
-            null,            // module_id
+            $step['module_key'] ?? 'scenario',  // from block definition, fallback to 'scenario'
+            $step['next_module_id'] ?? null,
             null,            // next_step (from block definition)
-            $id_scenario
         );
 
         // ====================================================================
@@ -345,13 +344,13 @@ class MessageSender extends Base
         
         // Save if globally enabled OR if block explicitly saves answers
         if ($save_all_steps || !empty($has_save_answer)) {
-            $userState = $objFSM->getCurrentState($chat_id, $id_bot)[0];
+            $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_bot);
             
             $historyData = $objHistory->buildHistoryData(
                 null,  // no callback_data (bulk message, not button click)
                 null,  // no user_input_text (bulk message, not user response)
                 $step,
-                $userState,
+                $fsmSubscriber,
                 $context['id_user'] ?? null,
                 $id_bot,
                 $id_scenario
@@ -363,18 +362,8 @@ class MessageSender extends Base
         // ====================================================================
         // STEP 10: UPDATE LAST MESSAGE ID IN FSM SUBSCRIBERS
         // ====================================================================
-        $objData->Query(
-            'UPDATE fsm_subscribers 
-             SET last_bot_message_id = :msg_id 
-             WHERE chat_id = :chat_id AND id_bot = :id_bot',
-            [
-                'msg_id' => $message_id,
-                'chat_id' => $chat_id,
-                'id_bot' => $id_bot
-            ],
-            0,
-            0
-        );
+        $has_media = !empty($step['media_id']);
+        $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media);
         
         // ====================================================================
         // SUCCESS!
