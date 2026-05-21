@@ -1,4 +1,5 @@
 <?php
+// classes/Data.php 
 // Класс Data — отвечает за работу с базой данных (подключение + все действия)
 class Data 
 {
@@ -44,10 +45,19 @@ class Data
 	}
 
     /**
+     * Returns the last inserted row ID from the most recent INSERT.
+     * @return int
+     */
+    public function lastInsertId(): int
+    {
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    /**
      * Начинает транзакцию.
      * @return bool
      */
-    public function beginTransaction() {
+    public function beginTransaction(): bool {
         return $this->pdo->beginTransaction();
     }
 

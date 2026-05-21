@@ -52,7 +52,7 @@ abstract class Base
 	
 		// получаем  из конфига 
 	public function getFromConfig(
-			$key	// 'tokens.BOT_TOKEN', 'apiUrl.apiUrlTG', 'tables.users' ... 
+			$key	// 'apiUrl.apiUrlTG', 'tables.users' ... 
 	)
 	{
 		$keys = explode('.', $key); // разбиваем ключ типа 'tables.users' на ['tables', 'users']

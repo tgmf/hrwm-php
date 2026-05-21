@@ -22,23 +22,12 @@ $objSession->checkUserInSession($_SESSION['login']);
  
 $id_user = $_SESSION['id_user'];
 $login = $_SESSION['login'];
-$password = $_SESSION['password'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
 $id_user_tg = $_SESSION['id_user_tg'];
 
 $chat_id_history_tg_user = $_SESSION['chat_id_history_tg_user'];
-// echo 'chat_id_history_tg_user: ' . $chat_id_history_tg_user . '<br>';
 $id_bot_history_tg_user = $_SESSION['id_bot_history_tg_user'];
-// echo 'id_bot_history_tg_user: ' . $id_bot_history_tg_user . '<br>';
-
-// echo 'id_user: ' . $id_user . '<br>';
-// echo 'login: ' . $login . '<br>';
-// echo 'password: ' . $password . '<br>';
-// echo 'ip: ' . $ip . '<br>';
-// echo 'rights: ' . $rights . '<br>';
-// echo 'id_user_tg: ' . $id_user_tg . '<br>';
- 
 
 // проверка и отладка объектов
 if ($ViewAll == 1) {

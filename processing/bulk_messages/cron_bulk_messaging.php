@@ -104,7 +104,7 @@ foreach ($ready_executions as $execution) {
     // ========================================================================
     $bot_info = $objBots->getAllAboutBot($id_bot);
     
-    if (empty($bot_info) || empty($bot_info[0]['token'])) {
+    if (empty($bot_info) || empty($bot_info['token'])) {
         logEvent('[BULK_MESSAGING_CRON] Bot token not found, marking as failed', [], 'ERROR');
         $objData->Query(
             "UPDATE bulk_messages_executions SET status = 'failed', completed_at = NOW() WHERE id = :id",
@@ -114,7 +114,7 @@ foreach ($ready_executions as $execution) {
         continue;
     }
     
-    $token = $bot_info[0]['token'];
+    $token = $bot_info['token'];
     
     // ========================================================================
     // GET PENDING RECIPIENTS

@@ -1,6 +1,6 @@
 <?php
 // botsProc.php
-// https://helpseller.ru/__HR/processing/bots/botsProc.php
+
 header('Content-Type: text/html; charset=utf-8'); 
 
     // Подключение конфигурации и классов
@@ -33,9 +33,7 @@ header('Content-Type: text/html; charset=utf-8');
 		// создать Bot пользователя на сайте
 		$objBots->CreateBot(
 				$id_user,				// id пользователя на сайте
-				$token,					// token токен бота  
-				$comment, 				// comment комментарий к боту
-				'https://helpseller.ru/__HR/botIndex.php'				// ссылка на обработчик 	
+				$token					// token токен бота
 		);		
 	}
 	
@@ -68,20 +66,12 @@ header('Content-Type: text/html; charset=utf-8');
 	// проверяем есть ли что в $id_bot_play
 	if( $id_bot_play != '' )
 	{
-		//echo $id_bot_play.'<br>';
-		
-		$url = 'https://helpseller.ru/__HR/botIndex.php';
-		$url .= '?id=';
-		$url .= $id_bot_play;
-		
-		//echo $url.'<br>';
-		
+
 		// ПОДКЛЮЧИТЬ Bot пользователя на сайте 
 		$objBots->playBot(
 				$id_user,					// id пользователя на сайте
 				$id_bot_play,				// id_bot
 				$play_bot_name_tg_hidden,	// bot_name_tg  
-				$url				// ссылка на обработчик 	
 		);	
 
 		// ОБНОВИТЬ Bot пользователя на сайте 
@@ -141,7 +131,4 @@ header('Content-Type: text/html; charset=utf-8');
 	
 	// редирект на страницу контроллера
 	$objBots->redirect($objBots->URLbots);
-	
-	
 ?>
-

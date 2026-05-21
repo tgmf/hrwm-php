@@ -65,22 +65,19 @@ if (isset($btnLogin)) {
 		);	
 		
 		// id пользователя на сайте	
-		$id_user = $MassUserData[0]['id_user'];
+		$id_user = $MassUserData['id_user'];
 		// логин на сайте	
-		$login = $MassUserData[0]['login']; 
-		// пароль на сайте	
-		$password = $MassUserData[0]['password']; 
+		$login = $MassUserData['login'];
 		// ip адрес пользователя
-		$ip = $MassUserData[0]['ip']; 
+		$ip = $MassUserData['ip']; 
 		// 	права (роль пользователя)
-		$rights = $MassUserData[0]['rights'];
+		$rights = $MassUserData['rights'];
 		// 		id пользователя в телеграмм	
-		$id_user_tg = $MassUserData[0]['id_user_tg'];
+		$id_user_tg = $MassUserData['id_user_tg'];
 		 
 		// Сохраняем в сессию
 		$_SESSION['id_user'] = $id_user;
 		$_SESSION['login'] = $login;
-		$_SESSION['password'] = $password;
 		$_SESSION['ip'] = $ip;
 		$_SESSION['rights'] = $rights;
 		$_SESSION['id_user_tg'] = $id_user_tg;

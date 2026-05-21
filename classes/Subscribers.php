@@ -1842,13 +1842,13 @@ public function createSubscriber(
 			if (!isset($bot_tokens[$bot_id])) {
 				$bot_info = $objBots->getAllAboutBot($bot_id);
 				
-				if (empty($bot_info) || !isset($bot_info[0]['token'])) {
+				if (empty($bot_info) || !isset($bot_info['token'])) {
 					log_to_file('[sendBulkMessages] Бот не найден: id_bot=' . $bot_id);
 					$failed_count++;
 					continue;
 				}
 				
-				$bot_tokens[$bot_id] = $bot_info[0]['token'];
+				$bot_tokens[$bot_id] = $bot_info['token'];
 			}
 			
 			$token = $bot_tokens[$bot_id];

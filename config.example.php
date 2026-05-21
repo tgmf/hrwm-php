@@ -30,9 +30,7 @@ return [
     // API TOKENS AND KEYS
     // =====================================
     'tokens' => [
-        // Get your bot token from @BotFather on Telegram
-        'BOT_TOKEN' => 'YOUR_TELEGRAM_BOT_TOKEN_HERE',
-        
+        'botTokenEncryptionKey' => 'YOUR_64_CHAR_HEX_KEY_HERE',  
         // Get reCAPTCHA keys from https://www.google.com/recaptcha/admin
         'RecaphaSiteKey' => 'YOUR_RECAPTCHA_SITE_KEY_HERE',
         'RecaphaSecretKey' => 'YOUR_RECAPTCHA_SECRET_KEY_HERE'
@@ -133,7 +131,7 @@ return [
  * SECURITY CHECKLIST:
  * □ config.php is in .gitignore
  * □ Database password is strong
- * □ Bot token is kept secure
+ * □ Bot tokens are kept secure
  * □ HTTPS is used for webhook URL
  * □ File permissions are properly set
  */

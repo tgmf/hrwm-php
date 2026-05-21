@@ -88,7 +88,9 @@ class Bots extends Base
 					echo '<br><br>';
 				}
 
-				// возвращаем ошибку
+				foreach ($resbots as &$row) {
+					$row['token'] = $this->decryptToken($row['token']);
+				}
 				return $resbots;
 			} else {
 				// Отладка если надо показать 
@@ -117,38 +119,20 @@ class Bots extends Base
 	}
 
 	// получить масиив с данными по id_bot
-	public function getAllAboutBot(
-		$id_bot		// id_bot на сайте   
-	) {
-		// проверка id_bot 
-		if ($id_bot != '') {
-			// запрос в бд
-			$query = "
-					SELECT 
-						* 
-					FROM 
-						{$this->tableBots}  
-					WHERE 
-						id_bot = :id_bot 
-					";
-			// массив с переменными
-			$params = 	['id_bot' => $id_bot];
+	public function getAllAboutBot($id_bot)
+	{
+		if ($id_bot == '') return false;
 
-			// получаем данные о bots
-			$resbots = $this->objDatabase->Query($query, $params, 1, 1);
+		$res = $this->objDatabase->Query(
+			"SELECT * FROM {$this->tableBots} WHERE id_bot = :id_bot",
+			['id_bot' => $id_bot], 0, 1
+		);
 
-			// проверяем есть ли что в массиве вообще 
-			if (!empty($resbots)) {
-				// возвращаем ошибку
-				return $resbots;
-			} else {
-				// возвращаем ошибку 
-				return false;
-			}
-		} else {
-			// возвращаем ошибку 
-			return false;
-		}
+		if (empty($res)) return false;
+
+		// Decrypt token transparently so all callers get plaintext
+		$res['token'] = $this->decryptToken($res['token']);
+		return $res;
 	}
 
 	// Метод проверяет, существует ли уже бот с таким же токеном у конкретного пользователя среди действующих ботов 
@@ -176,24 +160,18 @@ class Bots extends Base
 
 				// сначала проверяем есть ли такой бот по токену 
 				$query = "
-						SELECT 
-							* 
-						FROM 
-							{$this->tableBots}  -- подставляем имя таблицы с ботами
-						WHERE 
-							token = :token             -- фильтр по токену бота
-						AND 
-							status_delete = :status_delete
-					";
+					SELECT *
+					FROM {$this->tableBots}
+					WHERE token_hash = :token_hash
+					AND status_delete = :status_delete
+				";
 
-				// Параметры для подстановки в SQL-запрос (вместо :token и т.д.)
 				$params = [
-					'token' => $token,
+					'token_hash'    => hash('sha256', $token),
 					'status_delete' => $status_delete
 				];
-
 				// Выполняем запрос к базе данных и получаем результат
-				$checkBottoken = $this->objDatabase->Query($query, $params, 1, 1);
+				$checkBottoken = $this->objDatabase->Query($query, $params, 0, 1);
 
 				//если нужно показать массив 
 				if ($ViewAll == 1) {
@@ -212,7 +190,7 @@ class Bots extends Base
 				// если же checkBot не пустой, значит уже есть бот, есть с таким токеном, значит нужно вернуть ошибку создания бота 
 				else {
 					// получим название бота с таким же токеном 
-					$bot_name_tg = $checkBottoken[0]['bot_name_tg'];
+					$bot_name_tg = $checkBottoken['bot_name_tg'];
 
 					// фиксируем состояние 	
 					$this->objToasts->insertToast(
@@ -238,77 +216,39 @@ class Bots extends Base
 		}
 	}
 
-	// создаем предварительную запись для получения id_bot (автоинкремент)
-	private function setAdvanceRecord(
-		$id_user,				// id_user id пользователя на сайте
-		$token					// token токен бота  	 
-	) {
-
-		// сначала создаем новую пустую запись в БД чтобы получить Id_bot который автоинкремент.  
-		$query = "
-				INSERT INTO 
-					{$this->tableBots}
-					(  
-						id_user, 
-						token, 
-						date_time_created
-					) 
-				VALUES 
-					( 
-						:id_user, 
-						:token,  
-						:date_time_created
-					) 			 
-		";
-
-		// массив с переменными
-		$params = 	[
-			'id_user' => $id_user,
-			'token' => $token,
-			'date_time_created' => date('Y-m-d H:i:s')
-		];
-
-		// Выполняем
-		$this->objDatabase->Query($query, $params, 0, 0);
-	}
-
-	// создаем предварительную запись для получения id_bot (автоинкремент)
-	private function getMaxIdBotRecord()
+	/**
+	 * Create advance record to reserve autoincrement id_bot.
+	 * Encrypts token and stores SHA-256 hash for uniqueness checks.
+	 *
+	 * @param int    $id_user
+	 * @param string $token   Plaintext token
+	 * @return int            New id_bot (lastInsertId)
+	 */
+	private function setAdvanceRecord(int $id_user, string $token): int
 	{
+		$this->objDatabase->Query(
+			"INSERT INTO {$this->tableBots} (id_user, token, token_hash, date_time_created)
+			VALUES (:id_user, :token, :token_hash, :date_time_created)",
+			[
+				'id_user'           => $id_user,
+				'token'             => $this->encryptToken($token),
+				'token_hash'        => hash('sha256', $token),
+				'date_time_created' => date('Y-m-d H:i:s'),
+			],
+			0, 0
+		);
 
-		// сначала создаем новую пустую запись в БД чтобы получить Id_bot который автоинкремент.  
-		$query = "
-				SELECT *
-				FROM {$this->tableBots}
-				WHERE id_bot = (
-					SELECT MAX(id_bot) FROM {$this->tableBots}
-				)
-		";
-
-
-		// массив с переменными
-		$params = 	[];
-
-		// Выполняем
-		$res = $this->objDatabase->Query($query, $params, 1, 1);
-
-		// получаем id_bot 
-		$id_bot = $res[0]['id_bot'];
-
-		// возвращаем id_bot
-		return $id_bot;
+		return $this->objDatabase->lastInsertId();
 	}
 
 	// создаем предварительную запись для получения id_bot (автоинкремент)
-	private function deleteMaxIdBotRecord(
+	private function deleteBotRecord(
 		$id_bot
 	) {
-
-		// сначала создаем новую пустую запись в БД чтобы получить Id_bot который автоинкремент.  
 		$query = "
-						DELETE
-						FROM {$this->tableBots}
-						WHERE id_bot = :id_bot 
+				DELETE
+				FROM {$this->tableBots}
+				WHERE id_bot = :id_bot 
 		";
 
 		// массив с переменными
@@ -367,147 +307,55 @@ class Bots extends Base
 		$this->objDatabase->Query($query, $params, 0, 0);
 	}
 
-	// создать Bot пользователя на сайте 
-	/*
-		ЛОГИКА МЕТОДА:
-		1. ПОЛЬЗОВАТЕЛЬ ВВОДИТ ТОКЕН И НАЖИМЕТ ПОДКЛЮЧИТЬ. 
-		2. МЕТОД ПОЛУЧАЕТ ОТ КЛИЕНТА ЕГО ID_USER, ТОКЕН ОТ БОТА И ПРОВЕРЯЕТ ИХ.
-			ЕСЛИ ПЕРЕМЕННЫЕ НЕ ПРОШЛИ ПРОВЕРКУ, ТО ВЫВОДИМ СООБЩЕНИЕ И ВЫХОДИМ 
-			ЕСЛИ ПРОВЕРКА ПРОЙДЕНА, ИДЕМ ДАЛЬШЕ 
-			3. ЕСТЬ ЛИ УЖЕ У ЭТОГО ПОЛЬЗОВАТЕЛЯ БОТ С ТАКИМ ЖЕ ТОКЕНОМ В ДЕЙСТВУЮЩИХ БОТАХ? 
-				ЕСЛИ ТАКОЙ ТОКЕН УЖЕ ЕСТЬ, ТО ВЫВОДИМ СООБЩЕНИЕ И ВЫХОДИМ, ТАК КАК ТОКЕН ДОЛЖЕН БЫТЬ УНИКАЛЬНЫМ И ОН УЖЕ ЕСТЬ 
-				ЕСЛИ ТАКОГО ТОКЕНА НЕТ, ТО ИДЕМ ДАЛЬШЕ 
-				4. СОЗДАЕМ ЗАПИСЬ С ТОКЕНОМ И ID_USER И ПОЛУЧАЕМ ID ЭТОЙ ЗАПИСИ - ЭТО И ЕСТЬ ID_BOT, КОТОРЫЙ ДАЛЕЕ БУДЕТ ИСПОЛЬЗОВАН ДЛЯ ФОРМИРОВАНИЯ ВЕБХУКА.
-				5. СОЗДАЕМ ССЫЛКУ ВЕБХУКА И ДЕЛАЕМ ЗАПРОС НА ПОДКЛЮЧЕНИЯ. 
-				6. ПОЛУЧАЕМ ОТВЕТ И ПРОВЕРЯЕМ ЕГО 
-					ЕСЛИ ПОДКЛЮЧЕНИЕ НЕ УДАЛОСЬ УСТАНОВИТЬ, ТО 
-						УДАЛЯЕМ ЗАПИСЬ ИЗ БД ПО ID_BOT, ТАК КАК ОНА УЖЕ НЕ НУЖНА ИЗ-ЗА НЕУДАЧНОЙ ПОПЫТКИ ПОДКЛЮЧЕНИЯ 
-						ВОЗВРАЩАЕМ СООБЩЕНИЕ ОБ ОШИБКЕ И ВЫХОДИМ 
-					ЕСЛИ ПОДКЛЮЧЕНИЕ УДАЛОСЬ УСТАНОВИТЬ, ТО 
-						ДЕЛАЕМ ЗАПРОС ЧТОБЫ ПОЛУЧИТЬ ИНФОРМАЦИЮ О БОТЕ, ПОЛУЧАЕМ ЕГО ИМЯ И НАЗВАНИЕ 
-							ЕСЛИ ЗАПРОС ВОЗВРАЩАЕТ ОШИБКУ, 
-								ТО ФИКСИРУЕМ ЕЕ ЧТОБЫ ДАЛЕЕ ВЫВЕСТИ, НО НЕ ВЫХОДИМ 
-								ВЫВОДИМ СООБЩЕНИЕ ОБ УСПЕШНОМ СОЕДИНЕНИИ НО С ОШИБКАМИ ПОЛУЧЕНИЯ ИМЕНИ И НАЗВАНИЯ БОТА 
-							ЕСЛИ ЗАПРОС ВОЗВРАЩАЕТ ДАННЫЕ, ТО 
-								ОБНОВЛЯЕМ ЭТИ ДАННЫЕ В ЗАПИСИ 
-								ВЫВОДИМ СООБЩЕНИЕ ОБ УСПЕШНОМ СОЕДИНЕНИИ 
+	/**
+	 * Create a new bot: validate, check uniqueness, register webhook, persist metadata.
+	 *
+	 * @param int    $id_user
+	 * @param string $token   Plaintext token from user input
+	 */
+	public function CreateBot(int $id_user, string $token): void
+	{
+		if (empty($id_user)) {
+			echo 'Критическая ошибка сайта, у пользователя нет id!<br>';
+			return;
+		}
 
-	*/
-	public function CreateBot(
-		$id_user,				// id_user id пользователя на сайте
-		$token					// token токен бота  	
-	) {
+		// Validates format + checks uniqueness + fires toast on failure
+		if ($this->checkBot($id_user, $token, 0, 0)) {
+			return;
+		}
 
-		// 2. МЕТОД ПОЛУЧАЕТ ОТ КЛИЕНТА ЕГО ID_USER, ТОКЕН ОТ БОТА И ПРОВЕРЯЕТ ИХ.
-		// проверяем id_user 
-		if ($id_user != '') {
-			// проверяем токен 
-			if (preg_match('/^\d{6,10}:[A-Za-z0-9_-]{35,}$/', $token)) {
-				// 3. ЕСТЬ ЛИ УЖЕ У ЭТОГО ПОЛЬЗОВАТЕЛЯ БОТ С ТАКИМ ЖЕ ТОКЕНОМ В ДЕЙСТВУЮЩИХ БОТАХ? 
-				// проверим есть ли уже точно такой же бот у id_user по $token среди 
-				$checkBot = $this->checkBot(
-					$id_user,		// id_user id пользователя на сайте
-					$token,     	// token Токен бота, должен быть уникальным
-					0,				// status_delete состояние бота (удаленные боты = 1, действующие = 0) 
-					1    	// ViewAll Параметр для отладки: 1 — показать отладку, 0 — скрыть		
+		$id_bot = $this->setAdvanceRecord($id_user, $token);
+
+		if (!$id_bot) {
+			$this->objToasts->insertToast($id_user, 'Ошибка при создании записи бота.', 'danger');
+			return;
+		}
+
+		$response = $this->objTGbot->setWebhook($token, $id_bot);
+
+		if ($response === true) {
+			$webhook_Info = $this->objTGbot->getWebhookInfo($token);
+			$bot_info     = $this->objTGbot->getMe($token);
+
+			if (!empty($bot_info)) {
+				$this->UpdateIdBotRecord(
+					$id_bot,
+					$bot_info['first_name'],
+					$bot_info['username'],
+					'https://api.telegram.org/bot' . $token . '/setWebhook?url=' . $this->objTGbot->indexUrl . '?id=' . $id_bot,
+					$webhook_Info,
+					$bot_info
 				);
-
-				echo $checkBot . '<br>';
-
-				// ЕСЛИ ТАКОГО ТОКЕНА НЕТ, ТО ИДЕМ ДАЛЬШЕ 
-				// если пусто, то значит бота с таким token нет, значит можно попробовать выполнить подключение 
-				if ($checkBot == '') {
-					//echo '$checkBot === false<br>';
-
-					// 4. СОЗДАЕМ ЗАПИСЬ С ТОКЕНОМ И ID_USER И ПОЛУЧАЕМ ID ЭТОЙ ЗАПИСИ - ЭТО И ЕСТЬ ID_BOT, КОТОРЫЙ ДАЛЕЕ БУДЕТ ИСПОЛЬЗОВАН ДЛЯ ФОРМИРОВАНИЯ ВЕБХУКА.
-					// создаем предварительную запись для получения id_bot (автоинкремент)
-					$this->setAdvanceRecord(
-						$id_user,				// id_user id пользователя на сайте
-						$token					// token токен бота  	 
-					);
-
-					// далее мы получаем этот новый id_bot как самое наибольшее значение 
-					$id_bot = $this->getMaxIdBotRecord();
-					echo 'Максимальное значение id_bot: ' . $id_bot . '<br>';
-
-					// 5. СОЗДАЕМ ССЫЛКУ ВЕБХУКА И ДЕЛАЕМ ЗАПРОС НА ПОДКЛЮЧЕНИЯ. 				  
-					// далее мы его передаем объекту objTGbot методу setWebhook, чтобы он установил соедние по вебхуку и вернул ответ 
-					$response = $this->objTGbot->setWebhook(
-						$token, 	// токен 
-						$id_bot 		// id_bot в БД
-					);
-
-					// 6. ПОЛУЧАЕМ ОТВЕТ И ПРОВЕРЯЕМ ЕГО 
-					// ЕСЛИ ПОДКЛЮЧЕНИЕ НЕ УДАЛОСЬ УСТАНОВИТЬ, ТО 						
-					// если не подключился, возвращаем ошибку подключения и выходим 
-					// НОВАЯ, ИСПРАВЛЕННАЯ ВЕРСИЯ
-					if ($response === true) {
-						// УСПЕХ! Вебхук установлен. Получаем информацию о боте.
-
-						// получим информацию о вебхуке webhook_Info
-						$webhook_Info = $this->objTGbot->getWebhookInfo($token);
-
-						// Получаем информацию о самом боте (имя, username)
-						$bot_info = $this->objTGbot->getMe($token);
-
-						if (!empty($bot_info)) {
-							// Если информация о боте получена успешно
-							$bot_name_user = $bot_info['first_name'];
-							$bot_name_tg   = $bot_info['username'];
-							$webhook_link = "https://api.telegram.org/bot$token/setWebhook?url=" . $this->objTGbot->indexUrl . "?id=$id_bot";
-
-							// Обновляем нашу предварительную запись в БД всеми данными
-							$this->UpdateIdBotRecord(
-								$id_bot,
-								$bot_name_user,
-								$bot_name_tg,
-								$webhook_link,
-								$webhook_Info,
-								$bot_info
-							);
-
-							$this->objToasts->insertToast(
-								$id_user,
-								"Бот $bot_name_tg успешно подключен!",
-								'success'
-							);
-						} else {
-							// Если вебхук установился, но getMe не сработал (редкая ошибка, но возможна)
-							// Удаляем предварительную запись, чтобы не было "мусора"
-							$this->deleteMaxIdBotRecord($id_bot);
-							// И удаляем вебхук, раз уж пошло не так
-							$this->objTGbot->deleteWebhook($token);
-
-							$this->objToasts->insertToast(
-								$id_user,
-								"Ошибка: Не удалось получить информацию о боте после установки вебхука. Токен может быть недействителен.",
-								'warning'
-							);
-						}
-					} else {
-						// ОШИБКА! Вебхук не установился.
-
-						// Удаляем предварительную запись, которую мы создали
-						$this->deleteMaxIdBotRecord($id_bot);
-
-						// Фиксируем ошибку для пользователя
-						$this->objToasts->insertToast(
-							$id_user,
-							"Критическая ошибка: не удалось подключить бота. Проверьте правильность токена или свяжитесь с поддержкой.",
-							'danger'
-						);
-					}
-				}
+				$this->objToasts->insertToast($id_user, "Бот {$bot_info['username']} успешно подключен!", 'success');
 			} else {
-				// фиксируем ошибку 
-				$this->objToasts->insertToast(
-					$id_user,		// id пользователя на сайте 
-					"Ошибка подключения: неверный формат токена Telegram-бота!",			// текст самого сообщение
-					'warning'		// 	тип (предупреждение, объявление и т.п.)	
-				);
+				$this->deleteBotRecord($id_bot);
+				$this->objTGbot->deleteWebhook($token);
+				$this->objToasts->insertToast($id_user, 'Ошибка: не удалось получить информацию о боте. Токен может быть недействителен.', 'warning');
 			}
 		} else {
-			echo 'Критическая ошибка сайта, у пользователя нет id!<br>';
+			$this->deleteBotRecord($id_bot);
+			$this->objToasts->insertToast($id_user, 'Критическая ошибка: не удалось подключить бота. Проверьте токен.', 'danger');
 		}
 	}
 
@@ -607,7 +455,7 @@ class Bots extends Base
 
 			// проверим, не пустой ли результат запроса checkBot
 			// если он пустой, то значит бота с таким token среди списка действующих ботов нет, значит можно попробовать восстановить бот 
-			if ($checkBot === 'false' || empty($checkBot)) {
+			if (!$checkBot) {
 				// если нет, то восстанавливаем бот, но не подключаем	
 				// запрос в бд
 				$query = "
@@ -684,7 +532,6 @@ class Bots extends Base
 		$id_user,		// id пользователя на сайте
 		$id_bot,		// id_bot
 		$bot_name_tg,	// bot_name_tg 
-		$indexUrl		// ссылка на обработчик 
 	) {
 		// получить token по id_bot
 		// проверим есть ли уже точно такой же бот у id_user по $token и $bot_name_tg 
@@ -796,35 +643,18 @@ class Bots extends Base
 	}
 
 	// получить токен по id_bot
-	public function getTokenByIdBot(
-		$id_bot,	//id бота в бд 
-		$status_delete	// 0 те которые действующие
-	) {
-		// сначала проверяем есть ли такой бот по токену 
-		$query = "
-				SELECT 
-					* 
-				FROM 
-					{$this->tableBots}  
-				WHERE 
-					id_bot = :id_bot             
-				AND 
-					status_delete = :status_delete
-			";
+	public function getTokenByIdBot($id_bot, $status_delete)
+	{
+		$res = $this->objDatabase->Query(
+			"SELECT token FROM {$this->tableBots}
+			WHERE id_bot = :id_bot AND status_delete = :status_delete",
+			['id_bot' => $id_bot, 'status_delete' => $status_delete],
+			0, 1
+		);
 
-		// Параметры для подстановки в SQL-запрос (вместо :id_bot и т.д.)
-		$params = [
-			'id_bot' => $id_bot,
-			'status_delete' => $status_delete
-		];
+		if (empty($res['token'])) return '';
 
-		// Выполняем запрос к базе данных и получаем результат
-		// Аргументы: (SQL, параметры, вернуть 1 строку, как ассоциативный массив)
-		$getTokenByIdBot = $this->objDatabase->Query($query, $params, 1, 1);
-		//print_r($getTokenByIdBot);
-		$token = $getTokenByIdBot[0]['token'];
-		//echo $token;
-		return $token;
+		return $this->decryptToken($res['token']);
 	}
 
 	// ОТКЛЮЧИТЬ бот 
@@ -1026,4 +856,66 @@ class Bots extends Base
 			return false;
 		}
 	}
+
+	/**
+	 * Encrypt a plaintext bot token using AES-256-CBC.
+	 * Stores random IV prepended to ciphertext, base64-encoded.
+	 * Format: enc::<base64(iv.ciphertext)>
+	 *
+	 * @param string $token Plaintext token
+	 * @return string Encrypted token string
+	 */
+	public function encryptToken(string $token): string
+	{
+		$key = hex2bin($this->getFromConfig('tokens.botTokenEncryptionKey'));
+		$iv  = random_bytes(16); // Random IV — different every call
+		$ciphertext = openssl_encrypt($token, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+		return 'enc::' . base64_encode($iv . $ciphertext);
+	}
+
+	/**
+	 * Decrypt a stored token. Handles three formats transparently:
+	 *   enc::<base64>  — encrypted (new format)
+	 *   env::<name>    — read from environment variable (dev/test scaffolding)
+	 *   plain string   — legacy unencrypted (backward compat, migration not yet run)
+	 *
+	 * @param string $stored Value from DB token column
+	 * @return string Plaintext token
+	 */
+	private function decryptToken(string $stored): string
+	{
+		if (str_starts_with($stored, 'enc::')) {
+			$key     = hex2bin($this->getFromConfig('tokens.botTokenEncryptionKey'));
+			$decoded = base64_decode(substr($stored, 5));
+			$iv      = substr($decoded, 0, 16);
+			$ciphertext = substr($decoded, 16);
+			return openssl_decrypt($ciphertext, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+		}
+
+		if (str_starts_with($stored, 'env::')) {
+			return getenv(substr($stored, 5)) ?: '';
+		}
+
+		// Legacy plaintext — backward compat until migration runs
+		return $stored;
+	}
+
+	/**
+	 * Mask a plaintext token for display.
+	 * Shows numeric ID and first 3 + last 3 chars of the secret part.
+	 * e.g. 7821696011:AAEXpbXAOBhgNVtXWReLYRt3lAW8ak4xEdc → 7821696011:AAE***Edc
+	 *
+	 * @param string $token Plaintext token
+	 * @return string Masked token safe for display
+	 */
+	public function maskToken(string $token): string
+	{
+		$parts = explode(':', $token, 2);
+		if (count($parts) !== 2 || strlen($parts[1]) < 7) {
+			return '***'; // Malformed — show nothing useful
+		}
+		$secret = $parts[1];
+		return $parts[0] . ':' . substr($secret, 0, 3) . '***' . substr($secret, -3);
+	}
+
 }

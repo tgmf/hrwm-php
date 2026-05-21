@@ -30,14 +30,7 @@ class Login extends Base
 				$error = 'errorValidationPassword';
 				
 				// если нужно показать результат выполнения метода $veiwRes = view и была ошибка
-				if( $veiwRes == 'viewError')
-				{
-					// показываем ошибку для отладки
-					//echo "ValidationPassword = Error";
-					
-					// выходим
-					exit();
-				}
+				if( $veiwRes == 'viewError') exit();
 				
 				// возвращаем ошибку
 				return $error;
@@ -126,11 +119,10 @@ class Login extends Base
 					];
 			
 			// проверяем пользователя в базе данных по паролю
-		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
-		//var_dump($res); echo '<br><br>'; 
+		$res = $this -> objDatabase -> Query($query, $params , 0, 1);
 
 			// получаем из массива данных пароль
-		$passFromBase = $res[0]['password'];
+		$passFromBase = $res['password'];
 		
 			// проверяем пароль на совпадение
 		if($passFromBase != $pass and $returnOrExit == "return")
@@ -174,11 +166,11 @@ class Login extends Base
 					];
 			 
 		// проверяем пользователя в базе данных по логину
-		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
+		$res = $this -> objDatabase -> Query($query, $params , 0, 1);	
 		//var_dump($res); echo '<br><br>'; 
   
 			// получаем из массива данных логин
-		$logFromBase = $res[0]['login'];
+		$logFromBase = $res['login'];
 		//echo 'logFromBase '.$logFromBase.'<br>';
 		  
 			// проверяем логин на совпадение
@@ -300,11 +292,11 @@ class Login extends Base
 					];
 			 
 			// проверяем пользователя в базе данных по логину
-		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
+		$res = $this -> objDatabase -> Query($query, $params , 0, 1);	
 		//var_dump($res); echo '<br><br>'; 
   
 			// получаем из массива данных логин
-		$Rights = $res[0]['rights'];
+		$Rights = $res['rights'];
 		//echo 'Rights '.$Rights.'<br>';
 		  
 			// возвращаем Rights
@@ -332,7 +324,7 @@ class Login extends Base
 			$params = 	[ 
 							'login' => $log 
 						];				// проверяем пользователя в базе данных по логину
-			$res = $this -> objDatabase -> Query($query, $params , 1, 1);	
+			$res = $this -> objDatabase -> Query($query, $params , 0, 1);	
 			
 			
 			// проверяем не пустой ли массив 

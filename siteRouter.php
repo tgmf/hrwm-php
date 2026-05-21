@@ -18,7 +18,6 @@ if (!isset($_SESSION['login'])) {
 
 $id_user = $_SESSION['id_user'];
 $login = $_SESSION['login'];
-$password = $_SESSION['password'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
 $id_user_tg = $_SESSION['id_user_tg'];

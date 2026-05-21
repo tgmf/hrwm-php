@@ -828,7 +828,7 @@ class View extends Base
 
 			$bot_name_tg = htmlspecialchars($row['bot_name_tg']);
 
-			$token = htmlspecialchars($row['token']);
+			$token = htmlspecialchars($this->objBots->maskToken($row['token']));
 
 			// date_time_created 
 			$date_time_created = htmlspecialchars($row['date_time_created']);
@@ -1033,7 +1033,7 @@ class View extends Base
 					'Например, 7821696011:AAEXpbXAOBhgNVtXWReLYRt3lAW8ak4xEdc',   // Подсказка внутри поля
 					'',      // Позиционирование (например, text-center)
 					'',         // Дополнительные классы для input
-					false,      // Атрибут disabled (отключено или нет)
+					true,      // Атрибут disabled (отключено или нет)
 					$token,         // Значение input
 					'text',          // Тип поля (text, password, email и т.д.)
 					'text-muted',          // Класс для описания (например, text-muted)

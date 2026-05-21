@@ -466,7 +466,7 @@ class BulkMessagesModule extends Base
         
         // Get bot's timezone
         $bot_info = $objBots->getAllAboutBot($id_bot);
-        $bot_timezone = !empty($bot_info[0]['timezone']) ? $bot_info[0]['timezone'] : 'UTC';
+        $bot_timezone = !empty($bot_info['timezone']) ? $bot_info['timezone'] : 'UTC';
         
         // Combine date and time
         $local_datetime = $scheduled_date . ' ' . $scheduled_time;

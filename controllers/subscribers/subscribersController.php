@@ -34,7 +34,6 @@ if (isset($_GET['export_csv'])) {
 }
 
 $login = $_SESSION['login'];
-$password = $_SESSION['password'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
 $id_user_tg = $_SESSION['id_user_tg'];

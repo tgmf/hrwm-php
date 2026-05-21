@@ -213,8 +213,8 @@ class TimezoneHelper
             // Try using Bots object method if available
             if (method_exists($objDataOrPDO, 'getAllAboutBot')) {
                 $botInfo = $objDataOrPDO->getAllAboutBot($bot_id);
-                if (!empty($botInfo[0]['timezone'])) {
-                    return $botInfo[0]['timezone'];
+                if (!empty($botInfo['timezone'])) {
+                    return $botInfo['timezone'];
                 }
             }
             // Otherwise try direct PDO query
