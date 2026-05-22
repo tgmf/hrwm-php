@@ -51,6 +51,11 @@ if (isset($btnLogin)) {
 		if (!processValidation($objLogin->checkLogin($log, 'return', ''), $objErrors, $ip)) {
 			checkAndLockIP($objBlock, $ip, $config);
 		}
+
+		// Проверка пароля
+		if (!processValidation($objLogin->verifyPassword($pass, $log, 'return', ''), $objErrors, $ip)) {
+			checkAndLockIP($objBlock, $ip, $config);
+		}
     
 		// обновим ip адрес в таблице пользователей по $log
 		$objLogin->updateIp(

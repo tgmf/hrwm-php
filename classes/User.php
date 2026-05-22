@@ -86,46 +86,27 @@ class User extends Base
 
 	}	  
 
-
-
 	// Обновить запись в Users пользователя на сайте 
-	public function UpdateUsersByIdUser(
-		$id_user,
-		$login,
-		$password,
-		$id_user_tg
-	)
+	public function UpdateUsersByIdUser($id_user, $login, $password, $id_user_tg)
 	{
-		echo 'id_user_tg ёба '.$id_user_tg.'<br>';
-		echo 'login ёба '.$login.'<br>';
-		echo 'password ёба '.$password.'<br>';
-		echo 'id_user ёба '.$id_user.'<br>';
-		
-			// запрос в бд
-			$query = "
-					UPDATE 
-						{$this->tableUsers}   
-					SET 
-						login = :login,
-						password = :password,
-						id_user_tg = :id_user_tg
-					WHERE 
-						id_user = :id_user
-					";
-			// массив с переменными
-			$params = 	[ 
-								'login' => $login,
-								'password' => $password,
-								'id_user_tg' => $id_user_tg,
-								'id_user' => $id_user 
-							];
-					 
-			// получаем данные о пользователе 
-			$this -> objDatabase -> Query($query, $params , 0, 0);				
+		// Hash password before saving — skip if already hashed
+		if (!str_starts_with($password, '$2y$')) {
+			$password = password_hash($password, PASSWORD_BCRYPT);
+		}
 
-	} 
-	
-	
+		$this->objDatabase->Query(
+			"UPDATE {$this->tableUsers}
+			SET login = :login, password = :password, id_user_tg = :id_user_tg
+			WHERE id_user = :id_user",
+			[
+				'login'      => $login,
+				'password'   => $password,
+				'id_user_tg' => $id_user_tg,
+				'id_user'    => $id_user
+			],
+			0, 0
+		);
+	}
 }	
 	
 	

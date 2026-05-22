@@ -96,110 +96,70 @@ class Login extends Base
 		}
 	}	
 	
-		// проверяем на совпадение пароль
-	public function checkPassword(
-			$pass,			// пароль
-			$returnOrExit,	// return возврат ошибки, exıt прерывание и выход из скрипта 
-			$veiwRes		// viewError показать результат выполнения метода, работает, если $returnOrExit = return 
-	)
-	{
-		// таблица с пользователями сайта 
-		//$users = $this->getFromConfig('tables.users');		
-		
-			// делаем запрос в БД по паролю что ввел пользователь
-		$query = "
-				SELECT * 
-				FROM 
-					{$this->table}
-				WHERE 
-					password = :password
-				";
-		$params = 	[ 
-						'password' => $pass
-					];
-			
-			// проверяем пользователя в базе данных по паролю
-		$res = $this -> objDatabase -> Query($query, $params , 0, 1);
-
-			// получаем из массива данных пароль
-		$passFromBase = $res['password'];
-		
-			// проверяем пароль на совпадение
-		if($passFromBase != $pass and $returnOrExit == "return")
-		{
-				// создаем переменную, в которую кладем текст ошибки
-				$error = 'errorCheckPassword';
-				
-				// если нужно показать результат выполнения метода $veiwRes = view и была ошибка
-				if( $veiwRes == 'viewError') exit();
-
-			// возвращаем ошибку
-			return $error;
-		}	
-
-		// если было выбрано выйти из скрипта exit
-		if($passFromBase != $pass and $returnOrExit == "exit")
-		{				
-			// прекращаем выполнение скрипта
-			exit();
-		} 		
-	}	
-	
 	// проверяем на совпадение логин
-	public function checkLogin(
-			$log,			// логин
-			$returnOrExit,	// return возврат ошибки, exıt прерывание и выход из скрипта 
-			$veiwRes		// viewError показать результат выполнения метода, работает, если $returnOrExit = return 
-			)
+	public function checkLogin($log, $returnOrExit, $veiwRes)
 	{
-		
-		// делаем запрос в БД по логину что ввел пользователь
-		$query = "
-				SELECT * 
-				FROM 
-					{$this->table}
-				WHERE 
-					login = :login 
-				";
-		$params = 	[ 
-						'login' => $log 
-					];
-			 
-		// проверяем пользователя в базе данных по логину
-		$res = $this -> objDatabase -> Query($query, $params , 0, 1);	
-		//var_dump($res); echo '<br><br>'; 
-  
-			// получаем из массива данных логин
-		$logFromBase = $res['login'];
-		//echo 'logFromBase '.$logFromBase.'<br>';
-		  
-			// проверяем логин на совпадение
-		if($logFromBase != $log and $returnOrExit == "return")
-		{
-			// создаем переменную, в которую кладем текст ошибки
-			$error = 'errorCheckLogin';
-			
-			// если нужно показать результат выполнения метода $veiwRes = view и была ошибка
-			if( $veiwRes == 'viewError')
-			{
-				// показываем ошибку для отладки
-				//echo "errorCheckPassword = Error";
-				
-				// выходим
-				exit();
-			}				 
-				
-			// возвращаем ошибку
-			return $error; 
-		}			
-					
-		// если было выбрано выйти из скрипта exit
-		if($logFromBase != $log and $returnOrExit == "exit")
-		{				
-			// прекращаем выполнение скрипта
-			exit();
-		} 
-	}	
+		$res = $this->objDatabase->Query(
+			"SELECT login FROM {$this->table} WHERE login = :login",
+			['login' => $log],
+			0, 1
+		);
+
+		$logFromBase = $res['login'] ?? '';
+
+		if ($logFromBase !== $log) {
+			if ($returnOrExit === 'return') {
+				if ($veiwRes === 'viewError') exit();
+				return 'errorCheckLogin';
+			}
+			if ($returnOrExit === 'exit') exit();
+		}
+	}
+
+	/**
+	 * Verify password against stored hash.
+	 * Handles backward compat: plaintext until migration runs, then bcrypt.
+	 * Auto-rehashes plaintext on successful login.
+	 *
+	 * @param string $pass         Plaintext password from POST
+	 * @param string $log          Login to fetch user row
+	 * @param string $returnOrExit 'return' or 'exit'
+	 * @param string $veiwRes      'viewError' or ''
+	 * @return string|null         Error string or null on success
+	 */
+	public function verifyPassword(string $pass, string $log, string $returnOrExit, string $veiwRes)
+	{
+		$res    = $this->objDatabase->Query(
+			"SELECT password FROM {$this->table} WHERE login = :login",
+			['login' => $log],
+			0, 1
+		);
+		$stored = $res['password'] ?? '';
+
+		$valid = str_starts_with($stored, '$2y$')
+			? password_verify($pass, $stored)
+			: ($stored === $pass); // Legacy plaintext — backward compat
+
+		if (!$valid) {
+			if ($returnOrExit === 'return') {
+				if ($veiwRes === 'viewError') exit();
+				return 'errorCheckPassword';
+			}
+			if ($returnOrExit === 'exit') exit();
+			return null;
+		}
+
+		// Auto-rehash plaintext on successful login
+		if (!str_starts_with($stored, '$2y$')) {
+			$this->objDatabase->Query(
+				"UPDATE {$this->table} SET password = :hash WHERE login = :login",
+				['hash' => password_hash($pass, PASSWORD_BCRYPT), 'login' => $log],
+				0, 0
+			);
+		}
+
+		return null;
+	}
 	
 	// обновляем ip
 	public function updateIp(
