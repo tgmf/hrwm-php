@@ -33,7 +33,7 @@ $objScenarios->getObjDatabase($objData); // objScenarios нужен для Sched
 
 try {
     // Get distinct active bots that have any schedule attached
-    $sql_tasks = "SELECT DISTINCT sc.id_bot
+    $sql_tasks = "SELECT DISTINCT sc.id_scenario, sc.id_bot
                 FROM schedules s
                 JOIN scenarios sc ON s.id_scenario = sc.id_scenario
                 WHERE sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'";
@@ -52,9 +52,10 @@ try {
 
     // 3. Проходим в цикле по каждому уникальному боту
     foreach ($report_tasks as $task) {
+        $id_scenario = $task['id_scenario'];
         $id_bot = $task['id_bot'];
 
-        if (empty($id_bot)) continue; // Пропускаем некорректные записи
+        if (empty($id_scenario) || empty($id_bot)) continue; // Пропускаем некорректные записи
 
         // 4. Получаем токен для бота, который должен отправить сообщение
         $token = $objBots->getTokenByIdBot($id_bot, 0); // 0 = только активные боты
@@ -64,8 +65,8 @@ try {
             continue;
         }
 
-        schedule_cron_log("Обработка бота {$id_bot}");
-        $reporter->generateReportForGroup($token, $id_bot, 'week');
+        schedule_cron_log("Обработка сценария {$id_scenario} для бота {$id_bot}...");
+        $reporter->generateReportForGroup($token, $id_scenario, 'week');
         sleep(1);
     }
 

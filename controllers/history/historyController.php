@@ -1,10 +1,6 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
-
-// historyController.php
-// контроллер сайта
-// https://helpseller.ru/__HR/controllers/modules/history/historyController.php
-//echo 'Контроллер сайта подключен.' . '<br>';
+// /controllers/modules/history/historyController.php
 
 // переменная для включения отладочного режима
 $ViewAll = 0; // ← включай/выключай отладку тут
@@ -28,6 +24,7 @@ $id_user_tg = $_SESSION['id_user_tg'];
 
 $chat_id_history_tg_user = $_SESSION['chat_id_history_tg_user'];
 $id_bot_history_tg_user = $_SESSION['id_bot_history_tg_user'];
+$id_scenario = $_SESSION['id_scenario'] ?? null; // добавляем id_scenario из сессии, если он есть
 
 // проверка и отладка объектов
 if ($ViewAll == 1) {
@@ -44,10 +41,10 @@ $objHistory->getObjDatabase($objData);
 //var_dump($objHistory);
  
 
-// получить из истории взаимодействия пользователя ТГ данные по боту id_bot_history_tg_user и chat_id
+// получить из истории взаимодействия пользователя ТГ данные по боту id_scenario и chat_id
 $MassHistoryData = $objHistory -> getHistoryData(
 		$chat_id_history_tg_user,					// chat_id
-		$id_bot_history_tg_user		// id_bot
+		$id_scenario					// id_scenario
 );
  
 // подключаем вид modules

@@ -81,6 +81,7 @@ $user_input_text = null;
 $message_id = null;
 $is_callback = isset($update['callback_query']);
 $callback_data = null;
+$context = ['id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario]; // Prepare context for variable manager
 
 if (isset($update['message'])) {
     $chat_id = $update['message']['from']['id'];
@@ -105,8 +106,9 @@ if (empty($chat_id)) {
     logEvent("Не удалось извлечь chat_id из запроса. Работа остановлена.", ['update' => $update], 'ERROR');
     exit('Error: No chat_id found.');
 }
-
+$context['chat_id'] = $chat_id; // Add chat_id to context for variable manager
 $scenario_settings = $objScenarios->getSettings($id_scenario);
+$context = array_merge($context, $scenario_settings); // Add scenario settings to context for variable manager
 
 // =========================================================
 // СБРОС ИММУНИТЕТА
@@ -114,13 +116,13 @@ $scenario_settings = $objScenarios->getSettings($id_scenario);
 
 // Сброс иммунитета и stuck_on_step при любой активности
 // Это позволит ему снова получать "дожимы", если он опять "залипнет".
-$sql_reset_immunity = "UPDATE fsm_subscribers\
+$sql_reset_immunity = "UPDATE fsm_subscribers
                         SET trigger_immunity_until = NULL,
                             stuck_on_step = NULL
-                        WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
 $objData->Query($sql_reset_immunity, [
     'chat_id' => $chat_id,
-    'id_bot' => $id_bot_from_webhook
+    'id_scenario' => $id_scenario
 ]);
 
 // Initialize ActionHandler
@@ -299,7 +301,6 @@ if ($user_input_text === '/start') {
     $objSubscribers->createSubscriber(
         $id_user,
         $id_bot_from_webhook,
-        $id_scenario, // Передаем актуальный ID сценария
         $chat_id,
         isset($update['message']['from']['first_name']) ? $update['message']['from']['first_name'] : '',
         isset($update['message']['from']['last_name']) ? $update['message']['from']['last_name'] : '',
@@ -356,16 +357,8 @@ if ($user_input_text === '/start') {
                 // 2. Отменяем найденную бронь. Метод cancelBooking освободит слот.
                 if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
                     // Update reschedule stats
-                    $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, reschedule_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE reschedule_count = reschedule_count + 1";
-                    $objData->Query($sql, [$id_user, $id_bot_from_webhook, $chat_id, $schedule_id]);
-
-                    // Cleanup booking variables
-                    $cleanup_vars = [
-                        'booking_status' => 'none',
-                        // Keep old times in variables for reference/comparison
-                        // They will be overwritten when user books new slot
-                    ];
-                    $objVariableManager->set($cleanup_vars, $chat_id, $id_bot_from_webhook, $tag);
+                    $reschedule_count = (int)$objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
+                    $objVariableManager->set($chat_id, $id_scenario, ['booking_status'   => 'none', 'reschedule_count' => $reschedule_count + 1], $tag);
 
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
 
@@ -392,22 +385,23 @@ if ($user_input_text === '/start') {
                 }
 
                 if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                    // Update cancellation stats
-                    $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, cancellation_count) VALUES (?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE cancellation_count = cancellation_count + 1";
-                    $objData->Query($sql, [$id_user, $id_bot_from_webhook, $chat_id, $schedule_id]);
-
-                    // Cleanup booking variables
-                    $cleanup_vars = [
-                        'booking_status' => 'none',
+                    // Increment cancellation counter in scenario variables
+                    $cancellation_count = (int)$objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
+                    $objVariableManager->set($chat_id, $id_scenario, [
+                        'booking_status'         => 'none',
+                        'cancellation_count'     => $cancellation_count + 1,
                         'booking_time_formatted' => '',
-                        'booking_date' => '',
-                        'booking_time_start' => '',
-                        'booking_time_end' => ''
-                    ];
-                    $objVariableManager->set($cleanup_vars, $chat_id, $id_bot_from_webhook, $tag);
+                        'booking_date'           => '',
+                        'booking_time_start'     => '',
+                        'booking_time_end'       => ''
+                    ], $tag);
 
-                    $sql_cancel_tasks = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
-                    $objData->Query($sql_cancel_tasks, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+                    // Cancel pending triggers for this user's scenario
+                    $objData->Query(
+                        'UPDATE trigger_queue SET status = \'cancelled\'
+                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND status = \'pending\'',
+                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario]
+                    );
 
                     $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Ваша запись успешно отменена.", null);
                 } else {
@@ -421,8 +415,7 @@ if ($user_input_text === '/start') {
             default:
                 // Check if booking is already in progress to prevent re-entrance
                 // Initialize context to check for existing booking status
-                $context = [];
-                $booking_status = $objVariableManager->get($chat_id, $id_bot_from_webhook, $tag, 'booking_status', $context);
+                $booking_status = $objVariableManager->get($chat_id, $id_scenario, 'booking_status', $tag);
                 if ($booking_status === 'active') {
                     logEvent('Prevented re-entrance: booking already active', ['chat_id' => $chat_id, 'tag' => $tag]);
                     return;
@@ -448,8 +441,11 @@ if ($user_input_text === '/start') {
                     $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
                     $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
 
-                    $sql_cancel_old = "UPDATE trigger_queue SET status = 'cancelled' WHERE chat_id = :chat_id AND id_bot = :id_bot AND status = 'pending'";
-                    $objData->Query($sql_cancel_old, ['chat_id' => $chat_id, 'id_bot' => $id_bot_from_webhook]);
+                    $objData->Query(
+                        'UPDATE trigger_queue SET status = \'cancelled\'
+                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND status = \'pending\'',
+                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario]
+                    );
 
                     // Ищет только те триггеры, у которых в условиях есть rule_type: absolute
                     $sql_find_triggers = "SELECT state_key FROM fsm_states 
@@ -460,17 +456,15 @@ if ($user_input_text === '/start') {
                     $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario], true, true);
 
                     if (!empty($all_triggers)) {
-                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_bot, id_scenario, trigger_block_key, base_datetime) VALUES (:chat_id, :id_bot, :id_scenario, :trigger_block_key, :base_datetime)";
+                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, base_datetime) VALUES (:chat_id, :id_scenario, :trigger_block_key, :base_datetime)";
 
                         foreach ($all_triggers as $trigger) {
-                            $params = [
-                                'chat_id' => $chat_id,
-                                'id_bot' => $id_bot_from_webhook,
-                                'id_scenario' => $id_scenario,
+                            $objData->Query($sql_insert_task, [
+                                'chat_id'           => $chat_id,
+                                'id_scenario'       => $id_scenario,
                                 'trigger_block_key' => $trigger['state_key'],
-                                'base_datetime' => $booking_datetime_for_trigger
-                            ];
-                            $objData->Query($sql_insert_task, $params);
+                                'base_datetime'     => $booking_datetime_for_trigger
+                            ]);
                         }
                     } else {
                         logEvent("Нет абсолютных триггеров для планирования после бронирования.", ['scenario_id' => $id_scenario], 'INFO');
@@ -480,17 +474,17 @@ if ($user_input_text === '/start') {
                     $next_state_key = end($nav_parts);
 
                     // Prepare booking variables to add to context
-                    $context = [
+                    $context = array_merge($context, [
                         'booking_status' => 'active',
                         'booking_slot_id' => $slot_id,
                         'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
-                    ];
+                    ]);
                     
                     // Use tag from parent step (the schedule block that initiated this booking)
                     $booking_tag = $objHistory->resolveTag($parentStepData);
-                    $objVariableManager->set($context, $chat_id, $id_bot_from_webhook, $booking_tag);
+                    $objVariableManager->set($chat_id, $id_scenario, $context, $booking_tag);
 
                     if ($next_state_key) {
                         processStep($next_state_key, 'scenario', null, $context);
@@ -526,7 +520,7 @@ if ($user_input_text === '/start') {
     if ($target_state_key) {
         $target_module_key = $target_info[1];
         $target_module_id = $target_info[2];
-        processStep($target_state_key, $target_module_key, $target_module_id);
+        processStep($target_state_key, $target_module_key, $target_module_id, $context);
         exit();
     } else {
         // Нажата кнопка, но мы не смогли понять, куда она должна вести.
@@ -578,7 +572,7 @@ if (!$target_state_key) {
     exit('No target state found.');
 }
 
-processStep($target_state_key, $target_module_key, $target_module_id);
+processStep($target_state_key, $target_module_key, $target_module_id, $context);
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
 
 /**
@@ -594,6 +588,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
 
+    if (empty($context)) {
+        $context = ['id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario, 'chat_id' => $chat_id]; // Ensure context has essential identifiers
+    }
+
     if (!$is_callback && !empty($context['last_message_id'])) {
         $message_id = $context['last_message_id'];
         $is_callback = true;
@@ -603,10 +601,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     // >>>>> БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
     // =========================================================================
     // При любом действии пользователя очищаем поле с отправленными "дожимами"
-    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_bot = :id_bot";
+    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
     $objData->Query($sql_reset_triggers, [
         'chat_id' => $chat_id,
-        'id_bot'  => $id_bot_from_webhook
+        'id_scenario'  => $id_scenario
     ]);
     // =========================================================================	   
 
@@ -663,7 +661,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                                         if (strpos($btn['text'], '{') !== false) {
                                             $btn['text'] = $objVariableManager->replaceVarsInText(
                                                 array_merge($lastStepData, ['message_text' => $btn['text']]),
-                                                $chat_id, $context, $objSubscribers, $objHistory, $id_bot_from_webhook
+                                                $chat_id, $context, $objSubscribers, $objHistory
                                             );
                                         }
                                     }
@@ -672,7 +670,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                                 $lastStepData['keyboard_json'] = json_encode($kb, JSON_UNESCAPED_UNICODE);
                             }
                         }
-                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $fsmSubscriberLeaving, $id_user, $id_bot_from_webhook, $id_scenario);
+                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $fsmSubscriberLeaving, $id_user, $id_scenario);
                         $objHistory->saveFsmStep($historyData);
                         
                         // Create q_[state_key] and a_[state_key] variables for easy access in scenarios
@@ -697,10 +695,10 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                             $answer_text = trim($historyData['text_answer'] ?? '');
                             
                             $tag = $objHistory->resolveTag($lastStepData);
-                            $objVariableManager->set([
+                            $objVariableManager->set($chat_id, $id_scenario, [
                                 "q_{$state_key_for_var}" => $question_text,
                                 "a_{$state_key_for_var}" => $answer_text
-                            ], $chat_id, $id_bot_from_webhook, $tag);
+                            ], $tag);
                         }
                     }
 
@@ -727,7 +725,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                             $block_id = $lastStepData['state_key'];
                             $tag = $objHistory->resolveTag($lastStepData);
                             $var_name = 'ai_dialog_' . $block_id . '_question';
-                            $objVariableManager->set([$var_name => $input_text], $chat_id, $id_bot_from_webhook, $tag);
+                            $objVariableManager->set($chat_id, $id_scenario, [$var_name => $input_text], $tag);
                         }
                     }
                 }
@@ -753,6 +751,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
     $context['chat_id'] = $chat_id;
     $context['id_bot'] = $id_bot_from_webhook;
+    $context['id_scenario'] = $id_scenario;
 
     // Добавляем переменные из самого сценария ({administrators}, {destinations}, Google credentials)
     if (!empty($scenario_settings)) {
@@ -890,8 +889,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $chat_id,
         $context,
         $objSubscribers,
-        $objHistory,
-        $id_bot_from_webhook,
+        $objHistory
     );
 
     $keyboard = null;
@@ -903,7 +901,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     if (strpos($btn['text'], '{') !== false) {
                         $btn['text'] = $objVariableManager->replaceVarsInText(
                             array_merge($newStep, ['message_text' => $btn['text']]),
-                            $chat_id, $context, $objSubscribers, $objHistory, $id_bot_from_webhook
+                            $chat_id, $context, $objSubscribers, $objHistory
                         );
                     }
                 }
@@ -1106,8 +1104,7 @@ function handleRouterLogic($stepData, $context)
                 $context['chat_id'],
                 $context,
                 $objSubscribers,
-                $objHistory,
-                $context['id_bot']
+                $objHistory
             );
 
             $ruleMatched = false;
@@ -1131,8 +1128,7 @@ function handleRouterLogic($stepData, $context)
                     $context['chat_id'],
                     $context,
                     $objSubscribers,
-                    $objHistory,
-                    $context['id_bot']
+                    $objHistory
                 );
                 
                 // Determine comparison type: if at least one value is numeric, compare as numbers
@@ -1281,20 +1277,19 @@ function resolveUserIdentifier($input, $objSubscribers, $id_bot) {
     $query = "
         SELECT * FROM subscribers 
         WHERE user_name = :username 
-        AND id_bot = :id_bot 
-        LIMIT 1
+        AND id_bot = :id_bot
     ";
     
     global $objData;
     $result = $objData->Query($query, [
         'username' => $username,
         'id_bot' => $id_bot
-    ], 1, 1);
+    ], 0, 1);
     
     if (!empty($result)) {
         return [
-            'chat_id' => $result[0]['chat_id'],
-            'user_info' => $result[0]
+            'chat_id' => $result['chat_id'],
+            'user_info' => $result
         ];
     }
     

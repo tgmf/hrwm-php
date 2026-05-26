@@ -157,7 +157,7 @@ $objVariableManager->getObjDatabase($objData);
 
 // Save variables (tag-scoped)
 $vars = ['score' => 85, 'name' => 'John'];
-$objVariableManager->set($vars, $chat_id, $id_bot, $tag);
+$objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
 
 // Replace variables in text
 $message = "Hello {name}, your score is {score}";
@@ -166,8 +166,7 @@ $replaced = $objVariableManager->replaceVarsInText(
     $chat_id,
     $context,  // Pre-populated system vars
     $objSubscribers,
-    $objHistory,
-    $id_bot
+    $objHistory
 );
 // Result: "Hello John, your score is 85"
 ```

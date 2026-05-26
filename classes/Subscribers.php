@@ -63,87 +63,83 @@ class Subscribers extends Base
 		$this->redirect($this->urlSubscribers);
 	}
 
- /**
- * Создает подписчика или обновляет существующего (если есть UNIQUE constraint).
- * Без UNIQUE constraint будет создаваться новая запись при каждом /start.
- */
-public function createSubscriber(
-        $id_user,
-        $id_bot,
-        $id_scenario,
-        $chat_id,
-        $first_name,
-        $last_name,
-        $user_name
-) {
-    // Проверка входных данных
-    if (empty($id_user) || empty($id_bot) || empty($chat_id)) {
-        log_to_file("[createSubscriber] ERROR: Missing required IDs.");
-        return false;
-    }
-    
-    // Получаем объект PDO
-    $pdo = null;
-    if (isset($this->objDatabase) && method_exists($this->objDatabase, 'getPDO')) {
-        $pdo = $this->objDatabase->getPDO();
-    }
-    if (!$pdo) {
-        log_to_file("[createSubscriber] ERROR: PDO object is not available.");
-        return false;
-    }
+	/**
+	 * Создает подписчика или обновляет существующего (если есть UNIQUE constraint).
+	 * Без UNIQUE constraint будет создаваться новая запись при каждом /start.
+	 */
+	public function createSubscriber(
+		$id_user,
+		$id_bot,
+		$chat_id,
+		$first_name,
+		$last_name,
+		$user_name
+	) {
+		// Проверка входных данных
+		if (empty($id_user) || empty($id_bot) || empty($chat_id)) {
+			log_to_file("[createSubscriber] ERROR: Missing required IDs.");
+			return false;
+		}
+		
+		// Получаем объект PDO
+		$pdo = null;
+		if (isset($this->objDatabase) && method_exists($this->objDatabase, 'getPDO')) {
+			$pdo = $this->objDatabase->getPDO();
+		}
+		if (!$pdo) {
+			log_to_file("[createSubscriber] ERROR: PDO object is not available.");
+			return false;
+		}
 
-    try {
-        $pdo->beginTransaction();
+		try {
+			$pdo->beginTransaction();
 
-        // NOTE: ON DUPLICATE KEY UPDATE works only if there's a UNIQUE constraint
-        // Without it, this creates a NEW entry each time user types /start
-        $sql = "
-            INSERT INTO {$this->tableSubscribers}
-                (id_user, id_bot, id_scenario, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
-            VALUES
-                (:id_user, :id_bot, :id_scenario, :chat_id, :first_name, :last_name, :user_name, :date_time_created, :date_last_visit, 0)
-            ON DUPLICATE KEY UPDATE
-                first_name = VALUES(first_name),
-                last_name = VALUES(last_name),
-                user_name = VALUES(user_name),
-                date_last_visit = VALUES(date_last_visit)
-        ";
-        
-        $stmt = $pdo->prepare($sql);
-        
-        // 3. ДОБАВЛЕН ПАРАМЕТР В МАССИВ
-        $params = [
-            'id_user' => $id_user,
-            'id_bot' => $id_bot,
-            'id_scenario' => $id_scenario,
-            'chat_id' => $chat_id,
-            'first_name' => $first_name,
-            'last_name' => $last_name,
-            'user_name' => $user_name,
-            'date_time_created' => date('Y-m-d H:i:s'),
-            'date_last_visit' => date('Y-m-d H:i:s')
-        ];
-        
-        $stmt->execute($params);
-        
-        $pdo->commit();
-        
-        return true;
+			// NOTE: ON DUPLICATE KEY UPDATE works only if there's a UNIQUE constraint
+			// Without it, this creates a NEW entry each time user types /start
+			$sql = "
+				INSERT INTO {$this->tableSubscribers}
+					(id_user, id_bot, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
+				VALUES
+					(:id_user, :id_bot, :chat_id, :first_name, :last_name, :user_name, :date_time_created, :date_last_visit, 0)
+				ON DUPLICATE KEY UPDATE
+					first_name = VALUES(first_name),
+					last_name = VALUES(last_name),
+					user_name = VALUES(user_name),
+					date_last_visit = VALUES(date_last_visit)
+			";
+			
+			$stmt = $pdo->prepare($sql);
+			
+			// 3. ДОБАВЛЕН ПАРАМЕТР В МАССИВ
+			$params = [
+				'id_user' => $id_user,
+				'id_bot' => $id_bot,
+				'chat_id' => $chat_id,
+				'first_name' => $first_name,
+				'last_name' => $last_name,
+				'user_name' => $user_name,
+				'date_time_created' => date('Y-m-d H:i:s'),
+				'date_last_visit' => date('Y-m-d H:i:s')
+			];
+			
+			$stmt->execute($params);
+			
+			$pdo->commit();
+			
+			return true;
 
-    } catch (PDOException $e) {
-        log_to_file("[createSubscriber] DATABASE ERROR: " . $e->getMessage());
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        return false;
-    }
-}
+		} catch (PDOException $e) {
+			log_to_file("[createSubscriber] DATABASE ERROR: " . $e->getMessage());
+			if ($pdo->inTransaction()) $pdo->rollBack();
+			return false;
+		}
+	}
 	
 	// удалить подписчика 
 	public function deleteSubscriber(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
+		$id_user,		// пользователя сайта (админ бота) 
+		$id_bot,		// бота 
+		$chat_id		// chat_id подписчика 	
 	)
 	{
 		// проверяем переменные id_user id_bot chat_id, если они пустые, то мы не можем создать пользователя 
@@ -180,10 +176,10 @@ public function createSubscriber(
 	
 	// БЛОКИРОВАТЬ ИЛИ РАЗБЛОКИРОВАТЬ КАНДИДАТА В БОТЕ ВООБЩЕ ТОТАЛЬНО НА СТАРТЕ 
 	public function blockSubscriber(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id,		// chat_id подписчика
-			$return_status = false // true для вызова функции по API
+		$id_user,		// пользователя сайта (админ бота) 
+		$id_bot,		// бота 
+		$chat_id,		// chat_id подписчика
+		$return_status = false // true для вызова функции по API
 	)
 	{
 		// проверяем переменные id_user id_bot chat_id
@@ -218,7 +214,7 @@ public function createSubscriber(
 		];
 					
 		// получаем данные 
-		$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
+		$res = $this -> objDatabase -> Query($query, $params, 0, 1);	
     
 		if (empty($res)) {
 			if ($return_status) {
@@ -228,7 +224,7 @@ public function createSubscriber(
 			exit();
 		}
 
-		$is_banned = $res[0]['is_banned'];
+		$is_banned = $res['is_banned'];
     	$new_status = ($is_banned == 1) ? 0 : 1;
 		
 		$update_query = "
@@ -292,7 +288,7 @@ public function createSubscriber(
 			];
 					 
 			// получаем данные 
-			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
+			$res = $this -> objDatabase -> Query($query, $params, 0, 1);	
 			
 			//print_r($res);
 			
@@ -310,34 +306,33 @@ public function createSubscriber(
 
 	// УДАЛЯЕМ FSM ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmSubscribers
 	private function deleteFsmSubscriber(
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
+		$id_scenario,		// сценарий 
+		$chat_id		// chat_id подписчика 	
 	)
 	{
-			$query = "
-						DELETE FROM
-							{$this->tableFsmSubscribers}    
-						WHERE 
-							id_bot = :id_bot 
-						AND
-							chat_id = :chat_id 
-								
-						";
-						
-				// массив с переменными
-				$params = 	[ 
-						'id_bot' => $id_bot,
-						'chat_id' => $chat_id
-				];
-						 
-				// получаем данные 
-				$this -> objDatabase -> Query($query, $params, 0, 0);
+		$query = "
+				DELETE FROM
+					{$this->tableFsmSubscribers}    
+				WHERE 
+					id_scenario = :id_scenario 
+				AND
+					chat_id = :chat_id 
+		";
+					
+		// массив с переменными
+		$params = 	[ 
+				'id_scenario' => $id_scenario,
+				'chat_id' => $chat_id
+		];
+					
+		// получаем данные 
+		$this -> objDatabase -> Query($query, $params, 0, 0);
 	}
 		
 	// УДАЛЯЕМ FSM_STATES_HISTORY ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableFsmStatesHistory fsm_states_history
 	private function deleteFsmStatesHistorySubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
+			$id_scenario,		// сценарий 
 			$chat_id		// chat_id подписчика 	
 	)
 	{
@@ -345,7 +340,7 @@ public function createSubscriber(
 						DELETE FROM
 							{$this->tableFsmStatesHistory}    
 						WHERE 
-							id_bot = :id_bot 
+							id_scenario = :id_scenario 
 						AND
 							chat_id = :chat_id 
 						AND
@@ -354,7 +349,7 @@ public function createSubscriber(
 						";
 				// массив с переменными
 				$params = 	[ 
-						'id_bot' => $id_bot,
+						'id_scenario' => $id_scenario,
 						'chat_id' => $chat_id,
 						'id_user' => $id_user
 				];
@@ -364,161 +359,39 @@ public function createSubscriber(
 	}
 						
 	// УДАЛЯЕМ USERSCHEDULESTATS ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableUserScheduleStats user_schedule_stats
-	private function deleteScheduleStatsSubscriber(
-			$id_user,		// пользователя сайта (админ бота) 
-			$id_bot,		// бота 
-			$chat_id		// chat_id подписчика 	
-	)
+	private function deleteSubscriberBookings($id_scenario, $chat_id)
 	{
-				$query = "
-						DELETE FROM
-							{$this->tableUserScheduleStats}    
-						WHERE 
-							id_bot = :id_bot 
-						AND
-							chat_id = :chat_id 
-						AND
-							id_user = :id_user 
-								
-						";
-				// массив с переменными
-				$params = 	[ 
-						'id_bot' => $id_bot,
-						'chat_id' => $chat_id,
-						'id_user' => $id_user
-				];
-						 
-				// получаем данные 
-				$this -> objDatabase -> Query($query, $params, 0, 0);
-	}
+		if (empty($chat_id) || empty($id_scenario)) return;
 
-	/**
-	 * Находит все бронирования для указанного chat_id, которые связаны с конкретным id_bot.
-	 * @return array Массив с записями бронирований (нам нужен только id_slot).
-	 */
-	private function findSubscriberBookingsByBot($id_bot, $chat_id)
-	{
-		// Этот сложный запрос объединяет все таблицы, чтобы найти нужные брони
-		$query = "
-			SELECT
-				b.id_slot
-			FROM
-				{$this->tableScheduleBookings} AS b
-			JOIN
-				{$this->tableScheduleSlots} AS sl ON b.id_slot = sl.id
-			JOIN
-				{$this->tableSchedules} AS sch ON sl.id_schedule = sch.id
-			JOIN
-				{$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
-			WHERE
-				b.chat_id = :chat_id AND sc.id_bot = :id_bot
-		";
+		// Free slots — decrement current_bookings for all affected slots
+		$this->objDatabase->Query("
+			UPDATE {$this->tableScheduleSlots} sl
+			JOIN {$this->tableScheduleBookings} b ON b.id_slot = sl.id
+			JOIN {$this->tableSchedules} sch ON sl.id_schedule = sch.id
+			SET sl.current_bookings = GREATEST(0, sl.current_bookings - 1),
+				sl.status = 'available'
+			WHERE b.chat_id = :chat_id AND sch.id_scenario = :id_scenario",
+			['chat_id' => $chat_id, 'id_scenario' => $id_scenario], 0, 0
+		);
 
-		$params = [
-			'chat_id' => $chat_id,
-			'id_bot' => $id_bot
-		];
-				 
-		return $this->objDatabase->Query($query, $params, 1, 1);
-	}
-
-	/**
-	 * Удаляет все записи о бронированиях для указанного chat_id, связанные с id_bot.
-	 */
-	private function deleteSubscriberBookingsByBot($id_bot, $chat_id)
-	{
-		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
-		$query = "
-			DELETE FROM
-				{$this->tableScheduleBookings}
-			WHERE 
-				chat_id = :chat_id 
-			AND
-				id_slot IN (
-					SELECT sl.id FROM {$this->tableScheduleSlots} AS sl
-					JOIN {$this->tableSchedules} AS sch ON sl.id_schedule = sch.id
-					JOIN {$this->tableScenarios} AS sc ON sch.id_scenario = sc.id_scenario
-					WHERE sc.id_bot = :id_bot
-				)
-		";
-						
-		// массив с переменными
-		$params = [
-			'chat_id' => $chat_id,
-			'id_bot' => $id_bot
-		];
-						 
-		// выполняем запрос
-		$this->objDatabase->Query($query, $params, 0, 0);
-	}
-
-	/**
-	 * Главный метод для удаления бронирований пользователя, связанных с конкретным ботом.
-	 */
-	public function deleteScheduleBookingsByBotSubscriber(
-			$id_bot,		// ID бота 
-			$chat_id		// chat_id подписчика 	
-	)
-	{
-		// Проверяем, что ID не пустые
-		if( $chat_id != '' && $id_bot != '' )
-		{	
-			// 1. Находим все бронирования этого подписчика, связанные с этим ботом через цепочку таблиц
-			$bookings = $this->findSubscriberBookingsByBot($id_bot, $chat_id);
-			
-			if (!empty($bookings)) {
-				// 2. Для каждого бронирования освобождаем слот (уменьшаем счетчик)
-				foreach ($bookings as $booking) {
-					if (isset($booking['id_slot'])) {
-						$this->freeBookedSlot($booking['id_slot']);
-					}
-				}
-			}
-			
-			// 3. Удаляем все записи о бронированиях подписчика, связанные с этим ботом
-			$this->deleteSubscriberBookingsByBot($id_bot, $chat_id);
-		}
-	}
-
-	/**
-	 * Уменьшает счетчик current_bookings и ОБНОВЛЯЕТ СТАТУС слота.
-	 * Этот метод теперь полностью корректен для вашей структуры БД.
-	 */
-	private function freeBookedSlot($id_slot)
-	{
-		/*
-		 * Логика этого запроса:
-		 * 1. Уменьшаем 'current_bookings' на 1.
-		 * 2. Сразу же устанавливаем статус 'available', потому что если мы удаляем бронь,
-		 *    слот по определению больше не может быть полностью забронирован ('booked').
-		 *    Он либо становится доступным для новой брони, либо остается доступным, если в нем были еще места.
-		 * 3. Условия WHERE гарантируют, что мы не трогаем слоты с 0 броней и работаем только с нужным id.
-		 */
-		$query = "
-			UPDATE
-				{$this->tableScheduleSlots}    
-			SET
-				current_bookings = current_bookings - 1,
-				-- TODO: remove available
-				status = 'available' 
-			WHERE 
-				id = :id_slot
-			AND
-			    current_bookings > 0 
-		";
-						
-		// массив с переменными
-		$params = ['id_slot' => $id_slot];
-						 
-		// выполняем запрос
-		$this->objDatabase->Query($query, $params, 0, 0);
+		// Delete the bookings
+		$this->objDatabase->Query("
+			DELETE FROM {$this->tableScheduleBookings}
+			WHERE chat_id = :chat_id
+			AND id_slot IN (
+				SELECT sl.id FROM {$this->tableScheduleSlots} AS sl
+				JOIN {$this->tableSchedules} AS sch ON sl.id_schedule = sch.id
+				WHERE sch.id_scenario = :id_scenario
+			)",
+			['chat_id' => $chat_id, 'id_scenario' => $id_scenario], 0, 0
+		);
 	}
 
 	/**
 	 *  метод для удаления оценки ИИ
 	 */
 	private function deleteAiAssessments(
-			$id_bot,		// ID бота 
+			$id_scenario,		// ID сценария 
 			$chat_id		// chat_id подписчика 	
 	)
 	{
@@ -529,13 +402,13 @@ public function createSubscriber(
 			WHERE 
 				chat_id = :chat_id 
 			AND
-				id_bot = :id_bot
+				id_scenario = :id_scenario
 		";
 						
 		// массив с переменными
 		$params = [
 			'chat_id' => $chat_id,
-			'id_bot' => $id_bot
+			'id_scenario' => $id_scenario
 		];
 						 
 		// выполняем запрос
@@ -543,88 +416,72 @@ public function createSubscriber(
 	}
 
 	// удаляем записи об абсолютных триггерах в $this->tableTriggerQueue по id_bot chat_id
-	private function deleteTriggerQueue(
-		$id_bot,			// ID бота 
-		$chat_id			// chat_id подписчика 	 
-	)
+	private function deleteTriggerQueue($id_scenario, $chat_id)
 	{
-		// Используем подзапрос, чтобы выбрать ID слотов, которые нужно удалить
-		$query = "
-			DELETE FROM
-				{$this->tableTriggerQueue}
-			WHERE 
-				chat_id = :chat_id 
-			AND
-				id_bot = :id_bot
-		";
-						
-		// массив с переменными
-		$params = [
-			'chat_id' => $chat_id,
-			'id_bot' => $id_bot
-		];
-						 
-		// выполняем запрос
-		$this->objDatabase->Query($query, $params, 0, 0); 
+		$this->objDatabase->Query(
+			'DELETE FROM ' . $this->tableTriggerQueue . '
+			WHERE chat_id = :chat_id AND id_scenario = :id_scenario',
+			['chat_id' => $chat_id, 'id_scenario' => $id_scenario]
+		);
 	}
 
 	// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ 
-	public function deleteHistoryTGSubscriber(
-			$id_user,		// id_user 
-			$id_bot,		// бот 
-			$chat_id		// chat_id подписчика 	
-	)
+	/**
+	 * Delete all active data for a subscriber in the context of a specific bot.
+	 *
+	 * Removes: subscribers row, fsm state, history, ai assessments, pending triggers.
+	 * Preserves: schedule_bookings (real-world events).
+	 *
+	 * Only cleans data for the currently connected scenario — data from previously
+	 * connected scenarios lingers until scenario rebind or deletion (see tech debt).
+	 *
+	 * TODO: replace hard deletes of fsm_states_history and ai_assessments with
+	 * date_time_archived soft-archive once that column is added (see tech debt).
+	 *
+	 * @param int    $id_user  Site user ID (bot owner)
+	 * @param int    $id_bot   Bot ID
+	 * @param string $chat_id  Telegram chat ID
+	 */
+	public function deleteHistoryTGSubscriber($id_user, $id_bot, $chat_id)
 	{
-		// проверяем переменные id_user id_bot chat_id, если они пусты, то мы не можем получить всех подписчиков 
-		if( $chat_id != '' && $id_bot != '' && $id_user != '')
-		{				
-			// УДАЛЯЕМ ПОДПИСЧИКА ИЗ ТАБЛИЦЫ ПОДПИСЧИКОВ tableSubscribers
-			$this -> deleteSubscriber(
-				$id_user,		// пользователя сайта (админ бота) 
-				$id_bot,		// бота 
-				$chat_id		// chat_id подписчика 	
-			);
-			
-			// удаляем fsm подписчика из таблицы tableFsmSubscribers
-			$this -> deleteFsmSubscriber(
-				$id_bot,		// бота 
-				$chat_id		// chat_id подписчика 	
-			);
-			
-			// удаляем fsm_states_history подписчика из таблицы tableFsmStatesHistory fsm_states_history
-			$this -> deleteFsmStatesHistorySubscriber(
-					$id_user,		// пользователя сайта (админ бота) 
-					$id_bot,		// бота 
-					$chat_id		// chat_id подписчика 	
-			);	 
-			
-			// удаляем userschedulestats подписчика из таблицы tableUserScheduleStats user_schedule_stats
-			$this ->  deleteScheduleStatsSubscriber(
-					$id_user,		// пользователя сайта (админ бота) 
-					$id_bot,		// бота 
-					$chat_id		// chat_id подписчика 	
-			);
-			
-			// удаляем бронирования и освобождаем слоты только для этого бота
-			$this->deleteScheduleBookingsByBotSubscriber(
-					$id_bot,
-					$chat_id
-			);
-			
-			// удаляем оценку ИИ
-			$this->deleteAiAssessments(
-					$id_bot,		// ID бота 
-					$chat_id		// chat_id подписчика 	
-			);		
+		if (empty($chat_id) || empty($id_bot) || empty($id_user)) return;
 
-			// удаляем записи об абсолютных триггерах в $this->tableTriggerQueue по id_scenario	id_bot chat_id
-			$this->deleteTriggerQueue(
-								$id_bot,			// ID бота 
-								$chat_id			// chat_id подписчика 		
-						);				
-	 
-		}  	
-	} 
+		log_to_file('[deleteHistoryTGSubscriber] id_bot=' . $id_bot . ' chat_id=' . $chat_id);
+
+		// Resolve currently connected scenario.
+		// Disconnected bots have id_bot = 'disconnect' in scenarios table —
+		// in that case FSM/history cleanup is skipped (no active scenario to clean).
+		$scenario_row = $this->objDatabase->Query(
+			'SELECT id_scenario FROM ' . $this->tableScenarios .
+			' WHERE id_bot = :id_bot',
+			['id_bot' => $id_bot], 0, 1
+		);
+		$id_scenario = (!empty($scenario_row) && $scenario_row['id_scenario'] !== 'disconnect')
+			? $scenario_row['id_scenario']
+			: null;
+
+		// 1. Remove bot-level subscriber identity
+		$this->deleteSubscriber($id_user, $id_bot, $chat_id);
+
+		if (!empty($id_scenario)) {
+			// 2. Remove active FSM state
+			$this->deleteFsmSubscriber($id_scenario, $chat_id);
+
+			// 3. Remove history (hard delete until archiving is implemented)
+			$this->deleteFsmStatesHistorySubscriber($id_user, $id_scenario, $chat_id);
+
+			// 4. Remove AI assessments (hard delete until archiving is implemented)
+			$this->deleteAiAssessments($id_scenario, $chat_id);
+
+			// 5. Cancel pending triggers — stale triggers are actively harmful
+			$this->deleteTriggerQueue($id_scenario, $chat_id);
+
+			// 6. Remove schedule bookings (frees slots)
+			$this->deleteSubscriberBookings($id_scenario, $chat_id);
+		}
+
+		// schedule_bookings intentionally preserved as real-world events
+	}
 
     /**
      * Получает всю информацию о подписчике для конкретного бота.
@@ -660,86 +517,6 @@ public function createSubscriber(
         
         return empty($res) ? '' : $res;
     }	
-	 
-    /**
-     * Получает всю информацию о подписчике по его chat_id.
-     * Этот метод нужен для функции замены переменных.
-     *
-     * @param int $chat_id ID чата пользователя.
-     * @return array|string Массив с данными пользователя или пустая строка.
-     */
-    public function getSubscriberByChatId($chat_id)
-    {
-        if (empty($chat_id)) {
-            return '';
-        }
-
-        $query = "
-            SELECT 
-                * 
-            FROM 
-                {$this->tableSubscribers}  
-            WHERE 
-                chat_id = :chat_id 
-            LIMIT 1
-        ";
-        
-        $params = ['chat_id' => $chat_id];
-        $res = $this->objDatabase->Query($query, $params, 1, 1);
-        
-        return empty($res) ? '' : $res;
-    }
-
-    /**
-     * Сохраняет или обновляет кастомную переменную для подписчика.
-     * Этот метод понадобится для действий типа "Сохранить ответ в переменную {city}".
-     *
-     * @param int $chat_id ID чата пользователя.
-     * @param string $variable_name Имя переменной (например, 'city').
-     * @param mixed $value Значение переменной.
-     */
-    public function saveCustomVariable($chat_id, $variable_name, $value)
-    {
-        if (empty($chat_id) || empty($variable_name)) {
-            return;
-        }
-
-        // 1. Получаем текущие переменные
-        $subscriber = $this->getSubscriberByChatId($chat_id);
-        if (empty($subscriber)) {
-            return; // Подписчик не найден
-        }
-        
-        $custom_vars = !empty($subscriber[0]['custom_variables']) 
-            ? json_decode($subscriber[0]['custom_variables'], true) 
-            : array();
-            
-        if (!is_array($custom_vars)) {
-            $custom_vars = array(); // Если в БД был некорректный JSON, начинаем с нуля
-        }
-
-        // 2. Добавляем или обновляем нашу переменную
-        $custom_vars[$variable_name] = $value;
-
-        // 3. Кодируем обратно в JSON и сохраняем в БД
-        $json_to_save = json_encode($custom_vars, JSON_UNESCAPED_UNICODE);
-
-        $query = "
-            UPDATE 
-                {$this->tableSubscribers}   
-            SET 
-                custom_variables = :custom_variables 
-            WHERE 
-                chat_id = :chat_id 
-        ";
-        
-        $params = [
-            'custom_variables' => $json_to_save,
-            'chat_id' => $chat_id
-        ];
-
-        $this->objDatabase->Query($query, $params, 0, 0);
-    }
 
 	// ============================================
 	// GROUP MANAGEMENT METHODS
@@ -851,29 +628,27 @@ public function createSubscriber(
 
 	public function getFilteredSubscribers($id_user, $filter_criteria = null)
 	{
-		if (empty($id_user)) {
-			return '';
-		}
-		
+		if (empty($id_user)) return '';
+
 		if ($filter_criteria === null && isset($_SESSION['subscribers_filter'])) {
 			$filter_criteria = $_SESSION['subscribers_filter'];
 		} elseif ($filter_criteria === null) {
 			$filter_criteria = [];
 		}
-		
-		// Use advanced query builder
+
 		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
-		
-		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s';
-		
+
+		// sc join always present — required bridge for f, h, b joins via id_scenario
+		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s
+				LEFT JOIN ' . $this->tableScenarios . ' sc ON sc.id_bot = s.id_bot';
+
 		if (!empty($built['joins'])) {
 			$query .= ' ' . implode(' ', $built['joins']);
 		}
-		
-		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
 
+		$query .= ' WHERE ' . implode(' AND ', $built['where_clauses']);
 		$query .= ' ORDER BY s.date_time_created DESC';
-		
+
 		$res = $this->objDatabase->Query($query, $built['params'], 1, 1);
 		return empty($res) ? '' : $res;
 	}
@@ -890,7 +665,9 @@ public function createSubscriber(
 
 		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
 
-		$query = 'SELECT COUNT(DISTINCT s.id) as total FROM ' . $this->tableSubscribers . ' s';
+		$query = 'SELECT COUNT(DISTINCT s.id) as total FROM ' . $this->tableSubscribers . ' s
+				LEFT JOIN ' . $this->tableScenarios . ' sc ON sc.id_bot = s.id_bot
+				AND sc.id_bot != \'disconnect\'';
 
 		if (!empty($built['joins'])) {
 			$query .= ' ' . implode(' ', $built['joins']);
@@ -914,7 +691,9 @@ public function createSubscriber(
 
 		$built = $this->buildAdvancedQuery($filter_criteria, $id_user);
 
-		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s';
+		$query = 'SELECT DISTINCT s.* FROM ' . $this->tableSubscribers . ' s
+				LEFT JOIN ' . $this->tableScenarios . ' sc ON sc.id_bot = s.id_bot
+				AND sc.id_bot != \'disconnect\'';
 
 		if (!empty($built['joins'])) {
 			$query .= ' ' . implode(' ', $built['joins']);
@@ -1175,7 +954,11 @@ public function createSubscriber(
 	 */
 	private function buildStandaloneBookingTagFilter($tag, &$joins, &$params)
 	{
-		$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+		$this->ensureJoin($joins, 'b',
+			'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+			' LEFT JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+			' LEFT JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+		);
 		$suffix = '_' . $this->paramCounter++;
 		$key = 'standalone_booking_tag' . $suffix;
 		$params[$key] = json_encode($tag);
@@ -1194,7 +977,9 @@ public function createSubscriber(
 	 */
 	private function buildStandaloneHistoryTagFilter($tag, &$joins, &$params)
 	{
-		$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+		$this->ensureJoin($joins, 'h',
+			'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+		);
 		$suffix = '_' . $this->paramCounter++;
 		$key = 'standalone_history_tag' . $suffix;
 		$params[$key] = json_encode($tag);
@@ -1322,8 +1107,6 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'id_scenario':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
-				
 				if (is_array($value)) {
 					$placeholders = [];
 					foreach ($value as $idx => $val) {
@@ -1331,15 +1114,15 @@ public function createSubscriber(
 						$placeholders[] = ':' . $key;
 						$params[$key] = (int)$val;
 					}
-					return 'f.id_scenario IN (' . implode(',', $placeholders) . ')';
+					return 'sc.id_scenario IN (' . implode(',', $placeholders) . ')';
 				} else {
 					$key = 'id_scenario' . $suffix;
 					$params[$key] = (int)$value;
-					return 'f.id_scenario = :' . $key;
+					return 'sc.id_scenario = :' . $key;
 				}
 				
 			case 'current_state':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1356,7 +1139,7 @@ public function createSubscriber(
 				}
 				
 			case 'current_state_like':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				if (is_array($value)) {
 					$like_clauses = [];
@@ -1373,7 +1156,7 @@ public function createSubscriber(
 				}
 				
 			case 'module_key':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1390,7 +1173,7 @@ public function createSubscriber(
 				}
 				
 			case 'stuck_on_step':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				if (is_array($value)) {
 					// Array of specific step IDs
@@ -1415,28 +1198,28 @@ public function createSubscriber(
 				}
 				
 			case 'days_since_last_visit':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				$key = 'days_visit' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit <= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'days_since_last_visit_max':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				$key = 'days_visit_max' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'date_last_visit_from':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				$key = 'dlv_from' . $suffix;
 				$params[$key] = $value;
 				return 'f.date_last_visit >= :' . $key;
 				
 			case 'date_last_visit_to':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				$key = 'dlv_to' . $suffix;
 				$params[$key] = $value . ' 23:59:59';
@@ -1447,7 +1230,7 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'scenario_variable_exists':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				if (is_array($value)) {
 					$path_clauses = [];
@@ -1469,7 +1252,7 @@ public function createSubscriber(
 			case 'scenario_variable_gt':
 			case 'scenario_variable_lt':
 			case 'scenario_variable_contains':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND s.id_bot = f.id_bot');
+				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
 				// Expect object like {"var_name": value} or [{"var1": val1}, {"var2": val2}]
 				$conditions_list = is_array($value) && !isset($value[0]) ? [$value] : $value;
@@ -1518,24 +1301,36 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'has_active_booking':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
-				
-				$booking_condition = 'b.status = \'active\'';
+				$booking_condition = 'b2.status = \'active\'';
 				if (!empty($context_tag['booking'])) {
 					$key = 'tag_booking' . $suffix;
-					$booking_condition .= ' AND JSON_CONTAINS(b.block_tags, :' . $key . ')';
+					$booking_condition .= ' AND JSON_CONTAINS(b2.block_tags, :' . $key . ')';
 					$params[$key] = json_encode($context_tag['booking']);
 				}
 
 				if ($value === "1") {
-					return 's.chat_id IN (SELECT DISTINCT chat_id FROM ' . $this->tableScheduleBookings . ' WHERE ' . $booking_condition . ')';
+					return 's.chat_id IN (
+						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
+						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
+						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id_schedule = bsl2.id_schedule
+						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
+					)';
 				} elseif ($value === "0") {
-					return 's.chat_id NOT IN (SELECT DISTINCT chat_id FROM ' . $this->tableScheduleBookings . ' WHERE ' . $booking_condition . ')';
+					return 's.chat_id NOT IN (
+						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
+						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
+						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id_schedule = bsl2.id_schedule
+						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
+					)';
 				}
 				return '';
 				
 			case 'booking_status':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b',
+					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+				);
 				
 				$status_clauses = [];
 				if (is_array($value)) {
@@ -1560,7 +1355,11 @@ public function createSubscriber(
 				return $base_condition;
 				
 			case 'booking_id_slot':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b',
+					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+				);
 				
 				$key = 'booking_slot' . $suffix;
 				$params[$key] = (int)$value;
@@ -1576,7 +1375,11 @@ public function createSubscriber(
 				
 			case 'booking_date_from':
 			case 'booking_date_to':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b',
+					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+				);
 				
 				if ($field == 'booking_date_from') {
 					$key = 'booking_date_from' . $suffix;
@@ -1597,7 +1400,11 @@ public function createSubscriber(
 				return $date_condition;
 
 			case 'booking_date':
-				$this->ensureJoin($joins, 'b', 'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON s.chat_id = b.chat_id');
+				$this->ensureJoin($joins, 'b',
+					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+				);
 				if (is_array($value)) {
 					$date_clauses = [];
 					foreach ($value as $idx => $val) {
@@ -1623,7 +1430,9 @@ public function createSubscriber(
 			// ============================================
 			
 			case 'history_state_key':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h',
+					'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+				);
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1640,7 +1449,9 @@ public function createSubscriber(
 				}
 				
 			case 'history_answer_contains':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h',
+					'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+				);
 				
 				if (is_array($value)) {
 					$like_clauses = [];
@@ -1666,7 +1477,9 @@ public function createSubscriber(
 				
 			case 'history_score_min':
 			case 'history_score_max':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h',
+					'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+				);
 				
 				if ($field == 'history_score_min') {
 					$key = 'history_score_min' . $suffix;
@@ -1687,7 +1500,9 @@ public function createSubscriber(
 				return $score_condition;
 				
 			case 'history_try_count_min':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h',
+					'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+				);
 				$key = 'history_try_min' . $suffix;
 				$params[$key] = (int)$value;
 				$try_condition = 'h.try_count >= :' . $key;
@@ -1700,7 +1515,9 @@ public function createSubscriber(
 				
 			case 'history_date_from':
 			case 'history_date_to':
-				$this->ensureJoin($joins, 'h', 'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON s.chat_id = h.chat_id AND s.id_bot = h.id_bot');
+				$this->ensureJoin($joins, 'h',
+					'LEFT JOIN ' . $this->tableFsmStatesHistory . ' h ON h.chat_id = s.chat_id AND h.id_scenario = sc.id_scenario'
+				);
 				
 				if ($field == 'history_date_from') {
 					$key = 'history_date_from' . $suffix;
@@ -1852,11 +1669,17 @@ public function createSubscriber(
 			}
 			
 			$token = $bot_tokens[$bot_id];
+			$scenario_row = $this->objDatabase->Query(
+				'SELECT id_scenario FROM ' . $this->tableScenarios . ' WHERE id_bot = :id_bot',
+				['id_bot' => $bot_id], 0, 1
+			);
+			$id_scenario = $scenario_row['id_scenario'] ?? null;
 			
 			// Build context for variable replacement
 			$context = [
 				'chat_id' => $chat_id,
 				'id_bot' => $bot_id,
+				'id_scenario' => $id_scenario,
 				'first_name' => $sub['first_name'],
 				'last_name' => $sub['last_name'],
 				'username' => $sub['user_name']
@@ -1869,8 +1692,7 @@ public function createSubscriber(
 				$chat_id,
 				$context,
 				$this,
-				$objHistory,
-				$bot_id
+				$objHistory
 			);
 			
 			// Send message using the same TGbot instance with different token
@@ -1879,7 +1701,7 @@ public function createSubscriber(
 				$success_count++;
 			} catch (Exception $e) {
 				$failed_count++;
-				log_to_file('[sendBulkMessages] Ошибка отправки chat_id=' . $chat_id . ', id_bot=' . $bot_id . ': ' . $e->getMessage());
+				log_to_file('[sendBulkMessages] Ошибка отправки chat_id=' . $chat_id . ', id_scenario=' . $id_scenario . ': ' . $e->getMessage());
 			}
 			
 			// Rate limiting (avoid Telegram spam filters)

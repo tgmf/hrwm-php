@@ -53,7 +53,7 @@ class ActionHandler
             return ['booking_status' => 'none'];
         }
 
-        $id_bot = $params_for_action['id_bot'];
+        $id_scenario = $params_for_action['id_scenario'] ?? null;
         $stepData = $params_for_action['stepData'] ?? null;
         $tag = $this->objHistory->resolveTag($stepData);
 
@@ -131,9 +131,9 @@ class ActionHandler
         }
 
         $contextToInject = $this->objVariableManager->set(
-            $contextToInject,
             $chat_id,
-            $id_bot,
+            $id_scenario,
+            $contextToInject,
             $tag
         );
 
@@ -141,45 +141,38 @@ class ActionHandler
     }
 
     /**
-     * Получает счетчики из user_schedule_stats для конкретного расписания.
-     * ID расписания должен быть передан в параметрах.
+     * Initializes booking counters in scenario_variables if not already set.
+     * Use as a process action on steps where cancellation_count / reschedule_count
+     * need to be available in context before any cancel/reschedule has occurred.
+     *
+     * Does NOT overwrite existing values — safe to call at any point in the flow.
      */
     public function injectUserCounters($params_for_action)
     {
         $chat_id = $params_for_action['chat_id'];
-        $schedule_id = (int)($params_for_action['params']['schedule_id'] ?? null);
-
-        if (empty($chat_id) || empty($schedule_id)) {
-            return ['cancellation_count' => 0, 'reschedule_count' => 0];
-        }
-
-        $id_bot = $params_for_action['id_bot'];
+        $id_scenario  = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
-        $tag = $this->objHistory->resolveTag($stepData);
+        $tag      = $this->objHistory->resolveTag($stepData);
 
-        $counts = $this->objData->Query(
-            "SELECT cancellation_count, reschedule_count FROM user_schedule_stats WHERE chat_id = ? AND id_schedule = ? AND tag = ? LIMIT 1",
-            [$chat_id, $schedule_id, $tag],
-            false
-        );
+        if (empty($chat_id) || empty($id_bot)) return [];
 
-        // Prepare counter values (from DB or defaults)
-        if ($counts) {
-            $contextToInject = [
-                'cancellation_count' => (int)$counts['cancellation_count'], 
-                'reschedule_count' => (int)$counts['reschedule_count']
-            ];
-        } else {
-            $contextToInject = [
-                'cancellation_count' => 0, 
-                'reschedule_count' => 0
-            ];
+        // Read current values — return 0 if not set
+        $cancellation_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
+        $reschedule_count   = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
+
+        // Only write if not already present (avoid overwriting real counts with 0)
+        $vars = [];
+        if ($cancellation_count === 0) $vars['cancellation_count'] = 0;
+        if ($reschedule_count === 0)   $vars['reschedule_count']   = 0;
+
+        if (!empty($vars)) {
+            return $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag) ?: [];
         }
-        
-        // Save counters to scenario_variables (whether from DB or defaults)
-        $contextToInject = $this->objVariableManager->set($contextToInject, $chat_id, $id_bot, $tag);
-        
-        return $contextToInject;
+
+        return [
+            'cancellation_count' => $cancellation_count,
+            'reschedule_count'   => $reschedule_count
+        ];
     }
 
     // ===================================================================
@@ -194,46 +187,41 @@ class ActionHandler
         log_to_file("[ActionHandler] Executing cancelBookingAction...");
 
         $chat_id = $params_for_action['chat_id'];
-        $id_bot = $params_for_action['id_bot'];
+        $id_scenario = $params_for_action['id_scenario'];
         $schedule_id = (int)($params_for_action['params']['schedule_id'] ?? null);
 
-        $subscriber_info = $this->objData->Query(
-            "SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1",
-            [$chat_id, $id_bot],
-            false
-        );
-        $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
-
-        if (empty($chat_id) || empty($id_bot) || empty($schedule_id) || empty($id_user)) {
+        if (empty($chat_id) || empty($id_scenario) || empty($schedule_id)) {
              log_to_file("[cancelBookingAction] EXITING: Missing one of required IDs.");
             return false;
         }
 
         $stepData = $params_for_action['stepData'] ?? null;
         $tag = $this->objHistory->resolveTag($stepData);
+
         $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
 
         if (!empty($current_booking) && isset($current_booking['booking_id'])) {
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, tag, cancellation_count) VALUES (?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE cancellation_count = cancellation_count + 1";
-                $this->objData->Query($sql, [$id_user, $id_bot, $chat_id, $schedule_id, $tag]);
-                
+                // Increment cancellation counter in scenario variables
+                $cancellation_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
+
                 $cleanup_vars = [
-                    'booking_status' => 'none',
+                    'booking_status'         => 'none',
                     'booking_time_formatted' => '',
-                    'booking_date' => '',
-                    'booking_time_start' => '',
-                    'booking_time_end' => ''
+                    'booking_date'           => '',
+                    'booking_time_start'     => '',
+                    'booking_time_end'       => '',
+                    'cancellation_count'     => $cancellation_count + 1
                 ];
-                $cleanup_vars = $this->objVariableManager->set($cleanup_vars, $chat_id, $id_bot, $tag);
+
+                $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $cleanup_vars, $tag);
                 
                 log_to_file('[cancelBookingAction] Booking cancelled successfully. Deleted: ' . 
                     'schedule_id — ' . $schedule_id .
                     'tag — ' . $tag .
                     'booking_id — ' . $current_booking['booking_id']);
                 
-                $counter_vars = $this->injectUserCounters($params_for_action);
-                return array_merge($cleanup_vars, $counter_vars ?: []);
+                return $saved_vars ?: [];
             }
         }
     
@@ -242,53 +230,56 @@ class ActionHandler
     }
 
     /**
-     * Отменяет бронь для переноса и увеличивает счетчик.
+     * Cancels current booking to allow rebooking, increments reschedule counter.
+     * Counter stored in scenario_variables under resolved tag.
+     *
+     * Note: does not cancel trigger_queue — user is expected to rebook immediately,
+     * triggers will be reset on new booking creation.
+     *
+     * @param array $params_for_action
+     * @return array|false Merged context vars on success, false if no active booking
      */
     public function rescheduleBookingAction($params_for_action)
     {
-        $chat_id = $params_for_action['chat_id'];
-        $id_bot = $params_for_action['id_bot'];
+        $chat_id     = $params_for_action['chat_id'];
+        $id_scenario = $params_for_action['id_scenario']; // now using scenario ID
         $schedule_id = (int)($params_for_action['params']['schedule_id'] ?? null);
-        $subscriber_info = $this->objData->Query(
-            "SELECT id_user FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1",
-            [$chat_id, $id_bot],
-            false
-        );
-        $id_user = $subscriber_info ? $subscriber_info['id_user'] : null;
 
-        if (empty($chat_id) || empty($id_bot) || empty($schedule_id) || empty($id_user)) {
-            log_to_file("[rescheduleBookingAction] EXITING: Missing one of required IDs.");
+        if (empty($chat_id) || empty($id_scenario) || empty($schedule_id)) {
+            log_to_file('[rescheduleBookingAction] EXITING: Missing required IDs.');
             return false;
         }
-        
+
         $stepData = $params_for_action['stepData'] ?? null;
-        $tag = $this->objHistory->resolveTag($stepData);
+        $tag      = $this->objHistory->resolveTag($stepData);
+
         $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-        
+
         if (!empty($current_booking) && isset($current_booking['booking_id'])) {
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                $sql = "INSERT INTO user_schedule_stats (id_user, id_bot, chat_id, id_schedule, tag, reschedule_count) VALUES (?, ?, ?, ?, ?, 1) ON DUPLICATE KEY UPDATE reschedule_count = reschedule_count + 1";
-                $this->objData->Query($sql, [$id_user, $id_bot, $chat_id, $schedule_id, $tag]);
+
+                // Increment reschedule counter in scenario variables
+                $reschedule_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
 
                 $cleanup_vars = [
-                    'booking_status' => 'none',
-                    // Keep old times in variables for reference/comparison
-                    // They will be overwritten when user books new slot
+                    'booking_status'  => 'none',
+                    'reschedule_count' => $reschedule_count + 1
+                    // Old booking times intentionally kept for reference — overwritten on new booking
                 ];
-                $cleanup_vars = $this->objVariableManager->set($cleanup_vars, $chat_id, $id_bot, $tag);
 
-                log_to_file('[rescheduleBookingAction] Booking rescheduled' .
-                    'schedule_id' . $schedule_id .
-                    'tag' . $tag .
-                    'booking_id' . $current_booking['booking_id']);
-                
-                $counter_vars = $this->injectUserCounters($params_for_action);
-                return array_merge($cleanup_vars, $counter_vars ?: []);
+                $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $cleanup_vars, $tag);
+
+                log_to_file('[rescheduleBookingAction] Booking cancelled for reschedule.'
+                    . ' schedule_id=' . $schedule_id
+                    . ' tag=' . $tag
+                    . ' booking_id=' . $current_booking['booking_id']
+                );
+
+                return $saved_vars ?: [];
             }
         }
-    
-        log_to_file('[rescheduleBookingAction] No active booking found');
 
+        log_to_file('[rescheduleBookingAction] No active booking found');
         return false;
     }
 
@@ -325,8 +316,9 @@ class ActionHandler
     public function incrementAttemptCounter($params_for_action)
     {
         $chat_id = $params_for_action['chat_id'];
-        $id_bot = $params_for_action['id_bot'];
-        if (empty($chat_id) || empty($id_bot)) {
+        $id_scenario = $params_for_action['id_scenario'];
+        if (empty($chat_id) || empty($id_scenario)) {
+            logEvent('incrementAttemptCounter failed: Missing chat_id or id_scenario', $params_for_action, 'ERROR');
             return false;
         }
 
@@ -334,11 +326,14 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag_to_increment = $this->objHistory->resolveTag($stepData);
 
+        // [DEBUG]
+        log_to_file('[incrementAttemptCounter] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag_to_increment);
+
         // TODO instead of using current_try_with_tag, consider refactoring to use scenario_variables table for better scalability
         // Get current tag counters from database
         $result = $this->objData->Query(
-            "SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_bot = ?",
-            array($chat_id, $id_bot),
+            'SELECT current_try_with_tag FROM fsm_subscribers WHERE chat_id = ? AND id_scenario = ?',
+            [$chat_id, $id_scenario],
             false
         );
 
@@ -362,16 +357,16 @@ class ActionHandler
             "UPDATE fsm_subscribers
             SET current_try = IFNULL(current_try, 0) + 1,
                 current_try_with_tag = ?
-            WHERE chat_id = ? AND id_bot = ?",
+            WHERE chat_id = ? AND id_scenario = ?",
             array(
                 json_encode($tag_counters, JSON_UNESCAPED_UNICODE),
                 $chat_id,
-                $id_bot
+                $id_scenario
             )
         );
 
         // Save attempt count to scenario_variables (tag-specific)
-        $context_to_inject = $this->objVariableManager->set(['attempt_count' => $tag_counters[$tag_to_increment]], $chat_id, $id_bot, $tag_to_increment);
+        $context_to_inject = $this->objVariableManager->set($chat_id, $id_scenario, ['attempt_count' => $tag_counters[$tag_to_increment]], $tag_to_increment);
 
         return $context_to_inject;
     }
@@ -387,11 +382,11 @@ class ActionHandler
     public function applicationPassed($params_for_action)
     {
         $chat_id  = $params_for_action['chat_id'];
-        $id_bot   = $params_for_action['id_bot'];
+        $id_scenario   = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
         $explicit_tag = !empty($params_for_action['params']['tag']) ? trim($params_for_action['params']['tag']) : null;
         $tag = $explicit_tag ?: $this->objHistory->resolveTag($stepData);
-        return $this->objVariableManager->set(['application_passed' => true], $chat_id, $id_bot, $tag);
+        return $this->objVariableManager->set($chat_id, $id_scenario, ['application_passed' => true], $tag);
     }
 
     /**
@@ -400,11 +395,11 @@ class ActionHandler
     public function applicationFailed($params_for_action)
     {
         $chat_id  = $params_for_action['chat_id'];
-        $id_bot   = $params_for_action['id_bot'];
+        $id_scenario   = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
         $explicit_tag = !empty($params_for_action['params']['tag']) ? trim($params_for_action['params']['tag']) : null;
         $tag = $explicit_tag ?: $this->objHistory->resolveTag($stepData);
-        return $this->objVariableManager->set(['application_passed' => false], $chat_id, $id_bot, $tag);
+        return $this->objVariableManager->set($chat_id, $id_scenario, ['application_passed' => false], $tag);
     }
 
     // ===================================================================
@@ -468,7 +463,7 @@ class ActionHandler
             'results' => trim($final_text)
         ];
         
-        $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+        $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $vars_to_set, $tag);
         
         // IMPORTANT: Return the variables so botIndex can merge into context
         return $saved_vars;
@@ -525,9 +520,10 @@ class ActionHandler
 
         // --- ПОЛУЧЕНИЕ AI ASSESSMENT DATA (only if saving to sheets) ---
         $ai_assessment_data = [];
+        $ai_vars = [];
         
         if ($save_to_sheets) {
-            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $stepData, false);
+            $ai_assessment_data = $this->objHistory->getAIAssessmentForTry($chat_id, $id_scenario, $stepData, false);
             
             // Prepare AI vars for later merging (don't save yet - will save together with questionnaire)
             $ai_vars = [
@@ -723,7 +719,7 @@ class ActionHandler
         }
         
         // Save all variables together to scenario_variables
-        $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+        $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $vars_to_set, $tag);
 
         // BUILD COMPLETE SPREADSHEET BUNDLE (only if saving to sheets)
         try{
@@ -879,7 +875,6 @@ class ActionHandler
     public function assessQuestionnaireWithAi($params_for_action)
     {
         $chat_id = $params_for_action['chat_id'];
-        $id_bot = $params_for_action['id_bot'];
         $id_scenario = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
 
@@ -927,7 +922,7 @@ class ActionHandler
             }
             
             // Save assessment to database
-            $this->saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $primary_tag, $assessmentData);
+            $this->saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData);
             
             // Update history records with AI scores
             $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
@@ -943,7 +938,7 @@ class ActionHandler
                 $flattenedData
             );
                         
-            $saved_vars = $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+            $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $vars_to_set, $tag);
                         
             // IMPORTANT: Return the variables so botIndex can merge into context
             return $saved_vars;
@@ -967,7 +962,7 @@ class ActionHandler
     public function setVariables($params_for_action)
     {
         $chat_id = $params_for_action['chat_id'];
-        $id_bot = $params_for_action['id_bot'];
+        $id_scenario = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
         $variables = $params_for_action['params']['variables'] ?? [];
         $context = $params_for_action['context'] ?? [];
@@ -975,7 +970,7 @@ class ActionHandler
         if (empty($variables) || !is_array($variables)) {
             logEvent('[setVariables] No variables provided', [
                 'chat_id' => $chat_id,
-                'id_bot' => $id_bot
+                'id_scenario' => $id_scenario
             ], 'WARNING');
             return [];
         }
@@ -1026,8 +1021,7 @@ class ActionHandler
                         $chat_id,
                         $context,
                         null,
-                        $this->objHistory,
-                        $id_bot
+                        $this->objHistory
                     );
                 } else {
                     $processed_vars[$var_name] = $value;
@@ -1040,7 +1034,7 @@ class ActionHandler
                 'variables' => array_keys($processed_vars)
             ]);
             
-            $saved_vars = $this->objVariableManager->set($processed_vars, $chat_id, $id_bot, $tag);
+            $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $processed_vars, $tag);
             
             if ($tag === $block_tag) {
                 $current_tag_vars = $saved_vars;
@@ -1065,7 +1059,7 @@ class ActionHandler
     public function askAiDialog($params_for_action)
     {
         $chat_id       = $params_for_action['chat_id'];
-        $id_bot        = $params_for_action['id_bot'];
+        $id_scenario   = $params_for_action['id_scenario'];
         $stepData      = $params_for_action['stepData'] ?? null;
         $context       = $params_for_action['context'] ?? [];
         $action_params = $params_for_action['params'] ?? [];
@@ -1082,11 +1076,10 @@ class ActionHandler
         $history_var  = 'ai_dialog_' . $block_id . '_history';
         $answer_var   = 'ai_dialog_' . $block_id . '_answer';
 
-        $fail = function($msg, $userMsg) use ($answer_var, $chat_id, $id_bot, $tag) {
+        $fail = function($msg, $userMsg) use ($chat_id, $id_scenario, $answer_var, $tag) {
             log_to_file('[ActionHandler] askAiDialog: ' . $msg);
             return $this->objVariableManager->set(
-                [$answer_var => $userMsg],
-                $chat_id, $id_bot, $tag
+                $chat_id, $id_scenario, [$answer_var => $userMsg], $tag
             );
         };
 
@@ -1111,7 +1104,7 @@ class ActionHandler
             $question_values = [];
             foreach ($question_var_names as $var) {
                 $val = $context[$var]
-                    ?? $this->objVariableManager->get($chat_id, $id_bot, $tag, $var, $context)
+                    ?? $this->objVariableManager->get($chat_id, $id_scenario, $var, $tag, $context)
                     ?? '';
                 if ($val !== '') {
                     $question_values[$var] = $val;
@@ -1128,7 +1121,7 @@ class ActionHandler
 
             // --- Load existing history ---
             $history = [];
-            $history_raw = $this->objVariableManager->get($chat_id, $id_bot, $tag, $history_var, $context);
+            $history_raw = $this->objVariableManager->get($chat_id, $id_scenario, $history_var, $tag, $context);
             if (!empty($history_raw)) {
                 $decoded = json_decode($history_raw, true);
                 if (is_array($decoded)) {
@@ -1176,13 +1169,12 @@ class ActionHandler
             ];
 
             log_to_file('[ActionHandler] askAiDialog: COMPLETE answer=' . substr($answer ?? '', 0, 50));
-            return $this->objVariableManager->set($vars_to_set, $chat_id, $id_bot, $tag);
+            return $this->objVariableManager->set($chat_id, $id_scenario, $vars_to_set, $tag);
 
         } catch (Exception $e) {
             log_to_file('[ActionHandler] askAiDialog: EXCEPTION - ' . $e->getMessage());
             return $this->objVariableManager->set(
-                [$answer_var => 'Извините, произошла техническая ошибка. Попробуйте ещё раз позже.'],
-                $chat_id, $id_bot, $tag
+                $chat_id, $id_scenario, [$answer_var => 'Извините, произошла техническая ошибка. Попробуйте ещё раз позже.'], $tag
             );
         }
     }
@@ -1210,10 +1202,11 @@ class ActionHandler
     {
         $chat_id    = $params_for_action['chat_id'];
         $id_bot     = $params_for_action['id_bot'];
+        $params     = $params_for_action['params'] ?? [];
         $context    = $params_for_action['context'] ?? [];
         $stepData   = $params_for_action['stepData'] ?? null;
 
-        $processed_params = $this->processActionParams($params_for_action['params'] ?? [], $context, $stepData);
+        $processed_params = $this->processActionParams($params, $context, $stepData);
 
         $google_credentials = $context['google_credentials'] ?? null;
         $spreadsheet_id     = $this->extractSpreadsheetId($processed_params['sheets_spreadsheet_id'] ?? '');
@@ -1663,7 +1656,7 @@ class ActionHandler
     /**
      * Save AI assessment to database
      */
-    private function saveAIAssessment($chat_id, $id_bot, $id_scenario, $num_try, $primary_tag, $assessmentData)
+    private function saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData)
     {
         //TODO: forbid rewriting after adding table to cleaning scripts
         $created_at = date('Y-m-d H:i:s');
@@ -1677,9 +1670,9 @@ class ActionHandler
         
         $sql = '
             INSERT INTO ai_assessments 
-            (chat_id, id_bot, id_scenario, num_try, primary_tag, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
+            (chat_id, id_scenario, num_try, primary_tag, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
             VALUES 
-            (:chat_id, :id_bot, :id_scenario, :num_try, :primary_tag, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
+            (:chat_id, :id_scenario, :num_try, :primary_tag, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
             ON DUPLICATE KEY UPDATE
             assessment_data = VALUES(assessment_data),
             overall_score = VALUES(overall_score),
@@ -1697,7 +1690,6 @@ class ActionHandler
             $stmt = $pdo->prepare($sql);
             $stmt->execute([
                 ':chat_id' => $chat_id,
-                ':id_bot' => $id_bot,
                 ':id_scenario' => $id_scenario,
                 ':num_try' => $num_try,
                 ':primary_tag' => $primary_tag,
@@ -1969,8 +1961,7 @@ class ActionHandler
                     $context['chat_id'] ?? null,
                     $context,
                     null, // objSubscribers not available in actions, but context has user data
-                    $this->objHistory,
-                    $context['id_bot'] ?? null
+                    $this->objHistory
                 );
                 
                 // Restore original message_text if stepData was provided

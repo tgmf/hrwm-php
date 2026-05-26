@@ -171,8 +171,7 @@ class MessageSender extends Base
             $chat_id,
             $context,
             $objSubscribers,
-            $objHistory,
-            $id_bot
+            $objHistory
         );
         
         // ====================================================================
@@ -188,7 +187,7 @@ class MessageSender extends Base
                     if (strpos($btn['text'], '{') !== false) {
                         $btn['text'] = $objVariableManager->replaceVarsInText(
                             array_merge($step, ['message_text' => $btn['text']]),
-                            $chat_id, $context, $objSubscribers, $objHistory, $id_bot
+                            $chat_id, $context, $objSubscribers, $objHistory
                         );
                     }
                 }
@@ -206,7 +205,7 @@ class MessageSender extends Base
             $target_step_key,
             $step['module_key'] ?? 'scenario',  // from block definition, fallback to 'scenario'
             $step['next_module_id'] ?? null,
-            null,            // next_step (from block definition)
+            null            // next_step (from block definition)
         );
 
         // ====================================================================
@@ -344,7 +343,7 @@ class MessageSender extends Base
         
         // Save if globally enabled OR if block explicitly saves answers
         if ($save_all_steps || !empty($has_save_answer)) {
-            $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_bot);
+            $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
             
             $historyData = $objHistory->buildHistoryData(
                 null,  // no callback_data (bulk message, not button click)
@@ -352,7 +351,6 @@ class MessageSender extends Base
                 $step,
                 $fsmSubscriber,
                 $context['id_user'] ?? null,
-                $id_bot,
                 $id_scenario
             );
             

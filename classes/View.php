@@ -1291,7 +1291,7 @@ class View extends Base
 											ТАБЛИЦА С ИСТОРИЕЙ ВЗАИМОДЕЙСТВИЯ С ПОДПИСЧИКОМ
 	 *****************************************************************************************************************/
 	function viewHistoryTGUser(
-		$MassHistoryData, 	// получить из истории взаимодействия пользователя ТГ данные по боту id_bot_history_tg_user и chat_id
+		$MassHistoryData, 	// история взаимодействия пользователя ТГ данные по сценарию id_scenario и chat_id
 		$header,				// заголовок
 		$styleTread			// класс шапки таблицы table-success sticky-top
 	) {

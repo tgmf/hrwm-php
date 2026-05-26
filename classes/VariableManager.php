@@ -45,11 +45,11 @@ class VariableManager extends Base
      * 
      * @param array $variables Variables to set (without braces in keys)
      * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
      * @param string $tag Tag for isolation
      * @return array Same variables (for botIndex to merge into runtime_context)
      */
-    public function set($variables, $chat_id, $id_bot, $tag)
+    public function set($chat_id, $id_scenario, $variables, $tag = 'default')
     {
         if (empty($variables) || !is_array($variables)) {
             logEvent('VariableManager::set called with invalid variables', [
@@ -57,24 +57,23 @@ class VariableManager extends Base
             ], 'WARNING');
             return [];
         }
-        
-        if (empty($tag)) $tag = 'default';
+
+        // [DEBUG]
+        log_to_file('[VariableManager::set] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag . ' keys=' . implode(',', array_keys($variables)));
         
         // Read current scenario_variables
-        $all_vars = $this->readVarsFromDB($chat_id, $id_bot);
+        $all_vars = $this->readVarsFromDB($chat_id, $id_scenario);
         
         // Initialize tag if doesn't exist
-        if (!isset($all_vars[$tag])) {
-            $all_vars[$tag] = [];
-        }
-        
+        if (!isset($all_vars[$tag])) $all_vars[$tag] = [];
+
         // Merge new variables under tag
         foreach ($variables as $key => $value) {
             $all_vars[$tag][$key] = $value;
         }
         
         // Write back to DB
-        $this->writeVarsToDB($chat_id, $id_bot, $all_vars);
+        $this->writeVarsToDB($chat_id, $id_scenario, $all_vars);
         
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
@@ -90,29 +89,23 @@ class VariableManager extends Base
      * Get variables - Retrieves from runtime context or DB
      * 
      * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
+     * @param string|null $variable Optional specific variable key to retrieve
      * @param string $tag Tag for isolation (defaults to 'default')
-     * @param string|null $key Optional specific variable key to retrieve
      * @param array|null $context Optional runtime context to check first
-     * @return mixed If $key provided, returns that variable's value (or null). Otherwise returns all variables for the tag.
+     * @return mixed If $variable provided, returns that variable's value (or null). Otherwise returns all variables for the tag.
      */
-    public function get($chat_id, $id_bot, $tag = 'default', $key = null, $context = null)
-    {
-        if (empty($tag)) $tag = 'default';
-        
+    public function get($chat_id, $id_scenario, $variable = null, $tag = 'default', $context = null)
+    {        
         // Check runtime context first if provided and we're looking for a specific key
-        if ($key !== null && $context !== null && isset($context[$key])) {
-            return $context[$key];
+        if ($variable !== null && $context !== null && isset($context[$variable])) {
+            return $context[$variable];
         }
         
         // Fall back to DB read
-        $tag_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
-        
-        if ($key !== null) {
-            return isset($tag_vars[$key]) ? $tag_vars[$key] : null;
-        }
-        
-        return $tag_vars;
+        $tag_vars = $this->readVarsFromDB($chat_id, $id_scenario, $tag);
+
+        return ($variable !== null) ? ($tag_vars[$variable] ?? null) : $tag_vars;
     }
     
     /**
@@ -140,10 +133,9 @@ class VariableManager extends Base
     * @param array       $context       Runtime context (passed by reference, will be updated)
     * @param Subscribers $objSubscribers Subscribers object for system vars
     * @param History     $objHistory    History object for tag resolution
-    * @param int|null    $id_bot        Bot ID
     * @return string Text with variables replaced
     */
-    public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory, $id_bot = null)
+    public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory)
     {
         $text = isset($stepData['message_text']) ? $stepData['message_text'] : '';
 
@@ -152,10 +144,9 @@ class VariableManager extends Base
             return $text;
         }
 
-        // Get id_bot from context if not provided
-        if ($id_bot === null) {
-            $id_bot = isset($context['id_bot']) ? $context['id_bot'] : null;
-        }
+        // Get id_scenario from context if not provided
+        $id_scenario = $context['id_scenario'] ?? null;
+        $id_bot = $context['id_bot'] ?? null;
 
         $replacements      = [];
         $needed_simple_keys = [];
@@ -172,7 +163,7 @@ class VariableManager extends Base
                 $needed_simple_keys,
                 $context,
                 $chat_id,
-                $id_bot,
+                $id_scenario,
                 $stepData,
                 $objSubscribers,
                 $objHistory
@@ -191,13 +182,13 @@ class VariableManager extends Base
         // Handle aggregated variables: {agg.metric.key} — resolved via AnalyticsModule with 'default' tag
         foreach ($agg_simple_keys as $key) {
             $replacements['{' . $key . '}'] = ($this->objAnalyticsModule && $id_bot)
-                ? (string)$this->objAnalyticsModule->resolveAggVar($key, 'default', $id_bot, $context['id_scenario'] ?? 0)
+                ? (string)$this->objAnalyticsModule->resolveAggVar($key, 'default', $id_bot)
                 : '';
         }
 
         // Handle cross-tag variables: {tag:variable_name}
         if (!empty($tag_matches[0])) {
-            $all_vars = $this->readVarsFromDB($chat_id, $id_bot);
+            $all_vars = $this->readVarsFromDB($chat_id, $id_scenario);
 
             for ($i = 0; $i < count($tag_matches[0]); $i++) {
                 $full_match = $tag_matches[0][$i]; // '{quiz_1:manager_email}'
@@ -207,7 +198,7 @@ class VariableManager extends Base
                 // Delegate agg variables to AnalyticsModule with explicit tag
                 if (strpos($var_name, 'agg.') === 0) {
                     $replacements[$full_match] = ($this->objAnalyticsModule && $id_bot)
-                        ? (string)$this->objAnalyticsModule->resolveAggVar($var_name, $tag, $id_bot, $context['id_scenario'] ?? 0)
+                        ? (string)$this->objAnalyticsModule->resolveAggVar($var_name, $tag, $id_bot)
                         : '';
                     continue;
                 }
@@ -282,58 +273,50 @@ class VariableManager extends Base
      * Read scenario_variables from database
      * 
      * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
      * @param string|null $tag If provided, return only this tag's variables
      * @return array Parsed JSON or empty array
      */
-    private function readVarsFromDB($chat_id, $id_bot, $tag = null)
+    private function readVarsFromDB($chat_id, $id_scenario, $tag = null)
     {
-        if (empty($chat_id) || empty($id_bot)) {
+        if (empty($chat_id) || empty($id_scenario)) {
             return [];
         }
         
         $query = "SELECT scenario_variables 
                   FROM {$this->tableFsmSubscribers} 
-                  WHERE chat_id = :chat_id AND id_bot = :id_bot 
+                  WHERE chat_id = :chat_id AND id_scenario = :id_scenario 
                   LIMIT 1";
         
         $result = $this->objDatabase->Query($query, [
             'chat_id' => $chat_id,
-            'id_bot' => $id_bot
+            'id_scenario' => $id_scenario
         ], false, true);
         
         if (empty($result) || empty($result['scenario_variables'])) {
-             if (!empty($chat_id)) {
+            if (!empty($chat_id)) {
                 logEvent('[VariableManager] readVarsFromDB: No data found for chat_id=' . $chat_id);
             }
             return [];
         }
         
         $all_vars = json_decode($result['scenario_variables'], true);
-        if (!is_array($all_vars)) {
-            return [];
-        }
-        
-        // Return only specific tag's variables if tag provided
-        if ($tag !== null) {
-            return isset($all_vars[$tag]) ? $all_vars[$tag] : [];
-        }
-        
-        // Return all tags structure
-        return $all_vars;
+        if (!is_array($all_vars)) return [];
+
+        return ($tag !== null) ? ($all_vars[$tag] ?? []) : $all_vars;
     }
     
     /**
      * Write scenario_variables to database
      * 
      * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
      * @param array $all_vars Complete variable structure with all tags
      * @return bool Success
      */
-    private function writeVarsToDB($chat_id, $id_bot, $all_vars)
+    private function writeVarsToDB($chat_id, $id_scenario, $all_vars)
     {
-        if (empty($chat_id) || empty($id_bot)) {
+        if (empty($chat_id) || empty($id_scenario)) {
             return false;
         }
         
@@ -341,12 +324,12 @@ class VariableManager extends Base
         
         $query = "UPDATE {$this->tableFsmSubscribers} 
                 SET scenario_variables = :vars 
-                WHERE chat_id = :chat_id AND id_bot = :id_bot";
+                WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
         
         $this->objDatabase->Query($query, [
             'vars' => $json,
             'chat_id' => $chat_id,
-            'id_bot' => $id_bot
+            'id_scenario' => $id_scenario
         ], 0, 0);
         
         return true;
@@ -367,7 +350,7 @@ class VariableManager extends Base
      * @param array $needed_keys Variable keys (without braces)
      * @param array $context Current context (passed by reference, will be updated)
      * @param string $chat_id User's chat ID
-     * @param int $id_bot Bot ID
+     * @param int $id_scenario Scenario ID
      * @param array $stepData Step data for tag resolution
      * @param Subscribers $objSubscribers Subscribers object (null in webhook context)
      * @param History $objHistory History object for tag resolution
@@ -377,13 +360,14 @@ class VariableManager extends Base
         $needed_keys, 
         &$context, 
         $chat_id, 
-        $id_bot, 
+        $id_scenario, 
         $stepData, 
         $objSubscribers, 
         $objHistory
     )
     {
         $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id'];
+        $id_bot = $context['id_bot'] ?? null;
         
         // === LAYER 1: SYSTEM VARIABLES ===
         // Check if ANY system vars are missing
@@ -436,7 +420,7 @@ class VariableManager extends Base
             $tag = $objHistory->resolveTag($stepData);
             
             // Load ONLY this tag's variables (efficient for most common case)
-            $tag_vars = $this->readVarsFromDB($chat_id, $id_bot, $tag);
+            $tag_vars = $this->readVarsFromDB($chat_id, $id_scenario, $tag);
             
             if (!empty($tag_vars) && is_array($tag_vars)) {
                 // Merge into context

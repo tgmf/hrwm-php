@@ -23,24 +23,20 @@ class ScheduleReporter
     /**
      * Главный метод - генерирует отчеты для группы
      */
-    public function generateReportForGroup($bot_token, $id_bot, $period = 'day')
+    public function generateReportForGroup($bot_token, $id_scenario, $period = 'day')
     {
         try {
             // Get all schedules for this bot via scenario
-            $sql = 'SELECT s.id, s.name, s.destinations, s.id_scenario
-                    FROM schedules s
-                    JOIN scenarios sc ON s.id_scenario = sc.id_scenario
-                    WHERE sc.id_bot = :id_bot';
-            $schedules = $this->objData->Query($sql, [':id_bot' => $id_bot], true, true);
+            $sql = 'SELECT id, name, destinations, id_scenario
+                    FROM schedules
+                    WHERE id_scenario = :id_scenario';
+            $schedules = $this->objData->Query($sql, [':id_scenario' => $id_scenario], true, true);
 
-            if (empty($schedules)) {
-                return;
-            }
+            if (empty($schedules)) return;
 
             foreach ($schedules as $schedule) {
                 $schedule_id   = $schedule['id'];
                 $schedule_name = $schedule['name'];
-                $id_scenario   = $schedule['id_scenario'];
                 $message_type  = 'schedule_report_' . $schedule_id;
 
                 // Resolve destinations: schedule setting takes priority, fall back to scenario settings
@@ -53,7 +49,7 @@ class ScheduleReporter
                 }
 
                 try {
-                    $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name);
+                    $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario);
 
                     foreach ($destinations as $dest) {
                         $this->postOrUpdateSchedule($bot_token, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
@@ -71,20 +67,21 @@ class ScheduleReporter
     /**
      * Генерирует текст отчета по расписанию с учетом часового пояса бота
      */
-    private function generateScheduleText($period = 'day', $schedule_id, $schedule_name)
+    private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario)
     {
-        // Получаем ID сценария для отображения баллов
-        $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id LIMIT 1';
-        $scenario_info = $this->objData->Query($sql_get_scenario, [':schedule_id' => $schedule_id], false, true);
-        $report_scenario_id = (is_array($scenario_info) && isset($scenario_info['id_scenario'])) ? $scenario_info['id_scenario'] : null;
- 
-        // Get id_bot from scenarios table (schedules table doesn't have id_bot column)
-        $report_bot_id = null;
-        if ($report_scenario_id) {
-            $sql_get_bot = 'SELECT id_bot FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
-            $bot_info = $this->objData->Query($sql_get_bot, [':id_scenario' => $report_scenario_id], false, true);
-            $report_bot_id = (is_array($bot_info) && isset($bot_info['id_bot'])) ? $bot_info['id_bot'] : null;
+
+        if (empty($id_scenario)) {
+            $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id';
+            $scenario_info = $this->objData->Query($sql_get_scenario, ['schedule_id' => $schedule_id], false, true);
+            $id_scenario = $scenario_info['id_scenario'] ?? null;
         }
+
+        // Get id_bot from scenarios table (schedules table doesn't have id_bot column)
+        $bot_info = $this->objData->Query(
+            'SELECT id_bot FROM scenarios WHERE id_scenario = :id_scenario',
+            ['id_scenario' => $id_scenario], false, true
+        );
+        $id_bot = $bot_info['id_bot'] ?? null;
 
         // CRITICAL: Get bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
@@ -95,6 +92,7 @@ class ScheduleReporter
         );
 
         $date_from = date('Y-m-d');
+        $period = $period ?? 'day';
         $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+30 days'));
         
         $sql = '
@@ -239,12 +237,12 @@ class ScheduleReporter
                     }
 
                     if($chat_id_user) {
-                        if ($report_scenario_id && $report_bot_id) {
+                        if ($id_scenario && $id_bot) {
                             try {
                                 // Get all unique tags with their last attempt numbers for this user in this scenario
                                 $tags_result = $this->objHistory->getTagsWithLatestAttempts(
                                     $chat_id_user,
-                                    $report_scenario_id
+                                    $id_scenario
                                 );
      
                                 if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
@@ -347,8 +345,6 @@ class ScheduleReporter
                 null, 
                 $options
             );
-
-
             
             // Check if update failed because message was deleted
             if (isset($update_result['ok']) && $update_result['ok'] === false) {
@@ -377,6 +373,7 @@ class ScheduleReporter
             }
         }
         
+        // TODO: refactor to use messageSender
         // Send new message with HTML formatting (either no message_id or update failed due to deleted message)
         if (!$message_id_to_edit) {
             $response = $this->objTGbot->sendMessage(

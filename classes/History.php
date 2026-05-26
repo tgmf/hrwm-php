@@ -82,7 +82,7 @@ class History extends Base
         }
         
         $allowed_fields = array(
-            'id_user', 'id_bot', 'id_scenario', 'module_key',
+            'id_user', 'id_scenario', 'module_key',
             'module_id', 'chat_id', 'type_text', 'state_key', 'id_info_block',
             'text_info_block', 'text_answer', 'answer', 'score',
             'ai_assess_flag', 'ai_assess_prompt', 'ai_score',
@@ -124,11 +124,10 @@ class History extends Base
      * @param array $stepData Step data from fsm_states
      * @param array $userState User state from fsm_subscribers
      * @param int $id_user User ID
-     * @param int $id_bot Bot ID
      * @param int $id_scenario Scenario ID
      * @return array History data ready for saveFsmStep()
      */
-    public function buildHistoryData($callback_data, $user_input_text, $stepData, $userState, $id_user, $id_bot, $id_scenario)
+    public function buildHistoryData($callback_data, $user_input_text, $stepData, $userState, $id_user, $id_scenario)
     {
         // Validate type_text field
         $type_text = isset($stepData['type_text']) ? $stepData['type_text'] : '';
@@ -144,7 +143,6 @@ class History extends Base
 
         $history = array(
             'id_user' => $id_user,
-            'id_bot' => $id_bot,
             'id_scenario' => $id_scenario,
             'module_key' => $userState['module_key'],
             'module_id' => $userState['module_id'],
@@ -363,52 +361,52 @@ class History extends Base
     }
 
     /**
-     * Получает данные AI оценки для конкретной попытки пользователя (всего квиза/опросника с данным тегом).
+     * Fetches AI assessment for the user's current attempt in a scenario.
      *
-     * @param int $chat_id ID пользователя в Telegram
-     * @param int $id_bot ID бота
-     * @param int $id_scenario ID сценария
-     * @param array|null $stepData Данные шага для автоопределения тега (если null, используется 'default')
-     * @param bool $flat Если true, возвращает уплощенные данные для замены переменных. Если false, возвращает структурированные данные с массивом вопросов.
-     * @param string|null $explicit_tag Явно указанный тег (переопределяет stepData)
-     * @param int|null $explicit_attempt Явно указанная попытка (переопределяет текущий счетчик)
-     * @return array Массив с данными AI оценки или значения по умолчанию
+     * @param string|int $chat_id
+     * @param int        $id_scenario
+     * @param array|null $stepData        Step data for tag auto-detection
+     * @param bool       $flat            True = flattened vars, False = structured
+     * @param string|null $explicit_tag   Override tag
+     * @param int|null   $explicit_attempt Override attempt number
+     * @return array
      */
-    public function getAIAssessmentForTry($chat_id, $id_bot, $id_scenario, $stepData = null, $flat = true, $explicit_tag = null, $explicit_attempt = null)
+    public function getAIAssessmentForTry($chat_id, $id_scenario, $stepData = null, $flat = true, $explicit_tag = null, $explicit_attempt = null)
     {
-        $default_response = array(
+        $default_response = [
             'ai_overall_score' => 0,
-            'ai_verdict' => '',
-            'ai_strengths' => '',
-            'ai_weaknesses' => '',
-            'ai_assessment' => ''
-        );
+            'ai_verdict'       => '',
+            'ai_strengths'     => '',
+            'ai_weaknesses'    => '',
+            'ai_assessment'    => ''
+        ];
 
-        if (empty($chat_id) || empty($id_bot) || empty($id_scenario)) {
-            return $default_response;
-        }
+        if (empty($chat_id) || empty($id_scenario)) return $default_response;
 
-        // Use helper to resolve tag and attempt from history
-        $resolved = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
-        $tag = $resolved['tag'];
+        $resolved   = $this->resolveTagAndAttempt($chat_id, $id_scenario, $stepData, $explicit_tag, $explicit_attempt);
+        $tag        = $resolved['tag'];
         $try_number = $resolved['attempt'];
 
-        if ($try_number === null || $try_number === 0) {
-            return $default_response;
-        }
+        if ($try_number === null || $try_number === 0) return $default_response;
 
-        // Query ai_assessments for this attempt
-        // NOTE: ai_assessments table has actual primary_tag column (not virtual)
-        $query = "SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions FROM ai_assessments WHERE chat_id = :chat_id AND id_bot = :id_bot AND id_scenario = :id_scenario AND num_try = :num_try AND primary_tag = :primary_tag LIMIT 1";
-        $params = array(
-            'chat_id' => $chat_id,
-            'id_bot' => $id_bot,
+        // [DEBUG]
+        log_to_file('[History::getAIAssessmentForTry] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag . ' try=' . $try_number);
+
+        $query = 'SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions
+                FROM ai_assessments
+                WHERE chat_id = :chat_id
+                AND id_scenario = :id_scenario
+                AND num_try = :num_try
+                AND primary_tag = :primary_tag';
+
+        $params = [
+            'chat_id'     => $chat_id,
             'id_scenario' => $id_scenario,
-            'num_try' => $try_number,
+            'num_try'     => $try_number,
             'primary_tag' => $tag
-        );
+        ];
 
-        $result = $this->objDatabase->Query($query, $params, false, true);
+        $result = $this->objDatabase->Query($query, $params, 0, 1);
 
         if ($result && !empty($result)) {
             // Prepare assessment data in expected format for the centralized method
@@ -496,36 +494,47 @@ class History extends Base
         return $flattened;
     }
 	
-	 public function getHistoryData(
-			$chat_id_history_tg_user,
-			$id_bot_history_tg_user
-	 )	
-	 {
-		if( $chat_id_history_tg_user != '' && $id_bot_history_tg_user != '')
-		{ 
-			$query = "
-				SELECT * FROM {$this->historyAnswers}  
-				WHERE 
-					chat_id = :chat_id AND id_bot = :id_bot 
-				AND 
-					num_try = (
-						SELECT MAX(num_try)
-						FROM {$this->historyAnswers}
-						WHERE chat_id = :chat_id AND id_bot = :id_bot
-					)
-				ORDER BY {$this->historyAnswers}.id ASC
-			";	
-			
-			$params = 	array( 
-							'chat_id' => $chat_id_history_tg_user,
-							'id_bot' => $id_bot_history_tg_user
-						);
-					 
-			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
+	/**
+     * Returns all history entries for the user's latest attempt in a given scenario.
+     * Used by historyController to display the candidate's answer history.
+     *
+     * Fetches the MAX(num_try) subquery to always show the most recent session.
+     * Note: once date_time_archived is implemented, add AND date_time_archived IS NULL here.
+     *
+     * @param string|int $chat_id       Telegram chat ID
+     * @param int        $id_scenario   Scenario ID
+     * @return array|null
+     */
+    public function getHistoryData($chat_id, $id_scenario)
+    {
+        if (empty($chat_id) || empty($id_scenario)) return null;
 
-			return($res);	
-		}		 
-	 }
+        // [DEBUG]
+        log_to_file('[History::getHistoryData] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario);
+
+        $query = "
+            SELECT * FROM {$this->historyAnswers}
+            WHERE
+                chat_id = :chat_id
+            AND id_scenario = :id_scenario
+            AND num_try = (
+                SELECT MAX(num_try)
+                FROM {$this->historyAnswers}
+                WHERE chat_id = :chat_id2 AND id_scenario = :id_scenario2
+            )
+            ORDER BY {$this->historyAnswers}.id ASC
+        ";
+
+        $params = [
+            'chat_id'      => $chat_id,
+            'id_scenario'  => $id_scenario,
+            'chat_id2'     => $chat_id,
+            'id_scenario2' => $id_scenario
+        ];
+
+        $res = $this->objDatabase->Query($query, $params, 1, 1);
+        return empty($res) ? null : $res;
+    }
 
      /**
      * Gets all unique tags with their latest attempt numbers for a user in a scenario.

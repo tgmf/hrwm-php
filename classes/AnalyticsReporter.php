@@ -68,8 +68,7 @@ class AnalyticsReporter
                     null,
                     $empty_vars,
                     null,
-                    null,
-                    $id_bot
+                    null
                 );
 
                 $message_type = !empty($block['id_template'])

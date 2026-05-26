@@ -85,10 +85,18 @@ if (empty($stuck_users)) {
     foreach ($stuck_users as $user) {
         $chat_id = $user['chat_id'];
         $id_user = $user['id_user'];
+        $id_scenario = $user['id_scenario'];
+        $id_bot = $user['id_bot'];
 
-        if (empty($user['id_scenario'])) continue;
+        $context = [
+            'id_bot' => $id_bot,
+            'id_scenario' => $id_scenario,
+            'chat_id' => $chat_id
+        ];
 
-        $stuck_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $user['stuck_state_key']);
+        if (empty($id_scenario)) continue;
+
+        $stuck_step_data_array = $objFSMstates->getCurrentStep($id_scenario, $user['stuck_state_key']);
         if (empty($stuck_step_data_array)) continue;
             
         $stuck_step_data = $stuck_step_data_array[0];
@@ -124,7 +132,7 @@ if (empty($stuck_users)) {
         if (empty($possible_trigger_keys)) continue;
 
         foreach ($possible_trigger_keys as $trigger_state_key) {
-            $trigger_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $trigger_state_key);
+            $trigger_data_array = $objFSMstates->getCurrentStep($id_scenario, $trigger_state_key);
 
             if (empty($trigger_data_array) || $trigger_data_array[0]['type_text'] !== 'trigger') continue;
 
@@ -249,7 +257,7 @@ if (empty($stuck_users)) {
                             $best_notification_target = $next_trigger_in_queue['target'];
                         } else {
                             // Если по каким-то причинам нет target, то логируем и пропускаем этот триггер
-                            logEvent("ОШИБКА: Условия триггера не имеют target для отправки", ['bot_id' => $user['id_bot'], 'scenario_id' => $user['id_scenario'], 'chat_id' => $user['chat_id'], 'trigger_state_key' => $trigger_state_key, 'condition' => $next_trigger_in_queue], 'ERROR');
+                            logEvent("ОШИБКА: Условия триггера не имеют target для отправки", ['bot_id' => $id_bot, 'scenario_id' => $id_scenario, 'chat_id' => $chat_id, 'trigger_state_key' => $trigger_state_key, 'condition' => $next_trigger_in_queue], 'ERROR');
                         }
                     }
                 }
@@ -268,12 +276,8 @@ if (empty($stuck_users)) {
                     $delete_result = $objTGbot->deleteMessage($user['token'], $user['chat_id'],  $user['last_bot_message_id']);
                 }
 
-                $context = [];
                 $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
-                if (!empty($subscriberInfo)) $context = $subscriberInfo[0];
-                $context['chat_id'] = $user['chat_id'];
-                $context['id_bot'] = $user['id_bot'];
-                $context['id_scenario'] = $user['id_scenario'];
+                if (!empty($subscriberInfo)) $context = array_merge($context, $subscriberInfo[0]);
                 
                 // Load scenario settings for actions that need them (e.g., notifyAdmins)
                 $scenario_settings = $objScenarios->getSettings($user['id_scenario']);
@@ -309,9 +313,9 @@ if (empty($stuck_users)) {
                 // MessageSender handles: pre-send actions, variable replacement, FSM state,
                 // rate limiting, Telegram send, after_send actions, history, last_bot_message_id.
                 $send_result = $objMessageSender->sendFsmBlockMessage([
-                    'chat_id'            => $user['chat_id'],
-                    'id_bot'             => $user['id_bot'],
-                    'id_scenario'        => $user['id_scenario'],
+                    'chat_id'            => $chat_id,
+                    'id_bot'             => $id_bot,
+                    'id_scenario'        => $id_scenario,
                     'target_step_key'    => $resolved_step_key,
                     'token'              => $user['token'],
                     'context'            => $context,
@@ -338,7 +342,7 @@ if (empty($stuck_users)) {
                     ) {
                         $is_permanent_failure = true;
                         logEvent('[trigger_checker] Permanent failure on relative trigger', [
-                            'chat_id' => $user['chat_id'],
+                            'chat_id' => $chat_id,
                             'error'   => $error_desc
                         ], 'WARNING');
                     }
@@ -351,11 +355,11 @@ if (empty($stuck_users)) {
                     $sent_notifications[] = $next_trigger_in_queue['uuid'];
 
                     // Get user's current FSM state for building history
-                    $fsmSubscriber = $objFSM->getFsmSubscriber($user['chat_id'], $user['id_scenario']);
+                    $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
                     if (!empty($fsmSubscriber)) {
                         // Check if scenario has save_all_steps_to_history enabled
                         $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario';
-                        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $user['id_scenario']], false, true);
+                        $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], false, true);
                         $save_all_steps_to_history = (isset($scenario_settings['save_all_steps_to_history']) && (int)$scenario_settings['save_all_steps_to_history'] !== 0) ? 1 : 0;
 
                         if ($save_all_steps_to_history) {
@@ -398,12 +402,11 @@ if (empty($stuck_users)) {
                                 null, // no user_input_text
                                 $trigger_step_for_history, // trigger block with formatted conditions
                                 $fsmSubscriber, // user state with trigger's state_key
-                                $user['id_user'], // from bots table join
-                                $user['id_bot'],
-                                $user['id_scenario']
+                                $id_user, // from bots table join
+                                $id_scenario
                             );
                             $objHistory->saveFsmStep($historyData);
-                            logEvent("Нотификация сохранена в историю", ['chat_id' => $user['chat_id'], 'trigger_step' => $trigger_state_key]);
+                            logEvent("Нотификация сохранена в историю", ['chat_id' => $chat_id, 'trigger_step' => $trigger_state_key]);
                         }
                     }
 
@@ -417,8 +420,8 @@ if (empty($stuck_users)) {
                         'original_step' => $user['stuck_state_key'],
                         'trigger_state' => $resolved_step_key,
                         'processed' => json_encode($sent_notifications),
-                        'chat_id'   => $user['chat_id'],
-                        'id_scenario' => $user['id_scenario']
+                        'chat_id'   => $chat_id,
+                        'id_scenario' => $id_scenario
                     ]);
                 } else if ($is_permanent_failure) {
                     // Mark trigger as sent even though message failed
@@ -430,8 +433,8 @@ if (empty($stuck_users)) {
 
                     $objData->Query($sql_update, [
                         'processed' => json_encode($sent_notifications),
-                        'chat_id'   => $user['chat_id'],
-                        'id_scenario' => $user['id_scenario']
+                        'chat_id'   => $chat_id,
+                        'id_scenario' => $id_scenario
                     ]);
                 }
 
@@ -493,8 +496,7 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
                 $context['chat_id'],
                 $context,
                 $objSubscribers,
-                $objHistory,
-                $context['id_bot']
+                $objHistory
             );
 
             $ruleMatched = false;
@@ -517,8 +519,7 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
                     $context['chat_id'],
                     $context,
                     $objSubscribers,
-                    $objHistory,
-                    $context['id_bot']
+                    $objHistory
                 );
                 
                 // Determine comparison type: if at least one value is numeric, compare as numbers
@@ -704,7 +705,8 @@ if (!empty($tasks)) {
                         $context = array_merge($user_data, [
                             'booking_datetime' => $booking_formatted,
                             'id_bot'           => $task['id_bot'],
-                            'id_scenario'      => $task['id_scenario']
+                            'id_scenario'      => $task['id_scenario'],
+                            'chat_id'         => $task['chat_id']
                         ]);
                         
                         // Load scenario settings for actions that need them (e.g., notifyAdmins)
@@ -812,7 +814,6 @@ if (!empty($tasks)) {
                                     $trigger_step_for_history, // trigger block with formatted conditions
                                     $fsmSubscriber, // user state with trigger's state_key
                                     $task['id_user'], // from JOIN
-                                    $task['id_bot'],
                                     $task['id_scenario']
                                 );
                                 $objHistory->saveFsmStep($historyData);

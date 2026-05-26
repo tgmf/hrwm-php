@@ -1,6 +1,6 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
-
+// siteRouter.php
 // подключаем файл конфигурации  
 $config = require_once 'config.php';
 // подгружаем классы
@@ -280,6 +280,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // Если это GET-запрос — обрабатываем страницу
 $page = $_GET['page'] ?? 'logout';
+$id_scenario = $_GET['id_scenario'] ?? null;
 
 switch ($page) {
     // basket_delete_bots контроллер страницы удаленных ботов (КОРЗИНА)
@@ -346,7 +347,6 @@ switch ($page) {
     // redact_scenario	
     case 'redact_scenario':
         // получим id активного выбранного сценария 
-        $id_scenario = $_GET['id_scenario'];
         $_SESSION['id_scenario'] = $_GET['id_scenario'];
         // сохраним активно выбранный сценарий в таблице scenarios в поле choice_status
         $objScenarios->setActiveScenarioInScenarios(
@@ -361,6 +361,7 @@ switch ($page) {
     case 'history_tg_user':
         $_SESSION['chat_id_history_tg_user'] = $_GET['chat_id_history_tg_user'];
         $_SESSION['id_bot_history_tg_user'] = $_GET['id_bot_history_tg_user'];
+        $_SESSION['id_scenario'] = $_GET['id_scenario'];
         header('Location: controllers/history/historyController.php');
         break;
 

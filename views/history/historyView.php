@@ -36,7 +36,6 @@ print'
 
 require_once '../../views/menuView.php';
 require_once '../../views/history/historyContentView.php';
-require_once '../../views/history/historyButtonView.php';
 
 print' 
 

@@ -28,7 +28,7 @@ class FSM extends Base
      * Returns current FSM state row for a subscriber in a specific scenario.
      * Creates a fresh row if none exists (first /start in this scenario).
      *
-     * Keyed on (chat_id, id_scenario) — not id_bot.
+     * Keyed on (chat_id, id_scenario)
      * id_bot is derived via scenarios table where needed by callers.
      *
      * @param string|int $chat_id  Telegram chat ID
