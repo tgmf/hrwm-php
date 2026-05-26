@@ -181,8 +181,8 @@ class VariableManager extends Base
 
         // Handle aggregated variables: {agg.metric.key} — resolved via AnalyticsModule with 'default' tag
         foreach ($agg_simple_keys as $key) {
-            $replacements['{' . $key . '}'] = ($this->objAnalyticsModule && $id_bot)
-                ? (string)$this->objAnalyticsModule->resolveAggVar($key, 'default', $id_bot)
+            $replacements['{' . $key . '}'] = ($this->objAnalyticsModule && $id_scenario)
+                ? (string)$this->objAnalyticsModule->resolveAggVar($key, 'default', $id_scenario)
                 : '';
         }
 
@@ -197,8 +197,8 @@ class VariableManager extends Base
 
                 // Delegate agg variables to AnalyticsModule with explicit tag
                 if (strpos($var_name, 'agg.') === 0) {
-                    $replacements[$full_match] = ($this->objAnalyticsModule && $id_bot)
-                        ? (string)$this->objAnalyticsModule->resolveAggVar($var_name, $tag, $id_bot)
+                    $replacements[$full_match] = ($this->objAnalyticsModule && $id_scenario)
+                        ? (string)$this->objAnalyticsModule->resolveAggVar($var_name, $tag, $id_scenario)
                         : '';
                     continue;
                 }
@@ -389,16 +389,6 @@ class VariableManager extends Base
                 $context['last_name'] = $d['last_name'] ?? '';
                 $context['username'] = $d['user_name'] ?? '';
                 $context['chat_id'] = $chat_id;
-                
-                // Custom variables from subscribers table (if any)
-                if (!empty($d['custom_variables'])) {
-                    $custom_vars = json_decode($d['custom_variables'], true);
-                    if (is_array($custom_vars)) {
-                        foreach ($custom_vars as $key => $value) {
-                            $context[$key] = $value;
-                        }
-                    }
-                }
             }
         }
         

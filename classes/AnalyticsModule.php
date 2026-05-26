@@ -74,10 +74,10 @@ class AnalyticsModule extends Base
      *                         'agg.{func}.{var_name}' (e.g. 'agg.avg.total_score').
      *                         Dynamic vars aggregate scenario_variables across all bot subscribers.
      * @param string $tag      Tag scope for the query (e.g. 'default', 'interview')
-     * @param int    $id_bot
+     * @param int    $id_scenario Scenario ID for context (some metrics may require scenario-specific queries).
      * @return string
      */
-    public function resolveAggVar(string $var_key, string $tag, int $id_bot)
+    public function resolveAggVar(string $var_key, string $tag, int $id_scenario)
     {
         if (!$this->objAnalytics) {
             logEvent('[AnalyticsModule] resolveAggVar called without objAnalytics', ['var_key' => $var_key], 'WARNING');
@@ -86,20 +86,22 @@ class AnalyticsModule extends Base
 
         switch ($var_key) {
             case 'agg.funnel.started': case 'agg.count.subscribers': case 'agg.count':
-                                         return $this->objAnalytics->getSubscribersCount($id_bot, $tag);
-            case 'agg.funnel.applied':   return $this->objAnalytics->getFunnelApplied($id_bot, $tag);
-            case 'agg.funnel.passed':    return $this->objAnalytics->getDynamicAgg('count', 'application_passed', $id_bot, $tag);
-            case 'agg.funnel.dropped':   return $this->objAnalytics->getFunnelDropped($id_bot, $tag);
-            case 'agg.funnel.booked':    return $this->objAnalytics->getFunnelBooked($id_bot, $tag);
-            case 'agg.funnel.cancelled': return $this->objAnalytics->getFunnelCancelled($id_bot, $tag);
-            case 'agg.funnel.stuck':     return $this->objAnalytics->getFunnelStuck($id_bot, $tag);
+                                         return $this->objAnalytics->getSubscribersCount($id_scenario, $tag);
+            case 'agg.funnel.applied':   return $this->objAnalytics->getFunnelApplied($id_scenario, $tag);
+            case 'agg.funnel.passed':    return $this->objAnalytics->getDynamicAgg('count', 'application_passed', $id_scenario, $tag);
+            case 'agg.funnel.dropped':   return $this->objAnalytics->getFunnelDropped($id_scenario, $tag);
+            case 'agg.funnel.booked':    return $this->objAnalytics->getFunnelBooked($id_scenario, $tag);
+            case 'agg.funnel.active_bookings': return $this->objAnalytics->getActiveBookingsCount($id_scenario, $tag);
+            case 'agg.funnel.cancelled': return $this->objAnalytics->getFunnelCancelled($id_scenario, $tag);
+            case 'agg.funnel.stuck':     return $this->objAnalytics->getFunnelStuck($id_scenario, $tag);
+            case 'agg.funnel.banned':     return $this->objAnalytics->getBannedUsersCount($id_scenario);
             default:
                 // Dynamic agg vars: agg.{func}.{var_name}
                 $parts = explode('.', $var_key, 3); // ['agg', 'avg', 'total_score']
                 if (count($parts) === 3 && in_array($parts[1], ['avg', 'sum', 'count', 'min', 'max'])) {
-                    return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $id_bot, $tag);
+                    return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $id_scenario, $tag);
                 }
-                logEvent('[AnalyticsModule] Unknown agg var', ['var_key' => $var_key, 'id_bot' => $id_bot], 'WARNING');
+                logEvent('[AnalyticsModule] Unknown agg var', ['var_key' => $var_key, 'id_scenario' => $id_scenario, 'tag' => $tag], 'WARNING');
                 return '';
         }
     }

@@ -5,6 +5,7 @@
 
 class FSM_states extends Base
 { 
+    private $tableFSMstates;
 
     public function __construct(array $config)
     {
