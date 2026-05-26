@@ -8,7 +8,6 @@ class Subscribers extends Base
 	protected $tableSubscribers;
 	protected $tableFsmSubscribers;
 	protected $tableFsmStatesHistory;
-	protected $tableUserScheduleStats;
 	protected $tableScheduleSlots;
 	protected $tableScheduleBookings;
 	protected $tableSchedules;
@@ -27,8 +26,7 @@ class Subscribers extends Base
 		// определяем таблицы из конфига 
 		$this->tableSubscribers = $this->getFromConfig('tables.subscribers'); 
 		$this->tableFsmSubscribers = $this->getFromConfig('tables.fsm_subscribers'); 
-		$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history'); 
-		$this->tableUserScheduleStats = $this->getFromConfig('tables.user_schedule_stats'); 
+		$this->tableFsmStatesHistory = $this->getFromConfig('tables.fsm_states_history');
 		$this->tableScheduleSlots = $this->getFromConfig('tables.schedule_slots'); 
 		$this->tableScheduleBookings = $this->getFromConfig('tables.schedule_bookings'); 
 		
@@ -358,7 +356,6 @@ class Subscribers extends Base
 				$this -> objDatabase -> Query($query, $params, 0, 0);
 	}
 						
-	// УДАЛЯЕМ USERSCHEDULESTATS ПОДПИСЧИКА ИЗ ТАБЛИЦЫ tableUserScheduleStats user_schedule_stats
 	private function deleteSubscriberBookings($id_scenario, $chat_id)
 	{
 		if (empty($chat_id) || empty($id_scenario)) return;
