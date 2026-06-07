@@ -531,7 +531,7 @@ class Bots extends Base
 	public function playBot(
 		$id_user,		// id пользователя на сайте
 		$id_bot,		// id_bot
-		$bot_name_tg,	// bot_name_tg 
+		$bot_name_tg	// bot_name_tg 
 	) {
 		// получить token по id_bot
 		// проверим есть ли уже точно такой же бот у id_user по $token и $bot_name_tg 
@@ -884,7 +884,7 @@ class Bots extends Base
 	 */
 	private function decryptToken(string $stored): string
 	{
-		if (str_starts_with($stored, 'enc::')) {
+		if (strpos($stored, 'enc::') === 0) {
 			$key     = hex2bin($this->getFromConfig('tokens.botTokenEncryptionKey'));
 			$decoded = base64_decode(substr($stored, 5));
 			$iv      = substr($decoded, 0, 16);
@@ -892,7 +892,7 @@ class Bots extends Base
 			return openssl_decrypt($ciphertext, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
 		}
 
-		if (str_starts_with($stored, 'env::')) {
+		if (strpos($stored, 'env::') === 0) {
 			return getenv(substr($stored, 5)) ?: '';
 		}
 

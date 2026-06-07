@@ -136,7 +136,7 @@ class Login extends Base
 		);
 		$stored = $res['password'] ?? '';
 
-		$valid = str_starts_with($stored, '$2y$')
+		$valid = strpos($stored, '$2y$') === 0
 			? password_verify($pass, $stored)
 			: ($stored === $pass); // Legacy plaintext — backward compat
 
@@ -150,7 +150,7 @@ class Login extends Base
 		}
 
 		// Auto-rehash plaintext on successful login
-		if (!str_starts_with($stored, '$2y$')) {
+		if (strpos($stored, '$2y$') !== 0) {
 			$this->objDatabase->Query(
 				"UPDATE {$this->table} SET password = :hash WHERE login = :login",
 				['hash' => password_hash($pass, PASSWORD_BCRYPT), 'login' => $log],

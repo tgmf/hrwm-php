@@ -90,7 +90,7 @@ class User extends Base
 	public function UpdateUsersByIdUser($id_user, $login, $password, $id_user_tg)
 	{
 		// Hash password before saving — skip if already hashed
-		if (!str_starts_with($password, '$2y$')) {
+		if (strpos($password, '$2y$') !== 0) {
 			$password = password_hash($password, PASSWORD_BCRYPT);
 		}
 

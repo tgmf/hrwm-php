@@ -62,11 +62,11 @@ class AnalyticsReporter
                     continue;
                 }
 
-                $empty_vars = [];
+                $render_context = ['id_scenario' => $id_scenario, 'id_bot' => $id_bot];
                 $rendered_text = $this->objVariableManager->replaceVarsInText(
                     ['message_text' => $block['template_text'], 'block_tags' => null],
                     null,
-                    $empty_vars,
+                    $render_context,
                     null,
                     null
                 );

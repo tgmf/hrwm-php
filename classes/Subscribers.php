@@ -96,14 +96,13 @@ class Subscribers extends Base
 			// Without it, this creates a NEW entry each time user types /start
 			$sql = "
 				INSERT INTO {$this->tableSubscribers}
-					(id_user, id_bot, chat_id, first_name, last_name, user_name, date_time_created, date_last_visit, is_banned)
+					(id_user, id_bot, chat_id, first_name, last_name, user_name, date_time_created)
 				VALUES
-					(:id_user, :id_bot, :chat_id, :first_name, :last_name, :user_name, :date_time_created, :date_last_visit, 0)
+					(:id_user, :id_bot, :chat_id, :first_name, :last_name, :user_name, :date_time_created)
 				ON DUPLICATE KEY UPDATE
 					first_name = VALUES(first_name),
-					last_name = VALUES(last_name),
-					user_name = VALUES(user_name),
-					date_last_visit = VALUES(date_last_visit)
+					last_name  = VALUES(last_name),
+					user_name  = VALUES(user_name)
 			";
 			
 			$stmt = $pdo->prepare($sql);
@@ -116,8 +115,7 @@ class Subscribers extends Base
 				'first_name' => $first_name,
 				'last_name' => $last_name,
 				'user_name' => $user_name,
-				'date_time_created' => date('Y-m-d H:i:s'),
-				'date_last_visit' => date('Y-m-d H:i:s')
+				'date_time_created' => date('Y-m-d H:i:s')
 			];
 			
 			$stmt->execute($params);

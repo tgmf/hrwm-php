@@ -30,7 +30,7 @@ class ScheduleReporter
             $sql = 'SELECT id, name, destinations, id_scenario
                     FROM schedules
                     WHERE id_scenario = :id_scenario';
-            $schedules = $this->objData->Query($sql, [':id_scenario' => $id_scenario], true, true);
+            $schedules = $this->objData->Query($sql, ['id_scenario' => $id_scenario], true, true);
 
             if (empty($schedules)) return;
 
@@ -134,9 +134,8 @@ class ScheduleReporter
             ':date_to' => $date_to,
             ':schedule_id' => $schedule_id
         ];
-        $period_text = ($period === 'day') ? 'на сегодня' : 'на неделю';
-        $header = "<b>{$schedule_name}: расписание {$period_text}</b>";
-        $header .= "\n<i>Обновлено: " . $current_time_in_bot_tz . "</i>";
+        $header = "<b>РАСПИСАНИЕ {$schedule_name}</b>";
+        $header .= "\n<i>Обновлено: " . $current_time_in_bot_tz . "</i> (" . $bot_timezone . ")";
 
         $slots = $this->objData->Query($sql, $params, true, true);
 
