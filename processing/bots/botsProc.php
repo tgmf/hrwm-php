@@ -72,7 +72,13 @@ header('Content-Type: text/html; charset=utf-8');
 				$id_user,					// id пользователя на сайте
 				$id_bot_play,				// id_bot
 				$play_bot_name_tg_hidden,	// bot_name_tg  
-		);	
+		);
+
+		$objBots->setTimeZoneIntoBotsTable(
+			$id_user,
+			$id_bot_play,
+			$timezones_bot
+		);
 
 		// ОБНОВИТЬ Bot пользователя на сайте 
 		$objBots->refreshBot(

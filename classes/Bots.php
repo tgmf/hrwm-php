@@ -761,10 +761,6 @@ class Bots extends Base
 				$bot_name_user = $bot_info['first_name'];
 				// получаем имя самого бота в ТГ 
 				$bot_name_tg   = $bot_info['username'];
-
-				// echo $bot_name_user.'<br>';
-				// echo $bot_name_tg.'<br>';
-
 				// получим информацию о вебхуке webhook_Info
 				$webhook_Info = $this->objTGbot->getWebhookInfo($token);
 
