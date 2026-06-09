@@ -65,7 +65,6 @@ try {
             continue;
         }
 
-        schedule_cron_log("Обработка сценария {$id_scenario} для бота {$id_bot}...");
         $reporter->generateReportForGroup($token, $id_scenario, 'week');
         sleep(1);
     }
