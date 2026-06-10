@@ -37,9 +37,6 @@ class FSM extends Base
      */
     public function getFsmSubscriber($chat_id, $id_scenario)
     {
-        // [DEBUG] Log every call during transition to catch callers still passing id_bot
-        log_to_file('[FSM::getFsmSubscriber] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario);
-
         // Проверяем, что входные данные корректны
         if (empty($chat_id) || empty($id_scenario)) {
             logEvent('[FSM::getFsmSubscriber] Empty input', ['chat_id' => $chat_id, 'id_scenario' => $id_scenario], 'WARNING');
@@ -54,10 +51,7 @@ class FSM extends Base
         $fsmSubscriber = $this->objDatabase->Query($query, $params, 0, 1);
 
         // --- Шаг 2: Если пользователь НЕ НАЙДЕН, создаем его ---
-        if (empty($fsmSubscriber)) {
-            // [DEBUG]
-            log_to_file('[FSM::getFsmSubscriber] Creating new row — chat_id=' . $chat_id . ' id_scenario=' . $id_scenario);
-            
+        if (empty($fsmSubscriber)) {            
             // Создаем новую запись с инициализацией счетчиков попыток
             $default_try_with_tag = json_encode(array('default' => 0), JSON_UNESCAPED_UNICODE);
  
