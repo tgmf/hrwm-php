@@ -203,7 +203,7 @@ class ActionHandler
         if (!empty($current_booking) && isset($current_booking['booking_id'])) {
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
                 // Increment cancellation counter in scenario variables
-                $cancellation_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
+                $cancellation_count = (int)($this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag) ?? 0);
 
                 $cleanup_vars = [
                     'booking_status'         => 'none',
@@ -259,7 +259,7 @@ class ActionHandler
             if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
 
                 // Increment reschedule counter in scenario variables
-                $reschedule_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
+                $reschedule_count = (int)($this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag) ?? 0);
 
                 $cleanup_vars = [
                     'booking_status'  => 'none',

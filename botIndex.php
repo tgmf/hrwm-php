@@ -473,17 +473,29 @@ if ($user_input_text === '/start') {
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
+                    // Use tag from parent step (the schedule block that initiated this booking)
+                    $booking_tag = $objHistory->resolveTag($parentStepData);
+
                     // Prepare booking variables to add to context
-                    $context = array_merge($context, [
+                    $booking_context = [
                         'booking_status' => 'active',
                         'booking_slot_id' => $slot_id,
                         'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
-                    ]);
-                    
-                    // Use tag from parent step (the schedule block that initiated this booking)
-                    $booking_tag = $objHistory->resolveTag($parentStepData);
+                    ];
+
+                    $current_cancellation_count = $objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $booking_tag, $context);
+                    if ($current_cancellation_count === null) {
+                        $booking_context['cancellation_count'] = 0;
+                    }
+
+                    $current_reschedule_count = $objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $booking_tag, $context);
+                    if ($current_reschedule_count === null) {
+                        $booking_context['reschedule_count'] = 0;
+                    }
+
+                    $context = array_merge($context, $booking_context);
                     $objVariableManager->set($chat_id, $id_scenario, $context, $booking_tag);
 
                     if ($next_state_key) {
