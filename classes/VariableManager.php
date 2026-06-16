@@ -57,9 +57,6 @@ class VariableManager extends Base
             ], 'WARNING');
             return [];
         }
-
-        // [DEBUG]
-        log_to_file('[VariableManager::set] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag . ' keys=' . implode(',', array_keys($variables)));
         
         // Read current scenario_variables
         $all_vars = $this->readVarsFromDB($chat_id, $id_scenario);
@@ -153,9 +150,13 @@ class VariableManager extends Base
         $tag_matches       = [];
         $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
+        // Capture datetime keys before filtering — checked later in the datetime block
+        $datetime_keys = ['date', 'time', 'timezone'];
+        $needed_datetime_keys = array_values(array_filter($needed_simple_keys, fn($k) => in_array($k, $datetime_keys)));
+
         // Separate agg vars before context loading — they resolve via AnalyticsModule, not DB/context
         $agg_simple_keys   = array_values(array_filter($needed_simple_keys, fn($k) => strpos($k, 'agg.') === 0));
-        $needed_simple_keys = array_values(array_filter($needed_simple_keys, fn($k) => strpos($k, 'agg.') !== 0));
+        $needed_simple_keys = array_values(array_filter($needed_simple_keys, fn($k) => strpos($k, 'agg.') !== 0 && !in_array($k, $datetime_keys)));
 
         // Handle regular simple variables: {variable_name}
         if (!empty($needed_simple_keys)) {
@@ -226,17 +227,17 @@ class VariableManager extends Base
         }
 
         // Handle {date} and {time} — resolved to current datetime in bot timezone
-        if (in_array('date', $needed_simple_keys) || in_array('time', $needed_simple_keys)) {
+        if (!empty($needed_datetime_keys)) {
             $tz_string = $id_bot
                 ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase)
                 : 'UTC';
             $now = new DateTime('now', new DateTimeZone($tz_string ?: 'UTC'));
-            if (in_array('date', $needed_simple_keys)) $replacements['{date}'] = $now->format('d.m.Y');
-            if (in_array('time', $needed_simple_keys)) $replacements['{time}'] = $now->format('H:i');
+            if (in_array('date',     $needed_datetime_keys)) $replacements['{date}']     = $now->format('d.m.Y');
+            if (in_array('time',     $needed_datetime_keys)) $replacements['{time}']     = $now->format('H:i');
+            if (in_array('timezone', $needed_datetime_keys)) $replacements['{timezone}'] = $tz_string ?: 'UTC';
         }
 
         // Replace all variables in one pass
-        // strtr() used instead of str_replace() to preserve UTF-8 multibyte characters (emojis)
         return strtr($text, $replacements);
     }
     
