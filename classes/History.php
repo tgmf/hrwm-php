@@ -388,10 +388,7 @@ class History extends Base
         $try_number = $resolved['attempt'];
 
         if ($try_number === null || $try_number === 0) return $default_response;
-
-        // [DEBUG]
-        log_to_file('[History::getAIAssessmentForTry] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag . ' try=' . $try_number);
-
+        
         $query = 'SELECT assessment_data, overall_score, verdict, strengths, weaknesses, questions
                 FROM ai_assessments
                 WHERE chat_id = :chat_id

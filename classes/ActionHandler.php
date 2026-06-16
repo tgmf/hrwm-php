@@ -326,9 +326,6 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag_to_increment = $this->objHistory->resolveTag($stepData);
 
-        // [DEBUG]
-        log_to_file('[incrementAttemptCounter] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario . ' tag=' . $tag_to_increment);
-
         // TODO instead of using current_try_with_tag, consider refactoring to use scenario_variables table for better scalability
         // Get current tag counters from database
         $result = $this->objData->Query(

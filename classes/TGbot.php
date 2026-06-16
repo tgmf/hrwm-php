@@ -720,9 +720,6 @@ class TGbot extends Base
      */
     private function lastMessageHasMedia($objData, $chat_id, $id_bot)
     {
-        // [DEBUG] transition check
-        log_to_file('[TGbot::lastMessageHasMedia] chat_id=' . $chat_id . ' id_bot=' . $id_bot);
-
         $sql = 'SELECT last_message_has_media 
                 FROM subscribers 
                 WHERE chat_id = :chat_id 
@@ -747,9 +744,6 @@ class TGbot extends Base
      */
     public function updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media)
     {
-        // [DEBUG] transition check
-        log_to_file('[TGbot::updateMessageTracking] chat_id=' . $chat_id . ' id_bot=' . $id_bot . ' msg_id=' . $message_id);
-
         $sql = 'UPDATE subscribers 
                 SET last_bot_message_id = :message_id,
                     last_message_has_media = :has_media
