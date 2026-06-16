@@ -62,7 +62,6 @@ $sql = "SELECT
             fsm.date_last_visit,
             s.last_bot_message_id,
             s.last_message_has_media,
-            bots.token,
             fsm.current_try,
             fsm.current_try_with_tag,
             fsm.sent_relative_triggers
@@ -87,6 +86,7 @@ if (empty($stuck_users)) {
         $id_user = $user['id_user'];
         $id_scenario = $user['id_scenario'];
         $id_bot = $user['id_bot'];
+        $token = $objBots->getTokenByIdBot($id_bot, 0);
 
         $context = [
             'id_bot' => $id_bot,
@@ -273,7 +273,7 @@ if (empty($stuck_users)) {
 
                 // ================= НАЧАЛО БЛОКА УДАЛЕНИЯ =================
                 if (!empty($user['last_bot_message_id'])) {
-                    $delete_result = $objTGbot->deleteMessage($user['token'], $user['chat_id'],  $user['last_bot_message_id']);
+                    $delete_result = $objTGbot->deleteMessage($token, $user['chat_id'],  $user['last_bot_message_id']);
                 }
 
                 $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
@@ -317,7 +317,7 @@ if (empty($stuck_users)) {
                     'id_bot'             => $id_bot,
                     'id_scenario'        => $id_scenario,
                     'target_step_key'    => $resolved_step_key,
-                    'token'              => $user['token'],
+                    'token'              => $token,
                     'context'            => $context,
                     'priority'           => 3,
                     'objData'            => $objData,
@@ -598,7 +598,7 @@ function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objS
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
-$sql_tasks = "SELECT tq.*, sc.id_bot, b.id_user, b.token
+$sql_tasks = "SELECT tq.*, sc.id_bot, b.id_user
             FROM trigger_queue AS tq
             JOIN scenarios AS sc ON sc.id_scenario = tq.id_scenario
             JOIN bots AS b ON b.id_bot = sc.id_bot
@@ -689,8 +689,7 @@ if (!empty($tasks)) {
                         ], false, true);
                         if (empty($user_data)) continue;
 
-                        // $token already selected in $sql_tasks — no extra query needed
-                        $token = $task['token'];
+                        $token = $objBots->getTokenByIdBot($task['id_bot'], 0);
 
                         if (!empty($user_data['last_bot_message_id'])) {
                             $objTGbot->deleteMessage($token, $task['chat_id'], $user_data['last_bot_message_id']);
