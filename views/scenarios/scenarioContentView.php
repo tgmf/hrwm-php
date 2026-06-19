@@ -3559,6 +3559,15 @@ function renderActionStack() {
                 </div>
                 <div class="form-check mt-2">
                     <input class="form-check-input" type="checkbox" 
+                        data-param-name="detect_ai_generated"
+                        id="detect_ai_generated_${index}"
+                        ${action.params.detect_ai_generated ? 'checked' : ''}>
+                    <label class="form-check-label small" for="detect_ai_generated_${index}">
+                        Определять AI-сгенерированные ответы (только свободный текст ≥15 слов)
+                    </label>
+                </div>
+                <div class="form-check mt-2">
+                    <input class="form-check-input" type="checkbox" 
                         data-param-name="count_tokens"
                         id="count_tokens_${index}"
                         ${action.params.count_tokens ? 'checked' : ''}>

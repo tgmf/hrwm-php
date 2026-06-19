@@ -874,6 +874,7 @@ class ActionHandler
         $chat_id = $params_for_action['chat_id'];
         $id_scenario = $params_for_action['id_scenario'];
         $stepData = $params_for_action['stepData'] ?? null;
+        $action_params = $params_for_action['params'] ?? [];
 
         try {
             // Send typing action to Telegram to indicate processing
@@ -917,12 +918,24 @@ class ActionHandler
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: Available keys: ' . implode(', ', array_keys($assessmentData)));
                 return ['ai_assessment_error' => 'AI response missing required data'];
             }
+
+            // Run AI-generation detection if enabled
+            $aiGenData        = [];
+            $detect_ai_gen    = !empty($action_params['detect_ai_generated']);
+
+            if ($detect_ai_gen) {
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Running AI-generation detection...');
+                $aiGenData = $this->detectAiGeneratedAnswers($userAnswers, $params_for_action);
+                log_to_file('[ActionHandler] assessQuestionnaireWithAi: Detection complete, overall_probability=' . $aiGenData['overall_probability']);
+            }
             
             // Save assessment to database
-            $this->saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData);
+            $this->saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData,
+                $detect_ai_gen ? $aiGenData['overall_probability'] : null,
+                $detect_ai_gen ? $aiGenData['per_question'] : null);
             
             // Update history records with AI scores
-            $this->updateHistoryWithAIScores($assessmentData, $userAnswers);
+            $this->updateHistoryWithAIScores($assessmentData, $userAnswers, $aiGenData);
             
             // Flatten data for easy variable access in scenarios
             $flattenedData = $this->objHistory->flattenAssessmentData($assessmentData);
@@ -932,6 +945,7 @@ class ActionHandler
             
             $vars_to_set = array_merge(
                 ['ai_assessment_success' => true],
+                $detect_ai_gen ? ['ai_probability' => $aiGenData['overall_probability']] : [],
                 $flattenedData
             );
                         
@@ -1653,7 +1667,7 @@ class ActionHandler
     /**
      * Save AI assessment to database
      */
-    private function saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData)
+    private function saveAIAssessment($chat_id, $id_scenario, $num_try, $primary_tag, $assessmentData, $ai_gen_probability = null, $ai_gen_signals = null)
     {
         //TODO: forbid rewriting after adding table to cleaning scripts
         $created_at = date('Y-m-d H:i:s');
@@ -1667,9 +1681,9 @@ class ActionHandler
         
         $sql = '
             INSERT INTO ai_assessments 
-            (chat_id, id_scenario, num_try, primary_tag, assessment_data, overall_score, verdict, strengths, weaknesses, questions, created_at)
+            (chat_id, id_scenario, num_try, primary_tag, assessment_data, overall_score, verdict, strengths, weaknesses, questions, ai_gen_probability, ai_gen_signals, created_at)
             VALUES 
-            (:chat_id, :id_scenario, :num_try, :primary_tag, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :created_at)
+            (:chat_id, :id_scenario, :num_try, :primary_tag, :assessment_data, :overall_score, :verdict, :strengths, :weaknesses, :questions, :ai_gen_probability, :ai_gen_signals, :created_at)
             ON DUPLICATE KEY UPDATE
             assessment_data = VALUES(assessment_data),
             overall_score = VALUES(overall_score),
@@ -1677,6 +1691,8 @@ class ActionHandler
             strengths = VALUES(strengths),
             weaknesses = VALUES(weaknesses),
             questions = VALUES(questions),
+            ai_gen_probability = VALUES(ai_gen_probability),
+            ai_gen_signals = VALUES(ai_gen_signals),
             created_at = VALUES(created_at)
         ';
         
@@ -1696,6 +1712,8 @@ class ActionHandler
                 ':strengths' => $strengths,
                 ':weaknesses' => $weaknesses,
                 ':questions' => $questions,
+                ':ai_gen_probability' => $ai_gen_probability,
+                ':ai_gen_signals'     => $ai_gen_signals !== null ? json_encode($ai_gen_signals, JSON_UNESCAPED_UNICODE) : null,
                 ':created_at' => $created_at
             ]);
             
@@ -1707,7 +1725,7 @@ class ActionHandler
     /**
      * Update history records with AI scores for each question
      */
-    private function updateHistoryWithAIScores($assessmentData, $userAnswers)
+    private function updateHistoryWithAIScores($assessmentData, $userAnswers, $aiGenData = [])
     {
         if (!isset($assessmentData['questions']) || !is_array($assessmentData['questions'])) {
             log_to_file('[ActionHandler] updateHistoryWithAIScores: No questions data to update.');
@@ -1746,14 +1764,21 @@ class ActionHandler
                         log_to_file("[ActionHandler] ⚠️ WARNING: Record with id={$answer['id']} does NOT exist in fsm_states_history!");
                         continue; // Skip this one
                     }
+
+                    $gen_probability = isset($aiGenData['per_question'][$questionKey])
+                        ? (int)$aiGenData['per_question'][$questionKey]['probability']
+                        : null;
                     
                     // Update the history record with AI score and comment
-                    $updateSql = 'UPDATE fsm_states_history SET ai_score = :ai_score, ai_comment = :ai_comment WHERE id = :id';
+                    $updateSql = 'UPDATE fsm_states_history 
+                        SET ai_score = :ai_score, ai_comment = :ai_comment, ai_gen_probability = :ai_gen_probability 
+                        WHERE id = :id';
                     
                     $stmt = $pdo->prepare($updateSql);
                     $stmt->execute([
                         ':ai_score' => $aiScore,
                         ':ai_comment' => $aiComment,
+                        ':ai_gen_probability' => $gen_probability,
                         ':id' => $answer['id']
                     ]);
                     
@@ -1772,6 +1797,93 @@ class ActionHandler
             log_to_file('[ActionHandler] updateHistoryWithAIScores: Exception - ' . $e->getMessage());
             return false;
         }
+    }
+
+    /**
+     * Detect AI-generated answers for free-text responses.
+     * Skips button answers (numeric) and short answers (< 15 words).
+     * Makes one call per eligible answer, aggregates to assessment level.
+     *
+     * @param  array $userAnswers  From getUserAnswers()
+     * @param  array $params_for_action
+     * @return array ['overall_probability' => int, 'per_question' => [state_key => ['probability' => int, 'signals' => array]]]
+     */
+    private function detectAiGeneratedAnswers($userAnswers, $params_for_action)
+    {
+        $result = [
+            'overall_probability' => 0,
+            'per_question'        => [],
+        ];
+
+        $detection_params = $params_for_action;
+        $detection_params['params']['system_prompt'] = 'You are an AI-content detection expert. Analyze the answer and return ONLY valid JSON, no markdown, no extra text.';
+        $detection_params['params']['count_tokens']  = false;
+
+        foreach ($userAnswers as $answer) {
+            $state_key   = (string)($answer['state_key'] ?? '');
+            $text_answer = trim($answer['text_answer'] ?? '');
+            $raw_answer  = trim($answer['answer'] ?? '');
+
+            // Skip button answers (numeric callback values)
+            if (is_numeric($raw_answer)) {
+                continue;
+            }
+
+            // Skip short answers
+            $word_count = count(preg_split('/\s+/', $text_answer, -1, PREG_SPLIT_NO_EMPTY));
+            if ($word_count < 15) {
+                continue;
+            }
+
+            $question_text = strip_tags($answer['text_info_block'] ?? '');
+            $question_text = preg_replace('/Шаг \d+ из \d+\s*/', '', $question_text);
+            $question_text = trim($question_text);
+
+            $prompt = "Question: {$question_text}\n\nAnswer: {$text_answer}\n\n"
+                    . "Analyze if this answer was written by an AI (LLM) or a human. "
+                    . "Consider: formal structure, exhaustive coverage, absence of errors/colloquialisms, "
+                    . "meta-framing, day-by-day or numbered plans, summary sentences. "
+                    . "Respond ONLY with JSON:\n"
+                    . '{"probability": <integer 0-100>, "signals": ["<signal1>", "<signal2>"]}';
+
+            $ai_result = $this->callAIModel($detection_params, $prompt);
+
+            if (!$ai_result['success']) {
+                log_to_file("[ActionHandler] detectAiGeneratedAnswers: AI call failed for state_key={$state_key}: " . $ai_result['error']);
+                continue;
+            }
+
+            // Parse response
+            $detection_data = null;
+            if (preg_match('/\{.*\}/s', $ai_result['response'], $matches)) {
+                $decoded = json_decode($matches[0], true);
+                if (json_last_error() === JSON_ERROR_NONE
+                    && isset($decoded['probability'])
+                    && is_numeric($decoded['probability'])
+                ) {
+                    $detection_data = $decoded;
+                }
+            }
+
+            if ($detection_data === null) {
+                log_to_file("[ActionHandler] detectAiGeneratedAnswers: Failed to parse response for state_key={$state_key}");
+                continue;
+            }
+
+            $result['per_question'][$state_key] = [
+                'probability' => (int)$detection_data['probability'],
+                'signals'     => (array)($detection_data['signals'] ?? []),
+            ];
+
+            log_to_file("[ActionHandler] detectAiGeneratedAnswers: state_key={$state_key} probability={$detection_data['probability']}");
+        }
+
+        // Overall = max probability across all checked answers
+        if (!empty($result['per_question'])) {
+            $result['overall_probability'] = max(array_column($result['per_question'], 'probability'));
+        }
+
+        return $result;
     }
 
     /**
