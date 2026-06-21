@@ -1841,8 +1841,10 @@ class ActionHandler
 
             $prompt = "Question: {$question_text}\n\nAnswer: {$text_answer}\n\n"
                     . "Analyze if this answer was written by an AI (LLM) or a human. "
+                    . "Assess the probability that this answer is AI-generated on a scale from 0 to 100, where 0 means definitely human and 100 means definitely AI. "
                     . "Consider: formal structure, exhaustive coverage, absence of errors/colloquialisms, "
                     . "meta-framing, day-by-day or numbered plans, summary sentences. "
+                    . "Don't assess the answer quality or correctness, only the likelihood of being AI-generated. "
                     . "Respond ONLY with JSON:\n"
                     . '{"probability": <integer 0-100>, "signals": ["<signal1>", "<signal2>"]}';
 
@@ -1878,9 +1880,9 @@ class ActionHandler
             log_to_file("[ActionHandler] detectAiGeneratedAnswers: state_key={$state_key} probability={$detection_data['probability']}");
         }
 
-        // Overall = max probability across all checked answers
+        // Overall = average probability across all checked answers
         if (!empty($result['per_question'])) {
-            $result['overall_probability'] = max(array_column($result['per_question'], 'probability'));
+            $result['overall_probability'] = array_sum(array_column($result['per_question'], 'probability')) / count($result['per_question']);
         }
 
         return $result;
