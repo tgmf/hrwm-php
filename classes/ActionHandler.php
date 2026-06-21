@@ -943,6 +943,7 @@ class ActionHandler
             // Save flattened AI assessment data to scenario_variables
             $tag = $this->objHistory->resolveTag($stepData);
             
+            $this->objData->pdo = $this->objData->getFreshConnection();
             $vars_to_set = array_merge(
                 ['ai_assessment_success' => true],
                 $detect_ai_gen ? ['ai_probability' => $aiGenData['overall_probability']] : [],
@@ -1173,7 +1174,7 @@ class ActionHandler
             $history[] = ['question' => $question_summary, 'answer' => $answer];
 
             // --- Save vars (fresh connection after long AI call) ---
-            $this->objData->getFreshConnection();
+            $this->objData->pdo = $this->objData->getFreshConnection();
             $vars_to_set = [
                 $answer_var  => $answer,
                 $history_var => json_encode($history, JSON_UNESCAPED_UNICODE),
@@ -1800,11 +1801,10 @@ class ActionHandler
     }
 
     /**
-     * Detect AI-generated answers for free-text responses.
+     * Detect AI-generated answers for free-text responses in a single batched AI call.
      * Skips button answers (numeric) and short answers (< 15 words).
-     * Makes one call per eligible answer, aggregates to assessment level.
      *
-     * @param  array $userAnswers  From getUserAnswers()
+     * @param  array $userAnswers      From getUserAnswers()
      * @param  array $params_for_action
      * @return array ['overall_probability' => int, 'per_question' => [state_key => ['probability' => int, 'signals' => array]]]
      */
@@ -1815,74 +1815,92 @@ class ActionHandler
             'per_question'        => [],
         ];
 
-        $detection_params = $params_for_action;
-        $detection_params['params']['system_prompt'] = 'You are an AI-content detection expert. Analyze the answer and return ONLY valid JSON, no markdown, no extra text.';
-        $detection_params['params']['count_tokens']  = false;
-
+        // Build list of eligible free-text answers
+        $eligible = [];
         foreach ($userAnswers as $answer) {
-            $state_key   = (string)($answer['state_key'] ?? '');
-            $text_answer = trim($answer['text_answer'] ?? '');
             $raw_answer  = trim($answer['answer'] ?? '');
+            $text_answer = trim($answer['text_answer'] ?? '');
 
-            // Skip button answers (numeric callback values)
             if (is_numeric($raw_answer)) {
                 continue;
             }
 
-            // Skip short answers
             $word_count = count(preg_split('/\s+/', $text_answer, -1, PREG_SPLIT_NO_EMPTY));
             if ($word_count < 15) {
                 continue;
             }
 
-            $question_text = strip_tags($answer['text_info_block'] ?? '');
-            $question_text = preg_replace('/Шаг \d+ из \d+\s*/', '', $question_text);
-            $question_text = trim($question_text);
-
-            $prompt = "Question: {$question_text}\n\nAnswer: {$text_answer}\n\n"
-                    . "Analyze if this answer was written by an AI (LLM) or a human. "
-                    . "Assess the probability that this answer is AI-generated on a scale from 0 to 100, where 0 means definitely human and 100 means definitely AI. "
-                    . "Consider: formal structure, exhaustive coverage, absence of errors/colloquialisms, "
-                    . "meta-framing, day-by-day or numbered plans, summary sentences. "
-                    . "Don't assess the answer quality or correctness, only the likelihood of being AI-generated. "
-                    . "Respond ONLY with JSON:\n"
-                    . '{"probability": <integer 0-100>, "signals": ["<signal1>", "<signal2>"]}';
-
-            $ai_result = $this->callAIModel($detection_params, $prompt);
-
-            if (!$ai_result['success']) {
-                log_to_file("[ActionHandler] detectAiGeneratedAnswers: AI call failed for state_key={$state_key}: " . $ai_result['error']);
-                continue;
-            }
-
-            // Parse response
-            $detection_data = null;
-            if (preg_match('/\{.*\}/s', $ai_result['response'], $matches)) {
-                $decoded = json_decode($matches[0], true);
-                if (json_last_error() === JSON_ERROR_NONE
-                    && isset($decoded['probability'])
-                    && is_numeric($decoded['probability'])
-                ) {
-                    $detection_data = $decoded;
-                }
-            }
-
-            if ($detection_data === null) {
-                log_to_file("[ActionHandler] detectAiGeneratedAnswers: Failed to parse response for state_key={$state_key}");
-                continue;
-            }
-
-            $result['per_question'][$state_key] = [
-                'probability' => (int)$detection_data['probability'],
-                'signals'     => (array)($detection_data['signals'] ?? []),
-            ];
-
-            log_to_file("[ActionHandler] detectAiGeneratedAnswers: state_key={$state_key} probability={$detection_data['probability']}");
+            $eligible[] = $answer;
         }
 
-        // Overall = average probability across all checked answers
+        if (empty($eligible)) {
+            log_to_file('[ActionHandler] detectAiGeneratedAnswers: No eligible answers to check.');
+            return $result;
+        }
+
+        $prompt = "Analyze whether each answer below was written by an AI (LLM) or a human.\n"
+            . "Do NOT assess answer quality or correctness — only the likelihood of being AI-generated.\n"
+            . "Consider: formal structure, exhaustive coverage, absence of errors/colloquialisms, "
+            . "meta-framing, day-by-day or numbered plans, summary sentences.\n\n";
+
+        foreach ($eligible as $answer) {
+            $state_key     = (string)($answer['state_key'] ?? '');
+            $question_text = strip_tags($answer['text_info_block'] ?? '');
+            $question_text = trim(preg_replace('/Шаг \d+ из \d+\s*/', '', $question_text));
+
+            $prompt .= "---\n"
+                . "state_key: {$state_key}\n"
+                . "Question: {$question_text}\n"
+                . "Answer: {$answer['text_answer']}\n\n";
+        }
+
+        $prompt .= "---\n"
+            . "Respond ONLY with a JSON object keyed by state_key, no markdown:\n"
+            . '{"<state_key>": {"probability": <integer 0-100>, "signals": ["<signal1>", "<signal2>"]}, ...}' . "\n"
+            . 'where "probability" is the likelihood of being AI-generated '
+            . '(0 = definitely human, 100 = definitely AI), '
+            . 'and "signals" is an array of detected AI-like features, or empty if none.';
+
+        $detection_params = $params_for_action;
+        $detection_params['params']['system_prompt'] = 'You are an AI-content detection expert. Analyze answers and return ONLY valid JSON, no markdown, no extra text.';
+        $detection_params['params']['count_tokens']  = false;
+
+        $ai_result = $this->callAIModel($detection_params, $prompt);
+
+        if (!$ai_result['success']) {
+            log_to_file('[ActionHandler] detectAiGeneratedAnswers: AI call failed: ' . $ai_result['error']);
+            return $result;
+        }
+
+        // Parse response
+        $detection_data = null;
+        if (preg_match('/\{.*\}/s', $ai_result['response'], $matches)) {
+            $decoded = json_decode($matches[0], true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $detection_data = $decoded;
+            }
+        }
+
+        if ($detection_data === null) {
+            log_to_file('[ActionHandler] detectAiGeneratedAnswers: Failed to parse response: ' . substr($ai_result['response'], 0, 500));
+            return $result;
+        }
+
+        foreach ($detection_data as $state_key => $data) {
+            if (!isset($data['probability']) || !is_numeric($data['probability'])) {
+                continue;
+            }
+
+            $result['per_question'][(string)$state_key] = [
+                'probability' => (int)$data['probability'],
+                'signals'     => (array)($data['signals'] ?? []),
+            ];
+
+            log_to_file('[ActionHandler] detectAiGeneratedAnswers: state_key=' . $state_key . ' probability=' . $data['probability']);
+        }
+        // Calculate overall probability as average of per-question probabilities
         if (!empty($result['per_question'])) {
-            $result['overall_probability'] = array_sum(array_column($result['per_question'], 'probability')) / count($result['per_question']);
+            $result['overall_probability'] = (int)round(array_sum(array_column($result['per_question'], 'probability')) / count($result['per_question']));
         }
 
         return $result;
