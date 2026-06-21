@@ -977,6 +977,11 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot_from_webhook, $new_message_id, $has_media);
     }
 
+        // Release HTTP connection — Telegram has its confirmation, rest runs in background
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    }
+
     // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ ПОСЛЕ ОТПРАВКИ СООБЩЕНИЯ ('after_send') ---
     if (is_array($actionsOnEnter)) {
         $longestActionDuration = 0; // Reset for after_send actions

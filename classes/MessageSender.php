@@ -275,6 +275,11 @@ class MessageSender extends Base
         }
         
         $message_id = $sent_message['result']['message_id'];
+
+        // Release HTTP connection — Telegram has its confirmation, rest runs in background
+        // if (function_exists('fastcgi_finish_request')) {
+        //     fastcgi_finish_request();
+        // }
         
         // ====================================================================
         // STEP 8: SECOND PASS - EXECUTE after_send ACTIONS
