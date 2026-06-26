@@ -63,25 +63,43 @@ class ScheduleReporter
             throw $e;
         }
     }
-    
+
     /**
-     * Генерирует текст отчета по расписанию с учетом часового пояса бота
+     * Генерирует текст отчета по расписанию с учетом часового пояса бота.
+     *
+     * Поведение метода:
+     * - подтягивает id_scenario, если оно не передано;
+     * - определяет часовой пояс бота и форматирует все даты/время в нем;
+     * - собирает слоты по периоду (day = текущий день, иначе окно в 30 дней);
+     * - ограничивает вывод первыми 7 уникальными датами;
+     * - формирует строки статусов слотов (занят/закрыт/истек/свободен);
+     * - обрезает результат до безопасного лимита Telegram, не разрывая блоки дней.
+     *
+     * @param string|null $period Тип периода отчета: 'day' или расширенный режим.
+     * @param int|string $schedule_id ID расписания.
+     * @param string $schedule_name Название расписания для заголовка отчета.
+     * @param int|string|null $id_scenario ID сценария (может быть null и тогда будет найден из БД).
+     *
+     * @return string Готовый HTML-текст отчета для отправки в Telegram.
      */
     private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario)
     {
+        // Single lookup: resolve id_scenario fallback + window settings in one query
+        $schedule_meta = $this->objData->Query(
+            'SELECT id_scenario, booking_window_days, report_window_days FROM schedules WHERE id = :schedule_id',
+            [':schedule_id' => $schedule_id], false, true
+        );
 
         if (empty($id_scenario)) {
-            $sql_get_scenario = 'SELECT id_scenario FROM schedules WHERE id = :schedule_id';
-            $scenario_info = $this->objData->Query($sql_get_scenario, ['schedule_id' => $schedule_id], false, true);
-            $id_scenario = $scenario_info['id_scenario'] ?? null;
+            $id_scenario = $schedule_meta['id_scenario'] ?? null;
         }
 
-        // Get id_bot from scenarios table (schedules table doesn't have id_bot column)
-        $bot_info = $this->objData->Query(
-            'SELECT id_bot FROM scenarios WHERE id_scenario = :id_scenario',
-            ['id_scenario' => $id_scenario], false, true
+        // report_window_days falls back to booking_window_days, then 30
+        $report_window = (int)(
+            $schedule_meta['report_window_days'] ??
+            $schedule_meta['booking_window_days'] ??
+            30
         );
-        $id_bot = $bot_info['id_bot'] ?? null;
 
         // CRITICAL: Get bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
@@ -91,9 +109,10 @@ class ScheduleReporter
             'd.m.Y H:i'
         );
 
+        // Reporting window boundaries in server time; slot rendering below uses bot timezone.
         $date_from = date('Y-m-d');
         $period = $period ?? 'day';
-        $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+30 days'));
+        $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+' . $report_window . ' days'));
         
         $sql = '
             SELECT 
@@ -143,6 +162,7 @@ class ScheduleReporter
             return $header . "\n\nНа выбранный период нет слотов.";
         }
 
+        // Keep at most 7 calendar days in the final report.
         $unique_dates = array();
         $filtered_slots = array();
         
@@ -166,6 +186,7 @@ class ScheduleReporter
         
         $slots = $filtered_slots;
         
+        // Flat lines that are grouped by day and then packed under Telegram length limit.
         $report_lines = array();
         $current_date = '';
         $russian_weekdays = array('Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб');
@@ -209,6 +230,7 @@ class ScheduleReporter
             $lead_time = isset($slot['booking_lead_time_minutes']) ? (int)$slot['booking_lead_time_minutes'] : 30;
             $booking_is_closed = ($minutes_to_slot < $lead_time);
 
+            // Priority of states: booked -> closed -> expired -> available.
             if ((int)$slot['current_bookings'] > 0 && !empty($slot['bookings_info'])) {
                 // Слот занят
                 $line .= "⛔️ <b>Занят:</b>";
@@ -218,7 +240,7 @@ class ScheduleReporter
                     if (empty($user_data_str)) continue;
 
                     $parts = explode(';', $user_data_str);
-                    $chat_id_user = isset($parts[0]) ? $parts[0] : null;
+                    $chat_id_user = isset($parts[0]) ?? null;
                     $user_name = (isset($parts[1]) && !empty($parts[1])) ? $parts[1] : 'no_username';
                     $first_name = (isset($parts[2]) && !empty($parts[2])) ? $parts[2] : 'Имя не указано';
 
@@ -236,7 +258,7 @@ class ScheduleReporter
                     }
 
                     if($chat_id_user) {
-                        if ($id_scenario && $id_bot) {
+                        if ($id_scenario) {
                             try {
                                 // Get all unique tags with their last attempt numbers for this user in this scenario
                                 $tags_result = $this->objHistory->getTagsWithLatestAttempts(
@@ -264,7 +286,7 @@ class ScheduleReporter
                 }
             } elseif ($slot['is_visible'] == 0 || $booking_is_closed) {
                 // Слот закрыт
-                $line .= "🔒 <b>Закрыта</b>";
+                $line .= "🔒 <b>Закрыт</b>";
             } elseif ($slot_is_in_the_past) {
                 // Слот в прошлом
                 $line .= "⏳ <i>Истек</i>";
@@ -277,7 +299,7 @@ class ScheduleReporter
         }
 
         // Fit as many complete days as possible within Telegram's 4096 char limit.
-        // Never cut mid-day — if a day block doesn't fit, stop before it.
+        // Never cut mid-day: if the next day block does not fit, stop before it.
         $limit = 4000;
         $output = $header . "\n\n";
         $current_day_lines = [];
@@ -287,9 +309,7 @@ class ScheduleReporter
 
             if ($is_day_header && !empty($current_day_lines)) {
                 $day_block = implode("\n", $current_day_lines) . "\n";
-                if (strlen($output . $day_block) > $limit) {
-                    break;
-                }
+                if (strlen($output . $day_block) > $limit) break;
                 $output .= $day_block;
                 $current_day_lines = [];
             }
@@ -300,9 +320,7 @@ class ScheduleReporter
         // Append final day if it fits
         if (!empty($current_day_lines)) {
             $day_block = implode("\n", $current_day_lines);
-            if (strlen($output . $day_block) <= $limit) {
-                $output .= $day_block;
-            }
+            if (strlen($output . $day_block) <= $limit) $output .= $day_block;
         }
 
         return $output;

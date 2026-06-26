@@ -20,7 +20,8 @@ try {
             s.created_at,
             s.id_scenario,
             s.booking_lead_time_minutes,
-            s.booking_window_days, 
+            s.booking_window_days,
+            s.report_window_days, 
             s.destinations
         FROM 
             schedules s

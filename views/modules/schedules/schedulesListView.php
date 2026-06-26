@@ -7,7 +7,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
-
+<!-- schedulesListView.php -->
 <div class="container mt-5">
     <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
@@ -62,6 +62,7 @@
                                                 data-schedule-name="<?php echo htmlspecialchars($schedule['name']); ?>"
                                                 data-lead-time="<?php echo htmlspecialchars($schedule['booking_lead_time_minutes']); ?>"
                                                 data-window-days="<?php echo htmlspecialchars($schedule['booking_window_days']); ?>"
+                                                data-report-window-days="<?php echo htmlspecialchars($schedule['report_window_days']); ?>"
                                                 data-destinations="<?php echo htmlspecialchars($schedule['destinations']); ?>"
                                                 title="Настройки расписания">
                                             <i class="fa-solid fa-gear"></i>
@@ -103,6 +104,12 @@
             <div class="mb-3">
                 <label for="modal_window_days" class="form-label">Показывать слоты на (дней) вперед</label>
                 <input type="number" class="form-control" id="modal_window_days" name="booking_window_days" min="1">
+            </div>
+            <div class="mb-3">
+                <label for="modal_report_window_days" class="form-label">Горизонт авто-отчёта (дней)</label>
+                <input type="number" class="form-control" id="modal_report_window_days" 
+                    name="report_window_days" min="1" 
+                    placeholder="По умолчанию: значение окна бронирования">
             </div>
             <hr>
             <div class="mb-3">
@@ -159,6 +166,7 @@ document.addEventListener('DOMContentLoaded', function() {
             modalForm.querySelector('#modal_schedule_name').value = button.dataset.scheduleName;
             modalForm.querySelector('#modal_lead_time').value = button.dataset.leadTime;
             modalForm.querySelector('#modal_window_days').value = button.dataset.windowDays;
+            modalForm.querySelector('#modal_report_window_days').value = button.dataset.reportWindowDays || '';
             modalForm.querySelector('#modal_destinations').value = button.dataset.destinations;
         });
 
@@ -188,6 +196,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             settingsBtn.dataset.scheduleName = payload.schedule_name;
                             settingsBtn.dataset.leadTime = payload.booking_lead_time_minutes;
                             settingsBtn.dataset.windowDays = payload.booking_window_days;
+                            settingsBtn.dataset.reportWindowDays = payload.report_window_days;
                         }
                     }
                     settingsModal.hide();
