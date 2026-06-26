@@ -23,7 +23,8 @@ if ($scheduleId === 0 || $payload === null) {
 }
 
 $settings = $payload['settings'];
-$editedSlots = $payload['slots'];
+$editedSlots = $payload['slots'] ?? [];
+$mode = $payload['mode'] ?? 'save'; // 'generate' | 'save'
 
 // Get bot timezone from schedule
 $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($scheduleId, $objData);
@@ -33,8 +34,8 @@ try {
     $settings_json = json_encode($settings);
     $objSchedules->updateSchedules($scheduleId, $id_user, $settings, $settings_json);
 
-    if (empty($editedSlots)) {
-        // >>> СЦЕНАРИЙ 1: САМАЯ УМНАЯ ГЕНЕРАЦИЯ (С ЗАПОЛНЕНИЕМ "ДЫР") <<<
+    if ($mode === 'generate') {
+        // >>> СЦЕНАРИЙ 1: Генерация слотов <<<
         
         // Проверяем, выбрал ли пользователь хотя бы один рабочий день
         $workdays = isset($settings['workdays']) && is_array($settings['workdays']) ? $settings['workdays'] : [];

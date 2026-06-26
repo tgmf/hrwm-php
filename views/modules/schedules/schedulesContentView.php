@@ -15,7 +15,6 @@ echo '
         .slot-card .form-check-input { width: 2.5em; height: 1.25em; cursor: pointer; }
         .slot-card .form-check { padding-left: 0; display: flex; align-items: center; }
 
-        /* >>> НОВЫЕ СТИЛИ <<< */
         /* Стиль для "липкой" правой колонки */
         .details-panel-sticky {
             position: sticky;
@@ -62,11 +61,7 @@ echo '
                 <i class="fa-solid fa-save me-2"></i>Сохранить ручные правки
             </button>
         </div>
-
-        <!-- >>> ГЛАВНОЕ ИЗМЕНЕНИЕ: СЕТКА ИЗ ДВУХ КОЛОНОК <<< -->
         <div class="row g-4">
-            
-            <!-- >>> ЛЕВАЯ КОЛОНКА СО СЛОТАМИ (6/12) <<< -->
             <div class="col-lg-6">
                 <div class="card">
                     <div class="card-header d-flex justify-content-between align-items-center">
@@ -75,6 +70,19 @@ echo '
                             <button class="btn btn-outline-secondary me-2" type="button" data-bs-toggle="offcanvas" data-bs-target="#settingsOffcanvas">
                                 <i class="fa-solid fa-sliders me-1"></i> Генерация
                             </button>
+                            <div class="dropdown me-2">
+                                <button class="btn btn-outline-danger dropdown-toggle" type="button" id="bulkActionsDropdown" data-bs-toggle="dropdown">
+                                    <i class="fa-solid fa-bolt me-1"></i> Действия
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="bulkActionsDropdown">
+                                    <li><a class="dropdown-item text-danger" href="#" id="clear-past-btn">
+                                        <i class="fa-solid fa-clock-rotate-left me-2"></i>Удалить прошедшие даты
+                                    </a></li>
+                                    <li><a class="dropdown-item text-danger" href="#" id="clear-schedule-btn">
+                                        <i class="fa-solid fa-trash me-2"></i>Очистить всё расписание
+                                    </a></li>
+                                </ul>
+                            </div>
                             <div class="dropdown">
                                 <button class="btn btn-outline-primary dropdown-toggle" type="button" id="periodFilterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                                     <i class="fa-solid fa-calendar-alt me-2"></i>Фильтр периода
@@ -324,17 +332,30 @@ function renderSlots(slotsByDate) {
                 </div>
             `;
         });
-        // >>> ИЗМЕНЕНИЕ ЗДЕСЬ: ДОБАВЛЕНА НОВАЯ КНОПКА КОПИРОВАНИЯ ДНЯ <<<
+
         dayDiv.innerHTML = `
-            <h6 data-date="${date}">${formatDate(date)}</h6>
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <h6 class="mb-0" data-date="${date}">${formatDate(date)}</h6>
+                <div class="d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-secondary toggle-day-visibility-btn" title="Скрыть/показать все слоты дня">
+                        <i class="fa-solid fa-eye-slash"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-warning change-date-btn" title="Изменить дату">
+                        <i class="fa-solid fa-calendar"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-info duplicate-day-btn" title="Копировать на следующий день">
+                        <i class="fa-solid fa-copy"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger delete-day-btn" title="Удалить день">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </div>
             <div class="slots-wrapper d-flex flex-wrap gap-2">
                 ${slotsHtml}
                 <div class="d-flex align-self-center">
-                    <button class="btn btn-sm btn-outline-success add-slot-btn" title="Добавить новый слот в этот день">
+                    <button class="btn btn-sm btn-outline-success add-slot-btn" title="Добавить слот">
                         <i class="fa-solid fa-plus"></i>
-                    </button>
-                    <button class="btn btn-sm btn-outline-info duplicate-day-btn ms-2" title="Копировать все слоты на следующий день">
-                        <i class="fa-solid fa-copy"></i>
                     </button>
                 </div>
             </div>
@@ -343,7 +364,6 @@ function renderSlots(slotsByDate) {
     }
 }
 
-
     function formatDate(dateString) {
         const date = new Date(dateString);
         date.setMinutes(date.getMinutes() + date.getTimezoneOffset());
@@ -351,9 +371,6 @@ function renderSlots(slotsByDate) {
         return new Intl.DateTimeFormat('ru-RU', options).format(date);
     }
 
-
-
- // >>> НОВАЯ ФУНКЦИЯ, которая будет вызвана после загрузки слотов
     function applyInitialFilter() {
         const savedPeriod = localStorage.getItem(`schedule_${scheduleId}_filter`);
         const periodToApply = savedPeriod || 'all'; 
@@ -363,7 +380,6 @@ function renderSlots(slotsByDate) {
         document.getElementById('periodFilterDropdown').innerHTML = `<i class="fa-solid fa-calendar-alt me-2"></i>${buttonText}`;
     }
 
-    // >>> ИЗМЕНЕННАЯ ФУНКЦИЯ loadSlots - ТЕПЕРЬ ОНА ОДНА И ВЫЗЫВАЕТ applyInitialFilter
     function loadSlots() {
         slotsContainer.innerHTML = '<div class="text-center p-5"><div class="spinner-border" role="status"><span class="visually-hidden">Загрузка...</span></div></div>';
         fetch(`/processing/schedules/loadSlots.php?id=${scheduleId}`)
@@ -402,22 +418,17 @@ function renderSlots(slotsByDate) {
         event.preventDefault();
         const target = event.target.closest('.period-filter-btn');
         if (target) {
-            // Сначала получаем значение в переменную
             const periodValue = target.dataset.period;
             
-            // Теперь используем эту переменную
             applyPeriodFilter(periodValue);
             document.getElementById('periodFilterDropdown').innerHTML = `<i class="fa-solid fa-calendar-alt me-2"></i>${target.textContent}`;
-            
-            // >>> ИСПРАВЛЕНИЕ ЗДЕСЬ <<<
-            // Сохраняем в localStorage именно `periodValue`
             localStorage.setItem(`schedule_${scheduleId}_filter`, periodValue);
         }
     });
     
     generateButton.addEventListener('click', function() {
         const settings = collectSettings();
-        const payload = { settings: settings, slots: [] }; 
+        const payload = { settings: settings, slots: [], mode: 'generate' }; 
         generateButton.disabled = true;
         generateButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Генерация...';
         saveButton.disabled = true;
@@ -479,7 +490,7 @@ function renderSlots(slotsByDate) {
             // Мы все равно отправляем запрос, но с пустым массивом слотов
         }
         
-        const payload = { settings: settings, slots: editedSlots };
+        const payload = { settings: settings, slots: editedSlots, mode: 'save' };
 
         saveButton.disabled = true;
         saveButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Сохранение...';
@@ -511,146 +522,218 @@ function renderSlots(slotsByDate) {
         });
     });
 
-slotsContainer.addEventListener('click', function(event) {
-    
-    // --- ЧАСТЬ 1: ОБРАБОТКА КНОПКИ УДАЛЕНИЯ (без изменений) ---
-    const removeBtn = event.target.closest('.remove-slot-btn');
-    if (removeBtn) {
-        const card = removeBtn.closest('.slot-card');
-        if (confirm('Вы уверены, что хотите удалить этот слот?')) {
-            card.remove();
+    slotsContainer.addEventListener('click', function(event) {
+        
+        // --- Удалить слот ---
+        const removeBtn = event.target.closest('.remove-slot-btn');
+        if (removeBtn) {
+            const card = removeBtn.closest('.slot-card');
+            if (confirm('Вы уверены, что хотите удалить этот слот?')) {
+                card.remove();
+            }
+            return;
         }
-        return;
-    }
-    
-    // --- ЧАСТЬ 2: ОБРАБОТКА КНОПКИ ДОБАВЛЕНИЯ (без изменений) ---
-    const addBtn = event.target.closest('.add-slot-btn');
-    if (addBtn) {
-        // Оборачиваем кнопки в div, чтобы они были вместе
-        const buttonsWrapper = addBtn.parentElement;
-        const slotsWrapper = buttonsWrapper.parentElement;
         
-        const newSlotCard = document.createElement('div');
-        newSlotCard.className = 'slot-card border rounded p-2 d-flex justify-content-between align-items-center';
-        newSlotCard.dataset.slotId = ''; 
-        const newToggleId = `toggle-slot-new-${Date.now()}`;
-        
-        newSlotCard.innerHTML = `
-            <div class="d-flex align-items-center flex-grow-1">
-                <i class="fa-regular fa-clock me-2"></i>
-                <input type="time" class="form-control form-control-sm slot-start-time" value="14:00">
-                <span class="mx-1">-</span>
-                <input type="time" class="form-control form-control-sm slot-end-time" value="14:30">
-                <div class="input-group input-group-sm ms-2" style="width: 100px;" title="Лимит записей">
-                    <span class="input-group-text"><i class="fa-solid fa-users"></i></span>
-                    <input type="number" class="form-control slot-max-bookings" value="1" min="1">
-                </div>
-                <span class="badge bg-success ms-2" style="white-space: nowrap;">Свободно (0/1)</span>
-            </div>
-            <div class="d-flex align-items-center flex-shrink-0">
-                 <div class="form-check form-switch mx-2" title="Видимость слота в боте">
-                    <input class="form-check-input visibility-toggle" type="checkbox" role="switch" id="${newToggleId}" checked>
-                </div>
-                <button class="btn btn-sm btn-outline-danger remove-slot-btn" title="Удалить слот">×</button>
-            </div>
-        `;
-        // Вставляем новую карточку перед оберткой с кнопками
-        slotsWrapper.insertBefore(newSlotCard, buttonsWrapper);
-        return;
-    }
-
-    // >>> НОВЫЙ БЛОК: ОБРАБОТКА КНОПКИ КОПИРОВАНИЯ ДНЯ <<<
-    const duplicateDayBtn = event.target.closest('.duplicate-day-btn');
-    if (duplicateDayBtn) {
-        // 1. Находим исходный блок дня
-        const sourceDayDiv = duplicateDayBtn.closest('.mb-4');
-        if (!sourceDayDiv) return;
-
-        // 2. Вычисляем следующую дату
-        const sourceDateStr = sourceDayDiv.querySelector('h6[data-date]').dataset.date;
-        const sourceDate = new Date(sourceDateStr);
-        sourceDate.setDate(sourceDate.getDate() + 1); // Увеличиваем день на 1
-        // Форматируем новую дату в YYYY-MM-DD для data-атрибута
-        const nextDateStr = sourceDate.toISOString().split('T')[0];
-
-        // 3. Клонируем весь блок дня
-        const newDayDiv = sourceDayDiv.cloneNode(true);
-
-        // 4. Обновляем заголовок и data-атрибут в клоне
-        newDayDiv.querySelector('h6').dataset.date = nextDateStr;
-        newDayDiv.querySelector('h6').textContent = formatDate(nextDateStr);
-        
-        // 5. Проходим по всем скопированным слотам и сбрасываем их
-        newDayDiv.querySelectorAll('.slot-card').forEach(card => {
-            // Удаляем ID, чтобы при сохранении они создались как новые
-            card.dataset.slotId = '';
-            // Снимаем класс активности, если он был
-            card.classList.remove('active-slot');
+        // --- Добавить новый слот ---
+        const addBtn = event.target.closest('.add-slot-btn');
+        if (addBtn) {
+            // Оборачиваем кнопки в div, чтобы они были вместе
+            const buttonsWrapper = addBtn.parentElement;
+            const slotsWrapper = buttonsWrapper.parentElement;
             
-            // Генерируем новый уникальный ID для переключателя видимости
-            const toggle = card.querySelector('.visibility-toggle');
-            if (toggle) {
-                toggle.id = `toggle-slot-new-${Date.now()}-${Math.random()}`;
-            }
-
-            // Обновляем бейдж, т.к. в новом слоте записей 0
-            const badge = card.querySelector('.badge');
-            const maxBookingsInput = card.querySelector('.slot-max-bookings');
-            if (badge && maxBookingsInput) {
-                badge.textContent = `Свободно (0/${maxBookingsInput.value})`;
-                badge.className = 'badge bg-success ms-2';
-            }
-        });
-        
-        // 6. Вставляем новый (клонированный) блок дня после исходного
-        sourceDayDiv.insertAdjacentElement('afterend', newDayDiv);
-        return; // Завершаем обработку
-    }
-
-
-    // --- ЧАСТЬ 4: ОБРАБОТКА КЛИКА ПО КАРТОЧКЕ СЛОТА (без изменений) ---
-    const clickedCard = event.target.closest('.slot-card');
-    if (clickedCard) {
-        if (activeSlotCard) {
-            activeSlotCard.classList.remove('active-slot');
-        }
-        
-        clickedCard.classList.add('active-slot');
-        activeSlotCard = clickedCard;
-        const slotId = clickedCard.dataset.slotId;
-        
-        if (slotId) {
-            detailsPanel.innerHTML = `
-                <div class="d-flex justify-content-center align-items-center h-100 p-5">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Загрузка...</span>
+            const newSlotCard = document.createElement('div');
+            newSlotCard.className = 'slot-card border rounded p-2 d-flex justify-content-between align-items-center';
+            newSlotCard.dataset.slotId = ''; 
+            const newToggleId = `toggle-slot-new-${Date.now()}`;
+            
+            newSlotCard.innerHTML = `
+                <div class="d-flex align-items-center flex-grow-1">
+                    <i class="fa-regular fa-clock me-2"></i>
+                    <input type="time" class="form-control form-control-sm slot-start-time" value="14:00">
+                    <span class="mx-1">-</span>
+                    <input type="time" class="form-control form-control-sm slot-end-time" value="14:30">
+                    <div class="input-group input-group-sm ms-2" style="width: 100px;" title="Лимит записей">
+                        <span class="input-group-text"><i class="fa-solid fa-users"></i></span>
+                        <input type="number" class="form-control slot-max-bookings" value="1" min="1">
                     </div>
+                    <span class="badge bg-success ms-2" style="white-space: nowrap;">Свободно (0/1)</span>
+                </div>
+                <div class="d-flex align-items-center flex-shrink-0">
+                    <div class="form-check form-switch mx-2" title="Видимость слота в боте">
+                        <input class="form-check-input visibility-toggle" type="checkbox" role="switch" id="${newToggleId}" checked>
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger remove-slot-btn" title="Удалить слот">×</button>
                 </div>
             `;
-            fetch(`/processing/schedules/getBookingsForSlot.php?slot_id=${slotId}`)
-                .then(response => {
-                    if (!response.ok) {
-                        return response.text().then(text => { throw new Error(text || 'Ошибка сервера') });
-                    }
-                    return response.text();
-                })
-                .then(html => {
-                    detailsPanel.innerHTML = html;
-                })
-                .catch(error => {
-                    console.error('Ошибка загрузки данных о бронировании:', error);
-                    detailsPanel.innerHTML = `<div class="alert alert-danger m-3">Не удалось загрузить данные: ${error.message}</div>`;
-                });
-        } else {
-             detailsPanel.innerHTML = `
-                <div class="d-flex flex-column justify-content-center align-items-center h-100 text-center text-muted p-3">
-                    <i class="fa-solid fa-plus-circle fa-2x mb-3"></i>
-                    <p>Это новый, еще не сохраненный слот. Информации о бронированиях нет.</p>
-                </div>
-             `;
+            // Вставляем новую карточку перед оберткой с кнопками
+            slotsWrapper.insertBefore(newSlotCard, buttonsWrapper);
+            return;
         }
-    }
-});
+
+        // --- Скопировать день ---
+        const duplicateDayBtn = event.target.closest('.duplicate-day-btn');
+        if (duplicateDayBtn) {
+            // 1. Находим исходный блок дня
+            const sourceDayDiv = duplicateDayBtn.closest('.mb-4');
+            if (!sourceDayDiv) return;
+
+            // 2. Вычисляем следующую дату
+            const sourceDateStr = sourceDayDiv.querySelector('h6[data-date]').dataset.date;
+            const sourceDate = new Date(sourceDateStr);
+            sourceDate.setDate(sourceDate.getDate() + 1); // Увеличиваем день на 1
+            // Форматируем новую дату в YYYY-MM-DD для data-атрибута
+            const nextDateStr = sourceDate.toISOString().split('T')[0];
+
+            // 3. Клонируем весь блок дня
+            const newDayDiv = sourceDayDiv.cloneNode(true);
+
+            // 4. Обновляем заголовок и data-атрибут в клоне
+            newDayDiv.querySelector('h6').dataset.date = nextDateStr;
+            newDayDiv.querySelector('h6').textContent = formatDate(nextDateStr);
+            
+            // 5. Проходим по всем скопированным слотам и сбрасываем их
+            newDayDiv.querySelectorAll('.slot-card').forEach(card => {
+                // Удаляем ID, чтобы при сохранении они создались как новые
+                card.dataset.slotId = '';
+                // Снимаем класс активности, если он был
+                card.classList.remove('active-slot');
+                
+                // Генерируем новый уникальный ID для переключателя видимости
+                const toggle = card.querySelector('.visibility-toggle');
+                if (toggle) {
+                    toggle.id = `toggle-slot-new-${Date.now()}-${Math.random()}`;
+                }
+
+                // Обновляем бейдж, т.к. в новом слоте записей 0
+                const badge = card.querySelector('.badge');
+                const maxBookingsInput = card.querySelector('.slot-max-bookings');
+                if (badge && maxBookingsInput) {
+                    badge.textContent = `Свободно (0/${maxBookingsInput.value})`;
+                    badge.className = 'badge bg-success ms-2';
+                }
+            });
+            
+            // 6. Вставляем новый (клонированный) блок дня после исходного
+            sourceDayDiv.insertAdjacentElement('afterend', newDayDiv);
+            return; // Завершаем обработку
+        }
+
+        // --- Открыть карточку слота  ---
+        const clickedCard = event.target.closest('.slot-card');
+        if (clickedCard) {
+            if (activeSlotCard) {
+                activeSlotCard.classList.remove('active-slot');
+            }
+            
+            clickedCard.classList.add('active-slot');
+            activeSlotCard = clickedCard;
+            const slotId = clickedCard.dataset.slotId;
+            
+            if (slotId) {
+                detailsPanel.innerHTML = `
+                    <div class="d-flex justify-content-center align-items-center h-100 p-5">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Загрузка...</span>
+                        </div>
+                    </div>
+                `;
+                fetch(`/processing/schedules/getBookingsForSlot.php?slot_id=${slotId}`)
+                    .then(response => {
+                        if (!response.ok) {
+                            return response.text().then(text => { throw new Error(text || 'Ошибка сервера') });
+                        }
+                        return response.text();
+                    })
+                    .then(html => {
+                        detailsPanel.innerHTML = html;
+                    })
+                    .catch(error => {
+                        console.error('Ошибка загрузки данных о бронировании:', error);
+                        detailsPanel.innerHTML = `<div class="alert alert-danger m-3">Не удалось загрузить данные: ${error.message}</div>`;
+                    });
+            } else {
+                detailsPanel.innerHTML = `
+                    <div class="d-flex flex-column justify-content-center align-items-center h-100 text-center text-muted p-3">
+                        <i class="fa-solid fa-plus-circle fa-2x mb-3"></i>
+                        <p>Это новый, еще не сохраненный слот. Информации о бронированиях нет.</p>
+                    </div>
+                `;
+            }
+        }
+
+        // --- Удалить день ---
+        const deleteDayBtn = event.target.closest('.delete-day-btn');
+        if (deleteDayBtn) {
+            const dayDiv = deleteDayBtn.closest('.mb-4');
+            if (confirm('Удалить все слоты этого дня?')) {
+                dayDiv.remove();
+            }
+            return;
+        }
+
+        // --- Скрыть/показать все слоты дня ---
+        const toggleDayBtn = event.target.closest('.toggle-day-visibility-btn');
+        if (toggleDayBtn) {
+            const dayDiv = toggleDayBtn.closest('.mb-4');
+            const toggles = dayDiv.querySelectorAll('.visibility-toggle');
+            // Determine intent: if any are visible, hide all; otherwise show all
+            const anyVisible = Array.from(toggles).some(t => t.checked);
+            toggles.forEach(t => {
+                t.checked = !anyVisible;
+                t.closest('.slot-card').classList.toggle('slot-blocked', anyVisible);
+            });
+            // Update button icon to reflect current state
+            const icon = toggleDayBtn.querySelector('i');
+            icon.className = anyVisible ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+            return;
+        }
+
+        // --- Изменить дату ---
+        const changeDateBtn = event.target.closest('.change-date-btn');
+        if (changeDateBtn) {
+            const dayDiv = changeDateBtn.closest('.mb-4');
+            const h6 = dayDiv.querySelector('h6[data-date]');
+            const currentDate = h6.dataset.date;
+
+            // Replace h6 text with inline date input
+            const originalText = h6.textContent;
+            h6.innerHTML = `<input type="date" class="form-control form-control-sm d-inline-block w-auto" value="${currentDate}">`;
+            const input = h6.querySelector('input');
+            input.focus();
+
+            const applyDateChange = () => {
+                const newDate = input.value;
+                if (!newDate || newDate === currentDate) {
+                    // Cancelled or unchanged — restore
+                    h6.textContent = originalText;
+                    h6.dataset.date = currentDate;
+                    return;
+                }
+                // Check for duplicate date in DOM
+                const existing = document.querySelector(`#slots-container h6[data-date="${newDate}"]`);
+                if (existing) {
+                    alert(`День ${newDate} уже существует в расписании. Выберите другую дату.`);
+                    // Restore original without closing input
+                    h6.innerHTML = `<input type="date" class="form-control form-control-sm d-inline-block w-auto" value="${currentDate}">`;
+                    h6.querySelector('input').addEventListener('blur', applyDateChange);
+                    h6.querySelector('input').addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') applyDateChange();
+                        if (e.key === 'Escape') { h6.textContent = originalText; h6.dataset.date = currentDate; }
+                    });
+                    return;
+                }
+                h6.textContent = formatDate(newDate);
+                h6.dataset.date = newDate;
+            };
+
+            input.addEventListener('blur', applyDateChange);
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') applyDateChange();
+                if (e.key === 'Escape') { h6.textContent = originalText; h6.dataset.date = currentDate; }
+            });
+            return;
+        }
+    });
 	
     slotsContainer.addEventListener('change', function(event) {
         const toggle = event.target;
@@ -659,6 +742,29 @@ slotsContainer.addEventListener('click', function(event) {
             if (card) {
                 card.classList.toggle('slot-blocked', !toggle.checked);
             }
+        }
+    });
+
+    // --- Очистить прошедшие даты ---
+    document.getElementById('clear-past-btn').addEventListener('click', function(e) {
+        e.preventDefault();
+        const today = new Date().toISOString().slice(0, 10);
+        const pastDays = Array.from(document.querySelectorAll('#slots-container .mb-4'))
+            .filter(d => d.querySelector('h6[data-date]').dataset.date < today);
+        if (pastDays.length === 0) {
+            alert('Нет прошедших дат.');
+            return;
+        }
+        if (confirm(`Удалить ${pastDays.length} прошедших дней со всеми слотами?`)) {
+            pastDays.forEach(d => d.remove());
+        }
+    });
+
+    // --- Очистить всё расписание ---
+    document.getElementById('clear-schedule-btn').addEventListener('click', function(e) {
+        e.preventDefault();
+        if (confirm('Удалить все слоты расписания? Это действие необратимо.')) {
+            document.querySelectorAll('#slots-container .mb-4').forEach(d => d.remove());
         }
     });
 
