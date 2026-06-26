@@ -97,7 +97,6 @@ class ScheduleReporter
         // report_window_days falls back to booking_window_days, then 30
         $report_window = (int)(
             $schedule_meta['report_window_days'] ??
-            $schedule_meta['booking_window_days'] ??
             30
         );
 
