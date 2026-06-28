@@ -207,12 +207,24 @@ class ActionHandler
 
                 $cleanup_vars = [
                     'booking_status'         => 'none',
-                    'booking_time_formatted' => '',
-                    'booking_date'           => '',
-                    'booking_time_start'     => '',
-                    'booking_time_end'       => '',
-                    'cancellation_count'     => $cancellation_count + 1
+
+                        'cancellation_count'     => $cancellation_count + 1,
+                        'booking_slot_id'        => '',
+                        'booking_datetime'      => '',
+                        'booking_start_time' => '',
+                        'booking_end_time'     => '',
+                        'booking_time_formatted' => '',
+                        'booking_date'           => '',
+                        'booking_time_start'     => '',
+                        'booking_time_end'       => ''
                 ];
+
+                // Cancel pending triggers for this user's scenario
+                $this->objData->Query(
+                    'UPDATE trigger_queue SET status = \'cancelled\'
+                    WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
+                    ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag]
+                );
 
                 $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $cleanup_vars, $tag);
                 

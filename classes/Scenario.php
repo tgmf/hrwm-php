@@ -114,7 +114,7 @@ class Scenario extends Base
                 "DELETE FROM {$this->fsmStates} WHERE id_scenario = :id_scenario", 
                 ['id_scenario' => $id_scenario]
             );
-            
+
             $stateKeyToDbIdMap = [];
 
             // FIRST PASS: Insert all blocks
@@ -126,7 +126,7 @@ class Scenario extends Base
 
             foreach ($data['blocks'] as $block) {
                 if ($block['type'] === 'comment') continue;
-                
+
                 $params = [
                     'id_scenario'     => $id_scenario,
                     'state_key'       => $block['id'],
@@ -142,7 +142,7 @@ class Scenario extends Base
                     'next_module_id'  => null,
                     'block_tags'      => isset($block['block_tags']) && !empty($block['block_tags']) 
                         ? json_encode($block['block_tags'], JSON_UNESCAPED_UNICODE) 
-                        : null
+                        : '["default"]'
                 ];
 
                 switch ($block['type']) {
