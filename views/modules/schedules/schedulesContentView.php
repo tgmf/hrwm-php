@@ -489,11 +489,26 @@ function renderSlots(slotsByDate) {
             // Если слотов нет, но мы хотим сохранить настройки (например, только имя)
             // Мы все равно отправляем запрос, но с пустым массивом слотов
         }
-        
-        const payload = { settings: settings, slots: editedSlots, mode: 'save' };
 
         saveButton.disabled = true;
         saveButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Сохранение...';
+
+        const seenDates = new Set();
+        const dupeDates = new Set();
+        document.querySelectorAll('#slots-container .mb-4').forEach(dayDiv => {
+            const date = dayDiv.querySelector('h6[data-date]').dataset.date;
+            if (seenDates.has(date)) dupeDates.add(date);
+            seenDates.add(date);
+        });
+        if (dupeDates.size > 0) {
+            const preview = [...dupeDates].slice(0, 2).join(', ');
+            const suffix = dupeDates.size > 2 ? ` и ещё ${dupeDates.size - 2}...` : '';
+            alert(`В расписании есть дублирующиеся даты: ${preview}${suffix}. Исправьте их перед сохранением.`);
+            saveButton.disabled = false;
+            return;
+        }
+        
+        const payload = { settings: settings, slots: editedSlots, mode: 'save' };
         
         fetch(`/processing/schedules/save.php?id=${scheduleId}`, {
             method: 'POST',
@@ -583,6 +598,12 @@ function renderSlots(slotsByDate) {
             sourceDate.setDate(sourceDate.getDate() + 1); // Увеличиваем день на 1
             // Форматируем новую дату в YYYY-MM-DD для data-атрибута
             const nextDateStr = sourceDate.toISOString().split('T')[0];
+            const existing = document.querySelector(`#slots-container h6[data-date="${nextDateStr}"]`);
+
+            if (existing) {
+                alert(`День ${nextDateStr} уже существует. Измените дату после копирования.`);
+                // still insert — user can change date manually after
+            }
 
             // 3. Клонируем весь блок дня
             const newDayDiv = sourceDayDiv.cloneNode(true);

@@ -26,7 +26,6 @@ function schedule_cron_log($message) {
 
 schedule_cron_log("--- [CRON START] Запуск автоматического обновления отчетов ---");
 
-// Инициализируем объекты, которые нам понадобятся
 $objBots->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData); // objHistory нужен для ScheduleReporter
 $objScenarios->getObjDatabase($objData); // objScenarios нужен для ScheduleReporter
