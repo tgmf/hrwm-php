@@ -285,6 +285,7 @@ if (empty($stuck_users)) {
                     // Merge all settings into context
                     // User variables will override these during replaceVarsInText()
                     $context = array_merge($context, $scenario_settings);
+                    $objVariableManager->setScenarioSettings($scenario_settings);
                 }
 
                 $step = $notification_step_data_array[0];
@@ -319,6 +320,7 @@ if (empty($stuck_users)) {
                     'target_step_key'    => $resolved_step_key,
                     'token'              => $token,
                     'context'            => $context,
+                    'scenario_settings'  => $scenario_settings,
                     'priority'           => 3,
                     'objData'            => $objData,
                     'objFSM'             => $objFSM,
@@ -612,8 +614,16 @@ if (!empty($tasks)) {
         $chat_id = $task['chat_id'];
         $id_user = $task['id_user'];
 
-        $sql_booking = "SELECT b.id, sl.slot_time_start, b.status FROM schedule_bookings AS b JOIN schedule_slots AS sl ON b.id_slot = sl.id JOIN schedules AS s ON sl.id_schedule = s.id WHERE b.chat_id = :chat_id AND s.id_scenario = :id_scenario AND b.status = 'active' ORDER BY sl.slot_time_start DESC LIMIT 1";
-        $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario']], false, true);
+        $sql_booking = "SELECT b.id, sl.slot_time_start, b.status 
+            FROM schedule_bookings AS b 
+            JOIN schedule_slots AS sl ON b.id_slot = sl.id 
+            JOIN schedules AS s ON sl.id_schedule = s.id 
+            WHERE b.chat_id = :chat_id 
+            AND s.id_scenario = :id_scenario 
+            AND b.status = 'active'
+            AND JSON_CONTAINS(b.block_tags, JSON_QUOTE(:tag))
+            ORDER BY sl.slot_time_start DESC LIMIT 1";
+        $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario'], 'tag' => $task['trigger_block_tag']], false, true);
 
         if (empty($booking)) {
             // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
@@ -714,6 +724,7 @@ if (!empty($tasks)) {
                             // Merge all settings into context
                             // User variables will override these during replaceVarsInText()
                             $context = array_merge($context, $scenario_settings);
+                            $objVariableManager->setScenarioSettings($scenario_settings);
                         }
 
                         // Resolve router chains: if the target step is a router, follow it
@@ -746,6 +757,7 @@ if (!empty($tasks)) {
                             'target_step_key'    => $resolved_step_key,
                             'token'              => $token,
                             'context'            => $context,
+                            'scenario_settings'  => $scenario_settings,
                             'priority'           => 3,
                             'objData'            => $objData,
                             'objFSM'             => $objFSM,

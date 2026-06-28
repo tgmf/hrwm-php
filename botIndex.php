@@ -109,6 +109,7 @@ if (empty($chat_id)) {
 $context['chat_id'] = $chat_id; // Add chat_id to context for variable manager
 $scenario_settings = $objScenarios->getSettings($id_scenario);
 $context = array_merge($context, $scenario_settings); // Add scenario settings to context for variable manager
+$objVariableManager->setScenarioSettings($scenario_settings);
 
 // =========================================================
 // СБРОС ИММУНИТЕТА
@@ -338,78 +339,6 @@ if ($user_input_text === '/start') {
                 break;
 
             // ==========================================================
-            // КЕЙС 2: Пользователь нажал "Перенести"
-            // Логика: отменить старую бронь -> показать календарь заново
-            // ==========================================================
-            case 'reschedule':
-                // 1. Находим текущую активную бронь пользователя
-                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-
-                if (empty($current_booking)) {
-                    // На случай, если пользователь нажал кнопку, а брони уже нет
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для переноса. Пожалуйста, выберите новый слот.", null);
-                    // И сразу показываем календарь для новой записи
-                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-                    $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
-                    break;
-                }
-
-                // 2. Отменяем найденную бронь. Метод cancelBooking освободит слот.
-                if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                    // Update reschedule stats
-                    $reschedule_count = (int)$objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
-                    $objVariableManager->set($chat_id, $id_scenario, ['booking_status'   => 'none', 'reschedule_count' => $reschedule_count + 1], $tag);
-
-                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-
-                    // Формируем сообщение, что старая бронь отменена и просим выбрать новую
-                    $new_text = "Ваша предыдущая запись отменена. Пожалуйста, выберите новое время.\n\n" . $response['text'];
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, $new_text, $response['keyboard_json']);
-                } else {
-                    // Если по какой-то причине отмена не удалась
-                    logEvent("Модуль Расписания: КРИТИЧЕСКАЯ ОШИБКА при отмене брони!", ['booking_id' => $current_booking['booking_id']], 'ERROR');
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене вашей предыдущей записи. Пожалуйста, попробуйте позже или свяжитесь с поддержкой.", null);
-                }
-                break;
-
-            // ==========================================================
-            // КЕЙС 3: Пользователь нажал "Отменить"
-            // Логика: отменить бронь -> показать сообщение об успехе
-            // ==========================================================
-            case 'cancel':
-                $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-
-                if (empty($current_booking)) {
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, "У вас нет активных записей для отмены.", null);
-                    break;
-                }
-
-                if ($objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                    // Increment cancellation counter in scenario variables
-                    $cancellation_count = (int)$objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
-                    $objVariableManager->set($chat_id, $id_scenario, [
-                        'booking_status'         => 'none',
-                        'cancellation_count'     => $cancellation_count + 1,
-                        'booking_time_formatted' => '',
-                        'booking_date'           => '',
-                        'booking_time_start'     => '',
-                        'booking_time_end'       => ''
-                    ], $tag);
-
-                    // Cancel pending triggers for this user's scenario
-                    $objData->Query(
-                        'UPDATE trigger_queue SET status = \'cancelled\'
-                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND status = \'pending\'',
-                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario]
-                    );
-
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Ваша запись успешно отменена.", null);
-                } else {
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, "Произошла ошибка при отмене записи. Пожалуйста, попробуйте позже.", null);
-                }
-                break;
-
-            // ==========================================================
             // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
             // ==========================================================
             default:
@@ -443,26 +372,28 @@ if ($user_input_text === '/start') {
 
                     $objData->Query(
                         'UPDATE trigger_queue SET status = \'cancelled\'
-                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND status = \'pending\'',
-                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario]
+                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
+                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag]
                     );
 
                     // Ищет только те триггеры, у которых в условиях есть rule_type: absolute
                     $sql_find_triggers = "SELECT state_key FROM fsm_states 
                                         WHERE id_scenario = :id_scenario 
                                         AND type_text = 'trigger'
-                                        AND rule_type = 'absolute'";
+                                        AND rule_type = 'absolute'
+                                        AND JSON_CONTAINS(block_tags, JSON_QUOTE(:primary_tag))";
 
-                    $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario], true, true);
+                    $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario, 'primary_tag' => $tag], true, true);
 
                     if (!empty($all_triggers)) {
-                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, base_datetime) VALUES (:chat_id, :id_scenario, :trigger_block_key, :base_datetime)";
+                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime) VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime)";
 
                         foreach ($all_triggers as $trigger) {
                             $objData->Query($sql_insert_task, [
                                 'chat_id'           => $chat_id,
                                 'id_scenario'       => $id_scenario,
                                 'trigger_block_key' => $trigger['state_key'],
+                                'trigger_block_tag' => $tag,
                                 'base_datetime'     => $booking_datetime_for_trigger
                             ]);
                         }
@@ -473,9 +404,6 @@ if ($user_input_text === '/start') {
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
-                    // Use tag from parent step (the schedule block that initiated this booking)
-                    $booking_tag = $objHistory->resolveTag($parentStepData);
-
                     // Prepare booking variables to add to context
                     $booking_context = [
                         'booking_status' => 'active',
@@ -485,18 +413,18 @@ if ($user_input_text === '/start') {
                         'booking_end_time' => $slot_info['slot_time_end']
                     ];
 
-                    $current_cancellation_count = $objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $booking_tag, $context);
+                    $current_cancellation_count = $objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag, $context);
                     if ($current_cancellation_count === null) {
                         $booking_context['cancellation_count'] = 0;
                     }
 
-                    $current_reschedule_count = $objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $booking_tag, $context);
+                    $current_reschedule_count = $objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag, $context);
                     if ($current_reschedule_count === null) {
                         $booking_context['reschedule_count'] = 0;
                     }
 
                     $context = array_merge($context, $booking_context);
-                    $objVariableManager->set($chat_id, $id_scenario, $context, $booking_tag);
+                    $objVariableManager->set($chat_id, $id_scenario, $context, $tag);
 
                     if ($next_state_key) {
                         processStep($next_state_key, 'scenario', null, $context);
@@ -768,6 +696,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     // Добавляем переменные из самого сценария ({administrators}, {destinations}, Google credentials)
     if (!empty($scenario_settings)) {
         $context = array_merge($context, $scenario_settings);
+        $objVariableManager->setScenarioSettings($scenario_settings);
     }
     
     // Pre-populate system variables from webhook to avoid DB query in VariableManager

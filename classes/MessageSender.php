@@ -54,6 +54,11 @@ class MessageSender extends Base
         // Extract all parameters
         extract($params);
 
+        // Push scenario settings into VariableManager for correct cross-tag fallback
+        if (!empty($params['scenario_settings'])) {
+            $objVariableManager->setScenarioSettings($params['scenario_settings']);
+        }
+
         // TODO: Add router resolution here — if the target step is a router block, follow its conditions
         // to the actual message step before executing (see resolveRouterForTrigger in trigger_checker.php
         // for the logic to port). This will allow all callers to pass a step key without pre-resolving.

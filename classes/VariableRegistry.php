@@ -101,14 +101,5 @@ class VariableRegistry extends Base
                 'group' => 'Переменные из модулей'
             ],
 		];
-		
-        // Собираем финальный массив для передачи на фронтенд
-        $variables = [
-            'Системные переменные'   => $system_variables,
-            'Переменные из действий' => $action_variables, 
-            'Переменные из модулей'  => $module_variables
-        ];
-
-        return $variables;
     }
 }

@@ -34,6 +34,7 @@ $objAnalytics->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
 $objVariableManager->getObjAnalyticsModule($objAnalyticsModule);
+$objScenarios->getObjDatabase($objData);
 
 logEvent('[BULK_MESSAGING_CRON] Starting bulk messaging processor');
 
@@ -138,6 +139,8 @@ foreach ($ready_executions as $execution) {
         );
         continue;
     }
+
+    $scenario_settings = $objScenarios->getSettings($id_scenario);
     
     logEvent('[BULK_MESSAGING_CRON] Processing ' . count($recipients) . ' recipient(s)');
     
@@ -189,6 +192,7 @@ foreach ($ready_executions as $execution) {
             'target_step_key' => $target_step_key,
             'token' => $token,
             'context' => $context,
+            'scenario_settings' => $scenario_settings,
             'priority' => 5, // Low priority for bulk messaging
             'objData' => $objData,
             'objFSM' => $objFSM,

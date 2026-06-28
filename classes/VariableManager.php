@@ -14,6 +14,7 @@ class VariableManager extends Base
 {
     private $tableFsmSubscribers;
     private $objAnalyticsModule = null;
+    private $scenarioSettings = [];
     
     public function __construct(array $config)
     {
@@ -210,8 +211,8 @@ class VariableManager extends Base
                     $value = $all_vars[$tag][$var_name];
                 }
 
-                if ($value === null && isset($context[$var_name])) {
-                    $value = $context[$var_name];
+                if ($value === null) {
+                    $value = $this->scenarioSettings[$var_name] ?? '';
                 }
 
                 if ($value === null) {
@@ -239,6 +240,16 @@ class VariableManager extends Base
 
         // Replace all variables in one pass
         return strtr($text, $replacements);
+    }
+
+    /**
+     * Set scenario settings for fallback resolution
+     * 
+     * @param array $settings Scenario settings (from scenarios.settings)
+     */
+    public function setScenarioSettings(array $settings): void
+    {
+        $this->scenarioSettings = $settings;
     }
     
     // ==========================================
