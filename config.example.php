@@ -14,7 +14,15 @@
  * @author HRWM Team
  */
 
+// =====================================
+// BASE DOMAIN - single source of truth for every URL in this config (no trailing slash)
+// =====================================
+$baseDomain = 'https://yourdomain.com';
+
 return [
+
+    // Base domain, available as $config['baseDomain'] / $this->getFromConfig('baseDomain')
+    'baseDomain' => $baseDomain,
 
     // =====================================
     // DATABASE CONNECTION SETTINGS
@@ -41,13 +49,13 @@ return [
     // =====================================
     'APIUrl' => [
         'APIUrlTG' => 'https://api.telegram.org/bot',           // Telegram Bot API URL (usually no need to change)
-        'botIndex' => 'https://yourdomain.com/botIndex.php'     // Your webhook URL for Telegram bot
+        'botIndex' => $baseDomain . '/botIndex.php'     // Your webhook URL for Telegram bot
     ],
 
 	// НАСТРОЙКИ МУЛЬТИМЕДИА
 	'multimedia' => [
 		'media_storage_path' => 'media/',        // Local storage path
-		'media_storage_url' => 'https://yourdomain.com/media/' // Public URL for media
+		'media_storage_url' => $baseDomain . '/media/' // Public URL for media
 	],
 
     // =====================================
@@ -90,22 +98,22 @@ return [
     // =====================================
     'redirects' => [
         // Authentication URLs
-        'login_redirect_url' => 'https://yourdomain.com/login.php',
-        'admin_redirect_url' => 'https://yourdomain.com/controllers/profile/profileController.php',
-        'user_redirect_url'  => 'https://yourdomain.com/login.php',
-        
+        'login_redirect_url' => $baseDomain . '/login.php',
+        'admin_redirect_url' => $baseDomain . '/controllers/profile/profileController.php',
+        'user_redirect_url'  => $baseDomain . '/login.php',
+
         // Controller URLs
-        'profile_controller_redirect_url' => 'https://yourdomain.com/controllers/profile/profileController.php',
-        'users_controller_redirect_url' => 'https://yourdomain.com/controllers/user/userController.php',
-        'bots_controller_redirect_url' => 'https://yourdomain.com/controllers/bots/botsController.php',
-        'subscribers_controller_redirect_url' => 'https://yourdomain.com/controllers/subscribers/subscribersController.php',
-        'scenarios_controller_redirect_url' => 'https://yourdomain.com/controllers/scenarios/scenariosController.php',
-        'modules_controller_redirect_url' => 'https://yourdomain.com/modules/modulesController.php',
-        
+        'profile_controller_redirect_url' => $baseDomain . '/controllers/profile/profileController.php',
+        'users_controller_redirect_url' => $baseDomain . '/controllers/user/userController.php',
+        'bots_controller_redirect_url' => $baseDomain . '/controllers/bots/botsController.php',
+        'subscribers_controller_redirect_url' => $baseDomain . '/controllers/subscribers/subscribersController.php',
+        'scenarios_controller_redirect_url' => $baseDomain . '/controllers/scenarios/scenariosController.php',
+        'modules_controller_redirect_url' => $baseDomain . '/modules/modulesController.php',
+
         // Module-specific URLs
-        'schedules_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/schedules/schedulesController.php',
-        'analytics_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/analytics/analyticsTemplatesController.php',
-        'bulk_messages_controller_redirect_url' => 'https://yourdomain.com/controllers/modules/bulk_messages/bulkMessagesListController.php'
+        'schedules_controller_redirect_url' => $baseDomain . '/controllers/modules/schedules/schedulesController.php',
+        'analytics_controller_redirect_url' => $baseDomain . '/controllers/modules/analytics/analyticsTemplatesController.php',
+        'bulk_messages_controller_redirect_url' => $baseDomain . '/controllers/modules/bulk_messages/bulkMessagesListController.php'
     ]
 ];
 

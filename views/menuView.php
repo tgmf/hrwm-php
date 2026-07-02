@@ -43,19 +43,19 @@ $objView ->  view_universal_menu(
         ''
     ],
     [                               // Массив ссылок
-        ['https://tgbot.tech/siteRouter.php?page=bots_connection'], 
-        ['https://tgbot.tech/siteRouter.php?page=scenarios'], 
+        [$config['baseDomain'] . '/siteRouter.php?page=bots_connection'],
+        [$config['baseDomain'] . '/siteRouter.php?page=scenarios'],
         [
 			'#',
-            'https://tgbot.tech/controllers/modules/analytics/analyticsTemplatesController.php',
-            'https://tgbot.tech/controllers/modules/bulk_messages/bulkMessagesListController.php',
-			'https://tgbot.tech/controllers/modules/schedules/schedulesListController.php'
-		
-		], 
-        ['https://tgbot.tech/siteRouter.php?page=subscribers'],
-        ['https://tgbot.tech/siteRouter.php?page=profile'],
-        ['https://tgbot.tech/siteRouter.php?page=user_settings'],
-        ['https://tgbot.tech/siteRouter.php?page=logout']
+            $config['baseDomain'] . '/controllers/modules/analytics/analyticsTemplatesController.php',
+            $config['baseDomain'] . '/controllers/modules/bulk_messages/bulkMessagesListController.php',
+			$config['baseDomain'] . '/controllers/modules/schedules/schedulesListController.php'
+
+		],
+        [$config['baseDomain'] . '/siteRouter.php?page=subscribers'],
+        [$config['baseDomain'] . '/siteRouter.php?page=profile'],
+        [$config['baseDomain'] . '/siteRouter.php?page=user_settings'],
+        [$config['baseDomain'] . '/siteRouter.php?page=logout']
     ],
 	
     'navbar navbar-expand-lg navbar-dark bg-success' // Класс навбара
