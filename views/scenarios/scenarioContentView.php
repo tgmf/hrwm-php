@@ -25,9 +25,10 @@ $modules_data_json = json_encode($modules_data_for_js, JSON_UNESCAPED_UNICODE);
 
 // В будущем это можно будет брать из настроек, а пока просто для примера
 $date_variables_for_trigger = array(
-    'Записи' => array( // Группа
-        '{booking_datetime}' => 'Дата и время записи',
-        '{booking_creation_date}' => 'Дата создания записи'
+    'Записи' => array(
+        '{booking_start_time}'     => 'Начало слота',
+        '{booking_end_time}'     => 'Конец слота',
+        '{booking_created_at}'   => 'Дата создания брони',
     )
 );
 

@@ -30,7 +30,7 @@ try {
     $query_bookings = "
         SELECT 
             b.id AS booking_id, b.booking_time, b.chat_id,
-            s.first_name, s.last_name, s.user_name, s.phone,
+            s.first_name, s.last_name, s.user_name,
             sch.id_scenario,
             sch.id AS id_schedule,
             sc.id_bot

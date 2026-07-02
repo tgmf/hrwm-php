@@ -44,6 +44,12 @@ return [
         'botIndex' => 'https://yourdomain.com/botIndex.php'     // Your webhook URL for Telegram bot
     ],
 
+	// НАСТРОЙКИ МУЛЬТИМЕДИА
+	'multimedia' => [
+		'media_storage_path' => 'media/',        // Local storage path
+		'media_storage_url' => 'https://yourdomain.com/media/' // Public URL for media
+	],
+
     // =====================================
     // DATABASE TABLE NAMES
     // =====================================

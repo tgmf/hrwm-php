@@ -614,7 +614,7 @@ if (!empty($tasks)) {
         $chat_id = $task['chat_id'];
         $id_user = $task['id_user'];
 
-        $sql_booking = "SELECT b.id, sl.slot_time_start, b.status 
+        $sql_booking = "SELECT b.id, sl.slot_time_start, sl.slot_time_end, b.booking_time, b.status 
             FROM schedule_bookings AS b 
             JOIN schedule_slots AS sl ON b.id_slot = sl.id 
             JOIN schedules AS s ON sl.id_schedule = s.id 
@@ -656,8 +656,22 @@ if (!empty($tasks)) {
                     $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($task['id_bot'], $objBots);
 
                     try {
-                        $booking_dt = TimezoneHelper::convertToBotTimezone($booking['slot_time_start'], $bot_timezone);
-                        $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($booking['slot_time_start']);
+                        // Select anchor datetime based on condition's date_variable
+                        $date_variable = $condition['date_variable'] ?? '{booking_datetime}';
+                        switch ($date_variable) {
+                            case '{booking_end_time}':
+                                $anchor_raw = $booking['slot_time_end'];
+                                break;
+                            case '{booking_created_at}':
+                                $anchor_raw = $booking['booking_time'];
+                                break;
+                            default: // {booking_datetime}
+                                $anchor_raw = $booking['slot_time_start'];
+                                break;
+                        }
+
+                        $booking_dt = TimezoneHelper::convertToBotTimezone($anchor_raw, $bot_timezone);
+                        $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($anchor_raw);
                     } catch (Exception $e) {
                         logEvent('Неверный часовой пояс', ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
                         continue;
