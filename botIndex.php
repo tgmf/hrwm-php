@@ -889,7 +889,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                     'full_response' => $sent_message,  // ADD THIS
                     'has_media' => !empty($newStep['media_id']),
                     'media_id' => $newStep['media_id'] ?? null,
-                    'media_url' => $newStep['media_url'] ?? null
+                    'media_url' => $newStep['media_url'] ?? null // TODO: deprecate media_url properly
                 ],
                 'ERROR'
             );

@@ -1230,7 +1230,7 @@ class View extends Base
 				'Очистить историю взамодействия пользователя с ботом',          // Заголовок
 				"Очистить историю взамодействия пользователя с ботом <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php">
+				'<form method="POST" action="/siteRouter.php">
 							<input type="hidden" name="id_bot_delete_history_tg_user" value="' . $id_bot . '">
 							<input type="hidden" name="page" value="delete_history_tg_user"> 
 							<input type="hidden" name="chat_id_delete_history_tg" value="' . $chat_id . '"> 
@@ -1248,7 +1248,7 @@ class View extends Base
 				'Блокировка пользователя',          // Заголовок
 				"Блокировать пользователя <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php">
+				'<form method="POST" action="/siteRouter.php">
 							<input type="hidden" name="id_bot_lock_tg_user" value="' . $id_bot . '">
 							<input type="hidden" name="page" value="lock_tg_user"> 
 							<input type="hidden" name="chat_id_lock_tg_user" value="' . $chat_id . '"> 
@@ -1266,7 +1266,7 @@ class View extends Base
 				'История взаимодествия с пользователем',          // Заголовок
 				"Перейти к истории взаимодействия с пользователем <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
-				'<form method="GET" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php">
+				'<form method="GET" action="/siteRouter.php">
 							<input type="hidden" name="id_bot_history_tg_user" value="' . $id_bot . '">
 							<input type="hidden" name="page" value="history_tg_user"> 
 							<input type="hidden" name="chat_id_history_tg_user" value="' . $chat_id . '"> 
@@ -1887,7 +1887,7 @@ class View extends Base
 				'Отредактировать',          // Заголовок
 				$scenario_name . $comment,  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php?page=redact_info_scenario" id = "formredact_info_scenario' . $id_scenario . '">
+				'<form method="POST" action="/siteRouter.php?page=redact_info_scenario" id = "formredact_info_scenario' . $id_scenario . '">
 							<input type="hidden" name="id_scenario" value="' . $id_scenario . '"> 
 							<button type="submit" class="btn btn-success" name = "redact_info_scenario" form = "formredact_info_scenario' . $id_scenario . '">Выполнить</button>
 						</form>',
@@ -1927,7 +1927,7 @@ class View extends Base
 				'Связать [' . $id_scenario . '] ' . $name . ' с ботом',          // Заголовок
 				$choiceBotSelect,  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php?page=connect_bot" id = "formconnect_bot' . $id_scenario . '">
+				'<form method="POST" action="/siteRouter.php?page=connect_bot" id = "formconnect_bot' . $id_scenario . '">
 							<input type="hidden" name="id_scenario" value="' . $id_scenario . '">
 							<input type="hidden" name="id_bot" value="' . $id_bot . '">
 							<button type="submit" class="btn btn-success" name = "connect_bot" form = "formconnect_bot' . $id_scenario . '">Выполнить</button>
@@ -2151,7 +2151,7 @@ class View extends Base
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
 				$administrators . $destinations . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $custom_vars_html, // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
+				'<form method="POST" action="/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">
 						<input type="hidden" name="id_bot" value="' . $id_bot . '">
 						<button type="submit" class="btn btn-success" name = "settings_scenario" form = "settings_scenario' . $id_scenario . '">Выполнить</button>
@@ -2166,7 +2166,7 @@ class View extends Base
 				'Редактировать сценарий',          // Заголовок
 				"Перейти к редактированию сценария <b>[$id_scenario] $name </b>?",  // Содержимое
 
-				'<a href="' . $this->getFromConfig('baseDomain') . '/controllers/scenarios/scenarioController.php?id_scenario=' . $id_scenario . '" class="btn btn-primary">Редактировать</a>',
+				'<a href="/controllers/scenarios/scenarioController.php?id_scenario=' . $id_scenario . '" class="btn btn-primary">Редактировать</a>',
 				'Редактировать сценарий',           // Подсказка при наведении 
 				false,
 				'xl'
@@ -2180,7 +2180,7 @@ class View extends Base
 				'Клонировать сценарий',          // Заголовок
 				"Вы действительно хотите Клонировать сценарий <b>[$id_scenario] $name </b>?",  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php?page=clone_scenario" id = "clone_scenario' . $id_scenario . '">
+				'<form method="POST" action="/siteRouter.php?page=clone_scenario" id = "clone_scenario' . $id_scenario . '">
 							<input type="hidden" name="id_scenario" value="' . $id_scenario . '">
 							<button type="submit" class="btn btn-success" name = "clone_scenario" form = "clone_scenario' . $id_scenario . '">Клонировать</button>
 						</form>',
@@ -2196,7 +2196,7 @@ class View extends Base
 				'Удалить сценарий',          // Заголовок
 				"Вы действительно хотите удалить сценарий <b>[$id_scenario] $name </b>?",  // Содержимое
 
-				'<form method="POST" action="' . $this->getFromConfig('baseDomain') . '/siteRouter.php?page=delete_scenario" id = "delete_scenario' . $id_scenario . '">
+				'<form method="POST" action="/siteRouter.php?page=delete_scenario" id = "delete_scenario' . $id_scenario . '">
 							<input type="hidden" name="id_scenario" value="' . $id_scenario . '">
 							<button type="submit" class="btn btn-danger" name = "delete_scenario" form = "delete_scenario' . $id_scenario . '">Удалить</button>
 						</form>',
@@ -2239,10 +2239,10 @@ class View extends Base
 	{
 		print '
         <div class="list-group">
-            <form method="post" action="' . $this->getFromConfig('baseDomain') . '/controllers/modules/schedules/schedulesListController.php">
+            <form method="post" action="/controllers/modules/schedules/schedulesListController.php">
                 <button type="submit" class="list-group-item list-group-item-action">Расписание</button>
             </form>
-			<form method="post" action="' . $this->getFromConfig('baseDomain') . '/controllers/modules/bulk_messages/bulkMessagesListController.php">
+			<form method="post" action="/controllers/modules/bulk_messages/bulkMessagesListController.php">
 				<button type="submit" class="list-group-item list-group-item-action">Рассылки</button>
 			
         </div>

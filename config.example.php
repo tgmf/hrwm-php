@@ -15,14 +15,18 @@
  */
 
 // =====================================
-// BASE DOMAIN - single source of truth for every URL in this config (no trailing slash)
+// TELEGRAM-FACING DOMAIN (no trailing slash)
+// Only used where Telegram itself calls into your server (webhook) or fetches a
+// file from it (media URL) - those need an absolute URL since Telegram can't resolve
+// relative paths. Every other link/redirect in the app is relative on purpose, so it
+// works no matter which domain is used to reach the site.
 // =====================================
-$baseDomain = 'https://yourdomain.com';
+$telegramBaseDomain = 'https://yourdomain.com';
 
 return [
 
-    // Base domain, available as $config['baseDomain'] / $this->getFromConfig('baseDomain')
-    'baseDomain' => $baseDomain,
+    // Available as $config['telegramBaseDomain'] / $this->getFromConfig('telegramBaseDomain')
+    'telegramBaseDomain' => $telegramBaseDomain,
 
     // =====================================
     // DATABASE CONNECTION SETTINGS
@@ -49,13 +53,13 @@ return [
     // =====================================
     'APIUrl' => [
         'APIUrlTG' => 'https://api.telegram.org/bot',           // Telegram Bot API URL (usually no need to change)
-        'botIndex' => $baseDomain . '/botIndex.php'     // Your webhook URL for Telegram bot
+        'botIndex' => $telegramBaseDomain . '/botIndex.php'     // Your webhook URL for Telegram bot
     ],
 
 	// НАСТРОЙКИ МУЛЬТИМЕДИА
 	'multimedia' => [
 		'media_storage_path' => 'media/',        // Local storage path
-		'media_storage_url' => $baseDomain . '/media/' // Public URL for media
+		'media_storage_url' => $telegramBaseDomain . '/media/' // Public URL for media
 	],
 
     // =====================================
@@ -96,24 +100,26 @@ return [
     // =====================================
     // URL REDIRECTS FOR DIFFERENT SECTIONS
     // =====================================
+    // Relative on purpose - these are browser redirects/form actions, resolved against
+    // whatever domain served the page.
     'redirects' => [
         // Authentication URLs
-        'login_redirect_url' => $baseDomain . '/login.php',
-        'admin_redirect_url' => $baseDomain . '/controllers/profile/profileController.php',
-        'user_redirect_url'  => $baseDomain . '/login.php',
+        'login_redirect_url' => '/login.php',
+        'admin_redirect_url' => '/controllers/profile/profileController.php',
+        'user_redirect_url'  => '/login.php',
 
         // Controller URLs
-        'profile_controller_redirect_url' => $baseDomain . '/controllers/profile/profileController.php',
-        'users_controller_redirect_url' => $baseDomain . '/controllers/user/userController.php',
-        'bots_controller_redirect_url' => $baseDomain . '/controllers/bots/botsController.php',
-        'subscribers_controller_redirect_url' => $baseDomain . '/controllers/subscribers/subscribersController.php',
-        'scenarios_controller_redirect_url' => $baseDomain . '/controllers/scenarios/scenariosController.php',
-        'modules_controller_redirect_url' => $baseDomain . '/modules/modulesController.php',
+        'profile_controller_redirect_url' => '/controllers/profile/profileController.php',
+        'users_controller_redirect_url' => '/controllers/user/userController.php',
+        'bots_controller_redirect_url' => '/controllers/bots/botsController.php',
+        'subscribers_controller_redirect_url' => '/controllers/subscribers/subscribersController.php',
+        'scenarios_controller_redirect_url' => '/controllers/scenarios/scenariosController.php',
+        'modules_controller_redirect_url' => '/modules/modulesController.php',
 
         // Module-specific URLs
-        'schedules_controller_redirect_url' => $baseDomain . '/controllers/modules/schedules/schedulesController.php',
-        'analytics_controller_redirect_url' => $baseDomain . '/controllers/modules/analytics/analyticsTemplatesController.php',
-        'bulk_messages_controller_redirect_url' => $baseDomain . '/controllers/modules/bulk_messages/bulkMessagesListController.php'
+        'schedules_controller_redirect_url' => '/controllers/modules/schedules/schedulesController.php',
+        'analytics_controller_redirect_url' => '/controllers/modules/analytics/analyticsTemplatesController.php',
+        'bulk_messages_controller_redirect_url' => '/controllers/modules/bulk_messages/bulkMessagesListController.php'
     ]
 ];
 
