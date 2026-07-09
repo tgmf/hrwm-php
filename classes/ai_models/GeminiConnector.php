@@ -249,19 +249,28 @@ class GeminiConnector extends BaseAIConnector
      */
     private function callGenerateContent(string $payloadJson, string $accessToken): string
     {
-        $apiUrl = $this->buildApiUrl('generateContent');
         $headers = ['Authorization: Bearer ' . $accessToken, 'Content-Type: application/json'];
 
-        return $this->withRetry(function () use ($apiUrl, $payloadJson, $headers) {
-            $r = $this->curlPost($apiUrl, $payloadJson, $headers);
-            if ($r['error']) {
-                throw new Exception('cURL error: ' . $r['error']);
+        return $this->withRetry(
+            function () use ($payloadJson, $headers) {
+                $r = $this->curlPost($this->buildApiUrl('generateContent'), $payloadJson, $headers);
+                if ($r['error']) {
+                    throw new Exception('cURL error: ' . $r['error']);
+                }
+                if ($r['httpCode'] !== 200) {
+                    throw new Exception('API request failed with HTTP ' . $r['httpCode'] . ': ' . $r['body']);
+                }
+                return $r['body'];
+            },
+            3,
+            function (int $attempt) {
+                if ($attempt >= 2) {
+                    $fallback = $this->location !== 'us-central1' ? 'us-central1' : 'europe-west1';
+                    log_to_file('[GeminiConnector] Switching region from ' . $this->location . ' to ' . $fallback . ' after repeated 429s.');
+                    $this->location = $fallback;
+                }
             }
-            if ($r['httpCode'] !== 200) {
-                throw new Exception('API request failed with HTTP ' . $r['httpCode'] . ': ' . $r['body']);
-            }
-            return $r['body'];
-        });
+        );
     }
 
     /**

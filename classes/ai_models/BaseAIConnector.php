@@ -91,13 +91,15 @@ abstract class BaseAIConnector
      *
      * Jitter prevents thundering-herd when multiple bot users hit the API simultaneously.
      *
-     * @param  callable $callable    The operation to retry. Should throw on failure.
-     * @param  int      $maxAttempts Total attempts before giving up (default 3)
+     * @param  callable      $callable    The operation to retry. Should throw on failure.
+     * @param  int           $maxAttempts Total attempts before giving up (default 3)
+     * @param  callable|null $onRetry     Optional hook invoked with the attempt number right
+     *                                    before each backoff sleep, e.g. to switch region.
      * @return mixed    Return value of $callable on success
      * @throws Exception             Re-throws the last exception after all attempts are exhausted,
      *                               or immediately for non-429 errors
      */
-    protected function withRetry(callable $callable, int $maxAttempts = 3)
+    protected function withRetry(callable $callable, int $maxAttempts = 3, ?callable $onRetry = null)
     {
         $attempt = 0;
 
@@ -113,7 +115,11 @@ abstract class BaseAIConnector
                     throw $e;
                 }
 
-                $waitMs = (int)(pow(2, $attempt - 1) * 1000) + rand(0, 500);
+                if ($onRetry !== null) {
+                    $onRetry($attempt);
+                }
+
+                $waitMs = (int)(pow(2, $attempt - 1) * 12000) + rand(0, 1000);
                 log_to_file('[BaseAIConnector] 429 on attempt ' . $attempt . ', retrying in ' . $waitMs . 'ms');
                 usleep($waitMs * 1000);
             }
