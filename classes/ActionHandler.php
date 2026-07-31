@@ -936,6 +936,9 @@ class ActionHandler
             $detect_ai_gen    = !empty($action_params['detect_ai_generated']);
 
             if ($detect_ai_gen) {
+                // Space out the two back-to-back Gemini calls so they don't stack in the same capacity window
+                sleep(15);
+
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: Running AI-generation detection...');
                 $aiGenData = $this->detectAiGeneratedAnswers($userAnswers, $params_for_action);
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: Detection complete, overall_probability=' . $aiGenData['overall_probability']);
