@@ -28,7 +28,13 @@ try {
 }
 
 $raw_input = file_get_contents('php://input');
-$data = json_decode($raw_input, true);
+// Decode WITHOUT forcing associative arrays: JSON objects stay stdClass,
+// JSON arrays stay PHP arrays. This preserves the {} vs [] distinction all
+// the way through to the json_encode() below — decoding as an associative
+// array collapses every empty {} into an indistinguishable empty array,
+// which then re-encodes as [] and silently corrupts any object-shaped
+// field (e.g. a module block's params) the first time it's saved empty.
+$data = json_decode($raw_input);
 
 if (!$data) {
     http_response_code(400);
@@ -36,9 +42,9 @@ if (!$data) {
     exit();
 }
 
-$id_scenario = isset($data['id_scenario']) ? (int)$data['id_scenario'] : 0;
-$blocks = $data['blocks'] ?? [];
-$received_token = $data['editingToken'] ?? null;
+$id_scenario = isset($data->id_scenario) ? (int)$data->id_scenario : 0;
+$blocks = $data->blocks ?? [];
+$received_token = $data->editingToken ?? null;
 
 if (empty($id_scenario) || $received_token === null) {
     http_response_code(400);
