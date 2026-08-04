@@ -331,6 +331,19 @@ function escapeHtml(text) {
         .replace(/'/g, '&#039;');
 }
 
+// Поля вроде params хранят произвольные key/value пары и должны быть объектом.
+// JS позволяет присвоить строковый ключ массиву, но JSON.stringify() такие ключи
+// молча отбрасывает — если поле когда-то "испортилось" в [] (например, из-за
+// PHP json_decode/json_encode на пустом объекте), дальнейшие правки в него
+// пропадают при сохранении без единой ошибки. Вызывать перед каждой записью
+// в такое поле.
+function ensureObjectField(container, key) {
+    if (!container[key] || Array.isArray(container[key]) || typeof container[key] !== 'object') {
+        container[key] = {};
+    }
+    return container[key];
+}
+
 // ===========================================================
 // ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
@@ -1233,10 +1246,8 @@ function handleActionParamChange(event) {
 
     // 1. Если изменилось поле с параметром (input, textarea или select)
     if (event.target.dataset.paramName) {
-        if (Array.isArray(action.params)) {
-            action.params = {};
-        }
-        
+        ensureObjectField(action, 'params');
+
         const paramName = event.target.dataset.paramName;
 
         // Handle checkbox specifically
@@ -4304,7 +4315,7 @@ function renderModuleParams(blockData) {
     // Only analytics and schedule modules have configurable params
     if (blockData.moduleType !== 'analytics' && blockData.moduleType !== 'schedule') return;
 
-    if (!blockData.params) blockData.params = {};
+    ensureObjectField(blockData, 'params');
 
     // --- Shared: destination override ---
     // Both analytics and schedule support a per-block destination override.
