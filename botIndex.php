@@ -78,6 +78,7 @@ logEvent(
 // Извлекаем данные из обновления
 $chat_id = null;
 $user_input_text = null;
+$normalized_user_input_text = '';
 $message_id = null;
 $is_callback = isset($update['callback_query']);
 $callback_data = null;
@@ -86,6 +87,7 @@ $context = ['id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario]; //
 if (isset($update['message'])) {
     $chat_id = $update['message']['from']['id'];
     $user_input_text = isset($update['message']['text']) ? $update['message']['text'] : null;
+    $normalized_user_input_text = trim((string)($user_input_text ?? ''));
     $message_id = $update['message']['message_id'];
 } elseif ($is_callback) {
     $chat_id = $update['callback_query']['from']['id'];
@@ -107,6 +109,15 @@ if (empty($chat_id)) {
     exit('Error: No chat_id found.');
 }
 $context['chat_id'] = $chat_id; // Add chat_id to context for variable manager
+
+// group_id: chat_id of the group/supergroup the message came from, null for private chats
+$source_chat = $update['message']['chat'] ?? ($update['callback_query']['message']['chat'] ?? null);
+$group_id = (!empty($source_chat['type']) && in_array($source_chat['type'], ['group', 'supergroup'], true))
+    ? ($source_chat['id'] ?? null)
+    : null;
+$context['group_id'] = $group_id;
+$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id], 'default');
+
 $scenario_settings = $objScenarios->getSettings($id_scenario);
 $context = array_merge($context, $scenario_settings); // Add scenario settings to context for variable manager
 $objVariableManager->setScenarioSettings($scenario_settings);
@@ -151,8 +162,10 @@ $is_group_message = isset($update['message']['chat']['type']) &&
 $is_private_message = isset($update['message']['chat']['type']) &&
                       $update['message']['chat']['type'] === 'private';
 
-if (!empty($user_input_text) && strpos($user_input_text, '/') === 0) {
-    $parts = explode(' ', $user_input_text, 2);
+$is_command_input = $normalized_user_input_text !== '' && $normalized_user_input_text[0] === '/';
+
+if ($is_command_input) {
+    $parts = explode(' ', $normalized_user_input_text, 2);
     $command = strtolower(trim($parts[0]));
     $target_chat_id = isset($parts[1]) ? trim($parts[1]) : null;
 
@@ -230,6 +243,58 @@ if (!empty($user_input_text) && strpos($user_input_text, '/') === 0) {
             logEvent('Admin ban toggle completed', ['admin' => $chat_id, 'target' => $actual_chat_id, 'new_status' => $new_status]);
             exit();
         }
+
+        // /set variable_name [new value] - Update a scenario setting (not user-scoped)
+        if ($command === '/set' && !empty($target_chat_id)) {
+            $set_parts = explode(' ', $target_chat_id, 2);
+            $variable_name = trim($set_parts[0]);
+            $new_value = isset($set_parts[1]) ? trim($set_parts[1]) : '';
+
+            // Reserved keys carry special meaning (e.g. 'administrators' gates this very command) — block edits via chat
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+
+            if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $variable_name)) {
+                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null);
+                exit();
+            }
+
+            if (in_array($variable_name, $reserved_setting_keys, true)) {
+                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Нельзя изменить системный ключ через /set: ' . htmlspecialchars($variable_name), null);
+                exit();
+            }
+
+            logEvent('Admin command /set', ['admin' => $chat_id, 'variable' => $variable_name, 'value' => $new_value]);
+
+            $updated_settings = $scenario_settings;
+            $updated_settings[$variable_name] = $new_value;
+            $objScenarios->setSettings($id_scenario, $updated_settings);
+
+            $objTGbot->sendMessage($token, $message_chat_id, '✅ Настройка сценария обновлена: ' . htmlspecialchars($variable_name) . ' = ' . htmlspecialchars($new_value), null);
+            logEvent('Admin scenario setting updated', ['admin' => $chat_id, 'variable' => $variable_name]);
+            exit();
+        }
+
+        // /list_settings - List all custom scenario settings (excluding reserved keys)
+        if ($command === '/list_settings') {
+            logEvent('Admin command /list_settings', ['admin' => $chat_id]);
+
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+            $custom_settings = array_diff_key($scenario_settings, array_flip($reserved_setting_keys));
+
+            if (empty($custom_settings)) {
+                $objTGbot->sendMessage($token, $message_chat_id, 'ℹ️ Пользовательских настроек сценария нет.', null);
+                exit();
+            }
+
+            $lines = ["⚙️ Настройки сценария:\n"];
+            foreach ($custom_settings as $key => $value) {
+                $lines[] = '<code>' . htmlspecialchars($key) . '</code> = ' . htmlspecialchars((string)$value);
+            }
+
+            $objTGbot->sendMessage($token, $message_chat_id, implode("\n", $lines), null, ['parse_mode' => 'HTML']);
+            logEvent('Admin listed scenario settings', ['admin' => $chat_id, 'count' => count($custom_settings)]);
+            exit();
+        }
     }
 }
 
@@ -238,7 +303,7 @@ if (!empty($user_input_text) && strpos($user_input_text, '/') === 0) {
 // =========================================================
 
 // Handle /deleteme command
-if ($user_input_text === '/deleteme') {
+if ($normalized_user_input_text === '/deleteme') {
     logEvent('Command /deleteme: User requested data deletion', [
         'chat_id' => $chat_id, 
         'id_bot' => $id_bot_from_webhook
@@ -264,7 +329,7 @@ if ($user_input_text === '/deleteme') {
 }
 
 // /myid - Show user's chat_id and username (works anywhere)
-if ($user_input_text === '/myid') {
+if ($normalized_user_input_text === '/myid') {
     $user_info = $update['message']['from'] ?? [];
     $message_chat_id = $update['message']['chat']['id'] ?? $chat_id; // Chat where message was sent
     
@@ -296,7 +361,7 @@ $target_module_key = 'scenario';
 $target_module_id = null;
 $target_state_key = null;
 
-if ($user_input_text === '/start') {
+if ($normalized_user_input_text === '/start') {
     logEvent("Команда /start: Запускаем создание/обновление подписчика. id_scenario = '{$id_scenario}'");
 
     $objSubscribers->createSubscriber(
@@ -522,7 +587,7 @@ logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---")
  */
 function processStep($state_key, $module_key, $module_id, $context = [])
 {
-    global $chat_id, $message_id, $is_callback, $user_input_text, $id_scenario,
+    global $chat_id, $message_id, $is_callback, $user_input_text, $normalized_user_input_text, $id_scenario,
         $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
         $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios, $objMessageSender, $scenario_settings;
 
@@ -562,7 +627,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     }
 
     // Блок "При уходе"
-    if ($user_input_text !== '/start') {
+    if ($normalized_user_input_text !== '/start') {
         $fsmSubscriberLeaving = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
         if ($fsmSubscriberLeaving) {
             $lastStepArr = $objFSMstates->getCurrentStep($id_scenario, $fsmSubscriberLeaving['current_state']);
