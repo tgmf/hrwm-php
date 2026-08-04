@@ -232,66 +232,78 @@ class ScheduleReporter
             // Priority of states: booked -> closed -> expired -> available.
             if ((int)$slot['current_bookings'] > 0 && !empty($slot['bookings_info'])) {
                 // Слот занят
-                $line .= "⛔️ <b>Занят:</b>";
+                // $line .= "⛔️ <b>Занят:</b>";
                 $booked_users_list = explode('|', $slot['bookings_info']);
                 $booking_number = 1;
+
                 foreach (array_unique($booked_users_list) as $user_data_str) {
                     if (empty($user_data_str)) continue;
 
                     $parts = explode(';', $user_data_str);
-                    $chat_id_user = isset($parts[0]) ?? null;
-                    $user_name = (isset($parts[1]) && !empty($parts[1])) ? $parts[1] : 'no_username';
-                    $first_name = (isset($parts[2]) && !empty($parts[2])) ? $parts[2] : 'Имя не указано';
+                    $chat_id_user = (isset($parts[0]) && !empty($parts[0])) ? trim($parts[0]) : null;
+                    $user_name    = (isset($parts[1]) && !empty($parts[1]) && $parts[1] !== 'no_username') ? trim($parts[1]) : null;
+                    $first_name   = (isset($parts[2]) && !empty($parts[2])) ? trim($parts[2]) : 'Имя не указано';
 
-                    // Truncate username if total length exceeds 30 characters
-                    // Format: "{booking_number}. {first_name} @{user_name}"
-                    $booking_num_str = (string)$booking_number;
-                    $total_length = strlen($booking_num_str) + 2 + strlen($first_name) + 2 + strlen($user_name);
-                    if ($total_length > 30) {
-                        $max_username_length = 28 - strlen($booking_num_str) - 2 - strlen($first_name) - 2;
-                        if ($max_username_length > 3) {
-                            $user_name = substr($user_name, 0, $max_username_length - 3) . '...';
-                        } else {
-                            $user_name = substr($user_name, 0, 3) . '...';
+                    if ($chat_id_user) {
+                        // Безопасная очистка имени для HTML
+                        $clean_name = htmlspecialchars(trim($first_name), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        if ($clean_name === '') {
+                            $clean_name = 'Имя не указано';
                         }
-                    }
 
-                    if($chat_id_user) {
-                        if ($id_scenario) {
-                            try {
-                                // Get all unique tags with their last attempt numbers for this user in this scenario
-                                $tags_result = $this->objHistory->getTagsWithLatestAttempts(
-                                    $chat_id_user,
-                                    $id_scenario
-                                );
-     
-                                if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
-                                    $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
-                                } else {
-                                    // No history found for this user in this scenario
-                                    $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
-                                }
-                            } catch (Exception $e) {
-                                // If score fetching fails, just show user without score
-                                $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
-                                logEvent("Error fetching scores for user", ['chat_id' => $chat_id_user, 'error' => $e->getMessage()], 'ERROR');
-                            }
+                        // Если есть username, делаем ссылку через t.me (Telegram не заменяет имя на юзернейм)
+                        // Если username нет, делаем через tg://user?id=
+                        if ($user_name) {
+                            $profile_url = "https://t.me/" . urlencode($user_name);
                         } else {
-                            // No scenario/bot configured, show user without score
-                            $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                            $profile_url = "tg://user?id=" . urlencode($chat_id_user);
                         }
+
+                        $name_link = '<a href="' . $profile_url . '">' . $clean_name . '</a>';
+
+                        // Дополнительная информация (если нужна)
+                        $user_info_extra = '';
+
+                        // if($chat_id_user) {
+                        //     if ($id_scenario) {
+                        //         try {
+                        //             // Get all unique tags with their last attempt numbers for this user in this scenario
+                        //             $tags_result = $this->objHistory->getTagsWithLatestAttempts(
+                        //                 $chat_id_user,
+                        //                 $id_scenario
+                        //             );
+
+                        //             if ($tags_result && !empty($tags_result) && is_array($tags_result)) {
+                        //                 $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                        //             } else {
+                        //                 // No history found for this user in this scenario
+                        //                 $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                        //             }
+                        //         } catch (Exception $e) {
+                        //             // If score fetching fails, just show user without score
+                        //             $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                        //             logEvent("Error fetching scores for user", ['chat_id' => $chat_id_user, 'error' => $e->getMessage()], 'ERROR');
+                        //         }
+                        //     } else {
+                        //         // No scenario/bot configured, show user without score
+                        //         $line .= "\n  {$booking_number}. <a href=\"tg://user?id=" . htmlspecialchars($chat_id_user) . "\">" . htmlspecialchars($first_name) . "</a> @" . htmlspecialchars($user_name);
+                        //     }
+                        // }
+
+                        // Выводим ТОЛЬКО номер и Имя-ссылку (без юзернейма рядом)
+                        $line .= "\n  {$booking_number}. {$name_link}{$user_info_extra}";
                         $booking_number++;
                     }
                 }
             } elseif ($slot['is_visible'] == 0 || $booking_is_closed) {
                 // Слот закрыт
-                $line .= "🔒 <b>Закрыт</b>";
+                // $line .= "🔒 <b>Закрыт</b>";
             } elseif ($slot_is_in_the_past) {
                 // Слот в прошлом
-                $line .= "⏳ <i>Истек</i>";
+                // $line .= "⏳ <i>Истек</i>";
             } else {
                 // Слот свободен
-                $line .= "✅ <b>Свободен</b>";
+                // $line .= "✅ <b>Свободен</b>";
             }
 
             $report_lines[] = $line;
