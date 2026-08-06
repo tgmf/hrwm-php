@@ -156,6 +156,8 @@ tests/logs/
 phpunit.xml
 .phpunit.result.cache
 
+specs/
+
 # Development tools
 .php_cs.cache
 .php-cs-fixer.cache

@@ -14,10 +14,11 @@ $objView ->  view_universal_menu(
         [
 			'Модули',
 			'Аналитика',
+			'Геймификация',
             'Рассылки',
 			'Расписание'
-		
-		], 
+
+		],
         ['Подписчики'],
         ['Профиль'],
         ['Настройки'],
@@ -26,7 +27,7 @@ $objView ->  view_universal_menu(
     [                               // Массив ID
         ['bots_connection'], 
         ['scenarios'], 
-        ['modules','analytics','bulk_messages','schedules'],  
+        ['modules','analytics','gamification','bulk_messages','schedules'],
         ['subscribers'],
         ['profile'],
         ['user_settings'],
@@ -48,6 +49,7 @@ $objView ->  view_universal_menu(
         [
 			'#',
             '/controllers/modules/analytics/analyticsTemplatesController.php',
+            '/controllers/modules/gamification/gamificationConfigsController.php',
             '/controllers/modules/bulk_messages/bulkMessagesListController.php',
 			'/controllers/modules/schedules/schedulesListController.php'
 

@@ -8,6 +8,7 @@ error_reporting(E_ALL);
 
 $config = require(__DIR__ . '/../../config.php');
 require_once __DIR__ . '/../../classes/requireClasses.php';
+require_once __DIR__ . '/../../classes/PinnedMessagePoster.php';
 require_once __DIR__ . '/../../classes/ScheduleReporter.php';
 
 // Определяем путь к файлу лога
@@ -47,7 +48,8 @@ try {
     schedule_cron_log("Найдено уникальных ботов для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего отчетника ОДИН РАЗ
-    $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot, $objScenarios);
+    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
+    $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot, $objScenarios, $objPinnedMessagePoster);
 
     // 3. Проходим в цикле по каждому уникальному боту
     foreach ($report_tasks as $task) {
@@ -64,7 +66,7 @@ try {
             continue;
         }
 
-        $reporter->generateReportForGroup($token, $id_scenario, 'week');
+        $reporter->generateReportForGroup($token, (int)$id_bot, $id_scenario, 'week');
         sleep(1);
     }
 

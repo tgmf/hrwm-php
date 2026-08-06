@@ -82,6 +82,7 @@ $objSchedules->getObjDatabase($objData);
 $objVariableRegistry->getObjDatabase($objData);
 $objBulkMessagesModule->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
+$objGamificationModule->getObjDatabase($objData);
 
 // ПОЛУЧАЕМ ЕДИНЫЙ СПИСОК ВСЕХ ПЕРЕМЕННЫХ ИЗ ОДНОГО ИСТОЧНИКА
 $all_variables = VariableRegistry::getAvailableVariables();
@@ -162,7 +163,16 @@ if (!empty($analytics_templates)) {
         $available_analytics_templates[$tpl['id']] = $tpl['name'];
     }
 }
-	
+
+// === GAMIFICATION CONFIGS FOR GAMIFICATION BLOCKS ===
+$available_gamification_configs = ['0' => 'Не выбран'];
+$gamification_configs = $objGamificationModule->getConfigsForUser($id_user);
+if (!empty($gamification_configs)) {
+    foreach ($gamification_configs as $cfg) {
+        $available_gamification_configs[$cfg['id']] = $cfg['name'];
+    }
+}
+
 // подключаем вид scenarios
 require_once '../../views/scenarios/scenarioView.php';
 ?>

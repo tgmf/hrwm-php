@@ -9,21 +9,23 @@ class ScheduleReporter
     private $objHistory;
     private $objTGbot;
     private $objScenarios;
+    private $objPinnedMessagePoster;
     private $config;
 
-    public function __construct($config, $objData, $objHistory, $objTGbot, $objScenarios)
+    public function __construct($config, $objData, $objHistory, $objTGbot, $objScenarios, $objPinnedMessagePoster)
     {
         $this->config = $config;
         $this->objData = $objData;
         $this->objHistory = $objHistory;
         $this->objTGbot = $objTGbot;
         $this->objScenarios = $objScenarios;
+        $this->objPinnedMessagePoster = $objPinnedMessagePoster;
     }
 
     /**
      * Главный метод - генерирует отчеты для группы
      */
-    public function generateReportForGroup($bot_token, $id_scenario, $period = 'day')
+    public function generateReportForGroup($bot_token, $id_bot, $id_scenario, $period = 'day')
     {
         try {
             // Get all schedules for this bot via scenario
@@ -52,7 +54,7 @@ class ScheduleReporter
                     $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario);
 
                     foreach ($destinations as $dest) {
-                        $this->postOrUpdateSchedule($bot_token, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
+                        $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
                     }
                 } catch (Exception $e) {
                     logEvent('[ScheduleReporter] Error generating report', ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');
@@ -335,99 +337,6 @@ class ScheduleReporter
         }
 
         return $output;
-    }
-
-    /**
-    * Публикует или обновляет сообщение с отчетом
-    * 
-    * @param string $bot_token Bot token
-    * @param string $group_chat_id Group chat ID
-    * @param string $message_type Unique message type identifier
-    * @param string $text Message text
-    * @param int|null $thread_id Optional thread ID for forum supergroups
-    */
-    private function postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $text, $thread_id = null)
-    {
-        $sql_find = "SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ? LIMIT 1";
-        $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type, $thread_id), false, true);
-        
-        $message_id_to_edit = (is_array($result) && isset($result['message_id'])) ? $result['message_id'] : null;
-
-        // Build options with thread_id if provided
-        $options = array(
-            'parse_mode' => 'HTML', 
-            'disable_web_page_preview' => true
-        );
-
-        if (!empty($thread_id) && is_numeric($thread_id)) {
-            $options['message_thread_id'] = (int)$thread_id;
-        }
-
-        if ($message_id_to_edit) {    
-            // ✅ Update existing message with HTML formatting
-            $update_result = $this->objTGbot->editMessageText(
-                $bot_token, 
-                $group_chat_id, 
-                $message_id_to_edit, 
-                $text, 
-                null, 
-                $options
-            );
-            
-            // Check if update failed because message was deleted
-            if (isset($update_result['ok']) && $update_result['ok'] === false) {
-                if (isset($update_result['description']) && 
-                    (strpos($update_result['description'], 'message to edit not found') !== false ||
-                     strpos($update_result['description'], 'message not found') !== false)) {
-                    
-                    // Delete the stale record from database
-                    $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?";
-                    $this->objData->Query($sql_delete, array($group_chat_id, $message_type, $thread_id), false, false);
-                    
-                    // Set to null so we create a new message below
-                    $message_id_to_edit = null;
-                } else {
-                    // Different error, just return
-                    return;
-                }
-            } else {
-                // Update was successful, update last_updated timestamp
-                $this->objData->Query(
-                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
-                    [$group_chat_id, $message_type, $thread_id],
-                    false, false
-                );
-                return;
-            }
-        }
-        
-        // TODO: refactor to use messageSender
-        // Send new message with HTML formatting (either no message_id or update failed due to deleted message)
-        if (!$message_id_to_edit) {
-            $response = $this->objTGbot->sendMessage(
-                $bot_token, 
-                $group_chat_id, 
-                $text, 
-                null, 
-                $options
-            );
-
-            if (isset($response['ok']) && $response['ok'] === true) {
-                $new_message_id = $response['result']['message_id'];
-
-                $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, thread_id, message_type, message_id) VALUES (?, ?, ?, ?)";
-                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $thread_id, $message_type, $new_message_id), false, false);
-                if ($insert_result === false) {
-                    logEvent("[ScheduleReporter] ERROR: Failed to insert new pinned message record", [
-                        'group_chat_id' => $group_chat_id,
-                        'message_type' => $message_type,
-                        'message_id' => $new_message_id
-                    ], 'ERROR');
-                }
-            } else {
-                logEvent("[ScheduleReporter] ERROR: Failed to send new message", ['response' => $response], 'ERROR');
-            }
-        }
     }
 
     private function splitIntoChunks(string $text, int $limit = 3900): array

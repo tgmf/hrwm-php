@@ -11,6 +11,7 @@ error_reporting(E_ALL);
 
 $config = require(__DIR__ . '/../../config.php');
 require_once __DIR__ . '/../../classes/requireClasses.php';
+require_once __DIR__ . '/../../classes/PinnedMessagePoster.php';
 require_once __DIR__ . '/../../classes/AnalyticsReporter.php';
 
 $log_file_path = __DIR__ . '/analytics_cron_log.txt';
@@ -42,9 +43,12 @@ try {
 
     analytics_cron_log('[CRON Analytics] Найдено ботов для обновления: ' . count($bot_ids));
 
+    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
+
     $reporter = new AnalyticsReporter(
         $config, $objData, $objAnalyticsModule, $objBots,
-        $objTGbot, $objScenarios, $objVariableManager, $objMessageSender
+        $objTGbot, $objScenarios, $objVariableManager, $objMessageSender,
+        $objPinnedMessagePoster
     );
 
     foreach ($bot_ids as $id_bot) {

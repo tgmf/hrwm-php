@@ -18,6 +18,11 @@ $modules_data_for_js = array( // Используем синтаксис array()
         'name' => 'Аналитика',
         'items' => isset($available_analytics_templates) ? $available_analytics_templates : array()
     ),
+    // Gamification module — ranked leaderboard reports sent to group chats
+    'gamification' => array(
+        'name' => 'Геймификация',
+        'items' => isset($available_gamification_configs) ? $available_gamification_configs : array()
+    ),
 );
 
 // Кодируем финальную структуру в JSON для безопасной передачи в JavaScript.
@@ -4303,7 +4308,7 @@ function renderSidebarModuleEditor(blockData) {
 
 /**
  * Renders module-specific params section in the sidebar.
- * Currently supports: analytics, schedule.
+ * Currently supports: analytics, schedule, gamification.
  * Called on sidebar open and whenever moduleType or moduleId changes.
  *
  * @param {Object} blockData - The block data object from the blocks array.
@@ -4312,8 +4317,8 @@ function renderModuleParams(blockData) {
     const paramsSection = document.getElementById('moduleParamsSection');
     paramsSection.innerHTML = '';
 
-    // Only analytics and schedule modules have configurable params
-    if (blockData.moduleType !== 'analytics' && blockData.moduleType !== 'schedule') return;
+    // Only analytics, schedule and gamification modules have configurable params
+    if (blockData.moduleType !== 'analytics' && blockData.moduleType !== 'schedule' && blockData.moduleType !== 'gamification') return;
 
     ensureObjectField(blockData, 'params');
 
@@ -4334,6 +4339,25 @@ function renderModuleParams(blockData) {
         blockData.params.destinations = this.value.trim();
         saveAllBlocks();
     });
+
+    // --- Gamification only: variable to rank by ---
+    if (blockData.moduleType === 'gamification') {
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="mb-2">
+                <label class="form-label">Переменная для ранжирования</label>
+            </div>`);
+
+        const variableFieldWrapper = paramsSection.lastElementChild;
+        const variableAutocomplete = createVariableAutocomplete(
+            blockData.params.variable || '',
+            (newVariable) => {
+                blockData.params.variable = newVariable;
+                saveAllBlocks();
+            }
+        );
+        variableFieldWrapper.appendChild(variableAutocomplete);
+        return;
+    }
 
     // Schedule has no additional params beyond destination
     if (blockData.moduleType !== 'analytics') return;
