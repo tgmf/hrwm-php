@@ -146,7 +146,7 @@ return [
  * 6. Set up webhook for your bot:
  *    https://api.telegram.org/bot<YOUR_BOT_TOKEN>/setWebhook?url=<YOUR_WEBHOOK_URL>
  * 
- * 7. Import database schema using tables.php or tables2.php
+ * 7. Import database schema using tables.php
  * 
  * SECURITY CHECKLIST:
  * □ config.php is in .gitignore

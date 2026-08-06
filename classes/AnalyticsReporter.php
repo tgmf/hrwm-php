@@ -112,8 +112,8 @@ class AnalyticsReporter
         }
 
         $result     = $this->objData->Query(
-            'SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? LIMIT 1',
-            [$group_chat_id, $message_type],
+            'SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ? LIMIT 1',
+            [$group_chat_id, $message_type, $thread_id],
             false,
             true
         );
@@ -136,8 +136,8 @@ class AnalyticsReporter
                 if (strpos($desc, 'message to edit not found') !== false || strpos($desc, 'message not found') !== false) {
                     // Message was deleted in Telegram, clean up DB record and proceed to send a new message
                     $this->objData->Query(
-                        'DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?',
-                        [$group_chat_id, $message_type],
+                        'DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
+                        [$group_chat_id, $message_type, $thread_id],
                         false,
                         false
                     );
@@ -153,8 +153,8 @@ class AnalyticsReporter
             } else {
                 // Update was successful, update last_updated timestamp
                 $this->objData->Query(
-                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ?',
-                    [$group_chat_id, $message_type],
+                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
+                    [$group_chat_id, $message_type, $thread_id],
                     false, false
                 );
                 return;
@@ -174,12 +174,19 @@ class AnalyticsReporter
         $response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
 
         if (isset($response['ok']) && $response['ok'] === true) {
-            $this->objData->Query(
-                'INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)',
-                [$group_chat_id, $message_type, $response['result']['message_id']],
+            $insert_rows = $this->objData->Query(
+                'INSERT INTO bot_pinned_messages (group_chat_id, thread_id, message_type, message_id) VALUES (?, ?, ?, ?)',
+                [$group_chat_id, $thread_id, $message_type, $response['result']['message_id']],
                 false,
                 false
             );
+            if ($insert_rows === false) {
+                logEvent('[AnalyticsReporter] Failed to insert pinned message record', [
+                    'group_chat_id' => $group_chat_id,
+                    'message_type'  => $message_type,
+                    'thread_id'     => $thread_id,
+                ], 'ERROR');
+            }
         } else {
             logEvent('[AnalyticsReporter] sendMessage failed', [
                 'id_bot'   => $id_bot,

@@ -348,8 +348,8 @@ class ScheduleReporter
     */
     private function postOrUpdateSchedule($bot_token, $group_chat_id, $message_type, $text, $thread_id = null)
     {
-        $sql_find = "SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? LIMIT 1";
-        $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type), false, true);
+        $sql_find = "SELECT message_id FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ? LIMIT 1";
+        $result = $this->objData->Query($sql_find, array($group_chat_id, $message_type, $thread_id), false, true);
         
         $message_id_to_edit = (is_array($result) && isset($result['message_id'])) ? $result['message_id'] : null;
 
@@ -381,8 +381,8 @@ class ScheduleReporter
                      strpos($update_result['description'], 'message not found') !== false)) {
                     
                     // Delete the stale record from database
-                    $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?";
-                    $this->objData->Query($sql_delete, array($group_chat_id, $message_type), false, false);
+                    $sql_delete = "DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?";
+                    $this->objData->Query($sql_delete, array($group_chat_id, $message_type, $thread_id), false, false);
                     
                     // Set to null so we create a new message below
                     $message_id_to_edit = null;
@@ -393,8 +393,8 @@ class ScheduleReporter
             } else {
                 // Update was successful, update last_updated timestamp
                 $this->objData->Query(
-                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ?',
-                    [$group_chat_id, $message_type],
+                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
+                    [$group_chat_id, $message_type, $thread_id],
                     false, false
                 );
                 return;
@@ -415,8 +415,8 @@ class ScheduleReporter
             if (isset($response['ok']) && $response['ok'] === true) {
                 $new_message_id = $response['result']['message_id'];
 
-                $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, message_type, message_id) VALUES (?, ?, ?)";
-                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $message_type, $new_message_id), false, false);
+                $sql_insert = "INSERT INTO bot_pinned_messages (group_chat_id, thread_id, message_type, message_id) VALUES (?, ?, ?, ?)";
+                $insert_result = $this->objData->Query($sql_insert, array($group_chat_id, $thread_id, $message_type, $new_message_id), false, false);
                 if ($insert_result === false) {
                     logEvent("[ScheduleReporter] ERROR: Failed to insert new pinned message record", [
                         'group_chat_id' => $group_chat_id,
