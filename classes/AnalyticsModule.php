@@ -119,7 +119,7 @@ class AnalyticsModule extends Base
     public function getTemplate(int $id): ?array
     {
         $sql = 'SELECT * FROM ' . $this->tableAnalyticsTemplates . ' WHERE id = :id LIMIT 1';
-        $result = $this->objDatabase->Query($sql, [':id' => $id], true, false);
+        $result = $this->objDatabase->Query($sql, [':id' => $id], false, true);
         return $result ?: null;
     }
 

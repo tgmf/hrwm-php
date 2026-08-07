@@ -140,6 +140,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
 .module-content .module-icon { font-size: 24px; color: #00838f; margin-bottom: 8px; }
 .module-content .module-type { font-weight: bold; color: #006064; font-size: 14px; }
 .module-content .module-name { font-style: italic; color: #455a64; font-size: 12px; margin-top: 4px; word-break: break-word; }
+.module-content .module-block-name { font-weight: 600; color: #263238; font-size: 12px; margin-top: 4px; word-break: break-word; }
 .start-block { border: 2px solid #198754; box-shadow: 0 0 10px rgba(25, 135, 84, 0.5); }
 .start-block .block-id { font-weight: bold; color: #198754; }
 .offcanvas-wide { 

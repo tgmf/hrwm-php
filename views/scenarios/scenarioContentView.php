@@ -293,6 +293,7 @@ echo '
 // Единая структура для всех переменных (text editor, router, triggers)
 const allVariables = <?php echo $variables_json; ?>;
 const aggVariables = <?php echo $agg_variables_json; ?>;
+const subscriberGroups = <?php echo json_encode(isset($available_subscriber_groups) ? $available_subscriber_groups : [], JSON_UNESCAPED_UNICODE); ?>;
 const emojiList = [
     '👋', '👍', '❤️', '😂', '😊', '😍', '🤔', '🎉', '🔥', '💯', '👏', '🙏', '🤝', '🥳', '🤯', '🤩',
     '✅', '❌', '➡️', '⬅️', '⬆️', '⬇️', '👇', '👉', '👈', '🔔', '📌', '🔗', '💡', '❗', '❓', '🔹', '▪️',
@@ -1383,6 +1384,7 @@ function addBlockToDOM(blockData) {
             blockEl.classList.add('module-block');
             const moduleTypeName = availableModules[blockData.moduleType]?.name || 'Неизвестный тип';
             const moduleInstanceName = availableModules[blockData.moduleType]?.items[blockData.moduleId] || 'Не выбран';
+            const moduleBlockName = blockData.params?.name || '';
             innerHTML = `
             ${deleteButtonHtml}
             <div class="block-id">ID: ${blockData.id}</div>
@@ -1390,6 +1392,7 @@ function addBlockToDOM(blockData) {
                 <div class="module-icon"><i class="fa-solid fa-puzzle-piece"></i></div>
                 <div class="module-type">${moduleTypeName}</div>
                 <div class="module-name">${moduleInstanceName}</div>
+                ${moduleBlockName ? `<div class="module-block-name">${escapeHtml(moduleBlockName)}</div>` : ''}
             </div>
         `;
             break;
@@ -4342,6 +4345,24 @@ function renderModuleParams(blockData) {
 
     // --- Gamification only: variable to rank by ---
     if (blockData.moduleType === 'gamification') {
+        // Block's own name — configs are reusable across placements (even multiple
+        // times in one scenario), so this is what distinguishes leaderboards in the
+        // report header. Falls back to the config's own name when left blank.
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="mb-2">
+                <label class="form-label">Название отчёта (переопределить)</label>
+                <input type="text" class="form-control" id="moduleGamificationName"
+                    value="${blockData.params.name || ''}"
+                    placeholder="Например: Топ участников недели">
+                <small class="form-text text-muted">Если пусто — используется название выбранной конфигурации.</small>
+            </div>`);
+
+        document.getElementById('moduleGamificationName').addEventListener('input', function() {
+            blockData.params.name = this.value.trim();
+            updateModuleBlockVisuals(document.getElementById(String(blockData.id)), blockData);
+            saveAllBlocks();
+        });
+
         paramsSection.insertAdjacentHTML('beforeend', `
             <div class="mb-2">
                 <label class="form-label">Переменная для ранжирования</label>
@@ -4356,6 +4377,26 @@ function renderModuleParams(blockData) {
             }
         );
         variableFieldWrapper.appendChild(variableAutocomplete);
+
+        // --- Gamification only: audience override via subscriber group ---
+        // Empty/'0' = default (rank subscribers of this block's own scenario).
+        let groupOptionsHtml = '';
+        for (const [groupId, groupName] of Object.entries(subscriberGroups)) {
+            const selected = String(blockData.params.group_id || '0') === String(groupId) ? 'selected' : '';
+            groupOptionsHtml += `<option value="${groupId}" ${selected}>${groupName}</option>`;
+        }
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="mb-2">
+                <label class="form-label">Группа подписчиков</label>
+                <select class="form-select" id="moduleGroup">${groupOptionsHtml}</select>
+                <small class="form-text text-muted">Ранжировать участников выбранной группы (счёт берётся из их собственного активного сценария) вместо подписчиков этого сценария.</small>
+            </div>`);
+
+        document.getElementById('moduleGroup').addEventListener('change', function() {
+            blockData.params.group_id = this.value;
+            saveAllBlocks();
+        });
+
         return;
     }
 
@@ -4420,6 +4461,24 @@ function updateModuleBlockVisuals(blockEl, blockData) {
     const moduleInstanceName = availableModules[blockData.moduleType]?.items[blockData.moduleId] || '...';
     if (typeNameEl) typeNameEl.textContent = moduleTypeName;
     if (nameEl) nameEl.textContent = moduleInstanceName;
+
+    // Block's own name (e.g. gamification's report title) — distinguishes placements
+    // that share the same module instance, right on the canvas face.
+    const moduleContent = blockEl.querySelector('.module-content');
+    if (moduleContent) {
+        let blockNameEl = moduleContent.querySelector('.module-block-name');
+        const blockName = blockData.params?.name || '';
+        if (blockName) {
+            if (!blockNameEl) {
+                blockNameEl = document.createElement('div');
+                blockNameEl.className = 'module-block-name';
+                moduleContent.appendChild(blockNameEl);
+            }
+            blockNameEl.textContent = blockName;
+        } else if (blockNameEl) {
+            blockNameEl.remove();
+        }
+    }
 }
 
 function renderEmojiPanel() {

@@ -27,6 +27,7 @@ gamification_cron_log('--- [CRON Gamification START] Обновление ЛИД
 $objBots->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 $objGamificationModule->getObjDatabase($objData);
+$objSubscribers->getObjDatabase($objData);
 
 try {
     // Fetch distinct connected bots from pre-built index — no fsm_states scan needed
@@ -42,7 +43,8 @@ try {
     $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
 
     $reporter = new GamificationReporter(
-        $config, $objData, $objGamificationModule, $objScenarios, $objPinnedMessagePoster
+        $config, $objData, $objGamificationModule, $objScenarios, $objPinnedMessagePoster,
+        $objSubscribers, $objBots
     );
 
     foreach ($bot_ids as $id_bot) {
@@ -70,7 +72,7 @@ $objData->Query(
     AND message_type LIKE \'gamification_%\'
     AND NOT EXISTS (
         SELECT 1 FROM gamification_blocks_index idx
-        WHERE CONCAT(\'gamification_\', idx.id_config, \'_\', idx.id_scenario) = bot_pinned_messages.message_type
+        WHERE CONCAT(\'gamification_\', idx.id_scenario, \'_\', idx.state_key) = bot_pinned_messages.message_type
     )',
     [], false, false
 );

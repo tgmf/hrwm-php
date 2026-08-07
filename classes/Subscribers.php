@@ -720,8 +720,22 @@ class Subscribers extends Base
 	}
 
 	/**
+	 * Exposes the advanced filter query builder (joins/where_clauses/params) so other
+	 * modules can run their own SELECT against the same filtered subscriber set
+	 * (e.g. GamificationReporter scoring a subscriber group's members).
+	 *
+	 * @param  array $filter_criteria Parsed JSON filter (subscriber_groups.filter_criteria)
+	 * @param  int   $id_user         User ID for security (scopes to owner's subscribers)
+	 * @return array ['joins' => array, 'where_clauses' => array, 'params' => array]
+	 */
+	public function buildFilterQueryParts($filter_criteria, $id_user): array
+	{
+		return $this->buildAdvancedQuery($filter_criteria, $id_user);
+	}
+
+	/**
 	 * Build advanced query from JSON criteria with $or operator support
-	 * 
+	 *
 	 * Supports:
 	 * - Array OR within single field: {"id_bot": [5, 7]}
 	 * - $or operator between conditions: {"$or": [{...}, {...}]}

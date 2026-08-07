@@ -21,7 +21,10 @@ if (empty($name)) {
 
 $description     = trim($input['description'] ?? '');
 $order_direction  = ($input['order_direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-$allowed_periods  = ['full', 'static', 'last_week', 'last_month', 'start_of_year', 'last_year'];
+$allowed_periods  = [
+    'full', 'static', 'last_week', 'last_month', 'start_of_year', 'last_year',
+    'current_week', 'previous_week', 'current_month', 'previous_month',
+];
 $period_type      = in_array($input['period_type'] ?? 'full', $allowed_periods, true) ? $input['period_type'] : 'full';
 $period_start     = trim($input['period_start'] ?? '') ?: null;
 $period_end       = trim($input['period_end'] ?? '') ?: null;

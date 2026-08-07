@@ -33,7 +33,7 @@ class GamificationModule extends Base
     public function getConfig(int $id): ?array
     {
         $sql = 'SELECT * FROM ' . $this->tableGamificationConfigs . ' WHERE id = :id LIMIT 1';
-        $result = $this->objDatabase->Query($sql, [':id' => $id], true, false);
+        $result = $this->objDatabase->Query($sql, [':id' => $id], false, true);
         return $result ?: null;
     }
 
@@ -157,14 +157,14 @@ class GamificationModule extends Base
      * Blocks without a matching config are silently skipped (not yet configured).
      *
      * @param  int   $id_bot
-     * @return array List of entries with keys: state_key, id_scenario, id_config,
-     *               variable_name, variable_tag, destinations, name, order_direction,
-     *               period_type, period_start, period_end, result_limit.
+     * @return array List of entries with keys: state_key, block_name, id_scenario,
+     *               id_config, config_name, variable_name, variable_tag, destinations,
+     *               order_direction, period_type, period_start, period_end, result_limit.
      */
     public function getGamificationBlocksForBot(int $id_bot): array
     {
-        $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_config, idx.variable_name, idx.variable_tag, idx.destinations,
-                    cfg.name, cfg.order_direction, cfg.period_type, cfg.period_start, cfg.period_end, cfg.result_limit
+        $sql = 'SELECT idx.state_key, idx.block_name, idx.id_scenario, idx.id_config, idx.id_group, idx.variable_name, idx.variable_tag, idx.destinations,
+                    cfg.name AS config_name, cfg.order_direction, cfg.period_type, cfg.period_start, cfg.period_end, cfg.result_limit
                 FROM ' . $this->tableGamificationBlocksIndex . ' idx
                 JOIN ' . $this->tableGamificationConfigs . ' cfg ON cfg.id = idx.id_config
                 WHERE idx.id_bot = :id_bot';
@@ -179,12 +179,14 @@ class GamificationModule extends Base
 
             $result[] = [
                 'state_key'       => $block['state_key'],
+                'block_name'      => $block['block_name'],
                 'id_scenario'     => (int)$block['id_scenario'],
                 'id_config'       => (int)$block['id_config'],
+                'id_group'        => $block['id_group'] ? (int)$block['id_group'] : null,
                 'variable_name'   => $block['variable_name'],
                 'variable_tag'    => $block['variable_tag'] ?: 'default',
                 'destinations'    => $block['destinations'],
-                'name'            => $block['name'],
+                'config_name'     => $block['config_name'],
                 'order_direction' => $block['order_direction'],
                 'period_type'     => $block['period_type'],
                 'period_start'    => $block['period_start'],
@@ -206,7 +208,10 @@ class GamificationModule extends Base
      *
      * The block's 'variable' param is stored by the sidebar autocomplete as
      * '{tag:var_name}' or '{var_name}' (braces included) — parsed here into
-     * variable_tag / variable_name, defaulting tag to 'default' when no ':' is present.
+     * variable_tag / variable_name. When no ':' is present, the tag defaults to the
+     * block's own first block_tags entry (same resolution as History::resolveTag(),
+     * which is how the variable actually got its tag scope when it was set), falling
+     * back to 'default' only when the block has no tags at all.
      *
      * @param int $id_scenario
      */
@@ -224,15 +229,18 @@ class GamificationModule extends Base
         // in place. REPLACE() strips each brace character individually instead.
         $this->objDatabase->Query(
             'INSERT INTO ' . $this->tableGamificationBlocksIndex . '
-                (id_bot, id_scenario, state_key, id_config, variable_name, variable_tag, destinations)
-            SELECT sc.id_bot, fs.id_scenario, fs.state_key, fs.next_module_id,
+                (id_bot, id_scenario, state_key, block_name, id_config, id_group, variable_name, variable_tag, destinations)
+            SELECT sc.id_bot, fs.id_scenario, fs.state_key,
+                    NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.name\')), \'null\'), \'\'),
+                    fs.next_module_id,
+                    NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.group_id\')), \'0\'), \'\'),
                     CASE WHEN INSTR(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\') > 0
                          THEN SUBSTRING_INDEX(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\', -1)
                          ELSE REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\')
                     END,
                     CASE WHEN INSTR(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\') > 0
                          THEN SUBSTRING_INDEX(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\', 1)
-                         ELSE \'default\'
+                         ELSE COALESCE(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.block_tags, \'$[0]\')), \'\'), \'default\')
                     END,
                     NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\'), \'\')
             FROM ' . $this->tableFsmStates . ' fs

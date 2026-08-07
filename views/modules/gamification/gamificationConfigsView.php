@@ -139,8 +139,12 @@
                     <select class="form-select" id="modal_config_period_type">
                         <option value="full">Все время</option>
                         <option value="static">Заданный период</option>
-                        <option value="last_week">Последняя неделя</option>
-                        <option value="last_month">Последний месяц</option>
+                        <option value="current_week">Текущая неделя</option>
+                        <option value="previous_week">Прошлая неделя</option>
+                        <option value="last_week">Последние 7 дней</option>
+                        <option value="current_month">Текущий месяц</option>
+                        <option value="previous_month">Прошлый месяц</option>
+                        <option value="last_month">Последние 30 дней</option>
                         <option value="start_of_year">С начала года</option>
                         <option value="last_year">Последний год</option>
                     </select>

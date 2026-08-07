@@ -83,6 +83,7 @@ $objVariableRegistry->getObjDatabase($objData);
 $objBulkMessagesModule->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
 $objGamificationModule->getObjDatabase($objData);
+$objSubscribers->getObjDatabase($objData);
 
 // ПОЛУЧАЕМ ЕДИНЫЙ СПИСОК ВСЕХ ПЕРЕМЕННЫХ ИЗ ОДНОГО ИСТОЧНИКА
 $all_variables = VariableRegistry::getAvailableVariables();
@@ -170,6 +171,15 @@ $gamification_configs = $objGamificationModule->getConfigsForUser($id_user);
 if (!empty($gamification_configs)) {
     foreach ($gamification_configs as $cfg) {
         $available_gamification_configs[$cfg['id']] = $cfg['name'];
+    }
+}
+
+// === SUBSCRIBER GROUPS FOR GAMIFICATION BLOCKS (group audience override) ===
+$available_subscriber_groups = ['0' => 'Свой сценарий (по умолчанию)'];
+$subscriber_groups = $objSubscribers->getGroups($id_user);
+if (!empty($subscriber_groups) && is_array($subscriber_groups)) {
+    foreach ($subscriber_groups as $group) {
+        $available_subscriber_groups[$group['id']] = $group['group_name'];
     }
 }
 
