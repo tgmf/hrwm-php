@@ -218,16 +218,20 @@ class GamificationModule extends Base
             false, false
         );
 
+        // NOTE: MySQL's TRIM(BOTH '{}' FROM str) strips the literal 2-char substring '{}'
+        // from each end, not a character set (unlike PHP's trim()) — a value like
+        // '{tag:var}' starts with just '{', so that never matched and braces were left
+        // in place. REPLACE() strips each brace character individually instead.
         $this->objDatabase->Query(
             'INSERT INTO ' . $this->tableGamificationBlocksIndex . '
                 (id_bot, id_scenario, state_key, id_config, variable_name, variable_tag, destinations)
             SELECT sc.id_bot, fs.id_scenario, fs.state_key, fs.next_module_id,
-                    CASE WHEN INSTR(TRIM(BOTH \'{}\' FROM JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\'))), \':\') > 0
-                         THEN SUBSTRING_INDEX(TRIM(BOTH \'{}\' FROM JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\'))), \':\', -1)
-                         ELSE TRIM(BOTH \'{}\' FROM JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')))
+                    CASE WHEN INSTR(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\') > 0
+                         THEN SUBSTRING_INDEX(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\', -1)
+                         ELSE REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\')
                     END,
-                    CASE WHEN INSTR(TRIM(BOTH \'{}\' FROM JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\'))), \':\') > 0
-                         THEN SUBSTRING_INDEX(TRIM(BOTH \'{}\' FROM JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\'))), \':\', 1)
+                    CASE WHEN INSTR(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\') > 0
+                         THEN SUBSTRING_INDEX(REPLACE(REPLACE(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.variable\')), \'{\', \'\'), \'}\', \'\'), \':\', 1)
                          ELSE \'default\'
                     END,
                     NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\'), \'\')
