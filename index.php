@@ -1,6 +1,6 @@
 <?php
 header('Content-Type: text/html; charset=utf-8');
-// login.php
+// index.php
 
 // переменная для включения отладочного режима
 $ViewAll = 0; // ← включай/выключай отладку тут

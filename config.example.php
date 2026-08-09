@@ -104,9 +104,9 @@ return [
     // whatever domain served the page.
     'redirects' => [
         // Authentication URLs
-        'login_redirect_url' => '/login.php',
-        'admin_redirect_url' => '/controllers/profile/profileController.php',
-        'user_redirect_url'  => '/login.php',
+        'login_redirect_url' => '/index.php',
+        'admin_redirect_url' => '/controllers/scenarios/scenariosController.php',
+        'user_redirect_url'  => '/index.php',
 
         // Controller URLs
         'profile_controller_redirect_url' => '/controllers/profile/profileController.php',
