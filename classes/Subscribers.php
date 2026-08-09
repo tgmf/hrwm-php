@@ -1186,7 +1186,7 @@ class Subscribers extends Base
 				}
 				
 			case 'current_state':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1203,7 +1203,7 @@ class Subscribers extends Base
 				}
 				
 			case 'current_state_like':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				if (is_array($value)) {
 					$like_clauses = [];
@@ -1220,7 +1220,7 @@ class Subscribers extends Base
 				}
 				
 			case 'module_key':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				if (is_array($value)) {
 					$placeholders = [];
@@ -1237,7 +1237,7 @@ class Subscribers extends Base
 				}
 				
 			case 'stuck_on_step':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				if (is_array($value)) {
 					// Array of specific step IDs
@@ -1262,28 +1262,28 @@ class Subscribers extends Base
 				}
 				
 			case 'days_since_last_visit':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				$key = 'days_visit' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit <= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'days_since_last_visit_max':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				$key = 'days_visit_max' . $suffix;
 				$params[$key] = (int)$value;
 				return 'f.date_last_visit >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
 			case 'date_last_visit_from':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				$key = 'dlv_from' . $suffix;
 				$params[$key] = $value;
 				return 'f.date_last_visit >= :' . $key;
 				
 			case 'date_last_visit_to':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 				
 				$key = 'dlv_to' . $suffix;
 				$params[$key] = $value . ' 23:59:59';
@@ -1294,7 +1294,7 @@ class Subscribers extends Base
 			// ============================================
 
 			case 'var_exists':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 
 				// var_name may itself be 'tag:var_name'; otherwise falls back to the
 				// filter's own top-level 'tag' context, then 'default'.
@@ -1318,7 +1318,7 @@ class Subscribers extends Base
 			case 'var_greater':
 			case 'var_less':
 			case 'var_contains':
-				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+				$this->ensureFsmJoin($joins);
 
 				// Expect object like {"var_name": value} or [{"var1": val1}, {"var2": val2}]
 				$conditions_list = is_array($value) && !isset($value[0]) ? [$value] : $value;
@@ -1376,28 +1376,14 @@ class Subscribers extends Base
 				}
 
 				if ($value === "1") {
-					return 's.chat_id IN (
-						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
-						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
-						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id = bsl2.id_schedule
-						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
-					)';
+					return 's.chat_id IN (' . $this->buildActiveBookingSubquery($booking_condition) . ')';
 				} elseif ($value === "0") {
-					return 's.chat_id NOT IN (
-						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
-						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
-						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id = bsl2.id_schedule
-						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
-					)';
+					return 's.chat_id NOT IN (' . $this->buildActiveBookingSubquery($booking_condition) . ')';
 				}
 				return '';
 				
 			case 'booking_status':
-				$this->ensureJoin($joins, 'b',
-					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
-					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
-				);
+				$this->ensureBookingJoin($joins);
 				
 				$status_clauses = [];
 				if (is_array($value)) {
@@ -1422,11 +1408,7 @@ class Subscribers extends Base
 				return $base_condition;
 				
 			case 'booking_id_slot':
-				$this->ensureJoin($joins, 'b',
-					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
-					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
-				);
+				$this->ensureBookingJoin($joins);
 				
 				$key = 'booking_slot' . $suffix;
 				$params[$key] = (int)$value;
@@ -1442,11 +1424,7 @@ class Subscribers extends Base
 				
 			case 'booking_date_from':
 			case 'booking_date_to':
-				$this->ensureJoin($joins, 'b',
-					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
-					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
-				);
+				$this->ensureBookingJoin($joins);
 				
 				if ($field == 'booking_date_from') {
 					$key = 'booking_date_from' . $suffix;
@@ -1467,11 +1445,7 @@ class Subscribers extends Base
 				return $date_condition;
 
 			case 'booking_date':
-				$this->ensureJoin($joins, 'b',
-					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
-					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
-				);
+				$this->ensureBookingJoin($joins);
 				if (is_array($value)) {
 					$date_clauses = [];
 					foreach ($value as $idx => $val) {
@@ -1621,6 +1595,45 @@ class Subscribers extends Base
 		if (!isset($joins[$alias])) {
 			$joins[$alias] = $join_sql;
 		}
+	}
+
+	/**
+	 * Ensures the fsm_subscribers join (alias 'f') is present — the tag-aware
+	 * current_state/module_key/stuck_on_step/var_* filters all need the same one.
+	 */
+	private function ensureFsmJoin(&$joins): void
+	{
+		$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
+	}
+
+	/**
+	 * Ensures the schedule_bookings → schedule_slots → schedules join chain (aliases
+	 * 'b'/'bsl'/'bsch') is present — every booking-aware filter except
+	 * has_active_booking (which uses its own correlated subquery, not this shared
+	 * join) needs the same three-table chain to reach a booking's scenario/tag.
+	 */
+	private function ensureBookingJoin(&$joins): void
+	{
+		$this->ensureJoin($joins, 'b',
+			'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
+			' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
+			' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+		);
+	}
+
+	/**
+	 * Builds the correlated "does this subscriber have a booking matching
+	 * $booking_condition in the current scenario" subquery used by
+	 * has_active_booking's IN/NOT IN forms (aliases 'b2'/'bsl2'/'bsch2' — a separate
+	 * subquery scope, so these can't collide with ensureBookingJoin()'s 'b'/'bsl'/'bsch'
+	 * if both a booking-aware field and has_active_booking are used in the same filter).
+	 */
+	private function buildActiveBookingSubquery(string $booking_condition): string
+	{
+		return 'SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
+			JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
+			JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id = bsl2.id_schedule
+			WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition;
 	}
 
 	/**
