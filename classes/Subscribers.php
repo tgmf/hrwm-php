@@ -844,11 +844,16 @@ class Subscribers extends Base
 			}
 		}
 		
-		// Handle standalone tag (no tag-aware filters present)
-		if (!empty($context_tag['booking']) && !$this->hasBookingAwareFilters($criteria)) {
+		// Handle standalone tag (no tag-aware filters present anywhere in this criteria).
+		// Gated on hasTagAwareFilters() (booking OR history OR variable) for all three —
+		// not each one's own narrow field list — otherwise a tag paired with e.g. only
+		// scenario_variable_exists would still fire the booking/history standalone
+		// searches too, silently ANDing in "...and also has a matching booking/history
+		// row under this tag", which has nothing to do with the filter actually given.
+		if (!empty($context_tag['booking']) && !$this->hasTagAwareFilters($criteria)) {
 			$conditions[] = $this->buildStandaloneBookingTagFilter($context_tag['booking'], $joins, $params);
 		}
-		if (!empty($context_tag['history']) && !$this->hasHistoryAwareFilters($criteria)) {
+		if (!empty($context_tag['history']) && !$this->hasTagAwareFilters($criteria)) {
 			$conditions[] = $this->buildStandaloneHistoryTagFilter($context_tag['history'], $joins, $params);
 		}
 		if (!empty($context_tag['variable']) && !$this->hasTagAwareFilters($criteria)) {
@@ -996,8 +1001,32 @@ class Subscribers extends Base
 	}
 
 	/**
+	 * Resolves a scenario_variable_* filter's var_name into a full scenario_variables
+	 * JSON path ('$.tag.var_name'). Supports an embedded 'tag:var_name' prefix on the
+	 * var_name itself (same convention as ActionHandler::setVariables and the
+	 * gamification module's variable field), falling back to the filter's own
+	 * top-level 'tag' context, then 'default' when neither is present.
+	 *
+	 * @param string $var_name    Raw variable name, optionally 'tag:var_name'
+	 * @param array  $context_tag Tag context built in buildWhereConditions()
+	 * @return string JSON path, e.g. '$.default.score' or '$.quiz1.score'
+	 */
+	private function resolveScenarioVariablePath($var_name, $context_tag)
+	{
+		if (strpos($var_name, ':') !== false) {
+			[$tag, $name] = explode(':', $var_name, 2);
+			$tag = trim($tag);
+			$name = trim($name);
+		} else {
+			$tag = $context_tag['variable'] ?: 'default';
+			$name = $var_name;
+		}
+		return '$.' . $tag . '.' . $name;
+	}
+
+	/**
 	 * Build condition for a single field (handles array OR within field)
-	 * 
+	 *
 	 * @param string $field Field name
 	 * @param mixed $value Field value (can be array for implicit OR)
 	 * @param array &$joins Reference to joins array
@@ -1237,25 +1266,23 @@ class Subscribers extends Base
 			// ============================================
 			// SCENARIO VARIABLES (tag-aware)
 			// ============================================
-			
+
 			case 'scenario_variable_exists':
 				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
-				// scenario_variables is always nested as {tag: {var_name: value}} — never
-				// flat at the root — so an omitted tag must default to 'default' (same
-				// convention as History::resolveTag()/VariableManager::get()), not be
-				// dropped from the path entirely.
+				// var_name may itself be 'tag:var_name'; otherwise falls back to the
+				// filter's own top-level 'tag' context, then 'default'.
 				if (is_array($value)) {
 					$path_clauses = [];
 					foreach ($value as $idx => $var_name) {
-						$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $var_name;
+						$path = $this->resolveScenarioVariablePath($var_name, $context_tag);
 						$key = 'var_exists_path_' . $idx . $suffix;
 						$path_clauses[] = 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
 						$params[$key] = $path;
 					}
 					return '(' . implode(' OR ', $path_clauses) . ')';
 				} else {
-					$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $value;
+					$path = $this->resolveScenarioVariablePath($value, $context_tag);
 					$key = 'var_exists_path' . $suffix;
 					$params[$key] = $path;
 					return 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
@@ -1276,8 +1303,8 @@ class Subscribers extends Base
 					if (!is_array($condition)) continue;
 					
 					foreach ($condition as $var_name => $var_value) {
-						// Same default-to-'default'-tag reasoning as scenario_variable_exists above.
-						$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $var_name;
+						// var_name may itself be 'tag:var_name' — same as scenario_variable_exists above.
+						$path = $this->resolveScenarioVariablePath($var_name, $context_tag);
 						$key_path = 'var_' . $field . '_path_' . $cond_idx . $suffix;
 						$key_val = 'var_' . $field . '_val_' . $cond_idx . $suffix;
 						

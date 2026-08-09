@@ -1061,6 +1061,13 @@ echo '
 
 				<!-- Scenario Variables -->
 				<h6 class="text-primary mt-4">💾 Переменные сценария <span class="badge bg-warning text-dark">TAG-AWARE</span></h6>
+				<div class="alert alert-secondary small mb-2">
+					Имя переменной можно указать как <code>var_name</code> (тег берётся из
+					общего поля <code>tag</code>, а если его нет — тег <code>default</code>)
+					или сразу как <code>tag:var_name</code>, чтобы задать тег прямо в имени —
+					удобно, если разные переменные в одном запросе используют разные теги.
+					Явный <code>tag:var_name</code> всегда имеет приоритет над общим <code>tag</code>.
+				</div>
 				<div class="table-responsive">
 					<table class="table table-sm table-bordered">
 						<thead class="table-light">
@@ -1076,19 +1083,19 @@ echo '
 								<td><code>scenario_variable_exists</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Переменная существует</td>
-								<td><code>{"scenario_variable_exists": ["score", "rating"]}</code></td>
+								<td><code>{"scenario_variable_exists": ["quiz1:score", "rating"]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_eq</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Равно значению</td>
-								<td><code>{"scenario_variable_eq": [{"score":100}, {"rating":5}]}</code></td>
+								<td><code>{"scenario_variable_eq": [{"quiz1:score":100}, {"rating":5}]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_gt</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Больше значения</td>
-								<td><code>{"scenario_variable_gt": [{"score":85}, {"rating":4}]}</code></td>
+								<td><code>{"scenario_variable_gt": [{"quiz1:score":85}, {"rating":4}]}</code></td>
 							</tr>
 							<tr>
 								<td><code>scenario_variable_lt</code></td>
@@ -1226,13 +1233,13 @@ echo '
 						<tbody class="small">
 							<tr>
 								<td><code>tag</code></td>
-								<td>Контекстный или standalone тег</td>
+								<td>Контекстный (общий тег для переменных/брони/истории сразу) или standalone тег (ищет тег где угодно, если больше ничего не задано). Для одной конкретной переменной проще указать тег прямо в её имени — см. <code>tag:var_name</code> выше</td>
 								<td><code>{"tag":"screening"}</code></td>
 							</tr>
 							<tr>
 								<td><code>booking_tag</code></td>
 								<td>Контекст тега для бронирований или standalone (ищет только в брони). Переопределяет <code>tag</code> для бронирований</td>
-								<td><code>{"booking_tag":"interview", "tag":"quiz1", "scenario_variable_gt": {"total_score":85}}</code></td>
+								<td><code>{"booking_tag":"interview", "scenario_variable_gt": {"quiz1:total_score":85}}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_tag</code></td>
@@ -1411,8 +1418,22 @@ echo '
 						</h2>
 						<div id="example_two_tags" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"tag":"quiz1","booking_tag":"interview","scenario_variable_gt":{"total_score":85},"booking_date_from":"2024-10-10"}</code></pre>
-								<small class="text-muted">Переменные из тега "quiz1" > 85 И брони с тегом "interview" от 10 октября</small>
+								<pre class="bg-light p-2 rounded"><code>{"booking_tag":"interview","scenario_variable_gt":{"quiz1:total_score":85},"booking_date_from":"2024-10-10"}</code></pre>
+								<small class="text-muted">Переменная с тегом прямо в имени ("quiz1") > 85 И брони с тегом "interview" от 10 октября — проще, чем задавать общий <code>tag</code> и переопределять его через <code>booking_tag</code></small>
+							</div>
+						</div>
+					</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_var_tag_inline">
+								Тег прямо в имени переменной
+							</button>
+						</h2>
+						<div id="example_var_tag_inline" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"scenario_variable_exists": ["quiz1:total_score", "quiz2:total_score"]}</code></pre>
+								<small class="text-muted">Есть результат по quiz1 ИЛИ по quiz2 — у каждой переменной свой тег, без общего поля <code>tag</code></small>
 							</div>
 						</div>
 					</div>
