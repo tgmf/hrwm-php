@@ -110,6 +110,28 @@ if (empty($chat_id)) {
 }
 $context['chat_id'] = $chat_id; // Add chat_id to context for variable manager
 
+// Ensure a subscribers row exists for every interaction, not just /start — mirrors
+// FSM::getFsmSubscriber()'s lazy-create so both tables stay symmetrical. Otherwise
+// users who only ever interact via a group (state advances without ever sending
+// /start to the bot) get an fsm_subscribers row but no subscribers row, and silently
+// drop out of every subscribers-table-based filter/report (subscribers page, bulk
+// messages, gamification leaderboards). createSubscriber() is an idempotent
+// INSERT ... ON DUPLICATE KEY UPDATE, so calling it on every update is safe.
+$from_user = $update['message']['from'] ?? $update['callback_query']['from'] ?? [];
+$objSubscribers->createSubscriber(
+    $id_user,
+    $id_bot_from_webhook,
+    $chat_id,
+    $from_user['first_name'] ?? '',
+    $from_user['last_name'] ?? '',
+    $from_user['username'] ?? ''
+);
+
+// Same guarantee for fsm_subscribers, in the same place — covers callback-based
+// requests too, which previously had no top-level ensure-call at all and relied
+// entirely on processStep()'s internal fetch further down.
+$objFSM->getFsmSubscriber($chat_id, $id_scenario);
+
 // group_id: chat_id of the group/supergroup the message came from, null for private chats
 $source_chat = $update['message']['chat'] ?? ($update['callback_query']['message']['chat'] ?? null);
 $group_id = (!empty($source_chat['type']) && in_array($source_chat['type'], ['group', 'supergroup'], true))
@@ -362,18 +384,9 @@ $target_module_id = null;
 $target_state_key = null;
 
 if ($normalized_user_input_text === '/start') {
-    logEvent("Команда /start: Запускаем создание/обновление подписчика. id_scenario = '{$id_scenario}'");
-
-    $objSubscribers->createSubscriber(
-        $id_user,
-        $id_bot_from_webhook,
-        $chat_id,
-        isset($update['message']['from']['first_name']) ? $update['message']['from']['first_name'] : '',
-        isset($update['message']['from']['last_name']) ? $update['message']['from']['last_name'] : '',
-        isset($update['message']['from']['username']) ? $update['message']['from']['username'] : ''
-    );
-
-    $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+    // Subscriber and FSM rows are now both ensured unconditionally above (for every
+    // update, not just /start) — nothing left to do here but set the target state.
+    logEvent("Команда /start: инициализация FSM-состояния. id_scenario = '{$id_scenario}'");
 
     $target_state_key = 'start';
 } elseif ($is_callback) {

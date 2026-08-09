@@ -1241,17 +1241,21 @@ class Subscribers extends Base
 			case 'scenario_variable_exists':
 				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
 				
+				// scenario_variables is always nested as {tag: {var_name: value}} — never
+				// flat at the root — so an omitted tag must default to 'default' (same
+				// convention as History::resolveTag()/VariableManager::get()), not be
+				// dropped from the path entirely.
 				if (is_array($value)) {
 					$path_clauses = [];
 					foreach ($value as $idx => $var_name) {
-						$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $var_name) : ('$.' . $var_name);
+						$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $var_name;
 						$key = 'var_exists_path_' . $idx . $suffix;
 						$path_clauses[] = 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
 						$params[$key] = $path;
 					}
 					return '(' . implode(' OR ', $path_clauses) . ')';
 				} else {
-					$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $value) : ('$.' . $value);
+					$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $value;
 					$key = 'var_exists_path' . $suffix;
 					$params[$key] = $path;
 					return 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
@@ -1272,7 +1276,8 @@ class Subscribers extends Base
 					if (!is_array($condition)) continue;
 					
 					foreach ($condition as $var_name => $var_value) {
-						$path = !empty($context_tag['variable']) ? ('$.' . $context_tag["variable"] . '.' . $var_name) : ('$.' . $var_name);
+						// Same default-to-'default'-tag reasoning as scenario_variable_exists above.
+						$path = '$.' . ($context_tag['variable'] ?: 'default') . '.' . $var_name;
 						$key_path = 'var_' . $field . '_path_' . $cond_idx . $suffix;
 						$key_val = 'var_' . $field . '_val_' . $cond_idx . $suffix;
 						
