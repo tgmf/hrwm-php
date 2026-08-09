@@ -1443,7 +1443,28 @@ echo '
 							</div>
 						</div>
 					</div>
-				</div>
+
+					<div class="accordion-item">
+						<h2 class="accordion-header">
+							<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#example_never_booked">
+								Никогда не бронировали (в отличие от "отменили бронь")
+							</button>
+						</h2>
+						<div id="example_never_booked" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
+							<div class="accordion-body">
+								<pre class="bg-light p-2 rounded"><code>{"!scenario_variable_exists": "booking_status"}</code></pre>
+								<small class="text-muted">
+									Переменная <code>booking_status</code> вообще ни разу не была установлена.
+									Это НЕ то же самое, что <code>{"scenario_variable_eq": {"booking_status": "none"}}</code> —
+									тот вариант находит только тех, кто отменил бронь (переменная явно выставлена в "none"),
+									и не увидит тех, кто никогда не доходил до шага бронирования.
+									Чтобы получить "нет активной брони" в широком смысле (отменили ИЛИ никогда не бронировали),
+									используйте <code>has_active_booking</code> — он уже учитывает оба случая.
+								</small>
+							</div>
+						</div>
+					</div>
+</div>
 				
 				<!-- Logic Explanation -->
 				<div class="alert alert-primary mt-4">
