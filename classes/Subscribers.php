@@ -836,11 +836,28 @@ class Subscribers extends Base
 			if (in_array($field, ['tag', 'booking_tag', 'history_tag']) || $value === '' || $value === null) {
 				continue;
 			}
-			
+
+			// "!field_name" negates that field's condition — e.g.
+			// {"!scenario_variable_exists": "booking_status"} for "variable was never set".
+			$negate = false;
+			if (is_string($field) && strpos($field, '!') === 0) {
+				$negate = true;
+				$field = substr($field, 1);
+			}
+
 			// Build individual field condition
 			$field_condition = $this->buildFieldCondition($field, $value, $joins, $params, $context_tag);
 			if (!empty($field_condition)) {
-				$conditions[] = $field_condition;
+				// NOT COALESCE(..., 0) instead of a bare NOT(...): most field conditions
+				// touch a LEFT JOINed table (f/b/h), so a subscriber with no matching row
+				// at all evaluates the inner condition to SQL NULL. Plain NOT(NULL) is
+				// NULL too — three-valued logic would silently drop that row from the
+				// WHERE — but "no matching row" is exactly what a negation should include.
+				// Coalescing to 0 (false) before negating makes "unknown" count as "didn't
+				// match", so negating it correctly includes the row.
+				$conditions[] = $negate
+					? ('NOT COALESCE((' . $field_condition . '), 0)')
+					: $field_condition;
 			}
 		}
 		
@@ -882,10 +899,20 @@ class Subscribers extends Base
 			'scenario_variable_contains', 'scenario_variable_exists'
 		];
 		foreach ($variable_fields as $field) {
-			if (isset($criteria[$field])) return true;
+			if ($this->criteriaHasField($criteria, $field)) return true;
 		}
 
 		return false;
+	}
+
+	/**
+	 * Checks criteria for a field by name, or its negated "!field_name" form —
+	 * a negated field is just as tag-aware/booking-aware/history-aware as the
+	 * plain one, so the has*AwareFilters() gates below must recognize both.
+	 */
+	private function criteriaHasField(array $criteria, string $field): bool
+	{
+		return isset($criteria[$field]) || isset($criteria['!' . $field]);
 	}
 
 	/**
@@ -895,7 +922,7 @@ class Subscribers extends Base
 	{
 		$fields = ['has_active_booking', 'booking_date_from', 'booking_date', 'booking_date_to', 'booking_status', 'booking_id_slot'];
 		foreach ($fields as $field) {
-			if (isset($criteria[$field])) return true;
+			if ($this->criteriaHasField($criteria, $field)) return true;
 		}
 		return false;
 	}
@@ -907,7 +934,7 @@ class Subscribers extends Base
 	{
 		$fields = ['history_answer_contains', 'history_score_min', 'history_score_max', 'history_date_from', 'history_date_to', 'history_try_count_min'];
 		foreach ($fields as $field) {
-			if (isset($criteria[$field])) return true;
+			if ($this->criteriaHasField($criteria, $field)) return true;
 		}
 		return false;
 	}
