@@ -1793,7 +1793,7 @@ class View extends Base
 				$all_settings = [];
 			}
 
-			$known_system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+			$known_system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
 
 			// Extract system settings from JSON
 			$value_administrators = htmlspecialchars($all_settings['administrators'] ?? '');
@@ -2052,10 +2052,16 @@ class View extends Base
 			$custom_vars_html .= '<div id="custom-vars-list-' . $id_scenario . '">';
 
 			// Add existing custom variables using viewInput()
+			$var_meta = $all_settings['_var_meta'] ?? [];
+			$var_index = 0;
 			foreach ($all_settings as $key => $value) {
 				if (!in_array($key, $known_system_keys)) {
-					$custom_vars_html .= '<div class="mb-2 custom-var-row input-group input-group-sm">';
-					
+					$comment = $var_meta[$key]['comment'] ?? '';
+					$hide_from_list = !empty($var_meta[$key]['hide_from_list']);
+
+					$custom_vars_html .= '<div class="mb-2 custom-var-row border rounded p-2">';
+					$custom_vars_html .= '<div class="input-group input-group-sm mb-1">';
+
 					// Key input
 					$custom_vars_html .= $this->viewInput(
 						'custom_var_key_' . $id_scenario . '_' . $key,
@@ -2074,10 +2080,10 @@ class View extends Base
 						'',
 						'return',
 						'settings_scenario' . $id_scenario,
-						'custom_var_keys[]',
+						'custom_var_keys[' . $var_index . ']',
 						100
 					);
-					
+
 				// Value textarea
 				$custom_vars_html .= $this->viewTextarea(
 					'custom_var_value_' . $id_scenario . '_' . $key, // ID элемента
@@ -2086,7 +2092,7 @@ class View extends Base
 					0, 	  		// offset
 					2, 			// rows
 					'settings_scenario' . $id_scenario, 	// form
-					'custom_var_values[]', // name
+					'custom_var_values[' . $var_index . ']', // name
 					false,	 		// required
 					'',  				// label
 					'', 			// small
@@ -2098,11 +2104,22 @@ class View extends Base
 					'return',
 					$value
 					);
-					
+
 					// Delete button
 					$custom_vars_html .= '<button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>';
-					
-					$custom_vars_html .= '</div>'; // Close row
+
+					$custom_vars_html .= '</div>'; // Close input-group
+
+					// Comment + hide-from-list checkbox
+					$custom_vars_html .= '<div class="input-group input-group-sm">';
+					$custom_vars_html .= '<span class="input-group-text">Комментарий</span>';
+					$custom_vars_html .= '<input type="text" class="form-control form-control-sm" name="custom_var_comments[' . $var_index . ']" form="settings_scenario' . $id_scenario . '" value="' . htmlspecialchars($comment) . '" placeholder="Пояснение (необязательно)" maxlength="255">';
+					$custom_vars_html .= '<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" name="custom_var_hide_from_list[' . $var_index . ']" form="settings_scenario' . $id_scenario . '" value="1" title="Скрыть из /list_settings"' . ($hide_from_list ? ' checked' : '') . '></span>';
+					$custom_vars_html .= '<span class="input-group-text">Скрыть из /list_settings</span>';
+					$custom_vars_html .= '</div>'; // Close comment row
+
+					$custom_vars_html .= '</div>'; // Close custom-var-row
+					$var_index++;
 				}
 			}
 
@@ -2117,16 +2134,26 @@ class View extends Base
 				const sid = ' . $id_scenario . ';
 				const list = document.getElementById("custom-vars-list-" + sid);
 				const addBtn = document.querySelector(\'.add-var-btn[data-scenario="\' + sid + \'"]\');
-				
+				let nextIndex = list ? list.querySelectorAll(".custom-var-row").length : 0;
+
 				if (addBtn) {
 					addBtn.addEventListener("click", function(e) {
 						e.preventDefault();
+						const idx = nextIndex++;
 						const row = document.createElement("div");
-						row.className = "mb-2 custom-var-row input-group input-group-sm";
+						row.className = "mb-2 custom-var-row border rounded p-2";
 						row.innerHTML = `
-								<input class="form-control form-control-sm" type="text" name="custom_var_keys[]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
-								<textarea class="form-control form-control-sm" name="custom_var_values[]" placeholder="value" rows="2" form="settings_scenario' . $id_scenario . '"></textarea>
-								<button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>
+								<div class="input-group input-group-sm mb-1">
+									<input class="form-control form-control-sm" type="text" name="custom_var_keys[${idx}]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
+									<textarea class="form-control form-control-sm" name="custom_var_values[${idx}]" placeholder="value" rows="2" form="settings_scenario' . $id_scenario . '"></textarea>
+									<button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-trash"></i></button>
+								</div>
+								<div class="input-group input-group-sm">
+									<span class="input-group-text">Комментарий</span>
+									<input type="text" class="form-control form-control-sm" name="custom_var_comments[${idx}]" placeholder="Пояснение (необязательно)" maxlength="255" form="settings_scenario' . $id_scenario . '">
+									<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" name="custom_var_hide_from_list[${idx}]" value="1" title="Скрыть из /list_settings" form="settings_scenario' . $id_scenario . '"></span>
+									<span class="input-group-text">Скрыть из /list_settings</span>
+								</div>
 						`;
 						list.appendChild(row);
 					});

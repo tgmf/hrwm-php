@@ -197,9 +197,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (isset($_POST['custom_var_keys']) && is_array($_POST['custom_var_keys'])) {
             $custom_scenario_keys = $_POST['custom_var_keys'];
             $custom_scenario_values = $_POST['custom_var_values'] ?? [];
+            $custom_scenario_comments = $_POST['custom_var_comments'] ?? [];
+            $custom_scenario_hide_from_list = $_POST['custom_var_hide_from_list'] ?? [];
         } else {
             $custom_scenario_keys = [];
             $custom_scenario_values = [];
+            $custom_scenario_comments = [];
+            $custom_scenario_hide_from_list = [];
         }
 
         // Подключаем обработчик отключения бота

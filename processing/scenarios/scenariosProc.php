@@ -74,15 +74,21 @@ if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
     $settings['save_all_steps_to_history'] = $save_all_steps_to_history;
 
 	// Custom variable settings (dynamic fields)
+	$var_meta = [];
 	foreach ($custom_scenario_keys as $index => $key) {
 		$key = trim($key);
 		if (!empty($key) && isset($custom_scenario_values[$index])) {
 			$settings[$key] = $custom_scenario_values[$index];
+			$var_meta[$key] = [
+				'comment' => isset($custom_scenario_comments[$index]) ? trim($custom_scenario_comments[$index]) : '',
+				'hide_from_list' => isset($custom_scenario_hide_from_list[$index]),
+			];
 		}
 	}
-    
+	$settings['_var_meta'] = $var_meta;
+
     // Save all settings to JSON
-    $objScenarios->setSettings($id_scenario, $settings);		
+    $objScenarios->setSettings($id_scenario, $settings);
 }
 
 // ОТРЕДАКТИРОВАТЬ ИМЯ И КОММЕНТ СЦЕНАРИЯ 

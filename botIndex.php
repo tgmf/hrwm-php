@@ -273,7 +273,7 @@ if ($is_command_input) {
             $new_value = isset($set_parts[1]) ? trim($set_parts[1]) : '';
 
             // Reserved keys carry special meaning (e.g. 'administrators' gates this very command) — block edits via chat
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
 
             if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $variable_name)) {
                 $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null);
@@ -300,21 +300,29 @@ if ($is_command_input) {
         if ($command === '/list_settings') {
             logEvent('Admin command /list_settings', ['admin' => $chat_id]);
 
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
             $custom_settings = array_diff_key($scenario_settings, array_flip($reserved_setting_keys));
+            $var_meta = $scenario_settings['_var_meta'] ?? [];
 
-            if (empty($custom_settings)) {
+            $lines = ["⚙️ Настройки сценария:\n"];
+            foreach ($custom_settings as $key => $value) {
+                if (!empty($var_meta[$key]['hide_from_list'])) {
+                    continue;
+                }
+                $line = '<code>' . htmlspecialchars($key) . '</code> = ' . htmlspecialchars((string)$value);
+                if (!empty($var_meta[$key]['comment'])) {
+                    $line .= ' — ' . htmlspecialchars($var_meta[$key]['comment']);
+                }
+                $lines[] = $line;
+            }
+
+            if (count($lines) === 1) {
                 $objTGbot->sendMessage($token, $message_chat_id, 'ℹ️ Пользовательских настроек сценария нет.', null);
                 exit();
             }
 
-            $lines = ["⚙️ Настройки сценария:\n"];
-            foreach ($custom_settings as $key => $value) {
-                $lines[] = '<code>' . htmlspecialchars($key) . '</code> = ' . htmlspecialchars((string)$value);
-            }
-
             $objTGbot->sendMessage($token, $message_chat_id, implode("\n", $lines), null, ['parse_mode' => 'HTML']);
-            logEvent('Admin listed scenario settings', ['admin' => $chat_id, 'count' => count($custom_settings)]);
+            logEvent('Admin listed scenario settings', ['admin' => $chat_id, 'count' => count($lines) - 1]);
             exit();
         }
     }

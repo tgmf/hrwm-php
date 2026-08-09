@@ -94,7 +94,7 @@ $scenario_settings = $objScenarios->getSettings($id_scenario_to_edit);
 
 if (!empty($scenario_settings) && is_array($scenario_settings)) {
     // Системные ключи, которые не должны быть переменными
-    $system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history'];
+    $system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
     
     foreach ($scenario_settings as $key => $value) {
         // Пропускаем системные ключи
