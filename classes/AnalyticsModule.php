@@ -206,6 +206,8 @@ class AnalyticsModule extends Base
     /**
      * Returns all analytics blocks for a bot with resolved template text.
      * Reads from analytics_blocks_index joined with analytics_templates.
+     * When a block has no curated template assigned (id_template empty), falls back
+     * to the inline template text stored in the FSM state's params_json.
      * Blocks without a template_text are silently skipped.
      *
      * @param  int   $id_bot
@@ -214,9 +216,15 @@ class AnalyticsModule extends Base
     public function getAnalyticsBlocksForBot(int $id_bot): array
     {
         $sql = 'SELECT idx.state_key, idx.id_scenario, idx.id_template, idx.destinations,
-                    tpl.template_text, tpl.custom_metrics
+                    COALESCE(
+                        tpl.template_text,
+                        NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.template_text\')), \'null\'), \'\')
+                    ) AS template_text,
+                    tpl.custom_metrics
                 FROM ' . $this->tableAnalyticsBlocksIndex . ' idx
                 LEFT JOIN ' . $this->tableAnalyticsTemplates . ' tpl ON tpl.id = idx.id_template
+                LEFT JOIN ' . $this->tableFsmStates . ' fs
+                    ON fs.id_scenario = idx.id_scenario AND fs.state_key = idx.state_key AND fs.module_key = \'analytics\'
                 WHERE idx.id_bot = :id_bot';
 
         $blocks = $this->objDatabase->Query($sql, [':id_bot' => $id_bot], true, true);
