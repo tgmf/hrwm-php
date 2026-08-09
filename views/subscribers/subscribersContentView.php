@@ -934,7 +934,7 @@ echo '
 						<li>В <code>$or</code> группах каждая группа строит свой контекст независимо</li>
 					</ul>
 					<p class="mb-0 small">
-						Для переменных сценария (<code>scenario_variable_*</code>) имя можно указать
+						Для переменных сценария (<code>var_*</code>) имя можно указать
 						как <code>var_name</code> (тег берётся из общего поля <code>tag</code>, а если
 						его нет — тег <code>default</code>) или сразу как <code>tag:var_name</code>,
 						чтобы задать тег прямо в имени — удобно, если разные переменные в одном
@@ -1081,34 +1081,34 @@ echo '
 						</thead>
 						<tbody class="small">
 							<tr>
-								<td><code>scenario_variable_exists</code></td>
+								<td><code>var_exists</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Переменная существует</td>
-								<td><code>{"scenario_variable_exists": ["quiz1:score", "rating"]}</code></td>
+								<td><code>{"var_exists": ["quiz1:score", "rating"]}</code></td>
 							</tr>
 							<tr>
-								<td><code>scenario_variable_eq</code></td>
+								<td><code>var_equal</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Равно значению</td>
-								<td><code>{"scenario_variable_eq": [{"quiz1:score":100}, {"rating":5}]}</code></td>
+								<td><code>{"var_equal": [{"quiz1:score":100}, {"rating":5}]}</code></td>
 							</tr>
 							<tr>
-								<td><code>scenario_variable_gt</code></td>
+								<td><code>var_greater</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Больше значения</td>
-								<td><code>{"scenario_variable_gt": [{"quiz1:score":85}, {"rating":4}]}</code></td>
+								<td><code>{"var_greater": [{"quiz1:score":85}, {"rating":4}]}</code></td>
 							</tr>
 							<tr>
-								<td><code>scenario_variable_lt</code></td>
+								<td><code>var_less</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Меньше значения</td>
-								<td><code>{"scenario_variable_lt": [{"attempts":3}, {"tries":5}]}</code></td>
+								<td><code>{"var_less": [{"attempts":3}, {"tries":5}]}</code></td>
 							</tr>
 							<tr>
-								<td><code>scenario_variable_contains</code></td>
+								<td><code>var_contains</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Содержит подстроку</td>
-								<td><code>{"scenario_variable_contains": [{"feedback":"excellent"}, {"comment":"good"}]}</code></td>
+								<td><code>{"var_contains": [{"feedback":"excellent"}, {"comment":"good"}]}</code></td>
 							</tr>
 						</tbody>
 					</table>
@@ -1240,7 +1240,7 @@ echo '
 							<tr>
 								<td><code>booking_tag</code></td>
 								<td>Контекст тега для бронирований или standalone (ищет только в брони). Переопределяет <code>tag</code> для бронирований</td>
-								<td><code>{"booking_tag":"interview", "scenario_variable_gt": {"quiz1:total_score":85}}</code></td>
+								<td><code>{"booking_tag":"interview", "var_greater": {"quiz1:total_score":85}}</code></td>
 							</tr>
 							<tr>
 								<td><code>history_tag</code></td>
@@ -1255,7 +1255,7 @@ echo '
 							<tr>
 								<td><code>!поле</code></td>
 								<td>Отрицание условия поля (префикс <code>!</code> перед именем поля). Корректно учитывает отсутствие данных: если у подписчика вообще нет соответствующей записи (брони/истории/переменной), это тоже считается "условие не выполнено"</td>
-								<td><code>{"!scenario_variable_exists": "booking_status"}</code></td>
+								<td><code>{"!var_exists": "booking_status"}</code></td>
 							</tr>
 						</tbody>
 					</table>
@@ -1292,7 +1292,7 @@ echo '
 									"$or": [
 										{
 										"tag": "screening",
-										"scenario_variable_gt": {"score": 85}
+										"var_greater": {"score": 85}
 										},
 										{
 										"has_active_booking": "1"
@@ -1317,7 +1317,7 @@ echo '
 									"$or": [
 										{
 										"tag": "screening",
-										"scenario_variable_gt": [{"score": 85}, {"rating": 90}]
+										"var_greater": [{"score": 85}, {"rating": 90}]
 										},
 										{
 										"$or": [
@@ -1354,7 +1354,7 @@ echo '
 						</h2>
 						<div id="example2" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"tag":"screening","scenario_variable_gt":{"total_score":85},"has_active_booking":"0"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"tag":"screening","var_greater":{"total_score":85},"has_active_booking":"0"}</code></pre>
 								<small class="text-muted">Тег "screening" как контекст → переменные с этим тегом > 85, без активной брони</small>
 							</div>
 						</div>
@@ -1424,7 +1424,7 @@ echo '
 						</h2>
 						<div id="example_two_tags" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"booking_tag":"interview","scenario_variable_gt":{"quiz1:total_score":85},"booking_date_from":"2024-10-10"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"booking_tag":"interview","var_greater":{"quiz1:total_score":85},"booking_date_from":"2024-10-10"}</code></pre>
 								<small class="text-muted">Переменная с тегом прямо в имени ("quiz1") > 85 И брони с тегом "interview" от 10 октября — проще, чем задавать общий <code>tag</code> и переопределять его через <code>booking_tag</code></small>
 							</div>
 						</div>
@@ -1438,7 +1438,7 @@ echo '
 						</h2>
 						<div id="example_var_tag_inline" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"scenario_variable_exists": ["quiz1:total_score", "quiz2:total_score"]}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"var_exists": ["quiz1:total_score", "quiz2:total_score"]}</code></pre>
 								<small class="text-muted">Есть результат по quiz1 ИЛИ по quiz2 — у каждой переменной свой тег, без общего поля <code>tag</code></small>
 							</div>
 						</div>
@@ -1452,10 +1452,10 @@ echo '
 						</h2>
 						<div id="example_never_booked" class="accordion-collapse collapse" data-bs-parent="#examplesAccordion">
 							<div class="accordion-body">
-								<pre class="bg-light p-2 rounded"><code>{"!scenario_variable_exists": "booking_status"}</code></pre>
+								<pre class="bg-light p-2 rounded"><code>{"!var_exists": "booking_status"}</code></pre>
 								<small class="text-muted">
 									Переменная <code>booking_status</code> вообще ни разу не была установлена.
-									Это НЕ то же самое, что <code>{"scenario_variable_eq": {"booking_status": "none"}}</code> —
+									Это НЕ то же самое, что <code>{"var_equal": {"booking_status": "none"}}</code> —
 									тот вариант находит только тех, кто отменил бронь (переменная явно выставлена в "none"),
 									и не увидит тех, кто никогда не доходил до шага бронирования.
 									Чтобы получить "нет активной брони" в широком смысле (отменили ИЛИ никогда не бронировали),

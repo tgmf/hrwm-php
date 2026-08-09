@@ -838,7 +838,7 @@ class Subscribers extends Base
 			}
 
 			// "!field_name" negates that field's condition — e.g.
-			// {"!scenario_variable_exists": "booking_status"} for "variable was never set".
+			// {"!var_exists": "booking_status"} for "variable was never set".
 			$negate = false;
 			if (is_string($field) && strpos($field, '!') === 0) {
 				$negate = true;
@@ -864,7 +864,7 @@ class Subscribers extends Base
 		// Handle standalone tag (no tag-aware filters present anywhere in this criteria).
 		// Gated on hasTagAwareFilters() (booking OR history OR variable) for all three —
 		// not each one's own narrow field list — otherwise a tag paired with e.g. only
-		// scenario_variable_exists would still fire the booking/history standalone
+		// var_exists would still fire the booking/history standalone
 		// searches too, silently ANDing in "...and also has a matching booking/history
 		// row under this tag", which has nothing to do with the filter actually given.
 		if (!empty($context_tag['booking']) && !$this->hasTagAwareFilters($criteria)) {
@@ -895,8 +895,7 @@ class Subscribers extends Base
 		if ($this->hasBookingAwareFilters($criteria) || $this->hasHistoryAwareFilters($criteria)) return true;
 
 		$variable_fields = [
-			'scenario_variable_eq', 'scenario_variable_gt', 'scenario_variable_lt',
-			'scenario_variable_contains', 'scenario_variable_exists'
+			'var_equal', 'var_greater', 'var_less', 'var_contains', 'var_exists'
 		];
 		foreach ($variable_fields as $field) {
 			if ($this->criteriaHasField($criteria, $field)) return true;
@@ -1028,7 +1027,7 @@ class Subscribers extends Base
 	}
 
 	/**
-	 * Resolves a scenario_variable_* filter's var_name into a full scenario_variables
+	 * Resolves a var_* filter's var_name into a full scenario_variables
 	 * JSON path ('$.tag.var_name'). Supports an embedded 'tag:var_name' prefix on the
 	 * var_name itself (same convention as ActionHandler::setVariables and the
 	 * gamification module's variable field), falling back to the filter's own
@@ -1294,9 +1293,9 @@ class Subscribers extends Base
 			// SCENARIO VARIABLES (tag-aware)
 			// ============================================
 
-			case 'scenario_variable_exists':
+			case 'var_exists':
 				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
-				
+
 				// var_name may itself be 'tag:var_name'; otherwise falls back to the
 				// filter's own top-level 'tag' context, then 'default'.
 				if (is_array($value)) {
@@ -1315,28 +1314,28 @@ class Subscribers extends Base
 					return 'JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :' . $key . ')';
 				}
 				
-			case 'scenario_variable_eq':
-			case 'scenario_variable_gt':
-			case 'scenario_variable_lt':
-			case 'scenario_variable_contains':
+			case 'var_equal':
+			case 'var_greater':
+			case 'var_less':
+			case 'var_contains':
 				$this->ensureJoin($joins, 'f', 'LEFT JOIN ' . $this->tableFsmSubscribers . ' f ON s.chat_id = f.chat_id AND f.id_scenario = sc.id_scenario');
-				
+
 				// Expect object like {"var_name": value} or [{"var1": val1}, {"var2": val2}]
 				$conditions_list = is_array($value) && !isset($value[0]) ? [$value] : $value;
 				if (!is_array($conditions_list)) return '';
-				
+
 				$var_clauses = [];
 				foreach ($conditions_list as $cond_idx => $condition) {
 					if (!is_array($condition)) continue;
-					
+
 					foreach ($condition as $var_name => $var_value) {
-						// var_name may itself be 'tag:var_name' — same as scenario_variable_exists above.
+						// var_name may itself be 'tag:var_name' — same as var_exists above.
 						$path = $this->resolveScenarioVariablePath($var_name, $context_tag);
 						$key_path = 'var_' . $field . '_path_' . $cond_idx . $suffix;
 						$key_val = 'var_' . $field . '_val_' . $cond_idx . $suffix;
-						
+
 						switch ($field) {
-							case 'scenario_variable_eq':
+							case 'var_equal':
 								if (is_numeric($var_value)) {
 									$var_clauses[] = 'JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') = :' . $key_val;
 									$params[$key_val] = $var_value;
@@ -1345,15 +1344,15 @@ class Subscribers extends Base
 									$params[$key_val] = $var_value;
 								}
 								break;
-							case 'scenario_variable_gt':
+							case 'var_greater':
 								$var_clauses[] = 'CAST(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') AS DECIMAL(10,2)) > :' . $key_val;
 								$params[$key_val] = (float)$var_value;
 								break;
-							case 'scenario_variable_lt':
+							case 'var_less':
 								$var_clauses[] = 'CAST(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ') AS DECIMAL(10,2)) < :' . $key_val;
 								$params[$key_val] = (float)$var_value;
 								break;
-							case 'scenario_variable_contains':
+							case 'var_contains':
 								$var_clauses[] = 'JSON_UNQUOTE(JSON_EXTRACT(f.scenario_variables, :' . $key_path . ')) LIKE :' . $key_val;
 								$params[$key_val] = '%' . $var_value . '%';
 								break;
