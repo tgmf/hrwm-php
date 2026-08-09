@@ -1359,17 +1359,18 @@ class ActionHandler
             $chunk_end_pos = $this->adjustChunkEndForHtmlTags($remaining_message, $chunk_end_pos);
             
             // Извлекаем часть сообщения
-            $chunk = substr($remaining_message, 0, $chunk_end_pos);
-            
+            $raw_chunk = substr($remaining_message, 0, $chunk_end_pos);
+
             // Закрываем незакрытые HTML теги в конце чанка
-            $chunk = $this->closeOpenHtmlTags(trim($chunk));
+            $chunk = $this->closeOpenHtmlTags(trim($raw_chunk));
             $chunks[] = $chunk;
-            
+
             // Обновляем оставшуюся часть сообщения
             $remaining_message = substr($remaining_message, $chunk_end_pos);
-            
+
             // Добавляем открывающие теги в начало следующего чанка, если нужно
-            $remaining_message = $this->addOpeningTagsToStart($chunk, $remaining_message);
+            // (используем raw_chunk, т.к. $chunk уже содержит принудительно закрытые теги)
+            $remaining_message = $this->addOpeningTagsToStart($raw_chunk, $remaining_message);
         }
         
         // Добавляем последнюю часть, если она есть
