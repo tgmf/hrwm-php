@@ -927,12 +927,20 @@ echo '
 				<div class="alert alert-info">
 					<h6 class="alert-heading">🎯 Теги и контекст</h6>
 					<p class="mb-2"><strong>Три тег-ключа:</strong></p>
-					<ul class="mb-0 small">
+					<ul class="mb-2 small">
 						<li><code>tag</code> — глобальный контекст для всех таблиц. Standalone → ищет везде</li>
 						<li><code>booking_tag</code> — переопределяет <code>tag</code> для бронирований. Standalone → ищет только в брони</li>
 						<li><code>history_tag</code> — переопределяет <code>tag</code> для истории. Standalone → ищет только в истории</li>
 						<li>В <code>$or</code> группах каждая группа строит свой контекст независимо</li>
 					</ul>
+					<p class="mb-0 small">
+						Для переменных сценария (<code>scenario_variable_*</code>) имя можно указать
+						как <code>var_name</code> (тег берётся из общего поля <code>tag</code>, а если
+						его нет — тег <code>default</code>) или сразу как <code>tag:var_name</code>,
+						чтобы задать тег прямо в имени — удобно, если разные переменные в одном
+						запросе используют разные теги. Явный <code>tag:var_name</code> всегда
+						имеет приоритет над общим <code>tag</code>.
+					</p>
 				</div>
 
 				<!-- Subscribers Table -->
@@ -1061,13 +1069,6 @@ echo '
 
 				<!-- Scenario Variables -->
 				<h6 class="text-primary mt-4">💾 Переменные сценария <span class="badge bg-warning text-dark">TAG-AWARE</span></h6>
-				<div class="alert alert-secondary small mb-2">
-					Имя переменной можно указать как <code>var_name</code> (тег берётся из
-					общего поля <code>tag</code>, а если его нет — тег <code>default</code>)
-					или сразу как <code>tag:var_name</code>, чтобы задать тег прямо в имени —
-					удобно, если разные переменные в одном запросе используют разные теги.
-					Явный <code>tag:var_name</code> всегда имеет приоритет над общим <code>tag</code>.
-				</div>
 				<div class="table-responsive">
 					<table class="table table-sm table-bordered">
 						<thead class="table-light">

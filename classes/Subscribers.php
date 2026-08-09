@@ -971,7 +971,7 @@ class Subscribers extends Base
 		$this->ensureJoin($joins, 'b',
 			'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
 			' LEFT JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-			' LEFT JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+			' LEFT JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
 		);
 		$suffix = '_' . $this->paramCounter++;
 		$key = 'standalone_booking_tag' . $suffix;
@@ -1353,14 +1353,14 @@ class Subscribers extends Base
 					return 's.chat_id IN (
 						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
 						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
-						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id_schedule = bsl2.id_schedule
+						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id = bsl2.id_schedule
 						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
 					)';
 				} elseif ($value === "0") {
 					return 's.chat_id NOT IN (
 						SELECT DISTINCT b2.chat_id FROM ' . $this->tableScheduleBookings . ' b2
 						JOIN ' . $this->tableScheduleSlots . ' bsl2 ON bsl2.id = b2.id_slot
-						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id_schedule = bsl2.id_schedule
+						JOIN ' . $this->tableSchedules . ' bsch2 ON bsch2.id = bsl2.id_schedule
 						WHERE bsch2.id_scenario = sc.id_scenario AND ' . $booking_condition . '
 					)';
 				}
@@ -1370,7 +1370,7 @@ class Subscribers extends Base
 				$this->ensureJoin($joins, 'b',
 					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
 					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
 				);
 				
 				$status_clauses = [];
@@ -1399,7 +1399,7 @@ class Subscribers extends Base
 				$this->ensureJoin($joins, 'b',
 					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
 					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
 				);
 				
 				$key = 'booking_slot' . $suffix;
@@ -1419,7 +1419,7 @@ class Subscribers extends Base
 				$this->ensureJoin($joins, 'b',
 					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
 					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
 				);
 				
 				if ($field == 'booking_date_from') {
@@ -1444,7 +1444,7 @@ class Subscribers extends Base
 				$this->ensureJoin($joins, 'b',
 					'LEFT JOIN ' . $this->tableScheduleBookings . ' b ON b.chat_id = s.chat_id' .
 					' JOIN ' . $this->tableScheduleSlots . ' bsl ON bsl.id = b.id_slot' .
-					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id_schedule = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
+					' JOIN ' . $this->tableSchedules . ' bsch ON bsch.id = bsl.id_schedule AND bsch.id_scenario = sc.id_scenario'
 				);
 				if (is_array($value)) {
 					$date_clauses = [];
