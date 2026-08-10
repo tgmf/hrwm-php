@@ -2113,7 +2113,7 @@ class View extends Base
 					// Comment + hide-from-list checkbox
 					$custom_vars_html .= '<div class="input-group input-group-sm">';
 					$custom_vars_html .= '<span class="input-group-text">Комментарий</span>';
-					$custom_vars_html .= '<input type="text" class="form-control form-control-sm" name="custom_var_comments[' . $var_index . ']" form="settings_scenario' . $id_scenario . '" value="' . htmlspecialchars($comment) . '" placeholder="Пояснение (необязательно)" maxlength="255">';
+					$custom_vars_html .= '<textarea class="form-control form-control-sm" name="custom_var_comments[' . $var_index . ']" form="settings_scenario' . $id_scenario . '" placeholder="Пояснение (необязательно)" maxlength="255" rows="1">' . htmlspecialchars($comment) . '</textarea>';
 					$custom_vars_html .= '<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" name="custom_var_hide_from_list[' . $var_index . ']" form="settings_scenario' . $id_scenario . '" value="1" title="Скрыть из /list_settings"' . ($hide_from_list ? ' checked' : '') . '></span>';
 					$custom_vars_html .= '<span class="input-group-text">Скрыть из /list_settings</span>';
 					$custom_vars_html .= '</div>'; // Close comment row
@@ -2150,7 +2150,7 @@ class View extends Base
 								</div>
 								<div class="input-group input-group-sm">
 									<span class="input-group-text">Комментарий</span>
-									<input type="text" class="form-control form-control-sm" name="custom_var_comments[${idx}]" placeholder="Пояснение (необязательно)" maxlength="255" form="settings_scenario' . $id_scenario . '">
+									<textarea class="form-control form-control-sm" name="custom_var_comments[${idx}]" placeholder="Пояснение (необязательно)" maxlength="255" rows="1" form="settings_scenario' . $id_scenario . '"></textarea>
 									<span class="input-group-text"><input class="form-check-input mt-0" type="checkbox" name="custom_var_hide_from_list[${idx}]" value="1" title="Скрыть из /list_settings" form="settings_scenario' . $id_scenario . '"></span>
 									<span class="input-group-text">Скрыть из /list_settings</span>
 								</div>
