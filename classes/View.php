@@ -1740,8 +1740,8 @@ class View extends Base
 						<tr>
 							<th>Связанный бот</th>
 							<th>Название сценария</th> 
-							<th>Статус</th> 
-							<th>Действия</th>
+							<th>Статус</th>
+							<th style="width: 160px; white-space: nowrap;">Действия</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1906,10 +1906,10 @@ class View extends Base
 				</td>';
 
 
-			echo '		
-				<td>';
+			echo '
+				<td style="white-space: nowrap;">';
 
-			// селекст с ботами для фильтрации списка кандидатов 
+			// селекст с ботами для фильтрации списка кандидатов
 			$choiceBotSelect = $this->ViewSelectBots(
 				'formconnect_bot' . $id_scenario,				//
 				'choice_bot', 		//
