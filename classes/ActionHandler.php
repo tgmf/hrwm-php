@@ -1209,16 +1209,17 @@ class ActionHandler
     /**
      * Action: append a log entry to a Google Sheets spreadsheet.
      *
-     * Resolves variables in entry_label and entry_text params, fetches basic
+     * Resolves variables in entry_label and columns params, fetches basic
      * subscriber info, builds a row with standard fields (timestamp, chat_id,
-     * name, username) plus the resolved label and text, and appends it to the
-     * configured sheet.
+     * name, username) plus the resolved label and columns, and appends it to
+     * the configured sheet.
      *
      * Params (from action config, after variable resolution):
      *   - sheets_spreadsheet_id (string): Spreadsheet ID or URL
      *   - sheets_sheet_id (string): Sheet name
      *   - entry_label (string, optional): Short label/tag for the entry
-     *   - entry_text (string): Main text content to log; supports {variables}
+     *   - columns (array of string, optional): Ordered values appended as
+     *     additional columns in the same row; each supports {variables}
      *
      * Google credentials are read from context['google_credentials'] (scenario settings).
      *
@@ -1254,8 +1255,14 @@ class ActionHandler
             'telegram_first_name' => $subscriber_data['first_name'] ?? '',
             'telegram_username'   => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
             'label'               => $processed_params['entry_label'] ?? '',
-            'text'                => $processed_params['entry_text'] ?? '',
         ];
+
+        $columns = is_array($processed_params['columns'] ?? null) ? $processed_params['columns'] : [];
+        if (empty($columns) && !empty($processed_params['entry_text'])) {
+            // Backward compat: pre-columns configs stored their text in entry_text
+            $columns = [$processed_params['entry_text']];
+        }
+        $fields = array_merge($fields, $columns);
 
         try {
             $row = $this->buildSheetRow($fields, $chat_id);
@@ -1950,8 +1957,10 @@ class ActionHandler
     /**
      * Obtain a Google OAuth 2.0 access token via Service Account JWT flow.
      *
-     * Builds and signs a JWT, exchanges it for a short-lived access token
-     * scoped to Google Sheets API.
+     * Returns a cached token (keyed by a hash of the credentials JSON, in
+     * google_token_cache) if one hasn't expired yet. Otherwise builds and
+     * signs a JWT, exchanges it for a short-lived access token scoped to
+     * Google Sheets API, and caches the result.
      *
      * @param string $credentials_json Service account credentials JSON string
      * @return string Access token
@@ -1959,6 +1968,17 @@ class ActionHandler
      */
     private function getGoogleAccessToken($credentials_json)
     {
+        $credentials_hash = hash('sha256', $credentials_json);
+
+        $cached = $this->objData->Query(
+            'SELECT access_token FROM google_token_cache WHERE credentials_hash = ? AND expires_at > NOW()',
+            [$credentials_hash],
+            false
+        );
+        if ($cached && !empty($cached['access_token'])) {
+            return $cached['access_token'];
+        }
+
         $credentials = json_decode($credentials_json, true);
 
         if (!$credentials || !isset($credentials['private_key'], $credentials['client_email'], $credentials['token_uri'])) {
@@ -2005,6 +2025,14 @@ class ActionHandler
         if (empty($response['access_token'])) {
             throw new Exception('No access token in response');
         }
+
+        $ttl_seconds = max(60, ($response['expires_in'] ?? 3600) - 300);
+        $this->objData->Query(
+            'INSERT INTO google_token_cache (credentials_hash, access_token, expires_at)
+             VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
+             ON DUPLICATE KEY UPDATE access_token = VALUES(access_token), expires_at = VALUES(expires_at)',
+            [$credentials_hash, $response['access_token'], $ttl_seconds]
+        );
 
         return $response['access_token'];
     }

@@ -3506,14 +3506,28 @@ function renderActionStack() {
                     <small class="form-text text-muted">Короткий тип/категория записи для фильтрации в таблице</small>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">Текст записи</label>
-                    <textarea class="form-control form-control-sm" data-param-name="entry_text" rows="4">${action.params.entry_text || ''}</textarea>
-                    <small class="form-text text-muted">
-                        Поддерживает все переменные, например: <code>{first_name}</code>, <code>{attempt_count}</code>; 
+                    <label class="form-label form-label-sm">Колонки</label>
+                    <div class="columns-container" data-action-index="${index}">
+                        ${(action.params.columns || []).map((val, colIndex) => `
+                        <div class="mb-2 column-row input-group input-group-sm" data-col-index="${colIndex}">
+                            <input type="text" class="form-control form-control-sm col-value" value="${val}" placeholder="Например: {first_name} или статичный текст">
+                            <button type="button" class="btn btn-outline-danger delete-col-btn"><i class="fa-solid fa-times"></i></button>
+                        </div>
+                        `).join('')}
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm add-col-btn" data-action-index="${index}">
+                        <i class="fa-solid fa-plus me-1"></i>Добавить колонку
+                    </button>
+                    <small class="form-text text-muted d-block mt-1">
+                        Каждое поле — отдельная колонка в этой же строке, по порядку.
+                        Поддерживает все переменные, например: <code>{first_name}</code>, <code>{attempt_count}</code>;
                         и тэги в формате <code>{tag:variable}</code>.
                     </small>
                 </div>
             `;
+
+                // Attach event listeners after render
+                setTimeout(() => initLogToSpreadsheetColumnsListeners(index), 100);
                 break;
 
             case 'setVariables':
@@ -4247,6 +4261,47 @@ function initSetVariablesListeners(actionIndex) {
 
         // Update action params
         action.params.variables = newVars;
+        saveAllBlocks();
+    }
+}
+
+// Функция для добавления event listeners к действию logToSpreadsheet
+function initLogToSpreadsheetColumnsListeners(actionIndex) {
+    const container = document.querySelector(`[data-action-index="${actionIndex}"] .columns-container`);
+    const addBtn = document.querySelector(`[data-action-index="${actionIndex}"] .add-col-btn`);
+
+    if (!container || !addBtn) return;
+
+    // Add new column row
+    addBtn.addEventListener('click', () => {
+        const row = document.createElement('div');
+        row.className = 'mb-2 column-row input-group input-group-sm';
+        row.innerHTML = `
+            <input type="text" class="form-control form-control-sm col-value" placeholder="Например: {first_name} или статичный текст">
+            <button type="button" class="btn btn-outline-danger btn-sm delete-col-btn"><i class="fa-solid fa-times"></i></button>
+        `;
+        container.appendChild(row);
+        updateColumnsParam();
+    });
+
+    // Delete column row
+    container.addEventListener('click', (e) => {
+        if (e.target.closest('.delete-col-btn')) {
+            e.target.closest('.column-row').remove();
+            updateColumnsParam();
+        }
+    });
+
+    // Update on input change
+    container.addEventListener('input', updateColumnsParam);
+
+    // Update action params with current columns
+    function updateColumnsParam() {
+        const block = blocks.find(b => b.id == currentEditingBlockId);
+        if (!block || !block.actions[actionIndex]) return;
+
+        const action = block.actions[actionIndex];
+        action.params.columns = Array.from(container.querySelectorAll('.col-value')).map(input => input.value);
         saveAllBlocks();
     }
 }
