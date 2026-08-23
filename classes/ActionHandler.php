@@ -1251,7 +1251,11 @@ class ActionHandler
             false
         );
 
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
+        $now = new DateTime('now', new DateTimeZone($bot_timezone));
+
         $fields = [
+            'submission_date'     => $now->format('d.m.Y H:i:s'),
             'telegram_first_name' => $subscriber_data['first_name'] ?? '',
             'telegram_username'   => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
             'label'               => $processed_params['entry_label'] ?? '',
