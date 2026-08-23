@@ -1746,7 +1746,6 @@ function addTriggerBlock(x, y) {
         actions: [], // Триггеры тоже могут выполнять действия
         conditions: [{ // Условие по умолчанию
             uuid: 'cond_' + Date.now() + Math.random(),
-            time_operator: '>=',
             time_value: 1,
             time_unit: 'hours',
             target: null
@@ -1966,10 +1965,9 @@ function updateBlockOutputs(blockEl, blockData) {
 
                 } else {
                     // --- Логика для "относительного" правила (старый код) ---
-                    const opText = cond.time_operator === '<=' ? 'не более' : 'не менее';
                     const unitText = cond.time_unit || '...';
                     const val = cond.time_value || 0;
-                    label = `Ждать ${opText} ${val} ${unitText}`;
+                    label = `Отправить через ${val} ${unitText}`;
                 }
 
                 // Общий код для создания порта
@@ -2228,7 +2226,6 @@ function openSidebar(blockId) {
                 currentBlock.conditions.push({
                     uuid: 'cond_' + Date.now() + Math.random(),
                     rule_type: 'relative',
-                    time_operator: '>=',
                     time_value: 0,
                     time_unit: 'hours',
                     target: null
@@ -2864,18 +2861,12 @@ function renderSidebarTrigger() {
         } else {
             // РИСУЕМ "ОТНОСИТЕЛЬНОЕ" ПРАВИЛО
             const timeValue = condition.time_value || 0;
-            const timeOperator = condition.time_operator || '>=';
             const timeUnit = condition.time_unit || 'hours';
             conditionHtml = `
             <div class="input-group input-group-sm">
-                <span class="input-group-text">Ждать</span>
-                <select class="form-select time-operator" style="flex-grow: 0.5;">
-                    <option value=">=" ${timeOperator === '>=' ? 'selected' : ''}>не менее</option>
-                    <option value="<=" ${timeOperator === '<=' ? 'selected' : ''}>не более</option>
-                </select>
+                <span class="input-group-text">Отправить через</span>
                 <input type="number" class="form-control time-value" min="0" value="${timeValue}">
                 <select class="form-select time-unit">
-                    <option value="seconds" ${timeUnit === 'seconds' ? 'selected' : ''}>секунд</option>
                     <option value="minutes" ${timeUnit === 'minutes' ? 'selected' : ''}>минут</option>
                     <option value="hours" ${timeUnit === 'hours' ? 'selected' : ''}>часов</option>
                     <option value="days" ${timeUnit === 'days' ? 'selected' : ''}>дней</option>
@@ -2923,11 +2914,6 @@ function renderSidebarTrigger() {
         } else {
             group.querySelector('.time-value').oninput = function() {
                 condition.time_value = parseInt(this.value, 10) || 0;
-                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-                saveAllBlocks();
-            };
-            group.querySelector('.time-operator').onchange = function() {
-                condition.time_operator = this.value;
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             };

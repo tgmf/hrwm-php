@@ -169,7 +169,6 @@ if (empty($stuck_users)) {
             // Sanitize missing required fields (defensive fallback for malformed conditions)
             foreach ($conditions as $index => $condition) {
                 if (empty($conditions[$index]['time_unit'])) $conditions[$index]['time_unit'] = 'hours';
-                if (empty($conditions[$index]['time_operator'])) $conditions[$index]['time_operator'] = '>=';
             }
 
             // Сначала отсортируем условия по времени, от меньшего к большему
