@@ -62,25 +62,6 @@ class History extends Base
         // КОНЕЦ БЛОКА ЗАЩИТЫ
         // =================================================================		
 
-        if ((empty($data['text_answer']) || is_numeric($data['text_answer'])) && !empty($data['answer']) && !empty($data['text_info_block'])) {
-            $question_text = $data['text_info_block'];
-            $callback_data = $data['answer'];
-            
-            $pattern = '/' . preg_quote(trim($callback_data), '/') . '\.\s*([^\r\n]*?)(?=\s*\d+\.|$)/s';
-            preg_match($pattern, $question_text, $matches);
-            
-            if (isset($matches[1])) {
-                $trimmed_match = trim($matches[1]);
-                if (!empty($trimmed_match)) {
-                    $data['text_answer'] = $trimmed_match;
-                } else {
-                    $data['text_answer'] = $callback_data;
-                }
-            } else {
-                $data['text_answer'] = $callback_data;
-            }
-        }
-        
         $allowed_fields = array(
             'id_user', 'id_scenario', 'module_key',
             'module_id', 'chat_id', 'type_text', 'state_key', 'id_info_block',
@@ -230,6 +211,19 @@ class History extends Base
             $history['text_answer'] = $user_input_text;
             $history['answer'] = $user_input_text;
             $history['score'] = 0;
+        }
+
+        // Bare-numeral button label (e.g. "1"): recover the real option text
+        // from a numbered list in the question text ("1. Да.\n2. Нет.")
+        if ((empty($history['text_answer']) || is_numeric($history['text_answer'])) && !empty($history['answer']) && !empty($history['text_info_block'])) {
+            $question_text = $history['text_info_block'];
+            $callback_answer = $history['answer'];
+
+            $pattern = '/' . preg_quote(trim($callback_answer), '/') . '\.\s*([^\r\n]*?)(?=\s*\d+\.|$)/s';
+            preg_match($pattern, $question_text, $matches);
+
+            $trimmed_match = isset($matches[1]) ? trim($matches[1]) : '';
+            $history['text_answer'] = $trimmed_match !== '' ? $trimmed_match : $callback_answer;
         }
 
         return $history;
