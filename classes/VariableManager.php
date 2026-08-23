@@ -12,6 +12,10 @@
 
 class VariableManager extends Base
 {
+    private const RUSSIAN_WEEKDAYS_SHORT = [
+        1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'
+    ];
+
     private $tableFsmSubscribers;
     private $objAnalyticsModule = null;
     private $scenarioSettings = [];
@@ -152,7 +156,7 @@ class VariableManager extends Base
         $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
         // Capture datetime keys before filtering — checked later in the datetime block
-        $datetime_keys = ['date', 'time', 'timezone'];
+        $datetime_keys = ['date', 'time', 'weekday', 'timezone'];
         $needed_datetime_keys = array_values(array_filter($needed_simple_keys, fn($k) => in_array($k, $datetime_keys)));
 
         // Separate agg vars before context loading — they resolve via AnalyticsModule, not DB/context
@@ -235,6 +239,7 @@ class VariableManager extends Base
             $now = new DateTime('now', new DateTimeZone($tz_string ?: 'UTC'));
             if (in_array('date',     $needed_datetime_keys)) $replacements['{date}']     = $now->format('d.m.Y');
             if (in_array('time',     $needed_datetime_keys)) $replacements['{time}']     = $now->format('H:i');
+            if (in_array('weekday',  $needed_datetime_keys)) $replacements['{weekday}']  = self::RUSSIAN_WEEKDAYS_SHORT[$now->format('N')];
             if (in_array('timezone', $needed_datetime_keys)) $replacements['{timezone}'] = $tz_string ?: 'UTC';
         }
 
