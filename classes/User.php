@@ -89,21 +89,24 @@ class User extends Base
 	// Обновить запись в Users пользователя на сайте 
 	public function UpdateUsersByIdUser($id_user, $login, $password, $id_user_tg)
 	{
-		// Hash password before saving — skip if already hashed
-		if (strpos($password, '$2y$') !== 0) {
-			$password = password_hash($password, PASSWORD_BCRYPT);
+		$params = [
+			'login'      => $login,
+			'id_user_tg' => $id_user_tg,
+			'id_user'    => $id_user
+		];
+
+		// Empty password field means "keep the current password"
+		$password_sql = '';
+		if ($password !== null && $password !== '') {
+			$password_sql = ', password = :password';
+			$params['password'] = password_hash($password, PASSWORD_BCRYPT);
 		}
 
 		$this->objDatabase->Query(
 			"UPDATE {$this->tableUsers}
-			SET login = :login, password = :password, id_user_tg = :id_user_tg
+			SET login = :login, id_user_tg = :id_user_tg{$password_sql}
 			WHERE id_user = :id_user",
-			[
-				'login'      => $login,
-				'password'   => $password,
-				'id_user_tg' => $id_user_tg,
-				'id_user'    => $id_user
-			],
+			$params,
 			0, 0
 		);
 	}

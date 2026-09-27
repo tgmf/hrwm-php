@@ -166,8 +166,8 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 
 ### 24. Password is visible in the page source
 - **Where:** [views/user/userContentView.php:150](views/user/userContentView.php#L150)
-- **What happens:** the «Пароль» input is pre-filled with the stored `$password`.
-- **Status:** verified
+- **What happens:** the «Пароль» input is pre-filled with the stored `$password` (the bcrypt hash, which was posted back and saved unchanged).
+- **Status:** fixed — the field is empty with «Оставьте пустым, чтобы не менять»; a blank field keeps the password, anything entered is hashed
 
 ### 25. «Тег брони» doesn't update the live JSON preview
 - **What happens:** on the Subscribers page the input is named `tag` rather than `filter_*`, so the sync listeners skip it. It is still sent on submit.

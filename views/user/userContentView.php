@@ -143,11 +143,11 @@ echo '<div class="container mt-4">';
 				'',    // required
 				'Пароль',     // label
 				'',            // small
-				'', 		// placeholder
+				'Оставьте пустым, чтобы не менять', 		// placeholder
 				'',            // position
 				'',            // class
 				'',            // disabled
-				$password,            // value (можно сюда подставить данные из БД)
+				'',            // value — пароль (хеш) в страницу не выводим
 				'password',        // type
 				'',            // text
 				'view',        // view_or_return
