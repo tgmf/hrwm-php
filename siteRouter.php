@@ -322,6 +322,11 @@ switch ($page) {
         header('Location: controllers/scenarios/scenariosController.php');
         break;
 
+    // helpController справка
+    case 'help':
+        header('Location: controllers/help/helpController.php');
+        break;
+
     // logout 
     case 'logout':
         session_destroy();

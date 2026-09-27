@@ -55,7 +55,7 @@ echo '
     <div class="col-md-4 border-end" id="sidebar-settings-column">
         <div id="additionalSettingsGroup">
             <h6>Действия
-                <a href="https://helpseller.ru/__HR/help.php" target="_blank" title="Открыть справочник по действиям">
+                <a href="../../controllers/help/helpController.php#actions" target="_blank" title="Открыть справочник по действиям">
                     <i class="fa-solid fa-circle-question"></i> <!-- Иконка знака вопроса -->
                 </a>
             </h6>		

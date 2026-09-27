@@ -22,6 +22,7 @@ $objView ->  view_universal_menu(
         ['Подписчики'],
         ['Профиль'],
         ['Настройки'],
+        ['Справка'],
         ['Выход']
     ],
     [                               // Массив ID
@@ -31,6 +32,7 @@ $objView ->  view_universal_menu(
         ['subscribers'],
         ['profile'],
         ['user_settings'],
+        ['help'],
         ['exit']
     ],
     [                               // Массив классов
@@ -57,6 +59,7 @@ $objView ->  view_universal_menu(
         ['/siteRouter.php?page=subscribers'],
         ['/siteRouter.php?page=profile'],
         ['/siteRouter.php?page=user_settings'],
+        ['/siteRouter.php?page=help'],
         ['/siteRouter.php?page=logout']
     ],
 	

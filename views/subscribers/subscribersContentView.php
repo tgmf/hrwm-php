@@ -911,6 +911,7 @@ echo '
 				<button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
 			</div>
 			<div class="modal-body">
+				<p class="text-end mb-2"><a href="../../controllers/help/helpController.php#subscribers-json" target="_blank">Полная справка →</a></p>
 				
 				<!-- NEW: OR Operators Section -->
 				<div class="alert alert-success">

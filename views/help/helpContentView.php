@@ -1,0 +1,709 @@
+<?php
+	// helpContentView.php
+	// справка для редактора/администратора: синтаксис и элементы управления
+	// Контент статический — при изменении синтаксиса в коде обновляйте и этот файл.
+?>
+<style>
+	.help-toc { top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+	.help-toc .nav-link { padding: .2rem .75rem; font-size: .9rem; color: #495057; border-left: 2px solid transparent; }
+	.help-toc .nav-link.active { color: #198754; border-left-color: #198754; font-weight: 600; background: none; }
+	.help-content section { scroll-margin-top: 1rem; padding-bottom: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid #dee2e6; }
+	.help-content h2 { font-size: 1.5rem; margin-bottom: 1rem; }
+	.help-content h3 { font-size: 1.15rem; margin-top: 1.5rem; }
+	.help-content h4 { font-size: 1rem; margin-top: 1.25rem; font-weight: 600; }
+	.help-content pre { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: .375rem; padding: .75rem; font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
+	.help-content code { word-break: break-word; }
+	.help-content .table { font-size: .9rem; }
+	.help-content kbd { font-size: .8rem; }
+	.action-card { border: 1px solid #dee2e6; border-radius: .375rem; padding: .75rem 1rem; margin-bottom: .75rem; }
+	.action-card h4 { margin-top: 0; }
+	.action-card .fn { font-size: .8rem; color: #6c757d; font-weight: normal; }
+</style>
+
+<div class="container-fluid mt-3">
+<div class="row">
+
+<!-- Оглавление -->
+<aside class="col-lg-3 d-none d-lg-block">
+	<nav id="helpToc" class="help-toc position-sticky">
+		<h6 class="text-uppercase text-muted px-3">Содержание</h6>
+		<nav class="nav flex-column">
+			<a class="nav-link" href="#quickstart">Быстрый старт</a>
+			<a class="nav-link" href="#bots">Боты</a>
+			<a class="nav-link" href="#scenarios">Сценарии и настройки</a>
+			<a class="nav-link" href="#editor">Редактор: холст</a>
+			<a class="nav-link" href="#block">Редактор: панель блока</a>
+			<a class="nav-link" href="#formatting">Оформление сообщений</a>
+			<a class="nav-link" href="#variables">Переменные</a>
+			<a class="nav-link" href="#math">Арифметика {= }</a>
+			<a class="nav-link" href="#aggregates">Агрегаты {agg.*}</a>
+			<a class="nav-link" href="#actions">Действия</a>
+			<a class="nav-link" href="#validation">Валидация ответов</a>
+			<a class="nav-link" href="#router">Роутер</a>
+			<a class="nav-link" href="#triggers">Триггеры</a>
+			<a class="nav-link" href="#modules">Модули</a>
+			<a class="nav-link" href="#subscribers">Подписчики</a>
+			<a class="nav-link" href="#subscribers-json">JSON-фильтры</a>
+			<a class="nav-link" href="#google-ai">Google Sheets и ИИ</a>
+			<a class="nav-link" href="#commands">Команды в боте</a>
+		</nav>
+	</nav>
+</aside>
+
+<main class="col-lg-9 help-content">
+
+<h1 class="h3 mb-3">Справка</h1>
+<details class="d-lg-none mb-3 border rounded p-2">
+	<summary>Содержание</summary>
+	<div id="helpTocMobile" class="mt-2"></div>
+</details>
+
+<!-- ============================================================ -->
+<section id="quickstart">
+<h2>Быстрый старт</h2>
+<ol>
+	<li><b>Боты → «Создать»</b> — вставьте токен бота от <code>@BotFather</code> (формат <code>7853611061:AAE…</code>).</li>
+	<li>Нажмите <b>▶ «Подключить бота»</b> и выберите часовой пояс. Он обязателен для триггеров и влияет на <code>{date}</code>, <code>{time}</code>, время слотов.</li>
+	<li><b>Сценарии → «Создать»</b> — задайте имя.</li>
+	<li>Иконка <b>🔗 «Связать с ботом»</b> — выберите бота. Один бот — один сценарий.</li>
+	<li>Иконка <b>⚙ «Настройки сценария»</b> — администраторы, группы для уведомлений, Google-ключ, свои переменные.</li>
+	<li>Иконка <b>✎ «Редактировать сценарий»</b> — соберите блоки. Первый блок всегда <code>start</code> — с него начинается <code>/start</code>.</li>
+	<li>Нажмите <b>«Опубликовать»</b>. Черновик сохраняется автоматически, но бот видит изменения только после публикации.</li>
+</ol>
+</section>
+
+<!-- ============================================================ -->
+<section id="bots">
+<h2>Боты</h2>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Кнопка</th><th>Что делает</th></tr></thead>
+<tbody>
+<tr><td>«Создать»</td><td>Добавляет бота по токену («Ключ бота в ТГ»).</td></tr>
+<tr><td>▶ «Подключить бота»</td><td>Регистрирует webhook. Поле «Часовой пояс» обязательно для триггеров; по умолчанию UTC.</td></tr>
+<tr><td>⟳ «Обновить бота»</td><td>Обновляет данные бота из Telegram и показывает WebhookInfo / BotInfo (наведите курсор для пояснений). Удобно для проверки, что бот на связи.</td></tr>
+<tr><td>■ «Отключить бота»</td><td>Снимает webhook — бот перестаёт отвечать.</td></tr>
+<tr><td>🗑 «Удалить бота»</td><td>Перемещает бота в «Корзину».</td></tr>
+<tr><td>Красная кнопка внизу слева</td><td>«Посмотреть удалённые боты» — корзина, где бота можно <b>«Восстановить»</b>. Зелёная кнопка «Список действующих ботов» возвращает назад.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="scenarios">
+<h2>Сценарии и настройки</h2>
+<p>Столбцы списка: «Связанный бот», «Название сценария» (наведите — комментарий), «Статус» (наведите — дата создания), «Действия».</p>
+<ul>
+	<li><b>Клик по названию</b> — переименовать и задать комментарий.</li>
+	<li><b>🔗 Связать с ботом</b> — выбрать бота или «Отвязать от всех ботов». Боты, уже связанные с другим сценарием, недоступны.</li>
+	<li><b>✎ Редактировать</b> — открыть редактор.</li>
+	<li><b>Клонировать</b> — копия получает статус «Не связан».</li>
+	<li><b>Удалить</b>.</li>
+</ul>
+
+<h3>⚙ Настройки сценария</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Поле</th><th>Формат</th><th>Зачем</th></tr></thead>
+<tbody>
+<tr><td>Администраторы</td><td><code>-100123</code> (группа), <code>-100123:42</code> (группа + тема), <code>123456</code> (личный чат); через запятую</td><td>Кто может выполнять админ-команды в боте (<a href="#commands">см. ниже</a>). Доступно как <code>{administrators}</code>.</td></tr>
+<tr><td>Группы для уведомлений</td><td>тот же формат, например <code>-100123,-100456:42,789012</code></td><td>Получатели по умолчанию для отчётов модулей и действия «Отправить сообщение». Доступно как <code>{destinations}</code>.</td></tr>
+<tr><td>Google Service Account Credentials (JSON)</td><td>полный JSON-ключ сервисного аккаунта</td><td>Для Google Sheets и ИИ (<a href="#google-ai">см. ниже</a>).</td></tr>
+<tr><td>Google API Location</td><td><code>europe-west1</code>, <code>us-central1</code>…</td><td>Регион Vertex AI.</td></tr>
+<tr><td>Сохранять все шаги в историю</td><td>флажок</td><td>Вкл — в историю пишется каждый шаг. Выкл — только блоки с действием «Сохранить ответ пользователя».</td></tr>
+<tr><td>Пользовательские переменные</td><td><code>имя_переменной</code> = значение; «Комментарий»; «Скрыть из /list_settings»</td><td>Константы сценария, доступные везде как <code>{имя_переменной}</code> (группа «Настройки сценария» в списке переменных). Меняются в боте командой <code>/set</code>.</td></tr>
+</tbody></table></div>
+<div class="alert alert-info small mb-0">Зарезервированные имена нельзя использовать для своих переменных: <code>administrators</code>, <code>destinations</code>, <code>google_credentials</code>, <code>google_location</code>, <code>save_all_steps_to_history</code>, <code>_var_meta</code>.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="editor">
+<h2>Редактор: холст</h2>
+
+<h3>Нижняя панель</h3>
+<ul>
+	<li><b>+ Блок</b> — обычный шаг: сообщение, кнопки, медиа, действия. Первый блок всегда <code>start</code> (зелёный, не удаляется).</li>
+	<li><b>+ Модуль</b> — Массовая рассылка / Расписание / Аналитика / Геймификация (<a href="#modules">см. «Модули»</a>).</li>
+	<li><b>+ Роутер</b> — ветвление по условиям (<a href="#router">см. «Роутер»</a>).</li>
+	<li><b>+ Триггер</b> — отложенные сообщения и напоминания (<a href="#triggers">см. «Триггеры»</a>).</li>
+	<li><b>Опубликовать</b> — выкладывает черновик боту.</li>
+</ul>
+<div class="alert alert-warning small"><b>Автосохранение:</b> черновик сохраняется через 1 секунду после любого изменения, кнопки «Сохранить» нет. Если сценарий открыт в другой вкладке или у другого человека, появится ошибка сохранения — обновите страницу. <b>Бот работает по опубликованной версии.</b></div>
+
+<h3>Мышь</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td>Перетаскивание по пустому холсту (ЛКМ)</td><td>Рамка выделения. С <kbd>Ctrl</kbd>/<kbd>⌘</kbd> — добавить к выделению.</td></tr>
+<tr><td>Перетаскивание средней или правой кнопкой</td><td>Сдвиг холста.</td></tr>
+<tr><td>Правый клик по холсту</td><td>Меню: Добавить Блок / Триггер / Роутер / Модуль / Заметку, Вставить. Блок появится в точке клика.</td></tr>
+<tr><td>Правый клик по блоку</td><td>Копировать, Дублировать, Удалить.</td></tr>
+<tr><td><kbd>Ctrl</kbd>/<kbd>⌘</kbd> + клик по блоку</td><td>Добавить блок в выделение или убрать из него.</td></tr>
+<tr><td>Перетаскивание блока</td><td>Привязка к сетке 20 px. Если блок выделен, двигается всё выделение.</td></tr>
+<tr><td>Клик по пустому месту блока</td><td>Цветовая метка: нет → красный → зелёный → синий → нет. Только для вашего удобства.</td></tr>
+<tr><td>Клик по тексту блока / телу роутера, триггера, модуля</td><td>Открыть боковую панель редактирования.</td></tr>
+<tr><td>× на блоке</td><td>Удалить блок (с подтверждением).</td></tr>
+<tr><td>«−» / «1:1» / «+» (справа вверху)</td><td>Масштаб 20–200 %. Колесо мыши не масштабирует.</td></tr>
+</tbody></table></div>
+
+<h3>Связи</h3>
+<ul>
+	<li>Тяните от точки выхода (справа) к левому краю другого блока. Из одного выхода — одна связь.</li>
+	<li><b>Двойной клик по линии</b> — удалить связь.</li>
+	<li>Выходы: у блока без кнопок — одна серая точка; у блока с кнопками — по выходу на каждую кнопку; у роутера и триггера — «По умолчанию» + по выходу на правило; у модуля «Расписание» — «Успешная запись», «Нет свободных слотов», «Ошибка».</li>
+</ul>
+
+<h3>Горячие клавиши</h3>
+<p class="small text-muted">Не работают, пока курсор в поле ввода.</p>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Копировать выделенные блоки</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td><td>Вставить в центр экрана (новые ID; сохраняются только связи между вставленными блоками)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Дублировать выделенные блоки</td></tr>
+<tr><td><kbd>Delete</kbd></td><td>Удалить выделенные блоки (кроме <code>start</code>)</td></tr>
+<tr><td><kbd>Esc</kbd></td><td>Закрыть список подсказок переменных</td></tr>
+</tbody></table></div>
+
+<h3>Заметки</h3>
+<p>«Добавить Заметку» в меню холста — жёлтый стикер для комментариев. Текст правится прямо на холсте; на бота не влияет, связей нет.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="block">
+<h2>Редактор: панель блока</h2>
+<p>Панель «Редактирование блока (ID: N)» — три колонки: <b>Действия</b> | <b>Текст и кнопки</b> | <b>Медиа</b>. У роутера и триггера — только действия и правила, у модуля — только настройки модуля.</p>
+
+<h3>Теги</h3>
+<p>Через запятую: <code>quiz1, section_a</code>. <b>Первый тег</b> — это пространство имён блока: в нём хранятся переменные, баллы, попытки и анкета. Без тегов используется <code>default</code>. Разные тесты или анкеты в одном сценарии разделяйте разными тегами. Подробнее — в разделе <a href="#variables">«Переменные»</a>.</p>
+
+<h3>Вставить переменную</h3>
+<p>Выпадающие списки «Выбрать переменную…» и «Выбрать агрег. переменную…» + кнопка «Вставить». Переменная вставляется в <b>последнее поле, где стоял курсор</b> (по умолчанию — в «Текст»). В поле переменной роутера работает автоподсказка по мере ввода.</p>
+
+<h3>Текст</h3>
+<p>Текст сообщения; поддерживает HTML-разметку (<a href="#formatting">см. ниже</a>), переменные и выражения. Кнопка «Emodji» открывает панель эмодзи.</p>
+
+<h3>Кнопки</h3>
+<ul>
+	<li><b>+ Добавить кнопку</b> — поле «Текст ответа» (можно с переменными) и «Балл».</li>
+	<li><b>Балл</b> — целое число или переменная / выражение: <code>{bonus}</code>, <code>{= base * 2}</code>. Значение вычисляется в момент нажатия. Баллы суммирует действие «Посчитать и показать результаты».</li>
+	<li><b>«Начать новый ряд»</b> — перенос кнопки на новую строку. Максимум 8 кнопок в ряду: девятая уходит на новый ряд автоматически.</li>
+	<li>Каждая кнопка получает свой выход на холсте — соедините его со следующим блоком.</li>
+	<li>После нажатия клавиатура убирается из сообщения. Кнопки только inline (под сообщением).</li>
+</ul>
+<div class="alert alert-info small">Блок с кнопками <b>ждёт нажатия</b>. Блок без кнопок, без валидации и без «Сохранить ответ…» сразу переходит к следующему.</div>
+
+<h3>Медиа</h3>
+<ul>
+	<li>«Ссылка (URL) на медиа» — адрес, начинающийся с <code>http://</code> или <code>https://</code>.</li>
+	<li>«Или загрузите с компьютера» — JPEG, PNG, GIF, MP4, WebM, MP3 (mpeg), OGG. До 50 МБ.</li>
+	<li>Тип определяется автоматически: GIF → анимация, изображение → фото, видео, аудио. Текст блока становится подписью.</li>
+	<li>Один медиафайл на блок; кнопка «Удалить…» убирает его.</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="formatting">
+<h2>Оформление сообщений</h2>
+<p>Сообщения отправляются в режиме <b>HTML</b>. Поддерживаемые теги:</p>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><code>&lt;b&gt;жирный&lt;/b&gt;</code></td><td><b>жирный</b></td></tr>
+<tr><td><code>&lt;i&gt;курсив&lt;/i&gt;</code></td><td><i>курсив</i></td></tr>
+<tr><td><code>&lt;u&gt;подчёркнутый&lt;/u&gt;</code></td><td><u>подчёркнутый</u></td></tr>
+<tr><td><code>&lt;s&gt;зачёркнутый&lt;/s&gt;</code></td><td><s>зачёркнутый</s></td></tr>
+<tr><td><code>&lt;code&gt;моноширинный&lt;/code&gt;</code></td><td><code>моноширинный</code></td></tr>
+<tr><td><code>&lt;pre&gt;блок кода&lt;/pre&gt;</code></td><td>блок кода</td></tr>
+<tr><td><code>&lt;a href="https://…"&gt;ссылка&lt;/a&gt;</code></td><td>ссылка</td></tr>
+</tbody></table></div>
+<div class="alert alert-warning small">Символы <code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code> вне тегов Telegram считает ошибкой разметки. Пишите их как <code>&amp;lt;</code>, <code>&amp;gt;</code>, <code>&amp;amp;</code>.</div>
+<h3>Отправка или редактирование</h3>
+<ul>
+	<li>После нажатия кнопки (или авто-перехода) бот <b>редактирует</b> предыдущее сообщение, а не шлёт новое: текст → текст и медиа → медиа. При смене текст ↔ медиа старое сообщение удаляется и отправляется новое.</li>
+	<li>Цепочка блоков без ожидания ввода «перелистывается» в одном сообщении.</li>
+	<li>Блок без текста и без медиа ничего не отправляет — только выполняет действия и идёт дальше.</li>
+	<li>Длинные тексты действия «Отправить сообщение» (&gt; 4000 символов) делятся на части «📄 Часть i/n».</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="variables">
+<h2>Переменные</h2>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Синтаксис</th><th>Значение</th></tr></thead>
+<tbody>
+<tr><td><code>{имя}</code></td><td>Переменная из тега текущего блока (или <code>default</code>)</td></tr>
+<tr><td><code>{тег:имя}</code></td><td>Переменная из указанного тега, например <code>{quiz_1:total_score}</code></td></tr>
+<tr><td><code>{= выражение}</code></td><td>Арифметика (<a href="#math">см. ниже</a>)</td></tr>
+<tr><td><code>{agg.…}</code>, <code>{тег:agg.…}</code></td><td>Сводные показатели по всем подписчикам (<a href="#aggregates">см. ниже</a>)</td></tr>
+</tbody></table></div>
+<p><b>Имена:</b> латиница, цифры, <code>_</code>; начинаются с буквы или <code>_</code>. Регистр важен. Кириллические имена не распознаются и остаются в тексте как есть. В имени тега точки и дефисы недопустимы.</p>
+<p>Неизвестная переменная заменяется <b>пустой строкой</b>.</p>
+
+<h3>Порядок поиска значения <code>{имя}</code></h3>
+<ol>
+	<li><code>agg.*</code> — сводные показатели.</li>
+	<li>Дата и время: <code>date</code>, <code>time</code>, <code>weekday</code>, <code>timezone</code>.</li>
+	<li>Системные: <code>first_name</code>, <code>last_name</code>, <code>username</code>, <code>chat_id</code> — их нельзя переопределить.</li>
+	<li>Переменные пользователя в теге блока.</li>
+	<li>Пользовательские переменные из настроек сценария.</li>
+	<li>Пустая строка.</li>
+</ol>
+<p>Для <code>{тег:имя}</code>: переменная пользователя в этом теге → настройки сценария → пустая строка.</p>
+
+<h3>Системные</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><code>{first_name}</code>, <code>{last_name}</code></td><td>Имя и фамилия из Telegram</td></tr>
+<tr><td><code>{username}</code></td><td>Никнейм, <b>@ добавляется автоматически</b></td></tr>
+<tr><td><code>{chat_id}</code></td><td>ID пользователя в Telegram</td></tr>
+<tr><td><code>{date}</code> / <code>{time}</code></td><td>Сейчас, в часовом поясе бота: <code>27.09.2026</code> / <code>14:05</code></td></tr>
+<tr><td><code>{weekday}</code></td><td>Пн, Вт, Ср, Чт, Пт, Сб, Вс</td></tr>
+<tr><td><code>{timezone}</code></td><td>Часовой пояс бота, например <code>Europe/Moscow</code></td></tr>
+<tr><td><code>{administrators}</code>, <code>{destinations}</code></td><td>Значения из настроек сценария</td></tr>
+</tbody></table></div>
+
+<h3>Создаются действиями и модулями</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Переменные</th><th>Источник</th></tr></thead>
+<tbody>
+<tr><td><code>{attempt_count}</code></td><td>«Начать новую попытку»</td></tr>
+<tr><td><code>{total_score}</code>, <code>{results}</code></td><td>«Посчитать и показать результаты»</td></tr>
+<tr><td><code>{questionnaire}</code></td><td>«Сформировать и показать анкету»</td></tr>
+<tr><td><code>{application_passed}</code></td><td>«Анкета успешно пройдена / провалена» (true / false)</td></tr>
+<tr><td><code>{q_ID}</code>, <code>{a_ID}</code></td><td>Текст вопроса и ответа блока с ID = <code>ID</code>; сохраняются при уходе с блока, где есть «Сохранить ответ пользователя» (или включено «Сохранять все шаги»)</td></tr>
+<tr><td><code>{ai_assessment}</code>, <code>{ai_overall_score}</code>, <code>{ai_verdict}</code>, <code>{ai_strengths}</code>, <code>{ai_weaknesses}</code>, <code>{ai_ID_score}</code>, <code>{ai_ID_comment}</code>, <code>{ai_probability}</code></td><td>«Оценить анкету с помощью ИИ»</td></tr>
+<tr><td><code>{ai_dialog_ID_question}</code>, <code>{ai_dialog_ID_answer}</code></td><td>ИИ-диалог</td></tr>
+<tr><td><code>{booking_status}</code> (<code>active</code> / <code>none</code>), <code>{booking_time_formatted}</code>, <code>{booking_date}</code> (ГГГГ-ММ-ДД), <code>{booking_time_start}</code>, <code>{booking_time_end}</code> (ЧЧ:ММ)</td><td>Модуль «Расписание», «Проверить статус записи»</td></tr>
+<tr><td><code>{cancellation_count}</code>, <code>{reschedule_count}</code></td><td>Счётчики отмен и переносов записи</td></tr>
+<tr><td><code>{booking_error}</code> (<code>exception</code> / <code>refetch_failed</code>)</td><td>Выход «Ошибка» модуля «Расписание»</td></tr>
+<tr><td>любые свои</td><td>«Установить переменные»</td></tr>
+</tbody></table></div>
+
+<h3>Как хранятся переменные</h3>
+<p>У каждого подписчика в каждом сценарии переменные разложены по тегам:</p>
+<pre>{
+  "default": {"name": "Иван"},
+  "quiz_1":  {"total_score": 90, "application_passed": true},
+  "quiz_2":  {"total_score": 75}
+}</pre>
+<p>Поэтому <code>{total_score}</code> на блоке с тегом <code>quiz_2</code> даст 75, а из любого другого места — <code>{quiz_1:total_score}</code> даст 90.</p>
+<div class="alert alert-info small mb-0">Если в одном тексте есть <code>{x:…}</code>, то простая <code>{x}</code> в этом же тексте не подставится. Не называйте переменные так же, как теги.</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="math">
+<h2>Арифметика <code>{= выражение}</code></h2>
+<pre>Ваш итог: {= score * 2 + quiz_1:bonus}
+Средний балл: {= round((q1 + q2 + q3) / 3, 1)}
+counter = {= counter + 1}</pre>
+<ul>
+	<li>Внутри выражения переменные пишутся <b>без фигурных скобок</b>: <code>{= score * 2}</code>, не <code>{= {score} * 2}</code>. Работают все формы имён: <code>score</code>, <code>quiz_1:bonus</code>, <code>agg.sum.score</code>, <code>promo:agg.avg.x</code>.</li>
+	<li>Операторы: <code>+ - * / %</code> (остаток от деления), унарный минус, скобки. Сначала <code>* / %</code>, потом <code>+ -</code>.</li>
+	<li>Функции: <code>round(x)</code>, <code>round(x, n)</code>, <code>floor(x)</code>, <code>ceil(x)</code>, <code>abs(x)</code>, <code>min(a, b, …)</code>, <code>max(a, b, …)</code>.</li>
+	<li>Числа в выражении пишутся через точку: <code>0.5</code>, не <code>.5</code> и не <code>0,5</code>. Значения переменных вида <code>3,5</code> читаются как 3.5.</li>
+	<li>Пустое или нечисловое значение переменной считается <b>0</b>.</li>
+	<li>Результат: целые числа — без дробной части, дробные — через точку и без лишних нулей (<code>0.1 + 0.2</code> → <code>0.3</code>).</li>
+	<li>Ошибка в выражении или деление на ноль → <b>пустая строка</b>.</li>
+	<li>Сравнений и логики нет — для ветвлений используйте <a href="#router">роутер</a>.</li>
+</ul>
+<p><b>Где работает:</b> текст сообщения, текст и балл кнопки, условия роутера, значения «Установить переменные», текстовые параметры действий, шаблоны аналитики.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="aggregates">
+<h2>Агрегаты <code>{agg.*}</code></h2>
+<p>Сводные показатели по всем подписчикам сценария. <code>{agg.x}</code> считается по тегу <code>default</code>, <code>{тег:agg.x}</code> — по указанному тегу. Удобно для шаблонов аналитики.</p>
+<h3>Воронка</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><code>agg.funnel.started</code> (= <code>agg.count</code>, <code>agg.count.subscribers</code>)</td><td>Всего подписчиков</td></tr>
+<tr><td><code>agg.funnel.applied</code></td><td>Начали попытку (есть <code>attempt_count</code>)</td></tr>
+<tr><td><code>agg.funnel.passed</code></td><td>Анкета пройдена (<code>application_passed</code> = true)</td></tr>
+<tr><td><code>agg.funnel.dropped</code></td><td>Анкета провалена</td></tr>
+<tr><td><code>agg.funnel.booked</code></td><td>Записались</td></tr>
+<tr><td><code>agg.funnel.active_bookings</code></td><td>Активные записи</td></tr>
+<tr><td><code>agg.funnel.cancelled</code></td><td>Отменённые записи</td></tr>
+<tr><td><code>agg.funnel.stuck</code></td><td>Начали, но застряли</td></tr>
+<tr><td><code>agg.funnel.banned</code></td><td>Заблокированы</td></tr>
+</tbody></table></div>
+<h3>По любой переменной</h3>
+<pre>{agg.avg.total_score}      средний балл (1 знак после запятой)
+{quiz_1:agg.max.total_score} максимум в теге quiz_1
+{agg.sum.x}  {agg.min.x}  {agg.count.x}</pre>
+<p><code>count</code> считает подписчиков, у которых значение не пустое, не 0 и не false. Нет данных → пустая строка.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="actions">
+<h2>Действия</h2>
+<p>Добавляются в левой колонке панели блока: «+ Добавить действие…» → «+». Порядок меняется стрелками ↑ ↓, выполняются <b>сверху вниз</b>. Набор действий зависит от типа блока.</p>
+
+<h3>Когда выполняются</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><b>При входе в блок</b></td><td>До отправки сообщения. Большинство действий: переменные, подсчёт результатов, запись в таблицу, уведомления. Их результаты уже доступны в тексте этого же блока.</td></tr>
+<tr><td><b>После отправки</b></td><td>ИИ-действия («Оценить анкету…», «ИИ диалог…»). Работают в фоне, результат доступен <b>в следующих блоках</b>.</td></tr>
+<tr><td><b>Валидация</b></td><td>Когда пользователь отвечает текстом на этом блоке. Если проверка не пройдена, пользователь получает ошибку и остаётся на блоке. Нажатия кнопок не проверяются.</td></tr>
+<tr><td><b>При уходе с блока</b></td><td>Если есть «Сохранить ответ пользователя» / «Сохранить вопрос для ИИ диалога», ответ сохраняется, когда пользователь его даёт.</td></tr>
+</tbody></table></div>
+<p class="small text-muted">Во всех текстовых параметрах действий работают <code>{переменные}</code> и <code>{= выражения}</code>.</p>
+
+<h3>Общие</h3>
+<div class="action-card">
+	<h4>Отправить сообщение <span class="fn">notifyAdmins</span></h4>
+	<p class="mb-1">Отправляет сообщение в указанные чаты — например, уведомление HR о новом кандидате.</p>
+	<ul class="mb-1">
+		<li><b>Кому</b> — <code>-100123</code>, <code>-100123:42</code> (тема), <code>123456</code>, через запятую; можно <code>{destinations}</code>.</li>
+		<li><b>Текст сообщения</b> — HTML и любые переменные.</li>
+	</ul>
+	<pre>Новый кандидат: {first_name} {username}
+Балл: {total_score}
+{questionnaire}</pre>
+</div>
+<div class="action-card">
+	<h4>Записать в Google Spreadsheet <span class="fn">logToSpreadsheet</span></h4>
+	<p class="mb-1">Добавляет строку в таблицу. Столбцы строки: дата и время, chat_id, имя, @username, ярлык, затем ваши колонки по порядку.</p>
+	<ul class="mb-0">
+		<li><b>Spreadsheet ID или URL</b> — ID или ссылка вида <code>…/spreadsheets/d/ID/edit</code>.</li>
+		<li><b>Sheet ID или Название листа</b> — например <code>Лист1</code> (по умолчанию <code>Sheet1</code>).</li>
+		<li><b>Ярлык записи</b> — необязательно, например <code>abandoned</code>.</li>
+		<li><b>Колонки</b> — «+ Добавить колонку»; в каждой значение, например <code>{quiz_1:total_score}</code>.</li>
+	</ul>
+</div>
+<div class="action-card">
+	<h4>Заблокировать пользователя <span class="fn">banTGUser</span></h4>
+	<p class="mb-0">Блокирует подписчика. Дальше на любой шаг он получает «К сожалению, ваше участие в этом диалоге ограничено.» Снять блокировку можно на странице «Подписчики» или командой <code>/unban</code>.</p>
+</div>
+
+<h3>Переменные</h3>
+<div class="action-card">
+	<h4>Установить переменные <span class="fn">setVariables</span></h4>
+	<p class="mb-1">Пары «ключ — значение», кнопка «Добавить переменную».</p>
+	<ul class="mb-1">
+		<li><b>Ключ</b> <code>имя</code> — в тег блока (или <code>default</code>); <code>тег:имя</code> — в указанный тег.</li>
+		<li><b>Значение</b> — текст, <code>{переменные}</code>, <code>{= выражения}</code>.</li>
+	</ul>
+	<pre>counter        = {= counter + 1}
+quiz_1:score   = 5
+manager_email  = {admin_mail}
+vip:discount   = {= quiz_1:total_score * 0.1}</pre>
+	<p class="small text-muted mb-0">Все значения в одном действии вычисляются до сохранения: второй ключ не видит нового значения первого. Если нужна цепочка — используйте два действия подряд. На блоке с тегом ссылайтесь на переменные явно, через <code>{тег:имя}</code>.</p>
+</div>
+
+<h3>Попытки и анкеты</h3>
+<div class="action-card">
+	<h4>Начать новую попытку <span class="fn">incrementAttemptCounter</span></h4>
+	<p class="mb-0">Ставьте на первый блок теста или анкеты. Увеличивает номер попытки в теге блока (<code>{attempt_count}</code>). Баллы, анкета и оценка ИИ считаются по <b>последней</b> попытке, поэтому без этого действия ответы не попадут в итоги.</p>
+</div>
+<div class="action-card">
+	<h4>Анкета успешно пройдена / Анкета провалена <span class="fn">applicationPassed / applicationFailed</span></h4>
+	<p class="mb-0">Ставит <code>application_passed</code> = true / false. Поле «Тег» — необязательно, по умолчанию тег блока. Используется в воронке аналитики (<code>agg.funnel.passed</code> / <code>dropped</code>).</p>
+</div>
+
+<h3>Обработка ответа</h3>
+<div class="action-card">
+	<h4>Сохранить ответ пользователя <span class="fn">saveUserAnswer</span></h4>
+	<p class="mb-1">Блок ждёт ответа (текстом или кнопкой), затем ответ сохраняется в историю с баллом кнопки и становится доступен как <code>{a_ID}</code>.</p>
+	<ul class="mb-0">
+		<li><b>Включить в AI оценку</b> — ответ попадёт в «Оценить анкету с помощью ИИ».</li>
+		<li><b>Индивидуальный промпт для AI</b> — что оценивать именно в этом ответе.</li>
+	</ul>
+</div>
+<div class="action-card">
+	<h4>Сохранить вопрос для ИИ диалога <span class="fn">saveDialogQuestion</span></h4>
+	<p class="mb-0">Блок ждёт вопроса пользователя и сохраняет его в <code>{ai_dialog_ID_question}</code>, где ID — ID этого блока. Команды (текст с <code>/</code>) не сохраняются.</p>
+</div>
+<div class="action-card">
+	<h4>ИИ диалог: ответить на вопрос <span class="fn">askAiDialog</span></h4>
+	<p class="mb-1">Ставится на <b>следующий</b> блок. Отвечает на вопрос с помощью ИИ и сохраняет ответ в <code>{ai_dialog_ID_answer}</code>, где ID — ID <b>этого</b> блока. История диалога учитывается автоматически.</p>
+	<ul class="mb-1">
+		<li><b>AI Model</b> — см. <a href="#google-ai">Google и ИИ</a>.</li>
+		<li><b>Промпт</b> — знания + обязательно переменная вопроса.</li>
+	</ul>
+	<pre>Ты — HR-ассистент компании. Отвечай кратко.
+Вопрос кандидата: {ai_dialog_12_question}</pre>
+	<p class="small text-muted mb-0">Если вопрос сохраняет блок 12 (<code>ai_dialog_12_question</code>), а это действие стоит на блоке 13, ответ в следуюших блоках выводите так: <code>{ai_dialog_13_answer}</code>.</p>
+</div>
+
+<h3>Подсчёт и результаты</h3>
+<div class="action-card">
+	<h4>Посчитать и показать результаты <span class="fn">calculateAndShowResults</span></h4>
+	<p class="mb-1">Суммирует баллы кнопок последней попытки в теге блока → <code>{total_score}</code>. Выбирает вердикт с наибольшим «От», не превышающим балл → <code>{results}</code>.</p>
+	<p class="mb-0">«Настройка вердиктов»: строки <b>От</b> (число) + <b>Текст</b>. Например: От 0 — «Попробуйте ещё», От 10 — «Отлично!». Без вердиктов: «Ваш результат: N баллов.»</p>
+</div>
+<div class="action-card">
+	<h4>Сформировать и показать анкету <span class="fn">generateAndShowQuestionnaire</span></h4>
+	<p class="mb-1">Собирает вопросы и ответы последней попытки в <code>{questionnaire}</code> (и <code>{total_score}</code>). Ответы на вопросы про ФИО, телефон и почту выносятся в шапку.</p>
+	<p class="mb-0"><b>Сохранить в Google Spreadsheets</b> — плюс ID таблицы и лист: пишет строку с ФИО, контактами, баллом, оценкой ИИ и всеми ответами.</p>
+</div>
+<div class="action-card">
+	<h4>Оценить анкету с помощью ИИ <span class="fn">assessQuestionnaireWithAi</span></h4>
+	<p class="mb-1">Оценивает ответы, отмеченные «Включить в AI оценку». Выполняется после отправки сообщения, поэтому результат показывайте в следующих блоках.</p>
+	<ul class="mb-0">
+		<li><b>AI Model</b>, <b>Системные инструкции</b> (можно с переменными).</li>
+		<li><b>Определять AI-сгенерированные ответы</b> — для свободных ответов от 15 слов; результат в <code>{ai_probability}</code> (0–100 %).</li>
+		<li><b>Посчитать токены</b> — только для журнала.</li>
+		<li>Результаты: <code>{ai_assessment}</code> (готовый текст), <code>{ai_overall_score}</code>, <code>{ai_verdict}</code>, <code>{ai_strengths}</code>, <code>{ai_weaknesses}</code>, по каждому вопросу — <code>{ai_ID_score}</code>, <code>{ai_ID_comment}</code>.</li>
+	</ul>
+</div>
+
+<h3>Управление записями <small class="text-muted">(модуль «Расписание»)</small></h3>
+<p>У всех действий этой группы параметр <b>«Целевое расписание»</b>.</p>
+<div class="action-card">
+	<h4>Проверить статус записи <span class="fn">injectBookingStatus</span> — роутер/триггер</h4>
+	<p class="mb-0">Заполняет <code>{booking_status}</code> (<code>active</code> / <code>none</code>) и, если запись есть, — <code>{booking_time_formatted}</code> («27.09.2026 в 14:00»), <code>{booking_date}</code>, <code>{booking_time_start}</code>, <code>{booking_time_end}</code>. Затем роутер ветвит по <code>booking_status</code>.</p>
+</div>
+<div class="action-card">
+	<h4>Проверить счетчики отмен <span class="fn">injectUserCounters</span> — роутер/триггер</h4>
+	<p class="mb-0">Гарантирует, что <code>{cancellation_count}</code> и <code>{reschedule_count}</code> существуют (0, если ещё не было). Удобно перед условием «отмен ≥ 2».</p>
+</div>
+<div class="action-card">
+	<h4>Отменить запись (счетчик) <span class="fn">cancelBookingAction</span></h4>
+	<p class="mb-0">Отменяет активную запись, увеличивает <code>{cancellation_count}</code>, очищает переменные записи и снимает запланированные напоминания.</p>
+</div>
+<div class="action-card">
+	<h4>Перенести запись (счетчик) <span class="fn">rescheduleBookingAction</span></h4>
+	<p class="mb-0">Освобождает текущий слот и увеличивает <code>{reschedule_count}</code>. Дальше ведите пользователя в модуль «Расписание» для выбора нового времени.</p>
+</div>
+</section>
+
+<!-- ============================================================ -->
+<section id="validation">
+<h2>Валидация ответов</h2>
+<p>Действия группы «Валидация» проверяют <b>текстовый</b> ответ. Если ответ не подходит, пользователь получает сообщение об ошибке и остаётся на блоке. Блок с валидацией всегда ждёт ответа.</p>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Действие</th><th>Принимает</th></tr></thead>
+<tbody>
+<tr><td>ФИО</td><td>2–3 слова из букв (кириллица/латиница) и дефиса</td></tr>
+<tr><td>Телефон</td><td>10–12 цифр, можно с <code>+</code>; пробелы, скобки и дефисы игнорируются</td></tr>
+<tr><td>Email</td><td>Корректный адрес почты</td></tr>
+<tr><td>Ссылка (URL)</td><td>Полный URL с <code>http(s)://</code></td></tr>
+<tr><td>Ссылка на hh.ru</td><td>URL на домене <code>hh.ru</code></td></tr>
+<tr><td>Целое число</td><td>Целое число, например <code>42</code>, <code>-3</code></td></tr>
+<tr><td>Только текст</td><td>Буквы, пробелы и дефис — без цифр и символов</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ============================================================ -->
+<section id="router">
+<h2>Роутер</h2>
+<p>Невидимый для пользователя блок, который выбирает следующий шаг по условиям. Правила проверяются <b>сверху вниз, срабатывает первое подходящее</b>. Если не подошло ни одно — выход <b>«По умолчанию»</b>. Действия роутера (например, «Проверить статус записи») выполняются <b>до</b> проверки условий.</p>
+<h3>Правило</h3>
+<p><code>{ переменная }</code> — <i>оператор</i> — <code>значение</code></p>
+<ul>
+	<li><b>Переменная:</b> <code>total_score</code>, <code>quiz_1:total_score</code>, <code>agg.funnel.booked</code>, или выражение <code>= a + b</code>. Работает автоподсказка.</li>
+	<li><b>Значение:</b> текст, число или тоже переменная: <code>{min_score}</code>, <code>{= max_score / 2}</code>.</li>
+	<li>Если одна из сторон — число, сравнение числовое; иначе — строковое.</li>
+</ul>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Оператор</th><th>Как работает</th></tr></thead>
+<tbody>
+<tr><td>равно / не равно</td><td>Точное совпадение</td></tr>
+<tr><td>больше, больше или равно, меньше, меньше или равно</td><td>Для чисел; строки сравниваются по алфавиту</td></tr>
+<tr><td>диапазон [от..до]</td><td>От ≤ x ≤ До, включительно. Пустая граница — без ограничения</td></tr>
+<tr><td>содержит / не содержит</td><td>Подстрока, без учёта регистра</td></tr>
+<tr><td>начинается с / заканчивается на</td><td>Без учёта регистра</td></tr>
+<tr><td>входит в список / не входит в список</td><td>Значение — список через запятую: <code>да, yes, ок</code></td></tr>
+<tr><td>пусто / не пусто</td><td>Переменная пуста или не существует / имеет значение</td></tr>
+</tbody></table></div>
+<h3>Группы «И»</h3>
+<p>Кнопка <b>«+ AND»</b> между правилами объединяет их в группу: срабатывает, только если выполнены <b>все</b> условия группы. У группы один выход, подписанный как <code>score &gt;= "10" AND …</code>. Разные группы и одиночные правила между собой работают как «ИЛИ».</p>
+<pre>{booking_status} равно active                → «Вы уже записаны…»
+{cancellation_count} больше или равно 2      → «Лимит отмен»
+По умолчанию                                 → модуль «Расписание»</pre>
+</section>
+
+<!-- ============================================================ -->
+<section id="triggers">
+<h2>Триггеры</h2>
+<p>Триггер отправляет сообщения по времени. Требует часового пояса у бота. Проверка идёт по расписанию сервера (примерно раз в минуту).</p>
+<h3>+ Ожидание — «Отправить через N минут / часов / дней»</h3>
+<ul>
+	<li>Отсчёт — от <b>последнего действия пользователя</b>. Если пользователь ответил, отсчёт сбрасывается.</li>
+	<li>Триггер срабатывает для тех, кто застрял на блоке, который ведёт в триггер (обычным выходом или кнопкой).</li>
+	<li>Можно добавить несколько ожиданий (например, 1 час → 1 день → 3 дня): они сработают по очереди, каждое один раз.</li>
+	<li>Предыдущее сообщение бота удаляется, пользователь переходит на цель правила. Стандартный пример — «Вы не закончили анкету, продолжим?».</li>
+</ul>
+<h3>+ Напомнить — «Напомнить за N минут / часов / дней ДО / ПОСЛЕ даты из переменной»</h3>
+<ul>
+	<li>Даты: «Начало слота», «Конец слота», «Дата создания брони».</li>
+	<li>Планируется в момент записи для триггеров с <b>тем же тегом</b>, что и запись. Отменяется, если запись отменена.</li>
+	<li>Если время уже прошло больше чем на 10 минут, напоминание не отправляется.</li>
+</ul>
+<pre>Напомнить за 1 час ДО «Начало слота»  → «Ждём вас в {booking_time_start}!»
+Напомнить через 1 день ПОСЛЕ «Конец слота» → «Как прошла встреча?»</pre>
+<p>Выход «По умолчанию» у триггера — куда идёт пользователь, если попал на триггер обычным переходом.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="modules">
+<h2>Модули</h2>
+<p>Модули настраиваются в меню <b>Модули</b> и подключаются к сценарию блоком <b>«+ Модуль»</b>: «Тип модуля» → «Выбрать модуль». Поле <b>«Назначение (переопределить)»</b> (<code>-100123</code> или <code>-100123:42</code>, через запятую) задаёт чаты для отчёта; пусто — берутся «Группы для уведомлений» сценария. Отчёты модулей публикуются одним сообщением на чат, которое затем обновляется.</p>
+
+<h3>Аналитика</h3>
+<ul>
+	<li><b>Модули → Аналитика → «Создать шаблон»:</b> «Название», «Описание», «Текст шаблона». «Вставить переменную» и «📖 Справка по переменным» — прямо в окне.</li>
+	<li>Системные шаблоны можно только клонировать; свои — редактировать и удалять.</li>
+	<li>В шаблоне работают <a href="#aggregates"><code>{agg.*}</code></a>, <a href="#math"><code>{= }</code></a> и переменные настроек сценария.</li>
+	<li>В блоке модуля можно не выбирать шаблон («Не выбран») и написать «Текст шаблона» прямо в блоке.</li>
+	<li>Отчёт обновляется ежедневно.</li>
+</ul>
+<pre>&lt;b&gt;Воронка {date}&lt;/b&gt;
+Начали: {quiz_1:agg.funnel.started}
+Прошли: {quiz_1:agg.funnel.passed}
+Конверсия: {= round(quiz_1:agg.funnel.passed / quiz_1:agg.funnel.started * 100, 1)}%
+Средний балл: {quiz_1:agg.avg.total_score}</pre>
+
+<h3>Геймификация</h3>
+<ul>
+	<li><b>Модули → Геймификация → «Создать конфигурацию»:</b> «Название», «Описание», «Направление сортировки» (по убыванию / по возрастанию), «Кол-во позиций в рейтинге» (по умолчанию 10), «Период».</li>
+	<li>Период (по дате регистрации подписчика): Все время, Заданный период (Начало / Конец), Текущая / Прошлая неделя, Последние 7 дней, Текущий / Прошлый месяц, Последние 30 дней, С начала года, Последний год.</li>
+	<li>В блоке модуля: «Название отчёта (переопределить)», <b>«Переменная для ранжирования»</b> (<code>{total_score}</code> или <code>{quiz_1:total_score}</code>), «Группа подписчиков» (необязательно — рейтинг только среди группы).</li>
+	<li>Одинаковые результаты делят место. Имена в рейтинге — ссылки на профили.</li>
+</ul>
+
+<h3>Рассылки</h3>
+<ol>
+	<li><b>Модули → Рассылки → «Создать рассылку»:</b> «Название рассылки», «Группа подписчиков» (сохранённый фильтр со страницы «Подписчики»), «Тип отправки» — немедленно или по расписанию (дата + время <b>по часовому поясу бота</b>).</li>
+	<li>В сценарии добавьте блок <b>«+ Модуль» → Массовая рассылка</b>, выберите рассылку и <b>соедините выход модуля с блоком-сообщением</b>. Именно этот блок (с кнопками, действиями, переменными) получат подписчики, и их сценарий продолжится с него.</li>
+	<li>Опубликуйте сценарий, затем нажмите <b>«Активировать»</b> у рассылки. Повторная отправка — «Повторить».</li>
+</ol>
+<ul>
+	<li>Статусы: ⏳ Ожидают отправки, 📤 Отправляются, ✅ Завершено, ❌ Ошибки.</li>
+	<li>«Деактивировать» отменяет ещё не начатую отправку. Идущую отправку не остановить; пока она идёт, рассылку нельзя изменить.</li>
+	<li>После изменения рассылки активируйте её снова.</li>
+</ul>
+
+<h3>Расписание</h3>
+<ul>
+	<li><b>Модули → Расписание:</b> «Создать новое расписание», привязка к сценарию в столбце «Привязан к сценарию».</li>
+	<li><b>⚙ Настройки:</b> «Название», «Запретить бронь менее чем за (минут)», «Показывать слоты на (дней) вперёд» (считаются дни, в которых есть свободные слоты), «Горизонт авто-отчёта (дней)».</li>
+	<li><b>«Настроить слоты»</b> → панель «Генерация»: период, рабочие дни, рабочее время, длительность слота и перерыв, лимит записей на слот → «Сгенерировать / Расширить расписание». Генерация заполняет только даты, где слотов ещё нет.</li>
+	<li>Ручная правка: время, «Лимит записей», видимость слота в боте, удаление; по дню — скрыть/показать, изменить дату, копировать на следующий день, удалить. Меню «Действия»: удалить прошедшие даты, очистить всё. «Фильтр периода» — что показывать на экране.</li>
+	<li><b>Все правки применяются только после «Сохранить ручные правки».</b></li>
+	<li>Клик по занятому слоту — кто записан, когда и его ответы анкеты.</li>
+</ul>
+<p><b>В сценарии</b> блок «Расписание» показывает пользователю свободные слоты и имеет три выхода: <b>«Успешная запись»</b>, <b>«Нет свободных слотов»</b>, <b>«Ошибка»</b> (код в <code>{booking_error}</code>). Повторная запись при активной считается переносом. После записи доступны переменные <code>{booking_*}</code> и планируются напоминания <a href="#triggers">«+ Напомнить»</a>. Отчёт с записями на ближайшие дни публикуется в назначенные чаты.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="subscribers">
+<h2>Подписчики</h2>
+<h3>Фильтры</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td>Бот / Сценарий</td><td>Выбор бота отключает выбор сценария</td></tr>
+<tr><td>На шаге</td><td>Текущий блок подписчика</td></tr>
+<tr><td>Застрявшие</td><td>Все / Застрявшие / Не застрявшие (сработал триггер ожидания)</td></tr>
+<tr><td>Зарегистрирован с / до</td><td>Дата подписки</td></tr>
+<tr><td>Не заходили (дней)</td><td>Не менее N дней без активности</td></tr>
+<tr><td>Статус</td><td>Активные / Заблокированные</td></tr>
+<tr><td>Активная бронь, Отмен ≥, Переносов ≥, Тег брони</td><td>По записям модуля «Расписание»</td></tr>
+</tbody></table></div>
+<p>«Применить» / «Сбросить» / «✖ Очистить фильтр». Для сложных условий — <b>«🔧 Расширенный JSON-запрос»</b> (<a href="#subscribers-json">см. ниже</a>). Форма и JSON синхронизируются; при <code>$or</code> или списках форма отключается.</p>
+
+<h3>Группы</h3>
+<ul>
+	<li><b>💾 Сохранить группу</b> — сохраняет текущий фильтр (сначала примените его) под именем. Группа — это <b>фильтр</b>, а не список: состав обновляется сам.</li>
+	<li><b>📂 Загрузить группу</b> — применить сохранённый фильтр; свои группы можно удалить. «Системная» — общая, «Моя» — ваша.</li>
+	<li>Группы используются в рассылках и геймификации.</li>
+</ul>
+
+<h3>Выделение и массовые действия</h3>
+<ul>
+	<li>Флажки строк, «Выбрать все (N)» (все по фильтру, не только на странице), «Снять выделение».</li>
+	<li><b>📤 Экспорт CSV</b> — chat_id, Имя, Фамилия, Никнейм, Дата подписки, Статус, ID бота.</li>
+	<li><b>✉️ Отправить сообщение</b> — выбранным (или всем по фильтру, если ничего не выбрано). В тексте работают переменные.</li>
+	<li>«Строк на странице»: 25–500.</li>
+</ul>
+
+<h3>Действия в строке</h3>
+<ul>
+	<li><b>Очистить</b> — удаляет подписчика и всю его историю, переменные, записи и напоминания. Необратимо.</li>
+	<li><b>Блокировка</b> — заблокировать / разблокировать (переключатель).</li>
+	<li><b>История</b> — таблица «Вопрос / Ответ / Балл».</li>
+</ul>
+
+<h3 id="subscribers-json">JSON-фильтры</h3>
+<ul>
+	<li>Поля верхнего уровня объединяются через <b>И</b>.</li>
+	<li>Список значений — <b>ИЛИ</b> внутри поля: <code>{"id_bot": [5, 7]}</code>.</li>
+	<li><code>{"$or": [{…}, {…}]}</code> — ИЛИ между группами условий (до 5 уровней вложенности).</li>
+	<li><code>!</code> перед полем — отрицание: <code>{"!var_exists": "booking_status"}</code>.</li>
+</ul>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<thead class="table-light"><tr><th>Группа</th><th>Поля</th></tr></thead>
+<tbody>
+<tr><td>Подписчик</td><td><code>id_bot</code>, <code>chat_id</code>, <code>first_name</code> / <code>last_name</code> / <code>user_name</code> (поиск по подстроке), <code>is_banned</code> (<code>"0"</code>/<code>"1"</code>), <code>date_time_created</code>, <code>date_time_created_from</code> / <code>_to</code>, <code>days_since_created</code>, <code>cancellation_count_min</code> / <code>_max</code>, <code>reschedule_count_min</code> / <code>_max</code></td></tr>
+<tr><td>Сценарий</td><td><code>id_scenario</code>, <code>current_state</code>, <code>current_state_like</code>, <code>module_key</code>, <code>stuck_on_step</code> (<code>"any"</code> / <code>"none"</code> / ID блока), <code>days_since_last_visit</code> / <code>_max</code>, <code>date_last_visit_from</code> / <code>_to</code></td></tr>
+<tr><td>Переменные</td><td><code>var_exists</code> (имя или список), <code>var_equal</code>, <code>var_greater</code>, <code>var_less</code>, <code>var_contains</code> — <code>{"имя": значение}</code> или список таких объектов (ИЛИ). Имя может быть <code>тег:имя</code>.</td></tr>
+<tr><td>Записи</td><td><code>has_active_booking</code> (<code>"1"</code>/<code>"0"</code>), <code>booking_status</code> (<code>active</code>/<code>completed</code>/<code>cancelled</code>), <code>booking_id_slot</code>, <code>booking_date</code>, <code>booking_date_from</code> / <code>_to</code></td></tr>
+<tr><td>История</td><td><code>history_state_key</code>, <code>history_answer_contains</code>, <code>history_score_min</code> / <code>_max</code>, <code>history_date_from</code> / <code>_to</code>, <code>history_try_count_min</code></td></tr>
+<tr><td>Теги</td><td><code>tag</code> — тег по умолчанию для переменных, записей и истории; <code>booking_tag</code>, <code>history_tag</code> — переопределяют его для записей и истории. Без других полей тег сам по себе — фильтр «есть данные в теге».</td></tr>
+</tbody></table></div>
+<p class="mb-1">Активные, в тесте quiz_1 набрали больше 10, без записи:</p>
+<pre>{"is_banned": "0",
+ "tag": "quiz_1",
+ "var_greater": {"total_score": 10},
+ "has_active_booking": "0"}</pre>
+<p class="mb-1">Застряли и не заходят 3+ дня ИЛИ отменили запись 2+ раза:</p>
+<pre>{"$or": [
+  {"stuck_on_step": "any", "days_since_last_visit": 3},
+  {"cancellation_count_min": 2}
+]}</pre>
+</section>
+
+<!-- ============================================================ -->
+<section id="google-ai">
+<h2>Google Sheets и ИИ</h2>
+<h3>Подключение Google</h3>
+<ol>
+	<li>В Google Cloud Console создайте сервисный аккаунт и JSON-ключ. Для ИИ включите Vertex AI API в проекте.</li>
+	<li>Вставьте ключ целиком в <b>Настройки сценария → Google Service Account Credentials (JSON)</b>. Укажите «Google API Location» (например <code>europe-west1</code>).</li>
+	<li>Для таблиц: откройте доступ к таблице на редактирование для <code>client_email</code> из ключа.</li>
+</ol>
+<p>Запись в таблицы — действия «<a href="#actions">Записать в Google Spreadsheet</a>» и «Сформировать и показать анкету» с флажком «Сохранить в Google Spreadsheets». Строки добавляются после существующих данных.</p>
+<h3>ИИ</h3>
+<ul>
+	<li>Модели: <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash</code>, <code>gemini-2.5-pro</code>, <code>gemini-2.5-flash</code>. Flash — быстрее и дешевле, Pro — точнее.</li>
+	<li><b>Оценка анкеты:</b> на блоках-вопросах — «Сохранить ответ пользователя» + «Включить в AI оценку»; на финальном блоке — «Оценить анкету с помощью ИИ»; результат выводите в следующем блоке через <code>{ai_assessment}</code>.</li>
+	<li><b>ИИ-диалог:</b> блок A — «Сохранить вопрос для ИИ диалога»; блок B (после A) — «ИИ диалог: ответить на вопрос» с <code>{ai_dialog_A_question}</code> в промпте; блок C — выводит <code>{ai_dialog_B_answer}</code>. Можно зациклить C → A для продолжения диалога.</li>
+	<li>При перегрузке сервис автоматически повторяет запрос и переключает регион.</li>
+</ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="commands">
+<h2>Команды в боте</h2>
+<h3>Для всех</h3>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><code>/start</code></td><td>Начать сценарий с блока <code>start</code></td></tr>
+<tr><td><code>/myid</code></td><td>Показать свой chat_id и данные</td></tr>
+<tr><td><code>/deleteme</code></td><td>Удалить все свои данные</td></tr>
+</tbody></table></div>
+<h3>Для администраторов</h3>
+<p>Администратор — чат, указанный в поле «Администраторы» настроек сценария. В личном чате — ваш chat_id должен быть в списке. В группе — группа должна быть в списке, а вы — администратором группы в Telegram.</p>
+<div class="table-responsive"><table class="table table-sm table-bordered">
+<tbody>
+<tr><td><code>/delete 123456</code> или <code>/delete @username</code></td><td>Удалить данные подписчика</td></tr>
+<tr><td><code>/ban …</code>, <code>/unban …</code></td><td>Заблокировать / разблокировать подписчика (chat_id или @username)</td></tr>
+<tr><td><code>/set имя значение</code></td><td>Задать пользовательскую переменную сценария, например <code>/set promo_code SPRING25</code>. Системные имена менять нельзя.</td></tr>
+<tr><td><code>/list_settings</code></td><td>Список переменных сценария с комментариями (кроме скрытых)</td></tr>
+</tbody></table></div>
+</section>
+
+</main>
+</div>
+</div>
+
+<script>
+// мобильное оглавление — копия основного
+(function () {
+	var src = document.querySelector('#helpToc > nav');
+	var dst = document.getElementById('helpTocMobile');
+	if (src && dst) {
+		var clone = src.cloneNode(true);
+		dst.appendChild(clone);
+		clone.addEventListener('click', function (e) {
+			if (e.target.tagName === 'A') dst.closest('details').open = false;
+		});
+	}
+})();
+</script>
