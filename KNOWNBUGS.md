@@ -1,8 +1,8 @@
 # Known Bugs
 
-Found while researching the in-app help page («Справка»), 2026-09-27. Nothing here has been fixed yet.
+Found while researching the in-app help page («Справка»), 2026-09-27.
 
-**Status:** **verified** means the code path was read and confirmed. **Unverified** means it was reported during exploration but not re-checked.
+**Status:** **verified** means the code path was read and confirmed. **Unverified** means it was reported during exploration but not re-checked. **Fixed** means a fix has been committed.
 
 ---
 
@@ -12,7 +12,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27. N
 - **Where:** [classes/ActionHandler.php:157](classes/ActionHandler.php#L157)
 - **What happens:** the guard `if (empty($chat_id) || empty($id_bot)) return [];` uses `$id_bot`, which is never defined in the method. The editor action «Проверить счетчики отмен» therefore never initialises `cancellation_count` / `reschedule_count`.
 - **Fix:** drop the `$id_bot` check (it isn't used afterwards), or read `$params_for_action['id_bot']`.
-- **Status:** verified
+- **Status:** fixed — the guard now checks `$id_scenario`, which the method needs
 
 ### 2. Subscribers «Отправить сообщение» never sends
 - **Where:** [views/subscribers/subscribersButtonView.php:103,138](views/subscribers/subscribersButtonView.php#L138)

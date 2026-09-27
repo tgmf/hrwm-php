@@ -154,7 +154,7 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag      = $this->objHistory->resolveTag($stepData);
 
-        if (empty($chat_id) || empty($id_bot)) return [];
+        if (empty($chat_id) || empty($id_scenario)) return [];
 
         // Read current values — return 0 if not set
         $cancellation_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
