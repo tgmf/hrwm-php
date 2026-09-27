@@ -103,7 +103,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **What happens:**
   - `{destinations}:42` is substituted before splitting, so the thread applies only to the **last** id in the list.
   - A bare `:42` is rejected as an invalid chat_id, although the docblock says it is accepted.
-- **Status:** verified
+- **Status:** fixed — placeholders expand per entry, and `{var}:42` applies thread 42 to each id without its own thread; the docblock no longer claims `:42` is accepted (it has no chat to attach to)
 
 ### 15. Absolute reminders may see the raw `booking_datetime`
 - **What happens:** the stored user variable (`Y-m-d H:i:s`, UTC) can override the formatted value `trigger_checker.php` puts into context, because `ensureVarsInContext` gives user variables priority.
