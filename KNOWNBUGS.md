@@ -24,7 +24,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [views/scenarios/scenarioContentView.php:111](views/scenarios/scenarioContentView.php#L111)
 - **What happens:** the editor offers `parseHhResume`, but `ActionHandler` has no such method. `botIndex.php` skips unknown actions via `method_exists`, so the action silently does nothing.
 - **Fix:** implement the method, or remove the option from the editor.
-- **Status:** verified
+- **Status:** fixed — option removed from the editor; scenarios that already contain it show `parseHhResume (process)` and can delete it
 
 ### 4. AI actions fail on case-sensitive filesystems
 - **Where:** [classes/ActionHandler.php:1656](classes/ActionHandler.php#L1656)

@@ -108,7 +108,6 @@ echo '
                     
                     <optgroup label="Обработка ответа">
                         <option value="saveUserAnswer" data-hook="process" data-type="scenario">Сохранить ответ пользователя</option>
-                        <option value="parseHhResume" data-hook="process" data-type="scenario">Распарсить резюме HH.ru</option>
                         <option value="saveDialogQuestion" data-hook="process" data-type="scenario">Сохранить вопрос для ИИ диалога</option>
                         <option value="askAiDialog" data-hook="after_send" data-type="scenario">ИИ диалог: ответить на вопрос</option>
                     </optgroup>
