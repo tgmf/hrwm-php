@@ -157,7 +157,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **What happens:**
   - `{user_answer}` (line 44) is listed, but nothing sets it.
   - `{ai_probability}` (line 70) is labelled «Вероятность одобрения», but it holds the probability that answers are AI-generated.
-- **Status:** verified
+- **Status:** fixed — `{user_answer}` removed (per-block answers are `{a_ID}`); `{ai_probability}` relabelled
 
 ### 23. Dead router entries
 - **Where:** [siteRouter.php:147-148](siteRouter.php#L147-L148)
