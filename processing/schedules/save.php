@@ -183,17 +183,24 @@ try {
         }
 
         $idsToDelete = array_diff($existingIds, $idsFromFrontend);
+        $keptWithBookings = 0;
         if (!empty($idsToDelete)) {
             $placeholders = implode(',', array_fill(0, count($idsToDelete), '?'));
+            // Slots with bookings are never deleted (status is 'available'/'full', so check the counter)
             $query_delete = "
-                DELETE FROM schedule_slots 
-                WHERE id IN ($placeholders) AND id_schedule = ? AND status != 'booked'
+                DELETE FROM schedule_slots
+                WHERE id IN ($placeholders) AND id_schedule = ? AND current_bookings = 0
             ";
             $deleteParams = array_merge(array_values($idsToDelete), [$scheduleId]);
-            $objData->Query($query_delete, $deleteParams, 0, 0);
+            $deletedCount = (int)$objData->Query($query_delete, $deleteParams, 0, 0);
+            $keptWithBookings = count($idsToDelete) - $deletedCount;
         }
-        
-        echo json_encode(['status' => 'success', 'message' => 'Изменения в слотах успешно сохранены.']);
+
+        $message = 'Изменения в слотах успешно сохранены.';
+        if ($keptWithBookings > 0) {
+            $message .= ' Не удалено слотов с записями: ' . $keptWithBookings . '.';
+        }
+        echo json_encode(['status' => 'success', 'message' => $message]);
     }
 
 } catch (Exception $e) {

@@ -53,7 +53,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [processing/schedules/save.php:190](processing/schedules/save.php#L190)
 - **What happens:** the save step keeps slots only if `status != 'booked'`. Bookings set the status to `available` / `full` ([classes/ScheduleModule.php:306,345](classes/ScheduleModule.php#L306)), never `booked`. The guard never matches, so a slot with bookings can be deleted.
 - **Fix:** guard on `current_bookings = 0`, or on `status NOT IN ('full')` plus a bookings check.
-- **Status:** verified
+- **Status:** fixed — deletion requires `current_bookings = 0`; the save message reports how many booked slots were kept
 
 ### 7. Autosave stops after a failed media upload
 - **Where:** [views/scenarios/scenarioContentView.php:3207](views/scenarios/scenarioContentView.php#L3207)
