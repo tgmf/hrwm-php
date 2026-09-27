@@ -111,7 +111,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 
 ### 16. `rule_type` is never written for absolute triggers
 - **What happens:** booking-time scheduling in `botIndex.php` filters `fsm_states.rule_type = 'absolute'`, but [classes/Scenario.php](classes/Scenario.php) never writes a `rule_type` column. It may be a generated column; the repo has no schema to confirm.
-- **Status:** unverified
+- **Status:** fixed — the query now checks `JSON_CONTAINS(conditions_json, '{"rule_type": "absolute"}')`, which works whether or not the column exists (not run against a live MySQL)
 
 ---
 

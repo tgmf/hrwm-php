@@ -497,7 +497,7 @@ if ($normalized_user_input_text === '/start') {
                     $sql_find_triggers = "SELECT state_key FROM fsm_states 
                                         WHERE id_scenario = :id_scenario 
                                         AND type_text = 'trigger'
-                                        AND rule_type = 'absolute'
+                                        AND JSON_CONTAINS(conditions_json, '{\"rule_type\": \"absolute\"}')
                                         AND JSON_CONTAINS(block_tags, JSON_QUOTE(:primary_tag))";
 
                     $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario, 'primary_tag' => $tag], true, true);
