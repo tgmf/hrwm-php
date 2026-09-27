@@ -3888,7 +3888,7 @@ async function copyBlocks() {
     } catch (err) {
         // Fallback to sessionStorage
         sessionStorage.setItem('copiedBlocks', jsonString);
-        showToast(`${blocksToCopy.length} block(s) copied (local)`, 'info');
+        showToast(`${blocksToCopy.length} block(s) copied (local)`, 'warning');
     }
 }
 

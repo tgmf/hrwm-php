@@ -125,7 +125,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 18. The clipboard-fallback toast shows «undefined»
 - **Where:** [views/scenarios/scenarioContentView.php:3893](views/scenarios/scenarioContentView.php#L3893)
 - **What happens:** `showToast(..., 'info')` is called, but the `icons` map (line 490) has only `success` / `warning` / `error`.
-- **Status:** verified
+- **Status:** fixed — uses `warning` (copied only locally, not to the system clipboard)
 
 ### 19. Documents can't be uploaded as media
 - **Where:** [views/scenarios/scenarioContentView.php:231](views/scenarios/scenarioContentView.php#L231)
