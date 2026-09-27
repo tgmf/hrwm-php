@@ -280,7 +280,8 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     private function buildBookingMessageText($date_str)
     {
         $header = "Сейчас выбрана дата:\n\n 📅 " . $this->formatDateRus($date_str);
-        $body = "Осталось выбрать удобный вам слот времени (по МСК):";
+        $tz_label = ($this->bot_timezone === 'Europe/Moscow') ? 'по МСК' : 'по времени ' . $this->bot_timezone;
+        $body = "Осталось выбрать удобный вам слот времени ({$tz_label}):";
         return $header . "\n\n" . $body;
     }
 	

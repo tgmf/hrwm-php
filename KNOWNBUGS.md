@@ -84,7 +84,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [classes/ScheduleModule.php:283](classes/ScheduleModule.php#L283)
 - **What happens:** slots are displayed in the bot's timezone, which may not be Moscow.
 - **Fix:** show `{timezone}`, or drop the suffix.
-- **Status:** verified
+- **Status:** fixed — «по МСК» for `Europe/Moscow`, otherwise «по времени <timezone>»
 
 ### 12. An empty AI model throws «Unknown model»
 - **Where:** [classes/ActionHandler.php:1645](classes/ActionHandler.php#L1645)
