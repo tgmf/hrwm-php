@@ -236,7 +236,11 @@ class GamificationReporter
         $now = date('Y-m-d H:i:s');
         switch ($period_type) {
             case 'static':
-                return [$period_start ?: null, $period_end ?: null];
+                // period_end is a date (from <input type="date">) — include that whole day
+                return [
+                    $period_start ?: null,
+                    $period_end ? date('Y-m-d 23:59:59', strtotime($period_end)) : null,
+                ];
             case 'last_week':
                 return [date('Y-m-d H:i:s', strtotime('-7 days')), $now];
             case 'last_month':

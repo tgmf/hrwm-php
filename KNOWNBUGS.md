@@ -78,7 +78,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [classes/GamificationReporter.php:239](classes/GamificationReporter.php#L239)
 - **What happens:** `period_end` comes from `<input type="date">` (`YYYY-MM-DD`) and is used unchanged, so it compares as `00:00:00`. Registrations on the end day are excluded.
 - **Fix:** append ` 23:59:59` to the end date. Subscribers filters already do this for `date_time_created_to`.
-- **Status:** verified
+- **Status:** fixed
 
 ### 11. The booking prompt always says «(по МСК)»
 - **Where:** [classes/ScheduleModule.php:283](classes/ScheduleModule.php#L283)
