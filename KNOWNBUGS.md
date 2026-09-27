@@ -59,7 +59,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [views/scenarios/scenarioContentView.php:3207](views/scenarios/scenarioContentView.php#L3207)
 - **What happens:** `uploadInProgress = true` is set before the upload and reset only on success (line 3229). The `.catch` at line 3239 never resets it. After one failed upload, `saveAllBlocks()` returns early until the page is reloaded, and edits are lost.
 - **Fix:** add `uploadInProgress = false;` in `.catch`, or use `.finally`.
-- **Status:** verified
+- **Status:** fixed — the flag is reset on every outcome, and a failed upload triggers a save of edits made meanwhile
 
 ### 8. Deleting a block leaves dangling links
 - **Where:** [views/scenarios/scenarioContentView.php:4099-4125](views/scenarios/scenarioContentView.php#L4099-L4125)

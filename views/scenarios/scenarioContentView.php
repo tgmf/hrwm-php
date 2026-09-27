@@ -3217,6 +3217,7 @@ document.getElementById('uploadMediaInput').addEventListener('change', function(
         .then(data => {
             if (data.status === 'success') {
                 statusDiv.textContent = 'Загрузка успешна!';
+                uploadInProgress = false;
                 const blockData = blocks.find(b => b.id == currentEditingBlockId);
                 if (blockData) {
                     // Store new media fields
@@ -3225,7 +3226,6 @@ document.getElementById('uploadMediaInput').addEventListener('change', function(
                     blockData.media_type = data.media_type;
 
                     renderMediaEditor(blockData); // This will still work for previews
-                    uploadInProgress = false;
                     saveAllBlocks();
                 }
 
@@ -3238,6 +3238,9 @@ document.getElementById('uploadMediaInput').addEventListener('change', function(
         .catch(error => {
             statusDiv.textContent = 'Ошибка: ' + error.message;
             console.error('Ошибка загрузки:', error);
+            // Re-enable autosave and persist edits made while the upload was running
+            uploadInProgress = false;
+            saveAllBlocks();
         });
 });
 
