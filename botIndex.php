@@ -525,11 +525,22 @@ if ($normalized_user_input_text === '/start') {
                     $booking_context = [
                         'booking_status' => 'active',
                         'booking_slot_id' => $slot_id,
-                        // Display format (bot timezone); trigger_queue keeps its own Y-m-d H:i:s base_datetime
-                        'booking_datetime' => $slot_dt ? $slot_dt->format('d.m.Y в H:i') : $booking_datetime_for_trigger,
+                        'booking_datetime' => $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
                     ];
+
+                    // Display variables (bot timezone), same format as injectBookingStatus,
+                    // so they're current right after booking/rescheduling and in reminders
+                    $slot_end_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_end'], $bot_timezone);
+                    if ($slot_dt) {
+                        $booking_context['booking_time_formatted'] = $slot_dt->format('d.m.Y в H:i');
+                        $booking_context['booking_date'] = $slot_dt->format('Y-m-d');
+                        $booking_context['booking_time_start'] = $slot_dt->format('H:i');
+                    }
+                    if ($slot_end_dt) {
+                        $booking_context['booking_time_end'] = $slot_end_dt->format('H:i');
+                    }
 
                     $current_cancellation_count = $objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag, $context);
                     if ($current_cancellation_count === null) {

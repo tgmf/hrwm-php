@@ -116,9 +116,9 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
   - A bare `:42` is rejected as an invalid chat_id, although the docblock says it is accepted.
 - **Status:** fixed — placeholders expand per entry, and `{var}:42` applies thread 42 to each id without its own thread; the docblock no longer claims `:42` is accepted (it has no chat to attach to)
 
-### 15. Absolute reminders may see the raw `booking_datetime`
-- **What happens:** the stored user variable (`Y-m-d H:i:s`, bot timezone) overrides the formatted value `trigger_checker.php` puts into context, because `ensureVarsInContext` gives user variables priority. The reminder also formatted its anchor date, so end-anchored reminders would have shown the end time.
-- **Status:** fixed — `{booking_datetime}` is now always the slot start as `дд.мм.гггг в чч:мм`, both as stored at booking and in reminders (`trigger_queue.base_datetime` is unchanged)
+### 15. Booking display variables are missing or stale after booking and in reminders
+- **What happens:** `{booking_time_formatted}`, `{booking_date}`, `{booking_time_start}`, `{booking_time_end}` were only set by «Проверить статус записи» (`injectBookingStatus`). Booking itself stored only `booking_datetime` (`Y-m-d H:i:s`) and the raw UTC slot times. So right after booking, or in a reminder, the display variables were empty unless that router action had run — and stale after a reschedule until it ran again. `trigger_checker.php` also put a formatted `booking_datetime` into the reminder context, but stored user variables override the context (`ensureVarsInContext`), so it never took effect.
+- **Status:** fixed — booking/rescheduling now stores the four display variables (bot timezone, same format as `injectBookingStatus`); the dead `booking_datetime` override in `trigger_checker.php` is removed. `{booking_datetime}` stays machine-readable (`Y-m-d H:i:s`); use `{booking_time_formatted}` in texts.
 
 ### 16. Reminders are skipped when a trigger's first rule is «+ Ожидание»
 - **Where:** [botIndex.php](botIndex.php) (booking-time trigger scheduling)
