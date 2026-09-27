@@ -96,7 +96,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [classes/AnalyticsReporter.php:57-75](classes/AnalyticsReporter.php#L57-L75)
 - **What happens:** the reporter loads `$settings` but passes neither them in `$render_context` nor via `setScenarioSettings()`. `{my_setting}` in a template renders empty, although the template modal says settings variables are available.
 - **Fix:** call `$this->objVariableManager->setScenarioSettings($settings)` or merge `$settings` into `$render_context`.
-- **Status:** verified
+- **Status:** fixed — both are done, so `{name}`, `{tag:name}` and `{= name …}` resolve
 
 ### 14. `destinations` edge cases
 - **Where:** [classes/utils/ReportingHelper.php:5-6,41](classes/utils/ReportingHelper.php#L5)

@@ -65,7 +65,9 @@ class AnalyticsReporter
                     continue;
                 }
 
-                $render_context = ['id_scenario' => $id_scenario, 'id_bot' => $id_bot];
+                // Scenario settings: {name} resolves from context, {tag:name} falls back to scenarioSettings
+                $this->objVariableManager->setScenarioSettings($settings);
+                $render_context = array_merge($settings, ['id_scenario' => $id_scenario, 'id_bot' => $id_bot]);
                 $rendered_text = $this->objVariableManager->replaceVarsInText(
                     ['message_text' => $block['template_text'], 'block_tags' => null],
                     null,
