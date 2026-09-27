@@ -448,7 +448,7 @@ function removeToast(toast) {
 		const form = document.getElementById('subscriberFilterForm');
 		if (!form) return;
 		
-		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"]');
+		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"], input[name=\"tag\"]');
 		const warningBanner = document.getElementById('advancedModeWarning');
 		
 		if (enabled) {
@@ -830,7 +830,7 @@ function removeToast(toast) {
 		form.addEventListener('submit', syncJsonOnSubmit);
 		
 		// Get all filter inputs
-		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"]');
+		const inputs = form.querySelectorAll('select[name^=\"filter_\"], input[name^=\"filter_\"], input[name=\"tag\"]');
 		
 		// Add change listeners for real-time preview (UI → JSON)
 		inputs.forEach(function(input) {

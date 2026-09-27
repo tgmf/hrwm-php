@@ -170,8 +170,8 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Status:** fixed — the field is empty with «Оставьте пустым, чтобы не менять»; a blank field keeps the password, anything entered is hashed
 
 ### 25. «Тег брони» doesn't update the live JSON preview
-- **What happens:** on the Subscribers page the input is named `tag` rather than `filter_*`, so the sync listeners skip it. It is still sent on submit.
-- **Status:** unverified
+- **What happens:** on the Subscribers page the input is named `tag` rather than `filter_*`, so the sync listeners skip it. It is still sent on submit. It was also left enabled in advanced JSON mode.
+- **Status:** fixed — both input selectors include `input[name="tag"]`
 
 ### 26. The Subscribers JSON help modal is inaccurate
 - **What happens:**
