@@ -150,7 +150,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 21. «Горизонт авто-отчёта» fallback doesn't match the comment
 - **Where:** [classes/ScheduleReporter.php:99-103](classes/ScheduleReporter.php#L99-L103)
 - **What happens:** the comment says it "falls back to booking_window_days, then 30", but the code falls back straight to 30. The UI placeholder also mentions the booking window.
-- **Status:** verified
+- **Status:** fixed — falls back to `booking_window_days`, then 30 (the "7-day cap" mentioned earlier doesn't exist in the code)
 
 ### 22. Registry entries that are wrong or dead
 - **Where:** [classes/VariableRegistry.php](classes/VariableRegistry.php)
