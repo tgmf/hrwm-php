@@ -90,7 +90,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [classes/ActionHandler.php:1645](classes/ActionHandler.php#L1645)
 - **What happens:** `$action_params['model'] ?? 'gemini-3.5-flash'` falls back only when the key is missing. An empty string (the «Выберите модель...» placeholder) reaches `AIModelFactory::create('')`, which throws.
 - **Fix:** use `?: 'gemini-3.5-flash'` instead of `??`.
-- **Status:** verified
+- **Status:** fixed (in «migrate ai model from 2.5 to 3.*»)
 
 ### 13. Scenario settings variables don't resolve in analytics templates
 - **Where:** [classes/AnalyticsReporter.php:57-75](classes/AnalyticsReporter.php#L57-L75)
