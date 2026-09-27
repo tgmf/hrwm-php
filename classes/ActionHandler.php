@@ -1653,7 +1653,7 @@ class ActionHandler
         $context = $params_for_action['context'] ?? [];
 
         try {
-            require_once(__DIR__ . '/ai_models/AIModelFactory.php');
+            require_once(__DIR__ . '/ai_models/aiModelFactory.php');
             $connector = AIModelFactory::create(
                 $model,
                 $context['google_credentials'] ?? null,

@@ -30,7 +30,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [classes/ActionHandler.php:1656](classes/ActionHandler.php#L1656)
 - **What happens:** the code has `require_once(__DIR__ . '/ai_models/AIModelFactory.php')`, but the file is `classes/ai_models/aiModelFactory.php`. It works on Windows and gives a fatal error on Linux.
 - **Fix:** match the filename case in either the require or the file.
-- **Status:** verified
+- **Status:** fixed — the require now uses `aiModelFactory.php`
 
 ### 5. «Сохранять все шаги в историю» is stored in two places
 - **Where:** saved into `scenarios.settings` JSON at [processing/scenarios/scenariosProc.php:74](processing/scenarios/scenariosProc.php#L74); read from settings at [botIndex.php:723](botIndex.php#L723).
