@@ -4107,8 +4107,8 @@ function deleteBlock(id) {
                 }
             });
         }
-        // Для роутера
-        if (b.type === 'router') {
+        // Для роутера и триггера
+        if (b.type === 'router' || b.type === 'trigger') {
             if (b.target_else == id) {
                 b.target_else = null;
             }
@@ -4119,6 +4119,13 @@ function deleteBlock(id) {
                     }
                 });
             }
+        }
+        // Для модуля «Расписание»: выходы «Нет свободных слотов» и «Ошибка»
+        if (b.no_slots_target == id) {
+            b.no_slots_target = null;
+        }
+        if (b.error_target == id) {
+            b.error_target = null;
         }
     });
 

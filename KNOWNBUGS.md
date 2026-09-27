@@ -67,7 +67,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
   - trigger rule targets (`cond.target` on `type === 'trigger'`);
   - schedule-module outputs `no_slots_target` / `error_target`.
 - **Fix:** extend the cleanup to those block types.
-- **Status:** verified
+- **Status:** fixed — cleanup also covers trigger `target_else` / rule targets and `no_slots_target` / `error_target`
 
 ### 9. AI dialog works only with numeric block IDs
 - **Where:** [classes/ActionHandler.php:1133](classes/ActionHandler.php#L1133)
