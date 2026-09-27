@@ -829,6 +829,14 @@ document.addEventListener("DOMContentLoaded", () => {
                     });
                 }
             }
+        } else if (sourceBlockData.type === 'module' && sourceBlockData.moduleType === 'schedule') {
+            if (info.sourceId.startsWith('noslots-')) {
+                sourceBlockData.no_slots_target = targetId;
+            } else if (info.sourceId.startsWith('error-')) {
+                sourceBlockData.error_target = targetId;
+            } else {
+                sourceBlockData.target = targetId;
+            }
         } else {
             const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === info.sourceId);
             if (sourceBtn) {
@@ -860,6 +868,14 @@ document.addEventListener("DOMContentLoaded", () => {
                         }
                     });
                 }
+            }
+        } else if (sourceBlockData.type === 'module' && sourceBlockData.moduleType === 'schedule') {
+            if (conn.sourceId.startsWith('noslots-')) {
+                sourceBlockData.no_slots_target = null;
+            } else if (conn.sourceId.startsWith('error-')) {
+                sourceBlockData.error_target = null;
+            } else {
+                sourceBlockData.target = null;
             }
         } else {
             const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === conn.sourceId);
@@ -1394,6 +1410,7 @@ function addBlockToDOM(blockData) {
                 <div class="module-name">${moduleInstanceName}</div>
                 ${moduleBlockName ? `<div class="module-block-name">${escapeHtml(moduleBlockName)}</div>` : ''}
             </div>
+            <div class="router-ports-container"></div>
         `;
             break;
 
@@ -1788,7 +1805,9 @@ function addModuleBlock(x, y) {
         moduleId: defaultModuleId,
         x: finalX, // Используем итоговые координаты
         y: finalY, // Используем итоговые координаты
-        target: null
+        target: null,
+        no_slots_target: null,
+        error_target: null
     };
     blocks.push(newBlockData);
     addBlockToDOM(newBlockData);
@@ -1996,6 +2015,44 @@ function updateBlockOutputs(blockEl, blockData) {
                 });
             });
 
+        } else if (blockData.type === 'module' && blockData.moduleType === 'schedule') {
+            // ===============================================
+            // ЛОГИКА ДЛЯ МОДУЛЯ "РАСПИСАНИЕ" — 3 фиксированных пина
+            // ===============================================
+            if (!portsContainer) return;
+
+            const schedulePins = [
+                { id: 'source-point-' + blockData.id, label: 'Успешная запись' },
+                { id: 'noslots-' + blockData.id, label: 'Нет свободных слотов' },
+                { id: 'error-' + blockData.id, label: 'Ошибка' }
+            ];
+
+            schedulePins.forEach(pin => {
+                const portRow = document.createElement('div');
+                portRow.className = 'router-port';
+                portRow.innerHTML = `<span class="router-port-text">${pin.label}</span><div id="${pin.id}" class="router-port-handle"></div>`;
+                portsContainer.appendChild(portRow);
+                jsp.makeSource(pin.id, {
+                    anchor: "Right",
+                    maxConnections: 1,
+                    connector: ["StateMachine", {
+                        stub: [50, 0]
+                    }],
+                    connectionOverlays: [
+                        ["Arrow", {
+                            width: 10,
+                            length: 10,
+                            location: 1
+                        }],
+                        ["Label", {
+                            label: pin.label,
+                            location: 0.3,
+                            cssClass: "link-label"
+                        }]
+                    ]
+                });
+            });
+
         } else {
             // ===============================================
             // ЛОГИКА ДЛЯ ОБЫЧНЫХ БЛОКОВ
@@ -2126,6 +2183,16 @@ function restoreConnectionsForBlock(blockData) {
             }
         });
 
+    } else if (blockData.type === 'module' && blockData.moduleType === 'schedule') {
+        if (blockData.target) {
+            connectionsToMake.push({ source: 'source-point-' + blockData.id, target: String(blockData.target) });
+        }
+        if (blockData.no_slots_target) {
+            connectionsToMake.push({ source: 'noslots-' + blockData.id, target: String(blockData.no_slots_target) });
+        }
+        if (blockData.error_target) {
+            connectionsToMake.push({ source: 'error-' + blockData.id, target: String(blockData.error_target) });
+        }
     } else {
         if (blockData.buttons && blockData.buttons.flat().length > 0) {
             blockData.buttons.flat().forEach(btn => {
@@ -3563,6 +3630,8 @@ function renderActionStack() {
                     <label class="form-label form-label-sm">AI Model</label>
                     <select class="form-select form-select-sm" data-param-name="model">
                         <option value="">Выберите модель...</option>
+                        <option value="gemini-3.8-flash" ${action.params.model === 'gemini-3.8-flash' ? 'selected' : ''}>Gemini-3.8-flash</option>
+                        <option value="gemini-3.5-flash" ${action.params.model === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
                         <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
                         <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
                         <option value="gpt-3.5-turbo" ${action.params.model === 'gpt-3.5-turbo' ? 'selected' : ''} disabled>GPT-3.5 Turbo</option>
@@ -3625,6 +3694,8 @@ function renderActionStack() {
                     <label class="form-label form-label-sm">AI Model</label>
                     <select class="form-select form-select-sm" data-param-name="model">
                         <option value="">Выберите модель...</option>
+                        <option value="gemini-3.8-flash" ${action.params.model === 'gemini-3.8-flash' ? 'selected' : ''}>Gemini-3.8-flash</option>
+                        <option value="gemini-3.5-flash" ${action.params.model === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
                         <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
                         <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
                     </select>
@@ -4335,8 +4406,13 @@ function renderSidebarModuleEditor(blockData) {
         blockData.moduleType = newType;
         blockData.moduleId = Object.keys(availableModules[newType].items)[0];
         blockData.params = {};
+        if (newType !== 'schedule') {
+            blockData.no_slots_target = null;
+            blockData.error_target = null;
+        }
         populateInstances(newType);
         updateModuleBlockVisuals(blockEl, blockData);
+        updateBlockOutputs(blockEl, blockData);
         renderModuleParams(blockData);
         saveAllBlocks();
     };

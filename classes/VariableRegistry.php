@@ -59,6 +59,8 @@ class VariableRegistry extends Base
             // От действия 'injectUserCounters'
             '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Проверить счетчики', 'count' => 1, 'group' => 'Переменные из действий'],
             '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Проверить счетчики', 'count' => 1, 'group' => 'Переменные из действий'],
+            // От пина 'Ошибка' модуля "Расписание"
+            '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из действий'],
             // От действия 'assessQuestionnaireWithAi'
             '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],
             '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],

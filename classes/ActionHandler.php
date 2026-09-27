@@ -2054,12 +2054,10 @@ class ActionHandler
      */
     private function buildSheetRow($fields, $chat_id)
     {
-        if (empty($fields['chat_id'])) {
-            $fields = array_merge(['chat_id' => $chat_id], $fields);
-        }
-        if (empty($fields['submission_date'])) {
-            $fields = array_merge(['submission_date' => date('d.m.Y H:i:s')], $fields);
-        }
+        $submission_date = $fields['submission_date'] ?? date('d.m.Y H:i:s');
+        $row_chat_id = $fields['chat_id'] ?? $chat_id;
+        unset($fields['submission_date'], $fields['chat_id']);
+        $fields = array_merge(['submission_date' => $submission_date, 'chat_id' => $row_chat_id], $fields);
         return array_values($fields);
     }
 

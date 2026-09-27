@@ -331,6 +331,10 @@ background-color: #eef2ff;
 .trigger-block .router-port-else { background-color: rgba(199, 210, 254, 0.3); }
 .trigger-block .router-port-handle { background-color: #0d6efd; }
 
+/* --- ПИНЫ БЛОКА МОДУЛЯ (ГОЛУБОЙ, В ТОН РАСПИСАНИЮ) --- */
+.module-block .router-port { border-top: 1px solid #b2ebf2; }
+.module-block .router-port-handle { background-color: #0d6efd; }
+
 /* Нацеливаемся на кнопку по её уникальной функции onclick */
 button[onclick="addTriggerBlock()"] {
     /* !!! ЦВЕТА, ВЗЯТЫЕ ИЗ БЛОКА ТРИГГЕР !!! */

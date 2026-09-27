@@ -421,6 +421,13 @@ if ($normalized_user_input_text === '/start') {
             // ==========================================================
             case 'show_day':
                 $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date']);
+                if (!empty($response['no_slots'])) {
+                    $pinTargets = getSchedulePinTargets($parentStepData);
+                    if (!empty($pinTargets['no_slots_target'])) {
+                        processStep($pinTargets['no_slots_target'], 'scenario', null, $context);
+                        exit;
+                    }
+                }
                 $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
                 break;
 
@@ -428,17 +435,36 @@ if ($normalized_user_input_text === '/start') {
             // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
             // ==========================================================
             default:
-                // Check if booking is already in progress to prevent re-entrance
-                // Initialize context to check for existing booking status
+                // Если у пользователя уже есть активная бронь в этом тэге — сценарий
+                // уже подтвердил намерение через роутер+сообщение до повторного входа
+                // в модуль, так что выбор нового слота здесь трактуем как неявный
+                // перенос: отменяем старую бронь и продолжаем как обычно.
                 $booking_status = $objVariableManager->get($chat_id, $id_scenario, 'booking_status', $tag);
+                $is_reschedule = false;
+
                 if ($booking_status === 'active') {
-                    logEvent('Prevented re-entrance: booking already active', ['chat_id' => $chat_id, 'tag' => $tag]);
-                    return;
+                    $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
+                    if (!empty($current_booking) && isset($current_booking['booking_id'])) {
+                        $objScheduleModule->cancelBooking($current_booking['booking_id']);
+                        $is_reschedule = true;
+                    }
                 }
 
                 $slot_id = (int)$action_or_slot_id;
                 $block_tags = isset($parentStepData['block_tags']) ? $parentStepData['block_tags'] : null;
-                $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id, $block_tags);
+
+                try {
+                    $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id, $block_tags);
+                } catch (Exception $e) {
+                    logEvent("[Schedule] createBooking выбросил исключение", ['slot_id' => $slot_id, 'error' => $e->getMessage()], 'ERROR');
+                    $pinTargets = getSchedulePinTargets($parentStepData);
+                    if (!empty($pinTargets['error_target'])) {
+                        $objVariableManager->set($chat_id, $id_scenario, ['booking_error' => 'exception'], $tag);
+                        processStep($pinTargets['error_target'], 'scenario', null, $context);
+                        exit;
+                    }
+                    $booking_result = false;
+                }
 
                 if ($booking_result === true) {
                     // --- СЦЕНАРИЙ А: Успешное бронирование ---
@@ -446,6 +472,11 @@ if ($normalized_user_input_text === '/start') {
                     $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
                     if (empty($slot_info)) {
                         logEvent("КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные слота после успешного бронирования.", ['slot_id' => $slot_id], 'ERROR');
+                        $pinTargets = getSchedulePinTargets($parentStepData);
+                        if (!empty($pinTargets['error_target'])) {
+                            $objVariableManager->set($chat_id, $id_scenario, ['booking_error' => 'refetch_failed'], $tag);
+                            processStep($pinTargets['error_target'], 'scenario', null, $context);
+                        }
                         exit;
                     }
 
@@ -505,7 +536,9 @@ if ($normalized_user_input_text === '/start') {
                     }
 
                     $current_reschedule_count = $objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag, $context);
-                    if ($current_reschedule_count === null) {
+                    if ($is_reschedule) {
+                        $booking_context['reschedule_count'] = (int)($current_reschedule_count ?? 0) + 1;
+                    } elseif ($current_reschedule_count === null) {
                         $booking_context['reschedule_count'] = 0;
                     }
 
@@ -527,7 +560,14 @@ if ($normalized_user_input_text === '/start') {
                     $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                     $schedule_id = $parentStepData['next_module_id'];
                     $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
-                    //TODO: test the doublebooking 
+                    if (!empty($response['no_slots'])) {
+                        $pinTargets = getSchedulePinTargets($parentStepData);
+                        if (!empty($pinTargets['no_slots_target'])) {
+                            processStep($pinTargets['no_slots_target'], 'scenario', null, $context);
+                            exit;
+                        }
+                    }
+                    //TODO: test the doublebooking
                     $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
                     $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет. Нажмите на /start чтобы начать заново.";
                     $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
@@ -600,6 +640,25 @@ if (!$target_state_key) {
 
 processStep($target_state_key, $target_module_key, $target_module_id, $context);
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
+
+/**
+ * Читает пины Schedule-модуля (no_slots_target / error_target), сохранённые
+ * в fsm_states.params_json. Безопасна к отсутствию/битому JSON.
+ */
+function getSchedulePinTargets($stepData)
+{
+    $targets = ['no_slots_target' => null, 'error_target' => null];
+    if (empty($stepData['params_json'])) {
+        return $targets;
+    }
+    $decoded = json_decode($stepData['params_json'], true);
+    if (!is_array($decoded)) {
+        return $targets;
+    }
+    $targets['no_slots_target'] = $decoded['no_slots_target'] ?? null;
+    $targets['error_target']    = $decoded['error_target'] ?? null;
+    return $targets;
+}
 
 /**
  * Обрабатывает логику перехода по шагам.
@@ -885,6 +944,14 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         $objScheduleModule->setBotTimezone($bot_timezone);
 
         $response = $objScheduleModule->getScheduleInterface($schedule_id, $parent_state_id, $nav_key, null);
+
+        if (!empty($response['no_slots'])) {
+            $pinTargets = getSchedulePinTargets($newStep);
+            if (!empty($pinTargets['no_slots_target'])) {
+                processStep($pinTargets['no_slots_target'], 'scenario', null, $context);
+                return;
+            }
+        }
 
         $sent_message = null;
         if ($is_callback && $message_id) {

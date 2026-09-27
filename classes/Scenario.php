@@ -198,8 +198,16 @@ class Scenario extends Base
                         $params['module_key'] = isset($block['moduleType']) ? $block['moduleType'] : null;
                         $params['next_module_id'] = isset($block['moduleId']) ? $block['moduleId'] : null;
                         $params['next_state'] = isset($block['target']) ? $block['target'] : null;
-                        $params['params_json'] = isset($block['params']) && !empty($block['params'])
-                            ? json_encode($block['params'], JSON_UNESCAPED_UNICODE)
+
+                        $module_params = isset($block['params']) && is_array($block['params']) ? $block['params'] : [];
+                        if (isset($block['no_slots_target']) && $block['no_slots_target'] !== null) {
+                            $module_params['no_slots_target'] = $block['no_slots_target'];
+                        }
+                        if (isset($block['error_target']) && $block['error_target'] !== null) {
+                            $module_params['error_target'] = $block['error_target'];
+                        }
+                        $params['params_json'] = !empty($module_params)
+                            ? json_encode($module_params, JSON_UNESCAPED_UNICODE)
                             : null;
                         break;
 
