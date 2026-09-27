@@ -3,6 +3,16 @@
 
 header('Content-Type: application/json; charset=utf-8');
 
+// Только для авторизованных пользователей
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+if (empty($_SESSION['login'])) {
+    http_response_code(401);
+    echo json_encode(['status' => 'error', 'message' => 'Перелогиньтесь!']);
+    exit;
+}
+
 // --- НАСТРОЙКИ ---
 $upload_dir = __DIR__ . '/../../uploads/bot_photos/'; 
 $upload_url = 'https://' . $_SERVER['HTTP_HOST'] . '/__HR/uploads/bot_photos/';

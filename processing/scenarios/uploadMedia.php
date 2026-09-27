@@ -13,6 +13,22 @@ require_once '../../classes/requireClasses.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
+// Only logged-in editors may upload
+$objSession->startSession();
+if (empty($_SESSION['login'])) {
+	http_response_code(401);
+	echo json_encode(['status' => 'error', 'message' => 'Перелогиньтесь!']);
+	exit;
+}
+
+// Files land in a web-served directory: allow media/document extensions only, never scripts
+$allowed_extensions = [
+	'jpg', 'jpeg', 'png', 'gif', 'webp',
+	'mp4', 'webm', 'mov',
+	'mp3', 'mpeg', 'ogg', 'oga', 'm4a', 'wav',
+	'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'zip'
+];
+
 // ============================================================================
 // STEP 1: VALIDATE REQUEST
 // ============================================================================
@@ -38,6 +54,15 @@ if (empty($_POST['id_bot'])) {
 
 $id_bot = intval($_POST['id_bot']);
 $file = $_FILES['mediaFile'];
+
+$ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
+if (!in_array($ext, $allowed_extensions, true)) {
+	echo json_encode([
+		'status' => 'error',
+		'message' => 'Недопустимый тип файла: .' . $ext
+	]);
+	exit;
+}
 
 // ============================================================================
 // STEP 2: VALIDATE FILE SIZE
@@ -91,7 +116,6 @@ $media_type = TGbot::detectMediaType($mime_type);
 // STEP 5: GENERATE UNIQUE FILENAME & PATHS
 // ============================================================================
 
-$ext = pathinfo($file['name'], PATHINFO_EXTENSION);
 $filename = uniqid('media_') . '_' . time() . '.' . $ext;
 
 // Get paths from config

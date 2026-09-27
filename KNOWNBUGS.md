@@ -6,6 +6,17 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 
 ---
 
+## 🚨 Critical: security
+
+### 27. Unauthenticated file upload allowed running PHP on the server
+- **Where:** [processing/scenarios/uploadMedia.php](processing/scenarios/uploadMedia.php); also [registerMediaUrl.php](processing/scenarios/registerMediaUrl.php), [uploadPhoto.php](processing/scenarios/uploadPhoto.php), [deletePhoto.php](processing/scenarios/deletePhoto.php)
+- **What happens:** found while fixing #19. None of the four endpoints checked the login. `uploadMedia.php` also kept the uploaded file's own extension and saved it into the web-served `/media/` folder. Anyone could upload `shell.php` and run it. The other three allowed anonymous media-library inserts, image uploads and deletes in `uploads/bot_photos/`.
+- **Fix:** login check (JSON 401) on all four; `uploadMedia.php` accepts only media/document extensions (images, video, audio, pdf, office, txt, csv, zip).
+- **Also do on the server** (`media/` is gitignored, so this isn't in the repo): check `media/` for any `.php` / `.phtml` files that shouldn't be there, and turn off script execution in `media/.htaccess`, e.g. `php_flag engine off` (mod_php) or `<FilesMatch "\.(php|phtml|phar)$">Require all denied</FilesMatch>`.
+- **Status:** fixed (code); server steps pending
+
+---
+
 ## 🔴 High: the feature silently does nothing
 
 ### 1. `injectUserCounters` always returns `[]`
