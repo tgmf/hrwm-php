@@ -113,9 +113,11 @@ class VariableManager extends Base
     /**
     * Replace variables in message text
     *
-    * Supports two syntaxes:
+    * Supports three syntaxes:
     * - {variable_name}       — uses current tag scope, falls back to scenario settings
     * - {tag_name:variable_name} — explicit tag scope, falls back to scenario settings
+    * - {= expression}        — arithmetic over bare variable names, e.g. {= score * 2 + quiz_1:bonus}
+    *                           (see ExpressionEvaluator for supported operators/functions)
     *
     * Resolution order for {variable}:
     * 1. Aggregated analytics vars (agg.*) — delegated to AnalyticsModule
@@ -144,6 +146,11 @@ class VariableManager extends Base
         // Early exit: no variables
         if (strpos($text, '{') === false) {
             return $text;
+        }
+
+        // Math expressions: {= score * 2 + quiz_1:bonus}
+        if (strpos($text, '{=') !== false) {
+            $text = $this->replaceExpressions($text, $stepData, $chat_id, $context, $objSubscribers, $objHistory);
         }
 
         // Get id_scenario from context if not provided
@@ -260,6 +267,53 @@ class VariableManager extends Base
     // ==========================================
     // PRIVATE HELPERS
     // ==========================================
+
+    /**
+     * Evaluate {= expr} segments in text
+     *
+     * Identifiers inside expressions are resolved in one batch through replaceVarsInText
+     * (same rules as {var}), then each expression is computed by ExpressionEvaluator.
+     * Invalid expressions (syntax error, division by zero) are replaced with an empty string.
+     */
+    private function replaceExpressions($text, $stepData, $chat_id, &$context, $objSubscribers, $objHistory)
+    {
+        if (!preg_match_all('/\{=\s*([^{}]*)\}/', $text, $expr_matches)) {
+            return $text;
+        }
+
+        $identifiers = [];
+        foreach ($expr_matches[1] as $expr) {
+            foreach (ExpressionEvaluator::identifiers($expr) as $id) {
+                $identifiers[$id] = true;
+            }
+        }
+        $identifiers = array_keys($identifiers);
+
+        // Resolve all identifiers in one call; lookup text contains no '{=' so this doesn't recurse further
+        $values = [];
+        if (!empty($identifiers)) {
+            $separator = "\x1F";
+            $lookup_text = implode($separator, array_map(fn($id) => '{' . $id . '}', $identifiers));
+            $resolved = explode($separator, $this->replaceVarsInText(
+                array_merge((array)$stepData, ['message_text' => $lookup_text]),
+                $chat_id, $context, $objSubscribers, $objHistory
+            ));
+            $values = array_combine($identifiers, array_pad($resolved, count($identifiers), ''));
+        }
+
+        $replacements = [];
+        foreach ($expr_matches[0] as $i => $full_match) {
+            $result = ExpressionEvaluator::evaluate($expr_matches[1][$i], $values);
+            if ($result === null) {
+                logEvent('[VariableManager] Expression error', ['expr' => $full_match], 'WARNING');
+                $replacements[$full_match] = '';
+            } else {
+                $replacements[$full_match] = ExpressionEvaluator::format($result);
+            }
+        }
+
+        return strtr($text, $replacements);
+    }
 
     /**
      * Extract variable keys from text

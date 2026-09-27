@@ -27,6 +27,7 @@ require_once 'Data.php';
 require_once 'Errors.php';
 require_once 'Login.php';
 
+require_once 'utils/ExpressionEvaluator.php';
 require_once 'utils/ReportingHelper.php';
 require_once 'utils/TimezoneHelper.php';
 require_once 'ActionHandler.php';

@@ -749,6 +749,12 @@ function processStep($state_key, $module_key, $module_id, $context = [])
                                                 $chat_id, $context, $objSubscribers, $objHistory
                                             );
                                         }
+                                        if (isset($btn['points'])) {
+                                            $btn['points'] = (int)$objVariableManager->replaceVarsInText(
+                                                array_merge($lastStepData, ['message_text' => $btn['points']]),
+                                                $chat_id, $context, $objSubscribers, $objHistory
+                                            );
+                                        }
                                     }
                                 }
                                 unset($row, $btn);
@@ -992,6 +998,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         if (!empty($keyboard['inline_keyboard'])) {
             foreach ($keyboard['inline_keyboard'] as &$row) {
                 foreach ($row as &$btn) {
+                    unset($btn['points']); // internal, resolved on click
                     if (strpos($btn['text'], '{') !== false) {
                         $btn['text'] = $objVariableManager->replaceVarsInText(
                             array_merge($newStep, ['message_text' => $btn['text']]),

@@ -190,12 +190,15 @@ class History extends Base
             parse_str($params_str, $params);
             
             $text_answer = '';
+            $button_points = null;
             $keyboard = json_decode($stepData['keyboard_json'], true);
             if ($keyboard && isset($keyboard['inline_keyboard'])) {
                 foreach ($keyboard['inline_keyboard'] as $row) {
                     foreach ($row as $button) {
                         if ($button['callback_data'] === $callback_data) {
                             $text_answer = $button['text'];
+                            // Variable-based points, already resolved by the caller
+                            $button_points = isset($button['points']) ? (int)$button['points'] : null;
                             break 2;
                         }
                     }
@@ -205,7 +208,9 @@ class History extends Base
             $history['text_answer'] = $text_answer;
             $answer_parts = explode(':', $parts[0]);
             $history['answer'] = end($answer_parts);
-            $history['score'] = isset($params['s']) ? (int)$params['s'] : 0;
+            $history['score'] = $button_points !== null
+                ? $button_points
+                : (isset($params['s']) ? (int)$params['s'] : 0);
         } else {
             // Handle text input
             $history['text_answer'] = $user_input_text;

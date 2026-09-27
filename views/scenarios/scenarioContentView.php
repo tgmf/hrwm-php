@@ -3300,11 +3300,14 @@ function renderSidebarButtons() {
         pointsLabel.textContent = 'Балл';
         
         const pointsInput = document.createElement('input');
-        pointsInput.type = 'number';
+        pointsInput.type = 'text';
         pointsInput.className = 'form-control points-input';
+        pointsInput.placeholder = '0 или {var}';
         pointsInput.value = btnData.points || 0;
         pointsInput.oninput = () => {
-            btnData.points = parseInt(pointsInput.value, 10) || 0;
+            const raw = pointsInput.value.trim();
+            // Keep variable expressions as-is; resolved at click time on the backend
+            btnData.points = raw.includes('{') ? raw : (parseInt(raw, 10) || 0);
             saveAllBlocks();
         };
         

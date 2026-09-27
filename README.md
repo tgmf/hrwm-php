@@ -175,6 +175,13 @@ $replaced = $objVariableManager->replaceVarsInText(
 - Simple: `{variable_name}` - Resolves from current tag scope
 - Tag-prefixed: `{tag_name:variable_name}` - Cross-tag access
 - System: `{first_name}`, `{chat_id}`, `{bot_name}` - Auto-populated
+- Math: `{= score * 2 + quiz_1:bonus}` - Arithmetic over bare variable names (plain, tagged, `agg.*`)
+  - Operators: `+ - * / %`, unary minus, parentheses
+  - Functions: `round(x[, n])`, `floor(x)`, `ceil(x)`, `abs(x)`, `min(a, b, ...)`, `max(a, b, ...)`
+  - Non-numeric or empty values count as `0`; `3,5` is read as `3.5`
+  - Result uses `.` as decimal separator, integers without decimals (`0.1 + 0.2` → `0.3`)
+  - Invalid expression or division by zero → empty string + WARNING in log
+  - Works everywhere `{var}` works: messages, button text/points, action params, setVariables (`counter = {= counter + 1}`), router conditions, analytics templates
 
 **Storage Structure:**
 ```json

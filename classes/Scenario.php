@@ -266,7 +266,11 @@ class Scenario extends Base
                         $button_callback_data = isset($button_data['callback_data']) ? $button_data['callback_data'] : '';
                         $event_part = "Sc:{$id_scenario}:{$state_key_source}:{$button_callback_data}";
 
-                        $points = isset($button_data['points']) ? (int)$button_data['points'] : 0;
+                        // Points with variables ({var}) are kept on the button and resolved at click time;
+                        // plain numbers go into callback_data as before
+                        $raw_points = isset($button_data['points']) ? (string)$button_data['points'] : '0';
+                        $points_expr = strpos($raw_points, '{') !== false ? $raw_points : null;
+                        $points = $points_expr === null ? (int)$raw_points : 0;
                         $db_id = isset($stateKeyToDbIdMap[$state_key_source]) ? $stateKeyToDbIdMap[$state_key_source] : 0;
                         $params_part = http_build_query(['b' => $db_id, 's' => $points]);
                         
@@ -282,6 +286,9 @@ class Scenario extends Base
                             'text' => isset($button_data['text']) ? $button_data['text'] : '',
                             'callback_data' => $final_callback_data
                         ];
+                        if ($points_expr !== null) {
+                            $clean_button['points'] = $points_expr;
+                        }
                         $button_row[] = $clean_button;
                     }
                     

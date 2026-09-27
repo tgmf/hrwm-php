@@ -189,6 +189,7 @@ class MessageSender extends Base
         if (!empty($keyboard_array['inline_keyboard'])) {
             foreach ($keyboard_array['inline_keyboard'] as &$row) {
                 foreach ($row as &$btn) {
+                    unset($btn['points']); // internal, resolved on click
                     if (strpos($btn['text'], '{') !== false) {
                         $btn['text'] = $objVariableManager->replaceVarsInText(
                             array_merge($step, ['message_text' => $btn['text']]),

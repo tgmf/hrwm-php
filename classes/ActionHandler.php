@@ -906,9 +906,19 @@ class ActionHandler
             // Build prompt with user answers
             $completePrompt = $this->buildAIPrompt($userAnswers);
             
+            // Resolve variables in system prompt
+            $resolved_params = $this->processActionParams(
+                ['system_prompt' => $action_params['system_prompt'] ?? ''],
+                $params_for_action['context'] ?? [],
+                $stepData
+            );
+
             // Call AI based on model selection
             log_to_file('[ActionHandler] assessQuestionnaireWithAi: Calling AI model...');
-            $aiResult = $this->callAIModel($params_for_action, $completePrompt);
+            $aiResult = $this->callAIModel(
+                array_merge($params_for_action, ['params' => array_merge($action_params, $resolved_params)]),
+                $completePrompt
+            );
             
             if (!$aiResult['success']) {
                 log_to_file('[ActionHandler] assessQuestionnaireWithAi: EARLY EXIT - AI call failed: ' . $aiResult['error']);
