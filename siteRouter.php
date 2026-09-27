@@ -143,9 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'save_filter_as_group',
         'load_group',
         'delete_group',
-        'send_bulk_messages', 
-        'search_subscribes',
-        'create_segment',
+        'send_bulk_messages',
         'apply_json_filter',
         'update_selections',
         'set_per_page'

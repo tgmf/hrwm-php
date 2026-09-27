@@ -162,7 +162,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 23. Dead router entries
 - **Where:** [siteRouter.php:147-148](siteRouter.php#L147-L148)
 - **What happens:** `search_subscribes` and `create_segment` are in `$subscriber_actions`, but no form posts them and `subscribersProc.php` doesn't handle them.
-- **Status:** verified
+- **Status:** fixed — removed
 
 ### 24. Password is visible in the page source
 - **Where:** [views/user/userContentView.php:150](views/user/userContentView.php#L150)
