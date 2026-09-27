@@ -4,7 +4,13 @@
 	// Контент статический — при изменении синтаксиса в коде обновляйте и этот файл.
 ?>
 <style>
-	.help-toc { top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+	@media (min-width: 992px) {
+		.help-sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+	}
+	/* выезжающая панель должна быть выше меню (.navbar z-index 1052 в style1.css) */
+	@media (max-width: 991.98px) {
+		.help-sidebar { z-index: 1055; }
+	}
 	.help-toc .nav-link { padding: .2rem .75rem; font-size: .9rem; color: #495057; border-left: 2px solid transparent; }
 	.help-toc .nav-link.active { color: #198754; border-left-color: #198754; font-weight: 600; background: none; }
 	.help-content section { scroll-margin-top: 1rem; padding-bottom: 1.5rem; margin-bottom: 1.5rem; border-bottom: 1px solid #dee2e6; }
@@ -20,13 +26,19 @@
 	.action-card .fn { font-size: .8rem; color: #6c757d; font-weight: normal; }
 </style>
 
-<div class="container-fluid mt-3">
+<div class="container-fluid">
 <div class="row">
 
-<!-- Оглавление -->
-<aside class="col-lg-3 d-none d-lg-block">
-	<nav id="helpToc" class="help-toc position-sticky">
-		<h6 class="text-uppercase text-muted px-3">Содержание</h6>
+<!-- Сайдбар: оглавление (на мобильных — выезжающая панель) -->
+<aside class="col-lg-3 col-xl-2 p-0 bg-light border-end">
+<div class="offcanvas-lg offcanvas-start bg-light help-sidebar" tabindex="-1" id="helpSidebar" aria-labelledby="helpSidebarLabel">
+	<div class="offcanvas-header border-bottom">
+		<h5 class="offcanvas-title" id="helpSidebarLabel">Содержание</h5>
+		<button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#helpSidebar" aria-label="Закрыть"></button>
+	</div>
+	<div class="offcanvas-body d-block py-3">
+	<nav id="helpToc" class="help-toc">
+		<h6 class="text-uppercase text-muted px-3 d-none d-lg-block">Содержание</h6>
 		<nav class="nav flex-column">
 			<a class="nav-link" href="#quickstart">Быстрый старт</a>
 			<a class="nav-link" href="#bots">Боты</a>
@@ -48,15 +60,19 @@
 			<a class="nav-link" href="#commands">Команды в боте</a>
 		</nav>
 	</nav>
+	</div>
+</div>
 </aside>
 
-<main class="col-lg-9 help-content">
+<main class="col-lg-9 col-xl-10 help-content">
+<div class="container py-3">
 
-<h1 class="h3 mb-3">Справка</h1>
-<details class="d-lg-none mb-3 border rounded p-2">
-	<summary>Содержание</summary>
-	<div id="helpTocMobile" class="mt-2"></div>
-</details>
+<div class="d-flex align-items-center justify-content-between mb-3">
+	<h1 class="h3 mb-0">Справка</h1>
+	<button class="btn btn-outline-success btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#helpSidebar" aria-controls="helpSidebar">
+		<i class="fa-solid fa-list"></i> Содержание
+	</button>
+</div>
 
 <!-- ============================================================ -->
 <section id="quickstart">
@@ -661,7 +677,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <p>Запись в таблицы — действия «<a href="#actions">Записать в Google Spreadsheet</a>» и «Сформировать и показать анкету» с флажком «Сохранить в Google Spreadsheets». Строки добавляются после существующих данных.</p>
 <h3>ИИ</h3>
 <ul>
-	<li>Модели: <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash</code>, <code>gemini-2.5-pro</code>, <code>gemini-2.5-flash</code>. Flash — быстрее и дешевле, Pro — точнее.</li>
+	<li>Модели: <code>gemini-3.8-flash</code>, <code>gemini-3.5-flash</code>.</li>
 	<li><b>Оценка анкеты:</b> на блоках-вопросах — «Сохранить ответ пользователя» + «Включить в AI оценку»; на финальном блоке — «Оценить анкету с помощью ИИ»; результат выводите в следующем блоке через <code>{ai_assessment}</code>.</li>
 	<li><b>ИИ-диалог:</b> блок A — «Сохранить вопрос для ИИ диалога»; блок B (после A) — «ИИ диалог: ответить на вопрос» с <code>{ai_dialog_A_question}</code> в промпте; блок C — выводит <code>{ai_dialog_B_answer}</code>. Можно зациклить C → A для продолжения диалога.</li>
 	<li>При перегрузке сервис автоматически повторяет запрос и переключает регион.</li>
@@ -689,21 +705,25 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 </tbody></table></div>
 </section>
 
+</div>
 </main>
 </div>
 </div>
 
 <script>
-// мобильное оглавление — копия основного
+// на мобильных: клик по пункту оглавления закрывает панель, затем прокручивает к разделу
 (function () {
-	var src = document.querySelector('#helpToc > nav');
-	var dst = document.getElementById('helpTocMobile');
-	if (src && dst) {
-		var clone = src.cloneNode(true);
-		dst.appendChild(clone);
-		clone.addEventListener('click', function (e) {
-			if (e.target.tagName === 'A') dst.closest('details').open = false;
-		});
-	}
+	var sidebar = document.getElementById('helpSidebar');
+	sidebar.addEventListener('click', function (e) {
+		var link = e.target.closest('a[href^="#"]');
+		var offcanvas = bootstrap.Offcanvas.getInstance(sidebar);
+		if (!link || !offcanvas || !sidebar.classList.contains('show')) return;
+		e.preventDefault();
+		sidebar.addEventListener('hidden.bs.offcanvas', function () {
+			document.querySelector(link.getAttribute('href')).scrollIntoView();
+			history.replaceState(null, '', link.getAttribute('href'));
+		}, { once: true });
+		offcanvas.hide();
+	});
 })();
 </script>
