@@ -141,7 +141,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 19. Documents can't be uploaded as media
 - **Where:** [views/scenarios/scenarioContentView.php:231](views/scenarios/scenarioContentView.php#L231)
 - **What happens:** `accept` covers only images, video and audio. The preview and `TGbot` support the `document` type, but PDFs etc. can't be picked.
-- **Status:** verified
+- **Status:** fixed — picker accepts PDF, office files, TXT, CSV, ZIP (matching the server allowlist from #27)
 
 ### 20. Mixed languages in the editor
 - **What happens:** copy/paste/delete toasts, the delete confirm and the 8-buttons-per-row warning are in English; the rest of the UI is Russian.

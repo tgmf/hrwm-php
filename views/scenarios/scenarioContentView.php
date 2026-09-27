@@ -227,7 +227,7 @@ echo '
             <!-- Кнопка для загрузки файла -->
             <div class="mb-3">
                 <label for="uploadMediaButton" class="form-label">Или загрузите с компьютера</label>
-                <input class="form-control" type="file" id="uploadMediaInput" accept="image/jpeg, image/png, image/gif, video/mp4, video/webm, audio/mpeg, audio/ogg">
+                <input class="form-control" type="file" id="uploadMediaInput" accept="image/jpeg, image/png, image/gif, video/mp4, video/webm, audio/mpeg, audio/ogg, .pdf, .doc, .docx, .xls, .xlsx, .ppt, .pptx, .txt, .csv, .zip">
                 <div id="uploadStatus" class="form-text"></div>
             </div>
         </div>
