@@ -2315,7 +2315,7 @@ function openSidebar(blockId) {
                     offset_value: 1,
                     offset_unit: 'hours',
                     offset_direction: 'before',
-                    date_variable: '{booking_datetime}',
+                    date_variable: '{booking_start_time}',
                     target: null
                 });
 

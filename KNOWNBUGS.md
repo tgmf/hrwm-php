@@ -120,7 +120,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 17. «+ Напомнить» defaults to a variable that isn't in its dropdown
 - **Where:** [views/scenarios/scenarioContentView.php:2319](views/scenarios/scenarioContentView.php#L2319)
 - **What happens:** new reminders default to `date_variable: '{booking_datetime}'`, but the dropdown offers only `{booking_start_time}`, `{booking_end_time}`, `{booking_created_at}` (lines 32-38).
-- **Status:** verified
+- **Status:** fixed — default is `{booking_start_time}` (same runtime behaviour)
 
 ### 18. The clipboard-fallback toast shows «undefined»
 - **Where:** [views/scenarios/scenarioContentView.php:3893](views/scenarios/scenarioContentView.php#L3893)
