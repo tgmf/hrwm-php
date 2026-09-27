@@ -72,7 +72,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ### 9. AI dialog works only with numeric block IDs
 - **Where:** [classes/ActionHandler.php:1133](classes/ActionHandler.php#L1133)
 - **What happens:** the regex `/\{(ai_dialog_\d+_question)\}/` doesn't match non-numeric step keys (e.g. `start`), or the tagged form `{tag:ai_dialog_…}`.
-- **Status:** verified
+- **Status:** fixed — any step key is matched, and `{tag:ai_dialog_…_question}` is read from that tag
 
 ### 10. Gamification «Заданный период» drops the last day
 - **Where:** [classes/GamificationReporter.php:239](classes/GamificationReporter.php#L239)

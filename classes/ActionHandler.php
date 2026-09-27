@@ -1130,8 +1130,9 @@ class ActionHandler
             }
 
             // --- Extract question variable names referenced in raw prompt ---
-            preg_match_all('/\{(ai_dialog_\d+_question)\}/', $raw_prompt, $matches);
-            $question_var_names = $matches[1] ?? [];
+            // {ai_dialog_<state_key>_question} or {tag:ai_dialog_<state_key>_question}; state_key may be non-numeric
+            preg_match_all('/\{(?:([a-zA-Z_][a-zA-Z0-9_]*):)?(ai_dialog_[a-zA-Z0-9_]+_question)\}/', $raw_prompt, $matches, PREG_SET_ORDER);
+            $question_var_names = array_map(fn($m) => $m[0], $matches);
 
             if (empty($question_var_names)) {
                 return $fail('No ai_dialog_*_question variables found in prompt.', 'Извините, произошла ошибка. Попробуйте позже.');
@@ -1139,12 +1140,14 @@ class ActionHandler
 
             // --- Collect question values from context or DB ---
             $question_values = [];
-            foreach ($question_var_names as $var) {
-                $val = $context[$var]
-                    ?? $this->objVariableManager->get($chat_id, $id_scenario, $var, $tag, $context)
+            foreach ($matches as $m) {
+                $var_tag = $m[1] !== '' ? $m[1] : $tag;
+                $var     = $m[2];
+                $val = ($var_tag === $tag ? ($context[$var] ?? null) : null)
+                    ?? $this->objVariableManager->get($chat_id, $id_scenario, $var, $var_tag, $var_tag === $tag ? $context : null)
                     ?? '';
                 if ($val !== '') {
-                    $question_values[$var] = $val;
+                    $question_values[$m[0]] = $val;
                 }
             }
 
