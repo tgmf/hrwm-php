@@ -18,7 +18,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Where:** [views/subscribers/subscribersButtonView.php:103,138](views/subscribers/subscribersButtonView.php#L138)
 - **What happens:** the modal form and button are named `send_bulk_message`. [siteRouter.php:146](siteRouter.php#L146) and [processing/subscribers/subscribersProc.php:194](processing/subscribers/subscribersProc.php#L194) expect `send_bulk_messages`, so the POST falls through to «Неизвестное действие».
 - **Fix:** rename the form and button to `send_bulk_messages`. The older `.phpbck05` copy used the correct name.
-- **Status:** verified
+- **Status:** fixed
 
 ### 3. «Распарсить резюме HH.ru» has no backend
 - **Where:** [views/scenarios/scenarioContentView.php:111](views/scenarios/scenarioContentView.php#L111)

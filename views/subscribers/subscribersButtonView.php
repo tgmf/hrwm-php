@@ -100,7 +100,7 @@ if ($has_selections) {
 $sendMessageContent = '
 <div class="mb-3">
     <label class="form-label">Сообщение <span class="text-danger">*</span></label>
-    <textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}" form="send_bulk_message"></textarea>
+    <textarea class="form-control" name="message_template" rows="5" required placeholder="Используйте переменные: {first_name}, {last_name}, {username}" form="send_bulk_messages"></textarea>
     <small class="form-text text-muted">Доступные переменные: {first_name}, {last_name}, {username}, {chat_id}</small>
 </div>';
 
@@ -135,7 +135,7 @@ $buttons  = [
         : '<button type="button" class="btn btn-secondary" disabled>Сначала примените фильтр</button>',
     '',
     '<a href="../../controllers/subscribers/subscribersController.php?export_csv=1" id="exportCsvLink" class="btn btn-secondary">Экспорт</a>',
-    $objView->btn_into_modal('Отправить', 'submit', 'primary', 'send_bulk_message', 'send_bulk_message', '../../siteRouter.php', 'send_bulk_message')
+    $objView->btn_into_modal('Отправить', 'submit', 'primary', 'send_bulk_messages', 'send_bulk_messages', '../../siteRouter.php', 'send_bulk_messages')
 ];
 
 $objView->view_modal_windows($ids, $titles, $contents, $buttons);
