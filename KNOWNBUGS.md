@@ -177,7 +177,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **What happens:**
   - it marks `booking_date_to` as array-capable, but the code isn't;
   - it omits `cancellation_count_max`, `reschedule_count_max`, `days_since_last_visit_max`, `date_last_visit_from/_to` and exact `date_time_created`.
-- **Status:** unverified
+- **Status:** fixed — `booking_date_to` marked «НЕТ», missing fields added
 
 ---
 

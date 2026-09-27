@@ -994,6 +994,12 @@ echo '
 								<td><code>{"date_time_created_to":"2024-12-31"}</code></td>
 							</tr>
 							<tr>
+								<td><code>date_time_created</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Подписаны в точную дату</td>
+								<td><code>{"date_time_created":"2024-12-15"}</code></td>
+							</tr>
+							<tr>
 								<td><code>days_since_created</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Подписаны за последние N дней</td>
@@ -1006,10 +1012,22 @@ echo '
 								<td><code>{"cancellation_count_min":2}</code></td>
 							</tr>
 							<tr>
+								<td><code>cancellation_count_max</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Максимум отмен</td>
+								<td><code>{"cancellation_count_max":0}</code></td>
+							</tr>
+							<tr>
 								<td><code>reschedule_count_min</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Минимум переносов</td>
 								<td><code>{"reschedule_count_min":1}</code></td>
+							</tr>
+							<tr>
+								<td><code>reschedule_count_max</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Максимум переносов</td>
+								<td><code>{"reschedule_count_max":1}</code></td>
 							</tr>
 						</tbody>
 					</table>
@@ -1063,6 +1081,18 @@ echo '
 								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Не активны N дней</td>
 								<td><code>{"days_since_last_visit":30}</code></td>
+							</tr>
+							<tr>
+								<td><code>days_since_last_visit_max</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Были активны в последние N дней</td>
+								<td><code>{"days_since_last_visit_max":7}</code></td>
+							</tr>
+							<tr>
+								<td><code>date_last_visit_from</code><br><code>date_last_visit_to</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>Последняя активность в диапазоне дат</td>
+								<td><code>{"date_last_visit_from":"2024-12-01","date_last_visit_to":"2024-12-31"}</code></td>
 							</tr>
 						</tbody>
 					</table>
@@ -1154,7 +1184,7 @@ echo '
 							</tr>
 							<tr>
 								<td><code>booking_date_to</code></td>
-								<td><span class="badge bg-secondary">ДА</span></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>Брони до даты</td>
 								<td><code>{"booking_date_to":"2024-12-31"}</code></td>
 							</tr>
