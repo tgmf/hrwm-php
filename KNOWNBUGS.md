@@ -88,8 +88,8 @@ Found while researching the in-app help page («Справка»), 2026-09-27. N
 
 ### 12. An empty AI model throws «Unknown model»
 - **Where:** [classes/ActionHandler.php:1645](classes/ActionHandler.php#L1645)
-- **What happens:** `$action_params['model'] ?? 'gemini-2.5-pro'` falls back only when the key is missing. An empty string (the «Выберите модель...» placeholder) reaches `AIModelFactory::create('')`, which throws.
-- **Fix:** use `?: 'gemini-2.5-pro'` instead of `??`.
+- **What happens:** `$action_params['model'] ?? 'gemini-3.5-flash'` falls back only when the key is missing. An empty string (the «Выберите модель...» placeholder) reaches `AIModelFactory::create('')`, which throws.
+- **Fix:** use `?: 'gemini-3.5-flash'` instead of `??`.
 - **Status:** verified
 
 ### 13. Scenario settings variables don't resolve in analytics templates

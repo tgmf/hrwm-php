@@ -8,7 +8,7 @@ require_once(__DIR__ . '/BaseAIConnector.php');
 class AIModelFactory
 {
     /**
-     * @param string      $model           e.g. 'gemini-2.5-pro', 'gemini-2.5-flash'
+     * @param string      $model           e.g. 'gemini-3.8-flash', 'gemini-3.5-flash'
      * @param string|null $credentialsJson Google service account JSON (for Gemini models)
      * @param string|null $location        API region (for Gemini models)
      * @return BaseAIConnector

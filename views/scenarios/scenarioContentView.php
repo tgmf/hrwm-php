@@ -3634,9 +3634,7 @@ function renderActionStack() {
                     <select class="form-select form-select-sm" data-param-name="model">
                         <option value="">Выберите модель...</option>
                         <option value="gemini-3.8-flash" ${action.params.model === 'gemini-3.8-flash' ? 'selected' : ''}>Gemini-3.8-flash</option>
-                        <option value="gemini-3.5-flash" ${action.params.model === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
-                        <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
-                        <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
+                        <option value="gemini-3.5-flash" ${(action.params.model || 'gemini-3.5-flash') === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
                         <option value="gpt-3.5-turbo" ${action.params.model === 'gpt-3.5-turbo' ? 'selected' : ''} disabled>GPT-3.5 Turbo</option>
                         <option value="claude-sonnet" ${action.params.model === 'claude-sonnet' ? 'selected' : ''} disabled>Claude Sonnet</option>
                     </select>
@@ -3698,9 +3696,7 @@ function renderActionStack() {
                     <select class="form-select form-select-sm" data-param-name="model">
                         <option value="">Выберите модель...</option>
                         <option value="gemini-3.8-flash" ${action.params.model === 'gemini-3.8-flash' ? 'selected' : ''}>Gemini-3.8-flash</option>
-                        <option value="gemini-3.5-flash" ${action.params.model === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
-                        <option value="gemini-2.5-pro" ${action.params.model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini-2.5-pro</option>
-                        <option value="gemini-2.5-flash" ${action.params.model === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini-2.5-flash</option>
+                        <option value="gemini-3.5-flash" ${(action.params.model || 'gemini-3.5-flash') === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini-3.5-flash</option>
                     </select>
                 </div>
                 <div class="mb-2">

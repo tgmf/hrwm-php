@@ -5,7 +5,7 @@ require_once(__DIR__ . '/BaseAIConnector.php');
  * GeminiConnector
  *
  * Connector for Google's Gemini models via Vertex AI.
- * Covers all gemini-* variants (e.g. gemini-2.5-pro, gemini-2.5-flash) — the model
+ * Covers all gemini-* variants (e.g. gemini-3.8-flash, gemini-3.5-flash) — the model
  * is passed as a constructor argument so no code changes are needed to switch models.
  *
  * Authentication: Google Service Account JWT → OAuth 2.0 access token.
@@ -33,10 +33,10 @@ class GeminiConnector extends BaseAIConnector
     /**
      * @param string|null $credentialsJson  Service account credentials JSON string from DB.
      * @param string|null $location         Vertex AI region from DB (e.g. 'europe-west1', 'us-central1').
-     * @param string      $model            Gemini model identifier. Defaults to 'gemini-2.5-pro'.
+     * @param string      $model            Gemini model identifier. Defaults to 'gemini-3.5-flash'.
      * @throws Exception If credentials are missing, malformed, or required PHP extensions are absent
      */
-    public function __construct($credentialsJson = null, $location = null, $model = 'gemini-2.5-pro')
+    public function __construct($credentialsJson = null, $location = null, $model = 'gemini-3.5-flash')
     {
         $this->model = $model;
         $this->location = ($location !== null && !empty(trim($location))) ? $location : 'europe-west1';

@@ -1642,7 +1642,7 @@ class ActionHandler
     private function callAIModel($params_for_action, $userPrompt)
     {
         $action_params = $params_for_action['params'] ?? [];
-        $model = $action_params['model'] ?? 'gemini-2.5-pro';
+        $model = ($action_params['model'] ?? '') ?: 'gemini-3.5-flash';
         $systemPrompt = $action_params['system_prompt'] ?? '';
 
         if (empty($systemPrompt)) {
