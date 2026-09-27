@@ -343,9 +343,14 @@ class MessageSender extends Base
         // Check scenario settings
         $save_all_steps = !empty($context['save_all_steps_to_history']) ? 1 : 0;
         if (!$save_all_steps) {
-            $sql_scenario_setting = 'SELECT save_all_steps_to_history FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
-            $scenario_settings = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], 0, 1);
-            $save_all_steps = (!empty($scenario_settings) && isset($scenario_settings['save_all_steps_to_history']) && $scenario_settings['save_all_steps_to_history'] == 1) ? 1 : 0;        
+            // The setting lives in scenarios.settings JSON; use the passed-in settings when available
+            $settings_for_history = !empty($scenario_settings) ? $scenario_settings : [];
+            if (empty($settings_for_history)) {
+                $sql_scenario_setting = 'SELECT settings FROM scenarios WHERE id_scenario = :id_scenario LIMIT 1';
+                $settings_row = $objData->Query($sql_scenario_setting, ['id_scenario' => $id_scenario], 0, 1);
+                $settings_for_history = json_decode($settings_row['settings'] ?? '', true) ?: [];
+            }
+            $save_all_steps = !empty($settings_for_history['save_all_steps_to_history']) ? 1 : 0;
         }
         // Check if block has saveUserAnswer action
         $has_save_answer = array_filter($actions, function($a) {

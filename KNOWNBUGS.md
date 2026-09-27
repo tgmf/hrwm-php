@@ -43,7 +43,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
   - the checkbox doesn't reflect the saved value;
   - trigger- and cron-sent steps ignore the setting.
 - **Fix:** read it from the settings JSON everywhere (`$all_settings['save_all_steps_to_history']` in View.php).
-- **Status:** verified
+- **Status:** fixed — all readers use the settings JSON; the `scenarios.save_all_steps_to_history` column is no longer read and can be dropped
 
 ---
 

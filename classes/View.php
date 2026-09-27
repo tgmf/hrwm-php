@@ -1800,7 +1800,7 @@ class View extends Base
 			$value_destinations = htmlspecialchars($all_settings['destinations'] ?? '');
 			$value_google_credentials = $all_settings['google_credentials'] ?? '';
 			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? '');
-			$value_save_all_steps_to_history = (isset($row['save_all_steps_to_history']) ? (int)$row['save_all_steps_to_history'] : 0);
+			$value_save_all_steps_to_history = (int)($all_settings['save_all_steps_to_history'] ?? 0);
 
 			if (!empty($AllGetBots) && is_array($AllGetBots)) {
 				foreach ($AllGetBots as $row) {
