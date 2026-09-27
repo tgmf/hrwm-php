@@ -106,8 +106,8 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Status:** fixed — placeholders expand per entry, and `{var}:42` applies thread 42 to each id without its own thread; the docblock no longer claims `:42` is accepted (it has no chat to attach to)
 
 ### 15. Absolute reminders may see the raw `booking_datetime`
-- **What happens:** the stored user variable (`Y-m-d H:i:s`, UTC) can override the formatted value `trigger_checker.php` puts into context, because `ensureVarsInContext` gives user variables priority.
-- **Status:** unverified
+- **What happens:** the stored user variable (`Y-m-d H:i:s`, bot timezone) overrides the formatted value `trigger_checker.php` puts into context, because `ensureVarsInContext` gives user variables priority. The reminder also formatted its anchor date, so end-anchored reminders would have shown the end time.
+- **Status:** fixed — `{booking_datetime}` is now always the slot start as `дд.мм.гггг в чч:мм`, both as stored at booking and in reminders (`trigger_queue.base_datetime` is unchanged)
 
 ### 16. `rule_type` is never written for absolute triggers
 - **What happens:** booking-time scheduling in `botIndex.php` filters `fsm_states.rule_type = 'absolute'`, but [classes/Scenario.php](classes/Scenario.php) never writes a `rule_type` column. It may be a generated column; the repo has no schema to confirm.

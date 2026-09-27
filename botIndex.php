@@ -525,7 +525,8 @@ if ($normalized_user_input_text === '/start') {
                     $booking_context = [
                         'booking_status' => 'active',
                         'booking_slot_id' => $slot_id,
-                        'booking_datetime' => $booking_datetime_for_trigger,
+                        // Display format (bot timezone); trigger_queue keeps its own Y-m-d H:i:s base_datetime
+                        'booking_datetime' => $slot_dt ? $slot_dt->format('d.m.Y в H:i') : $booking_datetime_for_trigger,
                         'booking_start_time' => $slot_info['slot_time_start'],
                         'booking_end_time' => $slot_info['slot_time_end']
                     ];

@@ -721,7 +721,10 @@ if (!empty($tasks)) {
 
                         $step = $notification_step_data_array[0];
 
-                        $booking_formatted = $booking_dt->format('d.m.Y в H:i');
+                        // {booking_datetime} is always the slot start (same format botIndex stores at booking),
+                        // regardless of which date the reminder is anchored to
+                        $slot_start_dt = TimezoneHelper::convertToBotTimezone($booking['slot_time_start'], $bot_timezone);
+                        $booking_formatted = $slot_start_dt ? $slot_start_dt->format('d.m.Y в H:i') : $booking['slot_time_start'];
                         $context = array_merge($user_data, [
                             'booking_datetime' => $booking_formatted,
                             'id_bot'           => $task['id_bot'],
