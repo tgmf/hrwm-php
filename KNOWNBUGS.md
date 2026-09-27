@@ -80,10 +80,10 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **Fix:** extend the cleanup to those block types.
 - **Status:** fixed — cleanup also covers trigger `target_else` / rule targets and `no_slots_target` / `error_target`
 
-### 9. AI dialog works only with numeric block IDs
+### 9. AI dialog ignores tagged question variables
 - **Where:** [classes/ActionHandler.php:1133](classes/ActionHandler.php#L1133)
-- **What happens:** the regex `/\{(ai_dialog_\d+_question)\}/` doesn't match non-numeric step keys (e.g. `start`), or the tagged form `{tag:ai_dialog_…}`.
-- **Status:** fixed — any step key is matched, and `{tag:ai_dialog_…_question}` is read from that tag
+- **What happens:** the regex `/\{(ai_dialog_\d+_question)\}/` doesn't match the tagged form `{tag:ai_dialog_12_question}`, so a prompt written that way fails with «No ai_dialog_*_question variables found». Step keys are the editor's numeric block ids, except the first block, which is always `start`; so the numeric-only pattern also misses a question saved on the start block (rare).
+- **Status:** fixed — `{tag:ai_dialog_…_question}` is matched and read from that tag; `start` is matched too
 
 ### 10. Gamification «Заданный период» drops the last day
 - **Where:** [classes/GamificationReporter.php:239](classes/GamificationReporter.php#L239)
@@ -120,9 +120,10 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 - **What happens:** the stored user variable (`Y-m-d H:i:s`, bot timezone) overrides the formatted value `trigger_checker.php` puts into context, because `ensureVarsInContext` gives user variables priority. The reminder also formatted its anchor date, so end-anchored reminders would have shown the end time.
 - **Status:** fixed — `{booking_datetime}` is now always the slot start as `дд.мм.гггг в чч:мм`, both as stored at booking and in reminders (`trigger_queue.base_datetime` is unchanged)
 
-### 16. `rule_type` is never written for absolute triggers
-- **What happens:** booking-time scheduling in `botIndex.php` filters `fsm_states.rule_type = 'absolute'`, but [classes/Scenario.php](classes/Scenario.php) never writes a `rule_type` column. It may be a generated column; the repo has no schema to confirm.
-- **Status:** fixed — the query now checks `JSON_CONTAINS(conditions_json, '{"rule_type": "absolute"}')`, which works whether or not the column exists (not run against a live MySQL)
+### 16. Reminders are skipped when a trigger's first rule is «+ Ожидание»
+- **Where:** [botIndex.php](botIndex.php) (booking-time trigger scheduling)
+- **What happens:** `fsm_states.rule_type` is a generated column, `json_value(conditions_json, '$[0].rule_type')`, so it reflects only the **first** rule of a trigger block. A block can hold both «+ Ожидание» (relative) and «+ Напомнить» (absolute) rules, and `trigger_checker.php` processes each rule separately. When booking, `botIndex.php` looked for triggers with `rule_type = 'absolute'`, so a block whose first rule is relative never had its reminders queued.
+- **Status:** fixed — the query checks `JSON_CONTAINS(conditions_json, '{"rule_type": "absolute"}')`, i.e. any rule. `rule_type` is no longer used by the code (and its index isn't used by this query); keep the column for ad-hoc queries or drop it.
 
 ---
 
