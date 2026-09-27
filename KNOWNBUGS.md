@@ -145,7 +145,7 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 
 ### 20. Mixed languages in the editor
 - **What happens:** copy/paste/delete toasts, the delete confirm and the 8-buttons-per-row warning are in English; the rest of the UI is Russian.
-- **Status:** verified
+- **Status:** fixed — translated, plus the `value` placeholder in «Установить переменные»
 
 ### 21. «Горизонт авто-отчёта» fallback doesn't match the comment
 - **Where:** [classes/ScheduleReporter.php:99-103](classes/ScheduleReporter.php#L99-L103)

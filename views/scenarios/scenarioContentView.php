@@ -3358,7 +3358,7 @@ function renderSidebarButtons() {
                 const warning = document.createElement('div');
                 warning.className = 'alert alert-warning alert-sm mt-2 mb-2 py-1 px-2';
                 warning.style.fontSize = '0.85rem';
-                warning.innerHTML = '<i class="fa-solid fa-exclamation-triangle me-1"></i> <strong>Telegram limit:</strong> Max 8 buttons per row. Next button will be forced to new row.';
+                warning.innerHTML = '<i class="fa-solid fa-exclamation-triangle me-1"></i> <strong>Ограничение Telegram:</strong> не больше 8 кнопок в ряду. Следующая кнопка будет перенесена в новый ряд.';
                 container.appendChild(warning);
             }
         }
@@ -3596,7 +3596,7 @@ function renderActionStack() {
                     variablesHtml += `
                     <div class="mb-2 variable-row input-group input-group-sm" data-var-key="${key}">
                             <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable или tag:variable">
-                            <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="value">
+                            <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="значение">
                             <button type="button" class="btn btn-outline-danger delete-var-btn"><i class="fa-solid fa-times"></i></button>
                     </div>
                 `;
@@ -3884,11 +3884,11 @@ async function copyBlocks() {
     // Try Clipboard API first
     try {
         await navigator.clipboard.writeText(jsonString);
-        showToast(`${blocksToCopy.length} block(s) copied`, 'success');
+        showToast(`Скопировано блоков: ${blocksToCopy.length}`, 'success');
     } catch (err) {
         // Fallback to sessionStorage
         sessionStorage.setItem('copiedBlocks', jsonString);
-        showToast(`${blocksToCopy.length} block(s) copied (local)`, 'warning');
+        showToast(`Скопировано блоков: ${blocksToCopy.length} (только в этой вкладке)`, 'warning');
     }
 }
 
@@ -3906,7 +3906,7 @@ async function pasteBlocks(x, y) {
         // Fallback to sessionStorage
         const stored = sessionStorage.getItem('copiedBlocks');
         if (!stored) {
-            showToast('Nothing to paste', 'warning');
+            showToast('Нечего вставлять', 'warning');
             return;
         }
         clipboardData = JSON.parse(stored);
@@ -3914,7 +3914,7 @@ async function pasteBlocks(x, y) {
 
     // Validate clipboard data
     if (!clipboardData || !clipboardData.blocks || !Array.isArray(clipboardData.blocks)) {
-        showToast('Invalid clipboard data', 'error');
+        showToast('В буфере обмена нет блоков сценария', 'error');
         return;
     }
 
@@ -4037,7 +4037,7 @@ async function pasteBlocks(x, y) {
     // Save
     saveAllBlocks();
 
-    showToast(`${newBlocks.length} block(s) pasted`, 'success');
+    showToast(`Вставлено блоков: ${newBlocks.length}`, 'success');
 }
 
 /**
@@ -4067,11 +4067,11 @@ function deleteSelectedBlocks() {
     const hasStart = selectedBlocks.has('start');
 
     if (hasStart) {
-        showToast('Cannot delete start block', 'error');
+        showToast('Стартовый блок нельзя удалить', 'error');
         return;
     }
 
-    if (!confirm(`Delete ${count} block(s)?`)) return;
+    if (!confirm(`Удалить выбранные блоки (${count})?`)) return;
 
     // Convert to array to avoid Set modification during iteration
     const blocksToDelete = Array.from(selectedBlocks);
@@ -4081,7 +4081,7 @@ function deleteSelectedBlocks() {
     });
 
     clearSelection();
-    showToast(`${count} block(s) deleted`, 'success');
+    showToast(`Удалено блоков: ${count}`, 'success');
 }
 
 function deleteBlock(id) {
@@ -4251,7 +4251,7 @@ function initSetVariablesListeners(actionIndex) {
         row.className = 'mb-2 variable-row input-group input-group-sm';
         row.innerHTML = `
             <input type="text" class="form-control form-control-sm var-key" placeholder="variable или tag:variable">
-            <input type="text" class="form-control form-control-sm var-value" placeholder="value">
+            <input type="text" class="form-control form-control-sm var-value" placeholder="значение">
             <button type="button" class="btn btn-outline-danger btn-sm delete-var-btn"><i class="fa-solid fa-times"></i></button>
         `;
         container.appendChild(row);
