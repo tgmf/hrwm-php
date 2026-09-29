@@ -2059,7 +2059,7 @@ class View extends Base
 					$comment = $var_meta[$key]['comment'] ?? '';
 					$hide_from_list = !empty($var_meta[$key]['hide_from_list']);
 
-					$custom_vars_html .= '<div class="mb-2 custom-var-row border rounded p-2">';
+					$custom_vars_html .= '<div class="mb-2 custom-var-row border border-secondary rounded p-2">';
 					$custom_vars_html .= '<div class="input-group input-group-sm mb-1">';
 
 					// Key input
