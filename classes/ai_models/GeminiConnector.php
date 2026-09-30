@@ -32,14 +32,14 @@ class GeminiConnector extends BaseAIConnector
 
     /**
      * @param string|null $credentialsJson  Service account credentials JSON string from DB.
-     * @param string|null $location         Vertex AI region from DB (e.g. 'europe-west1', 'us-central1').
+     * @param string|null $location         Vertex AI region from DB (e.g. 'global', 'europe-west3'). Defaults to 'global'.
      * @param string      $model            Gemini model identifier. Defaults to 'gemini-3.5-flash'.
      * @throws Exception If credentials are missing, malformed, or required PHP extensions are absent
      */
     public function __construct($credentialsJson = null, $location = null, $model = 'gemini-3.5-flash')
     {
         $this->model = $model;
-        $this->location = ($location !== null && !empty(trim($location))) ? $location : 'europe-west1';
+        $this->location = ($location !== null && !empty(trim($location))) ? $location : 'global';
 
         if ($credentialsJson !== null && !empty(trim($credentialsJson))) {
             $this->credentials = json_decode($credentialsJson, true);
@@ -229,7 +229,9 @@ class GeminiConnector extends BaseAIConnector
      */
     private function buildApiUrl(string $action): string
     {
-        return "https://{$this->location}-aiplatform.googleapis.com/v1/projects/{$this->projectId}/locations/{$this->location}/publishers/google/models/{$this->model}:{$action}";
+        // The global endpoint has no region prefix in the hostname
+        $host = $this->location === 'global' ? 'aiplatform.googleapis.com' : "{$this->location}-aiplatform.googleapis.com";
+        return "https://{$host}/v1/projects/{$this->projectId}/locations/{$this->location}/publishers/google/models/{$this->model}:{$action}";
     }
 
     // -------------------------------------------------------------------------
@@ -264,8 +266,9 @@ class GeminiConnector extends BaseAIConnector
             },
             3,
             function (int $attempt) {
-                if ($attempt >= 2) {
-                    $fallback = $this->location !== 'us-central1' ? 'us-central1' : 'europe-west1';
+                // Fall back to global: it routes across regions, while other single regions may not serve the model
+                if ($attempt >= 2 && $this->location !== 'global') {
+                    $fallback = 'global';
                     log_to_file('[GeminiConnector] Switching region from ' . $this->location . ' to ' . $fallback . ' after repeated 429s.');
                     $this->location = $fallback;
                 }

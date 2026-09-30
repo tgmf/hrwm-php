@@ -122,7 +122,7 @@
 <tr><td>Администраторы</td><td><code>-100123</code> (группа), <code>-100123:42</code> (группа + тема), <code>123456</code> (личный чат); через запятую</td><td>Кто может выполнять админ-команды в боте (<a href="#commands">см. ниже</a>). Доступно как <code>{administrators}</code>.</td></tr>
 <tr><td>Группы для уведомлений</td><td>тот же формат, например <code>-100123,-100456:42,789012</code></td><td>Получатели по умолчанию для отчётов модулей и действия «Отправить сообщение». Доступно как <code>{destinations}</code>.</td></tr>
 <tr><td>Google Service Account Credentials (JSON)</td><td>полный JSON-ключ сервисного аккаунта</td><td>Для Google Sheets и ИИ (<a href="#google-ai">см. ниже</a>).</td></tr>
-<tr><td>Google API Location</td><td><code>europe-west1</code>, <code>us-central1</code>…</td><td>Регион Vertex AI.</td></tr>
+<tr><td>Google API Location</td><td><code>global</code> (по умолчанию), <code>europe-west3</code>…</td><td>Регион Vertex AI. Gemini 3.5 Flash доступна в <code>global</code>, <code>europe-west3</code>, <code>europe-west2</code>.</td></tr>
 <tr><td>Сохранять все шаги в историю</td><td>флажок</td><td>Вкл — в историю пишется каждый шаг. Выкл — только блоки с действием «Сохранить ответ пользователя».</td></tr>
 <tr><td>Пользовательские переменные</td><td><code>имя_переменной</code> = значение; «Комментарий»; «Скрыть из /list_settings»</td><td>Константы сценария, доступные везде как <code>{имя_переменной}</code> (группа «Настройки сценария» в списке переменных). Меняются в боте командой <code>/set</code>.</td></tr>
 </tbody></table></div>
@@ -671,7 +671,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <h3>Подключение Google</h3>
 <ol>
 	<li>В Google Cloud Console создайте сервисный аккаунт и JSON-ключ. Для ИИ включите Vertex AI API в проекте.</li>
-	<li>Вставьте ключ целиком в <b>Настройки сценария → Google Service Account Credentials (JSON)</b>. Укажите «Google API Location» (например <code>europe-west1</code>).</li>
+	<li>Вставьте ключ целиком в <b>Настройки сценария → Google Service Account Credentials (JSON)</b>. Укажите «Google API Location» (например <code>global</code>; пусто — тоже <code>global</code>).</li>
 	<li>Для таблиц: откройте доступ к таблице на редактирование для <code>client_email</code> из ключа.</li>
 </ol>
 <p>Запись в таблицы — действия «<a href="#actions">Записать в Google Spreadsheet</a>» и «Сформировать и показать анкету» с флажком «Сохранить в Google Spreadsheets». Строки добавляются после существующих данных.</p>

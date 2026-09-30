@@ -2009,8 +2009,8 @@ class View extends Base
 				0,        				            // $offset
 				false,      		                    // $required
 				'Google API Location',     	        // $label
-				'Регион API (например: us-central1, europe-west1)', // $small
-				'europe-west1',   		            // $placeholder
+				'Регион API (например: global, europe-west3). По умолчанию global', // $small
+				'global',   		            // $placeholder
 				'',      		            // $position
 				'',        			            // $class
 				false,      		            // $disabled
