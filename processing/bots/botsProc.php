@@ -25,6 +25,10 @@ header('Content-Type: text/html; charset=utf-8');
     // Передаём objTGbot в объект objTGbot	
 	$objBots->getobjTGbot($objTGbot); 
 
+	// Передаём objScenarios в objBots (остановка триггеров/репортеров при отключении и удалении бота)
+	$objScenarios->getObjDatabase($objData);
+	$objBots->getobjScenarios($objScenarios);
+
 
 	// СОЗДАТЬ BOT ПОЛЬЗОВАТЕЛЯ НА САЙТЕ	
 	// проверяем есть ли что в $token

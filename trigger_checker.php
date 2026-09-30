@@ -56,7 +56,7 @@ $now_time = date('Y-m-d H:i:s');
 $sql = "SELECT 
             fsm.chat_id,
             sc.id_bot,
-            bots.id_user,
+            b.id_user,
             fsm.id_scenario,
             COALESCE(fsm.stuck_on_step, fsm.current_state) AS stuck_state_key,
             fsm.date_last_visit,
@@ -67,11 +67,12 @@ $sql = "SELECT
             fsm.sent_relative_triggers
         FROM fsm_subscribers AS fsm
         JOIN scenarios AS sc ON sc.id_scenario = fsm.id_scenario
-        JOIN bots ON bots.id_bot = sc.id_bot
+        JOIN bots AS b ON b.id_bot = sc.id_bot
         LEFT JOIN subscribers AS s ON s.chat_id = fsm.chat_id AND s.id_bot = sc.id_bot
         WHERE
             (fsm.trigger_immunity_until IS NULL OR fsm.trigger_immunity_until < '{$now_time}')
             AND sc.id_bot != 'disconnect'
+            AND " . Bots::ACTIVE_SQL . "
     ";
 
 $stuck_users = $objData->Query($sql, [], true, true);

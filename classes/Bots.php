@@ -5,8 +5,13 @@ Bots.php
 
 class Bots extends Base
 {
+	// Условие "активный бот" для SQL — таблица bots должна быть с алиасом b.
+	// Кроны пропускают неактивных ботов: триггеры и репортеры на паузе, пока бот не подключен снова.
+	const ACTIVE_SQL = "b.status = 'Подключен' AND b.status_delete = 0";
+
 	public $tableBots; // таблица ботов из конфига
 	public $URLbots; // URL для редиректа на контроллер ботов
+	protected $objScenarios;
 
 	public function __construct(array $config)
 	{
@@ -46,6 +51,12 @@ class Bots extends Base
 			//echo 'Передан объект TGbot в Bots<br>'; // для отладки
 			$this->objTGbot = $objTGbot;
 		}
+	}
+
+	// получаем доступ к объекту objScenarios класса Scenarios (нужен при отключении/удалении бота)
+	public function getobjScenarios(Scenarios $objScenarios)
+	{
+		$this->objScenarios = $objScenarios;
 	}
 
 	// получить масиив с данными о пользователе (клиенте сайта) по id_user 
@@ -414,6 +425,13 @@ class Bots extends Base
 				// Выполняем
 				$this->objDatabase->Query($query, $params, 0, 0);
 
+				// останавливаем триггеры и удаляем данные репортеров сценариев бота
+				$id_scenario = $this->objScenarios->getIdScenarioByIdBot($id_bot);
+				if ($id_scenario) {
+					$this->objScenarios->stopTriggers((int)$id_scenario);
+					$this->objScenarios->purgeReports((int)$id_scenario);
+				}
+
 				// проверяем информацию о вебхуке 
 				$getWebhookInfo = $this->objTGbot->getWebhookInfo($token);
 				echo '<pre>';
@@ -703,6 +721,12 @@ class Bots extends Base
 
 				// Выполняем
 				$this->objDatabase->Query($query, $params, 0, 0);
+
+				// останавливаем триггеры сценариев бота (репортеры на паузе — кроны пропускают неактивных ботов)
+				$id_scenario = $this->objScenarios->getIdScenarioByIdBot($id_bot);
+				if ($id_scenario) {
+					$this->objScenarios->stopTriggers((int)$id_scenario);
+				}
 
 				// возвращаем сообщение что бот успешно отключен  			 	
 				$this->objToasts->insertToast(

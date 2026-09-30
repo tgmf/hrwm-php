@@ -58,8 +58,10 @@ class PinnedMessagePoster
 
             if (isset($update['ok']) && $update['ok'] === false) {
                 $desc = $update['description'] ?? '';
-                if (strpos($desc, 'message to edit not found') !== false || strpos($desc, 'message not found') !== false) {
-                    // Message was deleted in Telegram, clean up DB record and proceed to send a new message
+                if (strpos($desc, 'message to edit not found') !== false || strpos($desc, 'message not found') !== false
+                    || strpos($desc, "message can't be edited") !== false) {
+                    // Message was deleted in Telegram, or was posted by another bot (scenario moved to a
+                    // different bot) — clean up DB record and proceed to send a new message
                     $this->objData->Query(
                         'DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
                         [$group_chat_id, $message_type, $thread_id],

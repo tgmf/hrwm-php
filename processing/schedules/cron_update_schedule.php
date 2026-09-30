@@ -36,7 +36,9 @@ try {
     $sql_tasks = "SELECT DISTINCT sc.id_scenario, sc.id_bot
                 FROM schedules s
                 JOIN scenarios sc ON s.id_scenario = sc.id_scenario
-                WHERE sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'";
+                JOIN bots b ON b.id_bot = sc.id_bot
+                WHERE sc.id_bot IS NOT NULL AND sc.id_bot != 'disconnect'
+                AND " . Bots::ACTIVE_SQL;
                   
     $report_tasks = $objData->Query($sql_tasks, [], true, true);
 

@@ -285,13 +285,16 @@ class AnalyticsModule extends Base
     /**
      * Returns a list of distinct bot IDs that have at least one analytics block in the index.
      * Used by the reporting cron to know which bots to process.
+     * Disabled/deleted bots are skipped (reporting paused until the bot is connected again).
      *
      * @return int[] List of id_bot values.
      */
     public function getBotsWithAnalyticsBlocks(): array
     {
         $rows = $this->objDatabase->Query(
-            'SELECT DISTINCT id_bot FROM ' . $this->tableAnalyticsBlocksIndex,
+            'SELECT DISTINCT idx.id_bot FROM ' . $this->tableAnalyticsBlocksIndex . ' idx
+            JOIN ' . $this->getFromConfig('tables.bots') . ' b ON b.id_bot = idx.id_bot
+            WHERE ' . Bots::ACTIVE_SQL,
             [], true, true
         );
         return $rows ? array_column($rows, 'id_bot') : [];

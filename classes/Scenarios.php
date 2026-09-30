@@ -19,6 +19,9 @@ Note: This class requires Base.php, which is loaded via requireClasses.php
  */
 class Scenarios extends Base
 {
+	// Иммунитет к относительным триггерам после отвязки/отключения/удаления бота
+	const TRIGGER_IMMUNITY_UNTIL = '2099-12-31 23:59:59';
+
 	protected $tableScenarios;
 	protected $URLScenarios;
 	// Публичный геттер для URLScenarios
@@ -395,6 +398,21 @@ public function getAllScenariosForUser($id_user)
 			$id_scenario	// id_scenario
 	)
 	{
+		// сценарий уходит от бота (отвязка или перепривязка к другому боту) — останавливаем его триггеры.
+		// Репортеры на паузе: индексы пересобираются при привязке, закрепленные сообщения сохраняются.
+		if( $id_scenario != '' )
+		{
+			$previous = $this -> objDatabase -> Query(
+				"SELECT id_bot FROM {$this->tableScenarios} WHERE id_scenario = :id_scenario",
+				['id_scenario' => $id_scenario], 0, 1
+			);
+			$previous_bot = $previous['id_bot'] ?? null;
+			if( !empty($previous_bot) && $previous_bot !== 'disconnect' && (string)$previous_bot !== (string)$id_bot )
+			{
+				$this->stopTriggers((int)$id_scenario);
+			}
+		}
+
 		// проверка 
 		if( $id_bot !='' && $id_scenario !='' )
 		{ 
@@ -438,6 +456,58 @@ public function getAllScenariosForUser($id_user)
 						];
 			$this -> objDatabase -> Query($query, $params, 0, 0);			
 		}
+	}
+
+	// Отменяет отложенные абсолютные триггеры и дает подписчикам иммунитет к относительным,
+	// чтобы после переподключения не ушли устаревшие "дожимы".
+	// Иммунитет снимается в botIndex processStep() при смене шага.
+	public function stopTriggers(int $id_scenario): void
+	{
+		$this -> objDatabase -> Query(
+			'UPDATE ' . $this->getFromConfig('tables.trigger_queue') . "
+			SET status = 'cancelled' WHERE status = 'pending' AND id_scenario = :id_scenario",
+			['id_scenario' => $id_scenario], 0, 0
+		);
+		$this -> objDatabase -> Query(
+			'UPDATE ' . $this->getFromConfig('tables.fsm_subscribers') . '
+			SET trigger_immunity_until = :until WHERE id_scenario = :id_scenario',
+			['until' => self::TRIGGER_IMMUNITY_UNTIL, 'id_scenario' => $id_scenario], 0, 0
+		);
+	}
+
+	// Удаляет записи закрепленных отчетов и индексы блоков сценария (сообщения в группах не трогаем).
+	// Форматы message_type — как в ScheduleReporter / AnalyticsReporter / GamificationReporter.
+	public function purgeReports(int $id_scenario): void
+	{
+		$params = ['id_scenario' => $id_scenario];
+		$analytics_index = $this->getFromConfig('tables.analytics_blocks_index');
+		$gamification_index = $this->getFromConfig('tables.gamification_blocks_index');
+
+		$this -> objDatabase -> Query(
+			"DELETE FROM bot_pinned_messages WHERE message_type IN (
+				SELECT CONCAT('schedule_report_', id) FROM " . $this->getFromConfig('tables.schedules') . " WHERE id_scenario = :id_scenario
+			)",
+			$params, 0, 0
+		);
+		$this -> objDatabase -> Query(
+			"DELETE FROM bot_pinned_messages WHERE message_type IN (
+				SELECT IF(id_template IS NOT NULL AND id_template != '',
+						  CONCAT('analytics_', id_template, '_', id_scenario),
+						  CONCAT('analytics_anon_', state_key))
+				FROM {$analytics_index} WHERE id_scenario = :id_scenario
+			)",
+			$params, 0, 0
+		);
+		$this -> objDatabase -> Query(
+			"DELETE FROM bot_pinned_messages WHERE message_type IN (
+				SELECT CONCAT('gamification_', id_scenario, '_', state_key)
+				FROM {$gamification_index} WHERE id_scenario = :id_scenario
+			)",
+			$params, 0, 0
+		);
+
+		$this -> objDatabase -> Query("DELETE FROM {$analytics_index} WHERE id_scenario = :id_scenario", $params, 0, 0);
+		$this -> objDatabase -> Query("DELETE FROM {$gamification_index} WHERE id_scenario = :id_scenario", $params, 0, 0);
 	}
 
 	// отредактировать имя и коммент сценария 

@@ -145,14 +145,14 @@ $context = array_merge($context, $scenario_settings); // Add scenario settings t
 $objVariableManager->setScenarioSettings($scenario_settings);
 
 // =========================================================
-// СБРОС ИММУНИТЕТА
+// СБРОС ТРИГГЕРОВ
 // =========================================================
 
-// Сброс иммунитета и stuck_on_step при любой активности
-// Это позволит ему снова получать "дожимы", если он опять "залипнет".
+// Сброс stuck_on_step при любой активности.
+// Иммунитет (trigger_immunity_until) снимается только при смене шага — в processStep(),
+// вместе с sent_relative_triggers, чтобы свободный текст не запускал устаревшие "дожимы".
 $sql_reset_immunity = "UPDATE fsm_subscribers
-                        SET trigger_immunity_until = NULL,
-                            stuck_on_step = NULL
+                        SET stuck_on_step = NULL
                         WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
 $objData->Query($sql_reset_immunity, [
     'chat_id' => $chat_id,
@@ -698,7 +698,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     // >>>>> БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
     // =========================================================================
     // При любом действии пользователя очищаем поле с отправленными "дожимами"
-    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
+    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL, trigger_immunity_until = NULL WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
     $objData->Query($sql_reset_triggers, [
         'chat_id' => $chat_id,
         'id_scenario'  => $id_scenario
