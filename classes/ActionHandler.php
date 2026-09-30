@@ -1021,6 +1021,17 @@ class ActionHandler
         // Process variable values (support {variable} interpolation in values)
         $processed_vars = [];
         foreach ($variables as $key => $value) {
+            // Support {variable} interpolation in keys: "score{attempt}" → "score2"
+            if (strpos($key, '{') !== false) {
+                $key = $this->objVariableManager->replaceVarsInText(
+                    ['message_text' => $key],
+                    $chat_id,
+                    $context,
+                    null,
+                    $this->objHistory
+                );
+            }
+
             // Parse key for tag:variable syntax
             if (strpos($key, ':') !== false) {
                 // Explicit tag: "quiz_1:score" → tag='quiz_1', var='score'

@@ -748,6 +748,7 @@ document.addEventListener("DOMContentLoaded", () => {
                                 // Parse "tag:variable" or "variable" syntax
                                 const varName = key.includes(':') ? key.split(':', 2)[1] : key;
                                 const trimmedName = varName.trim();
+                                if (trimmedName.includes('{')) return; // dynamic key, name unknown until runtime
                                 const varKey = '{' + trimmedName + '}';
 
                                 // Add or increment count (FLAT!)
@@ -1198,6 +1199,7 @@ document.getElementById('actionStackList').addEventListener('click', function(e)
             Object.keys(action.params.variables).forEach(key => {
                 const varName = key.includes(':') ? key.split(':', 2)[1] : key;
                 const trimmedName = varName.trim();
+                if (trimmedName.includes('{')) return;
                 const varKey = '{' + trimmedName + '}';
 
                 if (allVariables[varKey]) {
@@ -4293,6 +4295,7 @@ function initSetVariablesListeners(actionIndex) {
             if (!newVars[key]) {
                 const varName = key.includes(':') ? key.split(':', 2)[1] : key;
                 const trimmedName = varName.trim();
+                if (trimmedName.includes('{')) return;
                 const varKey = '{' + trimmedName + '}';
 
                 if (allVariables[varKey]) {
@@ -4309,6 +4312,7 @@ function initSetVariablesListeners(actionIndex) {
             if (!oldVars[key]) {
                 const varName = key.includes(':') ? key.split(':', 2)[1] : key;
                 const trimmedName = varName.trim();
+                if (trimmedName.includes('{')) return;
                 const varKey = '{' + trimmedName + '}';
 
                 if (!allVariables[varKey]) {
