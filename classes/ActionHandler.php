@@ -1114,7 +1114,6 @@ class ActionHandler
         $action_params = $params_for_action['params'] ?? [];
         $block_id      = $stepData['state_key'] ?? null;
 
-        log_to_file('[ActionHandler] askAiDialog: START block_id=' . $block_id);
 
         if (!$block_id) {
             log_to_file('[ActionHandler] askAiDialog: Missing block state_key.');
@@ -1126,7 +1125,6 @@ class ActionHandler
         $answer_var   = 'ai_dialog_' . $block_id . '_answer';
 
         $fail = function($msg, $userMsg) use ($chat_id, $id_scenario, $answer_var, $tag) {
-            log_to_file('[ActionHandler] askAiDialog: ' . $msg);
             return $this->objVariableManager->set(
                 $chat_id, $id_scenario, [$answer_var => $userMsg], $tag
             );
@@ -1163,10 +1161,6 @@ class ActionHandler
                 }
             }
 
-            log_to_file('[ActionHandler] askAiDialog: question_var_names: ' . implode(', ', $question_var_names));
-            log_to_file('[ActionHandler] askAiDialog: tag: ' . $tag);
-            log_to_file('[ActionHandler] askAiDialog: question_values raw: ' . json_encode($question_values));
-
             if (empty($question_values)) {
                 return $fail('No question values found for vars: ' . implode(', ', $question_var_names), 'Извините, произошла ошибка. Попробуйте позже.');
             }
@@ -1197,7 +1191,6 @@ class ActionHandler
             $user_prompt .= 'Текущий вопрос: ' . implode(' | ', $question_values);
 
             // --- Call AI ---
-            log_to_file('[ActionHandler] askAiDialog: Calling AI model...');
             $ai_result = $this->callAIModel(
                 array_merge($params_for_action, ['params' => array_merge($action_params, ['system_prompt' => $resolved_prompt])]),
                 $user_prompt
@@ -1220,7 +1213,6 @@ class ActionHandler
                 $history_var => json_encode($history, JSON_UNESCAPED_UNICODE),
             ];
 
-            log_to_file('[ActionHandler] askAiDialog: COMPLETE answer=' . substr($answer ?? '', 0, 50));
             return $this->objVariableManager->set($chat_id, $id_scenario, $vars_to_set, $tag);
 
         } catch (Exception $e) {
