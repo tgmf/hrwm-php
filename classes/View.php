@@ -608,7 +608,7 @@ class View extends Base
 		echo '
     <div class="modal fade" id="' . $modal_id . '" tabindex="-1" aria-labelledby="' . $modal_id . 'Label" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered ' . $size_class . '">
-            <div class="modal-content">
+            <div class="modal-content" style="white-space: normal;">
                 <div class="modal-header">
                     <h5 class="modal-title" id="' . $modal_id . 'Label">' . $title . '</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
