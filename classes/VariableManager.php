@@ -16,6 +16,11 @@ class VariableManager extends Base
         1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'
     ];
 
+    // Nesting layers resolved inside one placeholder (outer + 5 nested = 6 levels)
+    private const MAX_NEST_DEPTH = 5;
+    // Content of a {…} group that may be resolved when nested: var, tag:var, agg.x, or = expression
+    private const NESTED_PLACEHOLDER_REGEX = '/^(?:=.*|[a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)$/s';
+
     private $tableFsmSubscribers;
     private $objAnalyticsModule = null;
     private $scenarioSettings = [];
@@ -119,6 +124,9 @@ class VariableManager extends Base
     * - {= expression}        — arithmetic over bare variable names, e.g. {= score * 2 + quiz_1:bonus}
     *                           (see ExpressionEvaluator for supported operators/functions)
     *
+    * Placeholders can be nested (up to MAX_NEST_DEPTH layers): {result{x}} with x=1 → {result1},
+    * also inside tags ({quiz{n}:score}) and expressions ({= score{x} * 2}).
+    *
     * Resolution order for {variable}:
     * 1. Aggregated analytics vars (agg.*) — delegated to AnalyticsModule
     * 2. User variables for current tag (scenario_variables[current_tag][variable])
@@ -147,6 +155,9 @@ class VariableManager extends Base
         if (strpos($text, '{') === false) {
             return $text;
         }
+
+        // Nested variables: {result{x}} → {result1}; outer placeholder is resolved by the passes below
+        $text = $this->resolveNestedVars($text, $stepData, $chat_id, $context, $objSubscribers, $objHistory);
 
         // Math expressions: {= score * 2 + quiz_1:bonus}
         if (strpos($text, '{=') !== false) {
@@ -267,6 +278,57 @@ class VariableManager extends Base
     // ==========================================
     // PRIVATE HELPERS
     // ==========================================
+
+    /**
+     * Resolve placeholders nested inside other placeholders
+     *
+     * {result{x}} with x=1 becomes {result1}; {= score{x} * 2} becomes {= score1 * 2}.
+     * Each pass resolves the innermost layer (any valid {var}, {tag:var} or {= expr} that sits
+     * inside another brace group); anything else, e.g. JSON-like text, is left untouched.
+     * The outer braces are kept for the regular passes in replaceVarsInText.
+     */
+    private function resolveNestedVars($text, $stepData, $chat_id, &$context, $objSubscribers, $objHistory)
+    {
+        if (!preg_match('/\{[^{}]*\{/', $text)) {
+            return $text;
+        }
+
+        for ($pass = 0; $pass < self::MAX_NEST_DEPTH; $pass++) {
+            $stack = [];
+            $patches = [];
+
+            for ($i = 0, $len = strlen($text); $i < $len; $i++) {
+                if ($text[$i] === '{') {
+                    $stack[] = $i;
+                } elseif ($text[$i] === '}' && !empty($stack)) {
+                    $start = array_pop($stack);
+                    if (empty($stack)) {
+                        continue; // top-level group, not nested
+                    }
+                    $group = substr($text, $start, $i - $start + 1);
+                    $content = substr($group, 1, -1);
+                    if (strpbrk($content, '{}') !== false || !preg_match(self::NESTED_PLACEHOLDER_REGEX, $content)) {
+                        continue;
+                    }
+                    $patches[] = [$start, strlen($group), $group];
+                }
+            }
+
+            if (empty($patches)) {
+                break;
+            }
+
+            foreach (array_reverse($patches) as [$start, $length, $group]) {
+                $value = $this->replaceVarsInText(
+                    array_merge((array)$stepData, ['message_text' => $group]),
+                    $chat_id, $context, $objSubscribers, $objHistory
+                );
+                $text = substr_replace($text, $value, $start, $length);
+            }
+        }
+
+        return $text;
+    }
 
     /**
      * Evaluate {= expr} segments in text

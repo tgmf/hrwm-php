@@ -175,6 +175,7 @@ $replaced = $objVariableManager->replaceVarsInText(
 - Simple: `{variable_name}` - Resolves from current tag scope
 - Tag-prefixed: `{tag_name:variable_name}` - Cross-tag access
 - System: `{first_name}`, `{chat_id}`, `{bot_name}` - Auto-populated
+- Nested: `{result{x}}` - Inner variable is resolved first (`x = 1` → `{result1}`); works in tags (`{quiz{n}:score}`) and expressions (`{= score{x} * 2}`), up to 5 nested layers
 - Math: `{= score * 2 + quiz_1:bonus}` - Arithmetic over bare variable names (plain, tagged, `agg.*`)
   - Operators: `+ - * / %`, unary minus, parentheses
   - Functions: `round(x[, n])`, `floor(x)`, `ceil(x)`, `abs(x)`, `min(a, b, ...)`, `max(a, b, ...)`
