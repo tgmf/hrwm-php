@@ -2125,6 +2125,21 @@ class View extends Base
 
 			$custom_vars_html .= '</div>'; // Close list
 			$custom_vars_html .= '<button type="button" class="btn btn-secondary btn-sm mt-2 add-var-btn" data-scenario="' . $id_scenario . '"><i class="fa-solid fa-plus me-1"></i>Добавить переменную</button>';
+
+			// Bulk import (CSV / Google Sheets): fills the rows above, saved with the regular submit button
+			$custom_vars_html .= '
+			<div class="mt-2" id="import-vars-' . $id_scenario . '">
+				<button type="button" class="btn btn-outline-secondary btn-sm import-csv-btn"><i class="fa-solid fa-file-csv me-1"></i>Импорт из CSV</button>
+				<button type="button" class="btn btn-outline-secondary btn-sm import-sheets-toggle"><i class="fa-solid fa-table me-1"></i>Импорт из Google Sheets</button>
+				<input type="file" class="d-none import-csv-file" accept=".csv,.txt,text/csv">
+				<div class="input-group input-group-sm mt-2 d-none import-sheets-form">
+					<input type="text" class="form-control import-sheets-id" placeholder="ID или ссылка на таблицу">
+					<input type="text" class="form-control import-sheets-name" placeholder="Лист (по умолчанию Sheet1)">
+					<button type="button" class="btn btn-secondary import-sheets-run">Загрузить</button>
+				</div>
+				<small class="form-text text-muted d-block mt-1">Колонки: имя, значение, комментарий, скрыть (1/да). Первая строка может быть заголовком. Существующие переменные с тем же именем обновляются, остальные не меняются. Для Google Sheets откройте таблицу для email сервисного аккаунта; используется ключ, сохранённый в настройках.</small>
+				<div class="small mt-1 import-result"></div>
+			</div>';
 			$custom_vars_html .= '</div>'; // Close section
 
 			// JavaScript for dynamic add/remove
@@ -2136,13 +2151,11 @@ class View extends Base
 				const addBtn = document.querySelector(\'.add-var-btn[data-scenario="\' + sid + \'"]\');
 				let nextIndex = list ? list.querySelectorAll(".custom-var-row").length : 0;
 
-				if (addBtn) {
-					addBtn.addEventListener("click", function(e) {
-						e.preventDefault();
-						const idx = nextIndex++;
-						const row = document.createElement("div");
-						row.className = "mb-2 custom-var-row border rounded p-2";
-						row.innerHTML = `
+				function addRow(key, value, comment, hidden) {
+					const idx = nextIndex++;
+					const row = document.createElement("div");
+					row.className = "mb-2 custom-var-row border rounded p-2";
+					row.innerHTML = `
 								<div class="input-group input-group-sm mb-1">
 									<input class="form-control form-control-sm" type="text" name="custom_var_keys[${idx}]" placeholder="variable_name" maxlength="100" form="settings_scenario' . $id_scenario . '">
 									<textarea class="form-control form-control-sm" name="custom_var_values[${idx}]" placeholder="value" rows="2" form="settings_scenario' . $id_scenario . '"></textarea>
@@ -2155,10 +2168,100 @@ class View extends Base
 									<span class="input-group-text">Скрыть из /list_settings</span>
 								</div>
 						`;
-						list.appendChild(row);
+					// Values go through .value, never innerHTML
+					row.querySelector("input[name^=custom_var_keys]").value = key || "";
+					row.querySelector("textarea[name^=custom_var_values]").value = value || "";
+					row.querySelector("textarea[name^=custom_var_comments]").value = comment || "";
+					row.querySelector("input[type=checkbox]").checked = !!hidden;
+					list.appendChild(row);
+					return row;
+				}
+
+				if (addBtn) {
+					addBtn.addEventListener("click", function(e) {
+						e.preventDefault();
+						addRow();
 					});
 				}
-				
+
+				// --- Bulk import: merge rows into the form (same name = update, new name = add) ---
+				const importBox = document.getElementById("import-vars-" + sid);
+				if (importBox && list) {
+					const csvBtn = importBox.querySelector(".import-csv-btn");
+					const csvFile = importBox.querySelector(".import-csv-file");
+					const sheetsToggle = importBox.querySelector(".import-sheets-toggle");
+					const sheetsForm = importBox.querySelector(".import-sheets-form");
+					const resultBox = importBox.querySelector(".import-result");
+
+					function showResult(html, isError) {
+						resultBox.className = "small mt-1 import-result " + (isError ? "text-danger" : "text-success");
+						resultBox.innerHTML = html;
+					}
+
+					function escapeHtml(s) {
+						return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;"}[c]));
+					}
+
+					function applyImport(data) {
+						const existing = {};
+						list.querySelectorAll(".custom-var-row").forEach(function(row) {
+							const key = row.querySelector("input[name^=custom_var_keys]").value.trim();
+							if (key) existing[key] = row;
+						});
+
+						let added = 0, updated = 0;
+						data.rows.forEach(function(item) {
+							const row = existing[item.name];
+							if (row) {
+								row.querySelector("textarea[name^=custom_var_values]").value = item.value;
+								row.querySelector("textarea[name^=custom_var_comments]").value = item.comment;
+								row.querySelector("input[type=checkbox]").checked = item.hidden;
+								updated++;
+							} else {
+								existing[item.name] = addRow(item.name, item.value, item.comment, item.hidden);
+								added++;
+							}
+						});
+
+						let html = "Добавлено: " + added + ", обновлено: " + updated + ", пропущено: " + data.skipped.length + ". Нажмите «Выполнить», чтобы сохранить.";
+						if (data.skipped.length) {
+							html += "<br>Пропущены: " + data.skipped.map(s => "строка " + s.row + " (" + escapeHtml(s.reason) + ")").join(", ");
+						}
+						showResult(html, false);
+					}
+
+					function runImport(formData) {
+						formData.append("id_scenario", sid);
+						showResult("Загрузка...", false);
+						fetch("/processing/scenarios/importSettingsVars.php", {method: "POST", body: formData})
+							.then(r => r.json())
+							.then(function(data) {
+								if (data.status === "success") applyImport(data);
+								else showResult(escapeHtml(data.message || "Ошибка импорта"), true);
+							})
+							.catch(function() { showResult("Ошибка соединения", true); });
+					}
+
+					csvBtn.addEventListener("click", function() { csvFile.click(); });
+					csvFile.addEventListener("change", function() {
+						if (!csvFile.files.length) return;
+						const fd = new FormData();
+						fd.append("source", "csv");
+						fd.append("csvFile", csvFile.files[0]);
+						csvFile.value = "";
+						runImport(fd);
+					});
+
+					sheetsToggle.addEventListener("click", function() { sheetsForm.classList.toggle("d-none"); });
+					importBox.querySelector(".import-sheets-run").addEventListener("click", function() {
+						const fd = new FormData();
+						fd.append("source", "sheets");
+						fd.append("spreadsheet", importBox.querySelector(".import-sheets-id").value);
+						fd.append("sheet", importBox.querySelector(".import-sheets-name").value);
+						runImport(fd);
+					});
+				}
+
 				if (list) {
 					list.addEventListener("click", function(e) {
 						if (e.target.closest(".delete-var-btn")) {

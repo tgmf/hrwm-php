@@ -29,7 +29,9 @@ require_once 'Login.php';
 
 require_once 'utils/ExpressionEvaluator.php';
 require_once 'utils/ReportingHelper.php';
+require_once 'utils/SettingsVarsImport.php';
 require_once 'utils/TimezoneHelper.php';
+require_once 'GoogleSheetsClient.php';
 require_once 'ActionHandler.php';
 require_once 'Analytics.php';
 require_once 'AnalyticsModule.php';

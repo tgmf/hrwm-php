@@ -200,6 +200,9 @@ $replaced = $objVariableManager->replaceVarsInText(
 - System variables pre-populated from webhook context
 - Automatic replacement in messages and action parameters
 
+**Scenario settings variables — bulk import:**
+The scenario settings modal can fill its custom variables from a `.csv` file or a Google Sheet (columns: name, value, comment, hidden; optional header row). Merge mode: same name is updated, new names are added. The import only fills the form; the regular save button persists it. Parsing/validation: `classes/utils/SettingsVarsImport.php`; endpoint: `processing/scenarios/importSettingsVars.php`; Google access: `classes/GoogleSheetsClient.php` (shared with `ActionHandler` for appending rows).
+
 **Integration Points:**
 - `ActionHandler`: All actions save variables via VariableManager
 - `botIndex.php`: Message rendering uses `replaceVarsInText()`
@@ -441,6 +444,7 @@ chmod 666 *.log                  # Log files
 - `classes/FSM.php`: State machine core
 - `classes/VariableManager.php`: Variable lifecycle manager
 - `classes/ActionHandler.php`: Action processor
+- `classes/GoogleSheetsClient.php`: Google Sheets API (service account auth, append/read rows)
 - `classes/TGbot.php`: Telegram API wrapper
 - `config.php`: Configuration settings
 
