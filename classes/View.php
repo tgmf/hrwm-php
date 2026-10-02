@@ -2137,7 +2137,7 @@ class View extends Base
 					<input type="text" class="form-control import-sheets-name" placeholder="Лист (по умолчанию Sheet1)">
 					<button type="button" class="btn btn-secondary import-sheets-run">Загрузить</button>
 				</div>
-				<small class="form-text text-muted d-block mt-1">Колонки: имя, значение, комментарий, скрыть (1/да). Первая строка может быть заголовком. Существующие переменные с тем же именем обновляются, остальные не меняются. Для Google Sheets откройте таблицу для email сервисного аккаунта; используется ключ, сохранённый в настройках.</small>
+				<small class="form-text text-muted d-block mt-1">Колонки: имя, значение, комментарий, скрыть (1/да). Первая строка может быть заголовком. Существующие переменные с тем же именем обновляются, остальные не меняются. Для Google Sheets откройте таблицу для email сервисного аккаунта (или для всех по ссылке); используется ключ, сохранённый в настройках.</small>
 				<div class="small mt-1 import-result"></div>
 			</div>';
 			$custom_vars_html .= '</div>'; // Close section
