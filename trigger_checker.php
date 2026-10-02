@@ -335,7 +335,7 @@ if (empty($stuck_users)) {
 
                 // Check for permanent failures for trigger tracking purposes
                 $is_permanent_failure = false;
-                if (!$send_result['success'] && $send_result['error'] !== 'rate_limit_exceeded') {
+                if (!$send_result['success'] && $send_result['error'] !== MessageSender::ERR_RATE_LIMIT) {
                     $error_desc = $send_result['error'] ?? '';
                     if (
                         strpos($error_desc, 'bot was blocked by the user') !== false ||
@@ -851,7 +851,6 @@ if (!empty($tasks)) {
                                                 WHERE chat_id = :chat_id AND id_scenario = :id_scenario';
 
                             $objData->Query($sql_update_fsm, [
-                                'new_id' => $new_notification_id,
                                 'new_state' => $target_step_key,
                                 'date_last_visit' => date('Y-m-d H:i:s'),
                                 'chat_id' => $task['chat_id'],

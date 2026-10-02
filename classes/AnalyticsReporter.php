@@ -9,7 +9,6 @@ class AnalyticsReporter
     private $objTGbot;
     private $objScenarios;
     private $objVariableManager;
-    private $objMessageSender;
     private $objPinnedMessagePoster;
     private $config;
 
@@ -21,7 +20,6 @@ class AnalyticsReporter
         $objTGbot,
         $objScenarios,
         $objVariableManager,
-        $objMessageSender,
         $objPinnedMessagePoster
     ) {
         $this->config                 = $config;
@@ -31,7 +29,6 @@ class AnalyticsReporter
         $this->objTGbot               = $objTGbot;
         $this->objScenarios           = $objScenarios;
         $this->objVariableManager     = $objVariableManager;
-        $this->objMessageSender       = $objMessageSender;
         $this->objPinnedMessagePoster = $objPinnedMessagePoster;
     }
 

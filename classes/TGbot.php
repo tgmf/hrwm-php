@@ -273,7 +273,12 @@ class TGbot extends Base
         $media = $this->getMediaInfo($objData, $step['media_id']);
         
         if (!$media) {
-            return $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+            // Media record missing: text-only fallback, tracked as a message without media
+            $result = $this->sendMessage($token, $chat_id, $text, $keyboard, ['parse_mode' => 'HTML']);
+            if ($result && isset($result['result']['message_id'])) {
+                $this->updateMessageTracking($objData, $chat_id, $id_bot, $result['result']['message_id'], false);
+            }
+            return $result;
         }
         
         $cached = $this->getCachedFileId($objData, $step['media_id'], $id_bot);

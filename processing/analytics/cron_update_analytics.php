@@ -47,7 +47,7 @@ try {
 
     $reporter = new AnalyticsReporter(
         $config, $objData, $objAnalyticsModule, $objBots,
-        $objTGbot, $objScenarios, $objVariableManager, $objMessageSender,
+        $objTGbot, $objScenarios, $objVariableManager,
         $objPinnedMessagePoster
     );
 

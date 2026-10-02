@@ -1777,8 +1777,13 @@ class Subscribers extends Base
 			
 			// Send message using the same TGbot instance with different token
 			try {
-				$objTGbot->sendMessage($token, $chat_id, $message);
-				$success_count++;
+				$response = $objTGbot->sendMessage($token, $chat_id, $message);
+				if (!empty($response['ok'])) {
+					$success_count++;
+				} else {
+					$failed_count++;
+					log_to_file('[sendBulkMessages] Telegram отклонил сообщение chat_id=' . $chat_id . ': ' . ($response['description'] ?? 'нет ответа'));
+				}
 			} catch (Exception $e) {
 				$failed_count++;
 				log_to_file('[sendBulkMessages] Ошибка отправки chat_id=' . $chat_id . ', id_scenario=' . $id_scenario . ': ' . $e->getMessage());

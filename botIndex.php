@@ -1071,12 +1071,7 @@ function processStep($state_key, $module_key, $module_id, $context = [])
         logEvent("Блок без текста/медиа - только действия", ['state_key' => $state_key]);
     }
 
-    if ($sent_message && isset($sent_message['result']['message_id'])) {
-        // ПРАВИЛЬНЫЙ UPDATE:
-        // Записываем ID нового сообщения в last_bot_message_id.
-        $new_message_id = $sent_message['result']['message_id'];
-        $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot_from_webhook, $new_message_id, $has_media);
-    }
+    // last_bot_message_id is written by TGbot::sendStepMessage() itself.
 
         // Release HTTP connection — Telegram has its confirmation, rest runs in background
     if (function_exists('fastcgi_finish_request')) {

@@ -153,6 +153,8 @@ foreach ($ready_executions as $execution) {
     // $delay_microseconds = 1000000 / $rate_limit;
     // upd rate limiting now done in MessageSender with dynamic delay based on response times
     
+    $rate_limited = false;
+
     foreach ($recipients as $recipient) {
         $recipient_id = $recipient['id'];
         $chat_id = $recipient['chat_id'];
@@ -205,6 +207,13 @@ foreach ($ready_executions as $execution) {
             'objScheduleModule' => $objScheduleModule
         ]);
         
+        // Rate-limit abort is not a delivery failure: leave this recipient and the rest
+        // pending; the execution goes back to 'ready' below and the next run resumes.
+        if (!$result['success'] && $result['error'] === MessageSender::ERR_RATE_LIMIT) {
+            $rate_limited = true;
+            break;
+        }
+
         // Update recipient status based on result
         if ($result['success']) {
             $objData->Query(
@@ -243,6 +252,22 @@ foreach ($ready_executions as $execution) {
     // ========================================================================
     // FINALIZE EXECUTION
     // ========================================================================
+    if ($rate_limited) {
+        $objData->Query(
+            "UPDATE bulk_messages_executions
+             SET status = 'ready', last_processed_at = NOW(), sent_count = :sent, failed_count = :failed
+             WHERE id = :id",
+            ['id' => $id_execution, 'sent' => $sent_count, 'failed' => $failed_count],
+            0, 0
+        );
+        logEvent('[BULK_MESSAGING_CRON] Rate limit deadline hit, execution returned to ready', [
+            'id_execution' => $id_execution,
+            'sent' => $sent_count,
+            'failed' => $failed_count
+        ], 'WARNING');
+        continue;
+    }
+
     $objData->Query(
         "UPDATE bulk_messages_executions 
          SET status = 'completed', completed_at = NOW(), sent_count = :sent, failed_count = :failed

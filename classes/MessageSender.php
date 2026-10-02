@@ -16,6 +16,9 @@
 
 class MessageSender extends Base
 {
+    /** Error returned by sendFsmBlockMessage() when no rate slot could be claimed before the deadline. */
+    const ERR_RATE_LIMIT = 'rate_limit_deadline_exceeded';
+
     /**
      * Send FSM block message to user with complete processing pipeline
      * 
@@ -222,65 +225,61 @@ class MessageSender extends Base
         // atomically across concurrent PHP processes via INSERT ... SELECT WHERE COUNT < 29.
         // Higher priority callers retry more aggressively (shorter usleep between attempts).
 
-        if (!$this->claimRateSlot($id_bot, $objData, $priority)) {
-            logEvent('[MessageSender] Rate limit: deadline exceeded, aborting send', [
-                'id_bot'   => $id_bot,
-                'chat_id'  => $chat_id,
-                'priority' => $priority
-            ], 'ERROR');
-            return [
-                'success'    => false,
-                'message_id' => null,
-                'error'      => 'rate_limit_deadline_exceeded'
-            ];
-        }
-        $this->cleanRateLog($id_bot, $objData);
-        
-        // ====================================================================
-        // STEP 7: SEND MESSAGE VIA TELEGRAM API
-        // ====================================================================
-        // Get message text from variable replacement
-        
+        // A block with no text and no media is never sent (Telegram would reject it).
+        // Actions, history and the rest of the pipeline still run; message_id stays null.
+        $has_content = (string)$message_replaced !== '' || !empty($step['media_id']);
+        $message_id  = null;
 
-        // Validate that we have text to send
-        if (!isset($message_replaced)) {
-            return [
-                'success' => false,
-                'message_id' => null,
-                'error' => 'Message text is empty after variable replacement'
-            ];
-        }
-
-        $sent_message = $objTGbot->sendStepMessage(
-            $objData,
-            $token,
-            $chat_id,
-            $id_bot,
-            $step,  // Contains media_id if attached
-            $message_replaced,
-            $keyboard_array,
-            false,  // never callback in bulk messaging
-            null    // no previous message to edit
-        );
-        
-        // Check if send was successful
-        if (!$sent_message || !isset($sent_message['result']['message_id'])) {
-            // Log the actual error from Telegram for debugging
-            $error_message = 'Unknown error';
-            if (isset($sent_message['description'])) {
-                $error_message = $sent_message['description'];
-            } elseif (isset($sent_message['error_code'])) {
-                $error_message = 'Error code: ' . $sent_message['error_code'];
+        if ($has_content) {
+            if (!$this->claimRateSlot($id_bot, $objData, $priority)) {
+                logEvent('[MessageSender] Rate limit: deadline exceeded, aborting send', [
+                    'id_bot'   => $id_bot,
+                    'chat_id'  => $chat_id,
+                    'priority' => $priority
+                ], 'ERROR');
+                return [
+                    'success'    => false,
+                    'message_id' => null,
+                    'error'      => self::ERR_RATE_LIMIT
+                ];
             }
-
-            return [
-                'success' => false,
-                'message_id' => null,
-                'error' => $error_message . ' | Full response: ' . json_encode($sent_message)
-            ];
-        }
+            $this->cleanRateLog($id_bot, $objData);
         
-        $message_id = $sent_message['result']['message_id'];
+            // ====================================================================
+            // STEP 7: SEND MESSAGE VIA TELEGRAM API
+            // ====================================================================
+
+            $sent_message = $objTGbot->sendStepMessage(
+                $objData,
+                $token,
+                $chat_id,
+                $id_bot,
+                $step,  // Contains media_id if attached
+                $message_replaced,
+                $keyboard_array,
+                false,  // never callback in bulk messaging
+                null    // no previous message to edit
+            );
+        
+            // Check if send was successful
+            if (!$sent_message || !isset($sent_message['result']['message_id'])) {
+                // Log the actual error from Telegram for debugging
+                $error_message = 'Unknown error';
+                if (isset($sent_message['description'])) {
+                    $error_message = $sent_message['description'];
+                } elseif (isset($sent_message['error_code'])) {
+                    $error_message = 'Error code: ' . $sent_message['error_code'];
+                }
+
+                return [
+                    'success' => false,
+                    'message_id' => null,
+                    'error' => $error_message . ' | Full response: ' . json_encode($sent_message)
+                ];
+            }
+        
+            $message_id = $sent_message['result']['message_id'];
+        }
 
         // Release HTTP connection — Telegram has its confirmation, rest runs in background
         // if (function_exists('fastcgi_finish_request')) {
@@ -374,11 +373,10 @@ class MessageSender extends Base
         }
         
         // ====================================================================
-        // STEP 10: UPDATE LAST MESSAGE ID IN FSM SUBSCRIBERS
+        // STEP 10: LAST MESSAGE ID TRACKING
         // ====================================================================
-        $has_media = !empty($step['media_id']);
-        $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot, $message_id, $has_media);
-        
+        // Written by TGbot::sendStepMessage() itself — not repeated here.
+
         // ====================================================================
         // SUCCESS!
         // ====================================================================
