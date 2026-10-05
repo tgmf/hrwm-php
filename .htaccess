@@ -1,0 +1,44 @@
+# Security rules (task 05). Rollback = delete this file.
+# No rewrites here; routing is added in task 06.
+
+Options -Indexes
+
+# Dotfiles and dotdirs (.git, .gitignore, .user.ini, .htaccess)
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+RedirectMatch 403 (?i)/\.git(/|$)
+
+# Non-code files by extension (robots.txt stays public)
+<FilesMatch "(?i)^(?!robots\.txt$).*\.(json|log|md|txt|sql|bak|ini|env|lock|example)$">
+    Require all denied
+</FilesMatch>
+
+# Include-only / internal directories
+RedirectMatch 403 (?i)^/(tmp|tables|specs|tasks|lib|site)(/|$)
+
+# Internal PHP files, not meant to be requested over HTTP
+<FilesMatch "^(config|config\.example|default|error_monitor|logger|log_rotation)\.php$">
+    Require all denied
+</FilesMatch>
+
+# Crons run via php CLI only
+<FilesMatch "^(cron_cleanupMedia|cron_update_schema|cron_bulk_messaging)\.php$">
+    Require all denied
+</FilesMatch>
+
+# Crons still called by wget on Hostinger and therefore left open:
+#   trigger_checker.php, cron_backup_tables.php,
+#   processing/schedules/cron_update_schedule.php,
+#   processing/analytics/cron_update_analytics.php,
+#   processing/gamification/cron_update_gamification.php
+# Once those cron jobs are switched to `php /path/file.php`, uncomment:
+#<FilesMatch "^(trigger_checker|cron_backup_tables|cron_update_schedule|cron_update_analytics|cron_update_gamification)\.php$">
+#    Require all denied
+#</FilesMatch>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
