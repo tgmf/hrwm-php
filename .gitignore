@@ -155,7 +155,7 @@ tests/cache/
 tests/logs/
 phpunit.xml
 .phpunit.result.cache
-
+tasks/
 specs/
 
 # Development tools
