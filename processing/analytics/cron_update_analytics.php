@@ -43,7 +43,7 @@ try {
 
     analytics_cron_log('[CRON Analytics] Найдено ботов для обновления: ' . count($bot_ids));
 
-    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
+    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTelegramDispatcher);
 
     $reporter = new AnalyticsReporter(
         $config, $objData, $objAnalyticsModule, $objBots,

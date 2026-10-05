@@ -40,7 +40,6 @@ $objBots->getObjDatabase($objData);
 $objScenarios->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
-$objMessageSender->getObjDatabase($objData); 
 $objAnalytics->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
@@ -59,6 +58,7 @@ $sql = "SELECT
             b.id_user,
             fsm.id_scenario,
             COALESCE(fsm.stuck_on_step, fsm.current_state) AS stuck_state_key,
+            fsm.current_state,
             fsm.date_last_visit,
             s.last_bot_message_id,
             s.last_message_has_media,
@@ -271,171 +271,33 @@ if (empty($stuck_users)) {
                 $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target);
                 if (empty($notification_step_data_array)) continue;
 
-                // ================= НАЧАЛО БЛОКА УДАЛЕНИЯ =================
-                if (!empty($user['last_bot_message_id'])) {
-                    $delete_result = $objTGbot->deleteMessage($token, $user['chat_id'],  $user['last_bot_message_id']);
-                }
-
-                $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
-                if (!empty($subscriberInfo)) $context = array_merge($context, $subscriberInfo[0]);
-                
-                // Load scenario settings for actions that need them (e.g., notifyAdmins)
+                // Delivery goes through the BlockExecutor: it replaces the previous bot message,
+                // moves the user, resolves routers, runs actions and sends. The reminder progress
+                // (stuck_on_step, sent list) is written by the move itself, so a failed send leaves
+                // the condition marked as sent (at-most-once).
                 $scenario_settings = $objScenarios->getSettings($user['id_scenario']);
-                if (!empty($scenario_settings)) {
-                    // Merge all settings into context
-                    // User variables will override these during replaceVarsInText()
-                    $context = array_merge($context, $scenario_settings);
-                    $objVariableManager->setScenarioSettings($scenario_settings);
-                }
+                $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
 
-                $step = $notification_step_data_array[0];
+                $exec_ctx = new ExecutionContext($user['chat_id'], $user['id_bot'], $user['id_scenario'], $user['id_user'], $token);
+                $exec_ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
+                $exec_ctx->priority = 3;
+                $exec_ctx->entry = 'trigger_relative';
+                $exec_ctx->expected_state = $user['current_state'];
+                $exec_ctx->relative_trigger_progress = [
+                    'stuck_on_step' => $user['stuck_state_key'],
+                    'sent_relative_triggers' => array_merge($sent_notifications, [$next_trigger_in_queue['uuid']])
+                ];
+                $exec_ctx->vars = !empty($subscriberInfo) ? $subscriberInfo[0] : [];
 
-                // Resolve router chains: if the target step is a router, follow it
-                // to the actual message block (mirrors botIndex.php handleRouterLogic).
-                $resolved_step_key = $best_notification_target;
-                $router_depth = 0;
-                while (($step['type_text'] ?? null) === 'router' && $router_depth < 10) {
-                    $router_depth++;
-                    $next_key = resolveRouterForTrigger($step, $context, $objVariableManager, $objSubscribers, $objHistory);
-                    if (empty($next_key)) {
-                        logEvent('Относительный триггер: роутер не определил следующий шаг.', ['chat_id' => $user['chat_id'], 'trigger_step' => $trigger_state_key, 'router_step' => $resolved_step_key], 'WARNING');
-                        break;
-                    }
-                    $next_arr = $objFSMstates->getCurrentStep($user['id_scenario'], $next_key);
-                    if (empty($next_arr)) break;
-                    $step = $next_arr[0];
-                    $resolved_step_key = $next_key;
-                }
+                $exec_result = $objBlockExecutor->enter($exec_ctx, $best_notification_target);
 
-                // =======================================================================
-                // >>>>> ОТПРАВКА ЧЕРЕЗ MESSAGESENDER <<<
-                // =======================================================================
-                // Router resolution stays here (caller responsibility until StepResolver exists).
-                // MessageSender handles: pre-send actions, variable replacement, FSM state,
-                // rate limiting, Telegram send, after_send actions, history, last_bot_message_id.
-                $send_result = $objMessageSender->sendFsmBlockMessage([
-                    'chat_id'            => $chat_id,
-                    'id_bot'             => $id_bot,
-                    'id_scenario'        => $id_scenario,
-                    'target_step_key'    => $resolved_step_key,
-                    'token'              => $token,
-                    'context'            => $context,
-                    'scenario_settings'  => $scenario_settings,
-                    'priority'           => 3,
-                    'objData'            => $objData,
-                    'objFSM'             => $objFSM,
-                    'objFSMstates'       => $objFSMstates,
-                    'objTGbot'           => $objTGbot,
-                    'objVariableManager' => $objVariableManager,
-                    'objSubscribers'     => $objSubscribers,
-                    'objHistory'         => $objHistory,
-                    'objBots'            => $objBots,
-                    'objScheduleModule'  => $objScheduleModule
-                ]);
-
-                // Check for permanent failures for trigger tracking purposes
-                $is_permanent_failure = false;
-                if (!$send_result['success'] && $send_result['error'] !== MessageSender::ERR_RATE_LIMIT) {
-                    $error_desc = $send_result['error'] ?? '';
-                    if (
-                        strpos($error_desc, 'bot was blocked by the user') !== false ||
-                        strpos($error_desc, 'user is deactivated') !== false ||
-                        strpos($error_desc, 'chat not found') !== false
-                    ) {
-                        $is_permanent_failure = true;
-                        logEvent('[trigger_checker] Permanent failure on relative trigger', [
-                            'chat_id' => $chat_id,
-                            'error'   => $error_desc
-                        ], 'WARNING');
-                    }
-                }
-
-                if ($send_result['success']) {
-                    $new_notification_id = $send_result['message_id'];
-
-                    // Mark this trigger condition UUID as sent
-                    $sent_notifications[] = $next_trigger_in_queue['uuid'];
-
-                    // Get user's current FSM state for building history
-                    $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
-                    if (!empty($fsmSubscriber)) {
-                        // Check if scenario has save_all_steps_to_history enabled (settings loaded above)
-                        $save_all_steps_to_history = !empty($scenario_settings['save_all_steps_to_history']) ? 1 : 0;
-
-                        if ($save_all_steps_to_history) {
-                            // Prepare trigger block data with formatted conditions for history
-                            $trigger_step_data = $trigger_data_array[0];
-                            
-                            // Format conditions into human-readable text
-                            $conditions_text = '';
-                            if (!empty($next_trigger_in_queue)) {
-                                $time_value = $next_trigger_in_queue['time_value'];
-                                $time_unit = $next_trigger_in_queue['time_unit'];
-                                $unit_labels = [
-                                    'seconds' => ['секунду', 'секунды', 'секунд'],
-                                    'minutes' => ['минуту', 'минуты', 'минут'],
-                                    'hours' => ['час', 'часа', 'часов'],
-                                    'days' => ['день', 'дня', 'дней']
-                                ];
-                                
-                                if (isset($unit_labels[$time_unit])) {
-                                    $labels = $unit_labels[$time_unit];
-                                    $unit_word = $labels[2]; // plural by default
-                                    if ($time_value % 10 == 1 && $time_value % 100 != 11) {
-                                        $unit_word = $labels[0];
-                                    } elseif ($time_value % 10 >= 2 && $time_value % 10 <= 4 && ($time_value % 100 < 10 || $time_value % 100 >= 20)) {
-                                        $unit_word = $labels[1];
-                                    }
-                                    $conditions_text = "ждать не менее {$time_value} {$unit_word}";
-                                }
-                            }
-                            
-                            // Create modified trigger step data with conditions text
-                            $trigger_step_for_history = $trigger_step_data;
-                            $trigger_step_for_history['message_text'] = $conditions_text;
-                            
-                            // Update user state with trigger's state_key
-                            $fsmSubscriber['current_state'] = $trigger_state_key;
-                            
-                            $historyData = $objHistory->buildHistoryData(
-                                null, // no callback_data for cron notification
-                                null, // no user_input_text
-                                $trigger_step_for_history, // trigger block with formatted conditions
-                                $fsmSubscriber, // user state with trigger's state_key
-                                $id_user, // from bots table join
-                                $id_scenario
-                            );
-                            $objHistory->saveFsmStep($historyData);
-                            logEvent("Нотификация сохранена в историю", ['chat_id' => $chat_id, 'trigger_step' => $trigger_state_key]);
-                        }
-                    }
-
-                    $sql_update = "UPDATE fsm_subscribers SET
-                                    stuck_on_step = COALESCE(stuck_on_step, :original_step),
-                                    current_state = :trigger_state,
-                                    sent_relative_triggers = :processed
-                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
-
-                    $objData->Query($sql_update, [
-                        'original_step' => $user['stuck_state_key'],
-                        'trigger_state' => $resolved_step_key,
-                        'processed' => json_encode($sent_notifications),
-                        'chat_id'   => $chat_id,
-                        'id_scenario' => $id_scenario
-                    ]);
-                } else if ($is_permanent_failure) {
-                    // Mark trigger as sent even though message failed
-                    $sent_notifications[] = $next_trigger_in_queue['uuid'];
-                    
-                    $sql_update = "UPDATE fsm_subscribers SET
-                                    sent_relative_triggers = :processed
-                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
-
-                    $objData->Query($sql_update, [
-                        'processed' => json_encode($sent_notifications),
-                        'chat_id'   => $chat_id,
-                        'id_scenario' => $id_scenario
-                    ]);
+                if ($exec_result->last_send !== null && $exec_result->last_send->ok) {
+                    $objHistoryRecorder->recordTriggerFired($trigger_data_array[0], $next_trigger_in_queue, 'relative', $exec_ctx);
+                } elseif ($exec_result->last_send !== null && $exec_result->last_send->isPermanent()) {
+                    logEvent('[trigger_checker] Permanent failure on relative trigger', [
+                        'chat_id' => $user['chat_id'],
+                        'error'   => $exec_result->last_send->description
+                    ], 'WARNING');
                 }
 
                 // Мы нашли и обработали подходящий триггер, выходим из цикла по триггерам для этого юзера.
@@ -449,152 +311,6 @@ if (empty($stuck_users)) {
 // БЛОК 3: АБСОЛЮТНЫЕ ТРИГГЕРЫ ("УМНЫЙ БУДИЛЬНИК")
 // ===================================================================
 
-/**
- * Resolves a router step to its target step key by evaluating conditions.
- * Mirrors handleRouterLogic() from botIndex.php for use in cron context.
- */
-function resolveRouterForTrigger($stepData, $context, $objVariableManager, $objSubscribers, $objHistory): ?string
-{
-    $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
-    if (!is_array($conditions)) {
-        $conditions = [];
-    }
-
-    // Group flat conditions into AND-groups.
-    // Conditions with no group_id form standalone single-condition groups.
-    $groups = [];
-    $gid_index = []; // group_id => index in $groups
-    
-    foreach ($conditions as $condition) {
-        if (!isset($condition['variable'])) continue; // skip malformed conditions
-
-        $gid = $condition['group_id'] ?? null;
-
-        if ($gid === null) {
-            // Standalone condition — its own group
-            $groups[] = [$condition];
-        } elseif (isset($gid_index[$gid])) {
-            // Append to existing named group
-            $groups[$gid_index[$gid]][] = $condition;
-        } else {
-            // First condition of a new named group
-            $gid_index[$gid] = count($groups);
-            $groups[] = [$condition];
-        }
-    }
-
-    // Evaluate groups in order — first group where ALL conditions match fires its target
-    foreach ($groups as $group) {
-        $group_matched = true;
-        $group_target  = $group[0]['target'] ?? null; // all conditions in group carry same target
-
-        foreach ($group as $condition) {
-        
-            $variableName = $condition['variable'];
-            $actualValue = $objVariableManager->replaceVarsInText(
-                array_merge($stepData, ['message_text' => $variableName]),
-                $context['chat_id'],
-                $context,
-                $objSubscribers,
-                $objHistory
-            );
-
-            $ruleMatched = false;
-
-            // RANGE OPERATOR (backward compatibility)
-            if (isset($condition['from']) || isset($condition['to'])) {
-                // ЛОГИКА ДЛЯ ДИАПАЗОНОВ
-                $valueAsNumber = (float)$actualValue;
-                $from = (isset($condition['from']) && $condition['from'] !== '') ? (float)$condition['from'] : -INF;
-                $to = (isset($condition['to']) && $condition['to'] !== '') ? (float)$condition['to'] : INF;
-                $ruleMatched = ($valueAsNumber >= $from && $valueAsNumber <= $to);
-            } elseif (isset($condition['operator'])) {
-                // ЛОГИКА ДЛЯ ОПЕРАТОРОВ
-                $operator = $condition['operator'];
-                $valueToCompare = $condition['value'] ?? '';
-                
-                // Resolve valueToCompare if it contains variables
-                $valueToCompare = $objVariableManager->replaceVarsInText(
-                    array_merge($stepData, ['message_text' => $valueToCompare]),
-                    $context['chat_id'],
-                    $context,
-                    $objSubscribers,
-                    $objHistory
-                );
-                
-                // Determine comparison type: if at least one value is numeric, compare as numbers
-                $leftIsNum  = is_numeric($actualValue);
-                $rightIsNum = is_numeric($valueToCompare);
-                if ($leftIsNum || $rightIsNum) {
-                    $leftValue  = (float)$actualValue;
-                    $rightValue = (float)$valueToCompare;
-                } else {
-                    $leftValue  = (string)$actualValue;
-                    $rightValue = (string)$valueToCompare;
-                }
-
-                switch ($operator) {
-                    case '==': $ruleMatched = ($leftValue == $rightValue); break;
-                    case '!=': $ruleMatched = ($leftValue != $rightValue); break;
-                    case '>':  $ruleMatched = ($leftValue >  $rightValue); break;
-                    case '>=': $ruleMatched = ($leftValue >= $rightValue); break;
-                    case '<':  $ruleMatched = ($leftValue <  $rightValue); break;
-                    case '<=': $ruleMatched = ($leftValue <= $rightValue); break;
-                    case 'range':
-                        $from = isset($condition['from']) && $condition['from'] !== '' ? (float)$condition['from'] : -INF;
-                        $to   = isset($condition['to'])   && $condition['to']   !== '' ? (float)$condition['to']   :  INF;
-                        $ruleMatched = ((float)$actualValue >= $from && (float)$actualValue <= $to);
-                        break;
-                    case 'contains':
-                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') !== false);
-                        break;
-                    case 'not_contains':
-                        $ruleMatched = (mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === false);
-                        break;
-                    case 'starts_with':
-                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === 0);
-                        break;
-                    case 'ends_with':
-                        if ($valueToCompare !== '') {
-                            $as = (string)$actualValue;
-                            $cs = (string)$valueToCompare;
-                            $pos = mb_strlen($as, 'UTF-8') - mb_strlen($cs, 'UTF-8');
-                            $ruleMatched = ($pos >= 0 && mb_stripos($as, $cs, 0, 'UTF-8') === $pos);
-                        }
-                        break;
-                    case 'in':
-                    case 'not_in':
-                        $listItems = array_map('trim', explode(',', (string)$valueToCompare));
-                        $found = false;
-                        foreach ($listItems as $item) {
-                            if (strcasecmp((string)$actualValue, $item) === 0) { $found = true; break; }
-                        }
-                        $ruleMatched = ($operator === 'in') ? $found : !$found;
-                        break;
-                    case 'is_empty':
-                        $ruleMatched = ($actualValue === null || $actualValue === '');
-                        break;
-                    case 'is_not_empty':
-                        $ruleMatched = ($actualValue !== null && $actualValue !== '');
-                        break;
-                }
-            }
-
-            // --- Если правило не сработало ---
-            if (!$ruleMatched) {
-                $group_matched = false;
-                break;
-            }
-        }
-
-        if ($group_matched) {
-            logEvent("Роутер: группа сработала. Цель: '{$group_target}'.");
-            return $group_target;
-        }
-    }
-
-    return isset($stepData['next_state']) ? $stepData['next_state'] : null;
-}
 // TODO: Properly archive older triggers (same in bookings) 
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
@@ -713,165 +429,50 @@ if (!empty($tasks)) {
 
                         $token = $objBots->getTokenByIdBot($task['id_bot'], 0);
 
-                        if (!empty($user_data['last_bot_message_id'])) {
-                            $objTGbot->deleteMessage($token, $task['chat_id'], $user_data['last_bot_message_id']);
-                        }
-
                         $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target']);
                         if (empty($notification_step_data_array)) continue;
 
-                        $step = $notification_step_data_array[0];
-
+                        // Delivery goes through the BlockExecutor (replaces the previous bot message,
+                        // moves the user, resolves routers, runs actions, sends).
                         // Booking display variables ({booking_time_formatted} etc.) come from the user's
-                        // stored variables, written at booking time — stored values would override the context anyway
-                        $context = array_merge($user_data, [
-                            'id_bot'           => $task['id_bot'],
-                            'id_scenario'      => $task['id_scenario'],
-                            'chat_id'         => $task['chat_id']
-                        ]);
-                        
-                        // Load scenario settings for actions that need them (e.g., notifyAdmins)
+                        // stored variables, written at booking time — stored values would override vars anyway
                         $scenario_settings = $objScenarios->getSettings($task['id_scenario']);
-                        if (!empty($scenario_settings)) {
-                            // Merge all settings into context
-                            // User variables will override these during replaceVarsInText()
-                            $context = array_merge($context, $scenario_settings);
-                            $objVariableManager->setScenarioSettings($scenario_settings);
-                        }
 
-                        // Resolve router chains: if the target step is a router, follow it
-                        // to the actual message block (mirrors botIndex.php handleRouterLogic).
-                        $resolved_step_key = $condition['target'];
-                        $router_depth = 0;
-                        while (($step['type_text'] ?? null) === 'router' && $router_depth < 10) {
-                            $router_depth++;
-                            $next_key = resolveRouterForTrigger($step, $context, $objVariableManager, $objSubscribers, $objHistory);
-                            if (empty($next_key)) {
-                                logEvent('Абсолютный триггер: роутер не определил следующий шаг.', ['trigger_block' => $task['trigger_block_key'], 'router_step' => $resolved_step_key], 'WARNING');
-                                break;
+                        $exec_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], $token);
+                        $exec_ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
+                        $exec_ctx->priority = 3;
+                        $exec_ctx->entry = 'trigger_absolute';
+                        $exec_ctx->expected_state = $user_data['current_state'];
+                        $exec_ctx->vars = $user_data;
+
+                        $exec_result = $objBlockExecutor->enter($exec_ctx, $condition['target']);
+                        $last_send = $exec_result->last_send;
+
+                        if ($exec_result->status === BlockResult::STOPPED_EXTERNALLY) {
+                            // the user moved after we looked: leave the condition for the next run
+                        } elseif (($last_send !== null && $last_send->ok) || ($last_send === null && $exec_result->hops > 0 && $exec_result->status !== BlockResult::BANNED)) {
+                            if ($last_send !== null) {
+                                $objHistoryRecorder->recordTriggerFired($trigger_data_array[0], $condition, 'absolute', $exec_ctx);
                             }
-                            $next_arr = $objFSMstates->getCurrentStep($task['id_scenario'], $next_key);
-                            if (empty($next_arr)) break;
-                            $step = $next_arr[0];
-                            $resolved_step_key = $next_key;
-                        }
-                    
-                        // ==============================
-                        // >>>>> ОТПРАВКА ЧЕРЕЗ MESSAGESENDER <<<
-                        // ==============================
-                        // Router resolution stays here (caller responsibility until StepResolver exists).
-                        // MessageSender handles: pre-send actions, variable replacement, FSM state,
-                        // rate limiting, Telegram send, after_send actions, history, last_bot_message_id.
-                        $send_result = $objMessageSender->sendFsmBlockMessage([
-                            'chat_id'            => $task['chat_id'],
-                            'id_bot'             => $task['id_bot'],
-                            'id_scenario'        => $task['id_scenario'],
-                            'target_step_key'    => $resolved_step_key,
-                            'token'              => $token,
-                            'context'            => $context,
-                            'scenario_settings'  => $scenario_settings,
-                            'priority'           => 3,
-                            'objData'            => $objData,
-                            'objFSM'             => $objFSM,
-                            'objFSMstates'       => $objFSMstates,
-                            'objTGbot'           => $objTGbot,
-                            'objVariableManager' => $objVariableManager,
-                            'objSubscribers'     => $objSubscribers,
-                            'objHistory'         => $objHistory,
-                            'objBots'            => $objBots,
-                            'objScheduleModule'  => $objScheduleModule
-                        ]);
-
-                        if ($send_result['success']) {
-                            $new_notification_id = $send_result['message_id'];
-                            $target_step_key = $resolved_step_key;
-
-                            // Get user's current FSM state
-                            $fsmSubscriber = $objFSM->getFsmSubscriber($task['chat_id'], $task['id_scenario']);
-                            if (!empty($fsmSubscriber)) {
-                                // Prepare trigger block data with formatted conditions for history
-                                $trigger_step_data = $trigger_data_array[0];
-                                
-                                // Format conditions into human-readable text for absolute triggers
-                                $conditions_text = '';
-                                if (isset($condition['offset_value']) && isset($condition['offset_unit']) && isset($condition['offset_direction'])) {
-                                    $offset_value = $condition['offset_value'];
-                                    $offset_unit = $condition['offset_unit'];
-                                    $offset_direction = $condition['offset_direction'];
-                                    
-                                    $unit_labels = [
-                                        'minutes' => ['минуту', 'минуты', 'минут'],
-                                        'hours' => ['час', 'часа', 'часов'],
-                                        'days' => ['день', 'дня', 'дней']
-                                    ];
-                                    
-                                    $direction_labels = [
-                                        'before' => 'до',
-                                        'after' => 'после'
-                                    ];
-                                    
-                                    if (isset($unit_labels[$offset_unit])) {
-                                        $labels = $unit_labels[$offset_unit];
-                                        $unit_word = $labels[2]; // plural by default
-                                        if ($offset_value % 10 == 1 && $offset_value % 100 != 11) {
-                                            $unit_word = $labels[0];
-                                        } elseif ($offset_value % 10 >= 2 && $offset_value % 10 <= 4 && ($offset_value % 100 < 10 || $offset_value % 100 >= 20)) {
-                                            $unit_word = $labels[1];
-                                        }
-                                        
-                                        $direction_word = isset($direction_labels[$offset_direction]) ? $direction_labels[$offset_direction] : $offset_direction;
-                                        $conditions_text = "за {$offset_value} {$unit_word} {$direction_word} события";
-                                    }
-                                }
-                                
-                                // Create modified trigger step data with conditions text
-                                $trigger_step_for_history = $trigger_step_data;
-                                $trigger_step_for_history['message_text'] = $conditions_text;
-                                
-                                // Create custom user state with trigger's state_key
-                                $fsmSubscriber['current_state'] = $task['trigger_block_key'];
-                                
-                                $historyData = $objHistory->buildHistoryData(
-                                    null, // no callback_data
-                                    null, // no user_input_text  
-                                    $trigger_step_for_history, // trigger block with formatted conditions
-                                    $fsmSubscriber, // user state with trigger's state_key
-                                    $task['id_user'], // from JOIN
-                                    $task['id_scenario']
-                                );
-                                $objHistory->saveFsmStep($historyData);
-                                logEvent("Сохранена нотификация в историю", ['chat_id' => $task['chat_id'], 'trigger_step' => $task['trigger_block_key']]);
-                            }
-
-                            // Обновляем текущее состояние пользователя
-                            $sql_update_fsm = 'UPDATE fsm_subscribers 
-                                                SET 
-                                                    current_state = :new_state,
-                                                    date_last_visit = :date_last_visit
-                                                WHERE chat_id = :chat_id AND id_scenario = :id_scenario';
-
-                            $objData->Query($sql_update_fsm, [
-                                'new_state' => $target_step_key,
-                                'date_last_visit' => date('Y-m-d H:i:s'),
-                                'chat_id' => $task['chat_id'],
-                                'id_scenario' => $task['id_scenario']
-                            ]);
 
                             $processed_conditions[] = $condition['uuid'];
                             $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
                             $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
+                        } elseif ($exec_result->status === BlockResult::BANNED || ($last_send !== null && $last_send->isPermanent())) {
+                            logEvent('Не удалось отправить напоминание!', [
+                                'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
+                                'error' => $last_send !== null ? $last_send->description : 'banned'
+                            ], 'WARNING');
+                            $processed_conditions[] = $condition['uuid'];
+                            $objData->Query(
+                                'UPDATE trigger_queue SET processed_conditions = :processed, status = :status WHERE id = :id',
+                                ['processed' => json_encode($processed_conditions), 'status' => 'cancelled', 'id' => $task['id']]
+                            );
                         } else {
-                            $error_desc = $send_result['error'] ?? '';
-                            $is_blocked = (strpos($error_desc, 'bot was blocked by the user') !== false ||
-                                        strpos($error_desc, 'chat not found') !== false);
-                            logEvent('Не удалось отправить напоминание!', ['chat_id' => $task['chat_id'], 'task_id' => $task['id'], 'error' => $error_desc], $is_blocked ? 'WARNING' : 'ERROR');
-                            if ($is_blocked) {
-                                $processed_conditions[] = $condition['uuid'];
-                                $objData->Query(
-                                    'UPDATE trigger_queue SET processed_conditions = :processed, status = :status WHERE id = :id',
-                                    ['processed' => json_encode($processed_conditions), 'status' => 'cancelled', 'id' => $task['id']]
-                                );
-                            }
+                            logEvent('Не удалось отправить напоминание!', [
+                                'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
+                                'error' => $last_send !== null ? $last_send->description : $exec_result->status
+                            ], 'ERROR');
                         }
                     } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
                         // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);

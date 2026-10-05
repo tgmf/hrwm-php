@@ -17,6 +17,9 @@ class ActionHandler
     private $objScheduleModule;
     private $objBots;
     private $objVariableManager;
+    private $objDispatcher;
+    /** @var string|null Why the last validate_* action failed; shown by botIndex inside the re-rendered block */
+    private $validationError = null;
     private $objGoogleSheets = null;
 
     // Константа для стикера...
@@ -26,8 +29,9 @@ class ActionHandler
      * Конструктор класса.
      * Принимает все необходимые зависимости.
      */
-    public function __construct($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule)
+    public function __construct($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule, $objDispatcher)
     {
+        $this->objDispatcher = $objDispatcher;
         $this->objData = $objData;
         $this->objHistory = $objHistory;
         $this->objTGbot = $objTGbot;
@@ -860,12 +864,14 @@ class ActionHandler
                     }
                 }
 
-                $this->objTGbot->sendMessage(
+                $this->objDispatcher->sendText(
+                    $params_for_action['id_bot'],
                     $this->token,
                     $dest['chat_id'],
                     $chunk_header . $chunk . $chunk_footer,
                     null,
-                    $send_options
+                    $send_options,
+                    5
                 );
 
                 // Brief pause between chunks to avoid Telegram rate limiting
@@ -1299,52 +1305,54 @@ class ActionHandler
     // ===================================================================
     // ДЕЙСТВИЯ ВАЛИДАЦИИ (проверка ввода пользователя)
     // ===================================================================
+    public function clearValidationError() { $this->validationError = null; }
+    public function getValidationError() { return $this->validationError; }
     public function validate_none($params) { return true; }
     public function validate_email($params) {
         $user_text = trim($params['user_text']);
         if (filter_var($user_text, FILTER_VALIDATE_EMAIL)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите корректный email-адрес.");
+        $this->validationError = "Пожалуйста, введите корректный email-адрес.";
         return false;
     }
     public function validate_phone($params) {
         $user_text = trim($params['user_text']);
         $cleaned_phone = preg_replace('/[^\d+]/', '', $user_text);
         if (preg_match('/^(\+?\d{10,12})$/', $cleaned_phone)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите корректный номер телефона.");
+        $this->validationError = "Пожалуйста, введите корректный номер телефона.";
         return false;
     }
     public function validate_fio($params) {
         $user_text = trim($params['user_text']);
         if (preg_match('/^([a-zA-Zа-яА-ЯёЁ\-]+)\s+([a-zA-Zа-яА-ЯёЁ\-]+)(\s+[a-zA-Zа-яА-ЯёЁ\-]+)?$/u', $user_text)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите фамилию и имя (и, по желанию, отчество).");
+        $this->validationError = "Пожалуйста, введите фамилию и имя (и, по желанию, отчество).";
         return false;
     }
     public function validate_url($params) {
         $user_text = trim($params['user_text']);
         if (filter_var($user_text, FILTER_VALIDATE_URL)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, отправьте корректную ссылку, начинающуюся с http:// или https://");
+        $this->validationError = "Пожалуйста, отправьте корректную ссылку, начинающуюся с http:// или https://";
         return false;
     }
     public function validate_hh_resume($params) {
         $user_text = trim($params['user_text']);
         if (!filter_var($user_text, FILTER_VALIDATE_URL)) {
-            $this->sendValidationError($params['chat_id'], "Это не похоже на ссылку."); return false;
+            $this->validationError = "Это не похоже на ссылку."; return false;
         }
         $url_parts = parse_url($user_text);
         if (isset($url_parts['host']) && (strpos($url_parts['host'], 'hh.ru') !== false)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, отправьте ссылку именно на сайт hh.ru");
+        $this->validationError = "Пожалуйста, отправьте ссылку именно на сайт hh.ru";
         return false;
     }
     public function validate_text_only($params) {
         $user_text = trim($params['user_text']);
         if (preg_match('/^[a-zA-Zа-яА-ЯёЁ\s\-]+$/u', $user_text)) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите только текст (без цифр и спецсимволов).");
+        $this->validationError = "Пожалуйста, введите только текст (без цифр и спецсимволов).";
         return false;
     }
     public function validate_integer_only($params) {
         $user_text = trim($params['user_text']);
         if (filter_var($user_text, FILTER_VALIDATE_INT) !== false) { return true; }
-        $this->sendValidationError($params['chat_id'], "Пожалуйста, введите только целое число.");
+        $this->validationError = "Пожалуйста, введите только целое число.";
         return false;
     }
 
@@ -1507,19 +1515,6 @@ class ActionHandler
         }
         
         return $opening_tags . $next_chunk;
-    }
-
-    private function sendValidationError($chat_id, $error_text)
-    {
-        $formatted_error_text = "❗ <code>" . htmlspecialchars($error_text) . "</code>";
-        $options = array('parse_mode' => 'HTML');
-        $sentTextMessage = $this->objTGbot->sendMessage($this->token, $chat_id, $formatted_error_text, null, $options);
-        
-        if (isset($sentTextMessage['ok']) && $sentTextMessage['ok'] === true && isset($sentTextMessage['result']['message_id'])) {
-            if (function_exists('fastcgi_finish_request')) {
-                fastcgi_finish_request();
-            }
-        }
     }
 
     /**

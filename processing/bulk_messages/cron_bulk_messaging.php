@@ -9,7 +9,7 @@
  * 1. Find ready executions (status='ready' AND scheduled_datetime <= NOW())
  * 2. For each execution:
  *    a. Atomically claim it (set status='processing')
- *    b. Process recipients using MessageSender
+ *    b. Process recipients using BlockExecutor
  *    c. Mark complete when done
  */
 
@@ -29,7 +29,6 @@ $objBots->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
-$objMessageSender->getObjDatabase($objData);
 $objAnalytics->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
@@ -147,21 +146,24 @@ foreach ($ready_executions as $execution) {
     // ========================================================================
     // PROCESS RECIPIENTS WITH RATE LIMITING
     // ========================================================================
-    $sent_count = 0;
-    $failed_count = 0;
-    // $rate_limit = 25; // messages per second
-    // $delay_microseconds = 1000000 / $rate_limit;
-    // upd rate limiting now done in MessageSender with dynamic delay based on response times
-    
-    $rate_limited = false;
+    // Counters continue from earlier runs: a cut-short execution is put back to 'ready' and resumed
+    $sent_count = (int)($execution['sent_count'] ?? 0);
+    $failed_count = (int)($execution['failed_count'] ?? 0);
+    $resume_later = false;
 
     foreach ($recipients as $recipient) {
+        // Time budget spent: leave the rest pending, the next run resumes
+        if ($objBlockExecutor->budgetExceeded()) {
+            $resume_later = true;
+            break;
+        }
+
         $recipient_id = $recipient['id'];
         $chat_id = $recipient['chat_id'];
-        
+
         // Get subscriber context
         $subscriber_data = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot);
-        
+
         if (empty($subscriber_data)) {
             // Subscriber not found
             $objData->Query(
@@ -172,50 +174,51 @@ foreach ($ready_executions as $execution) {
             $failed_count++;
             continue;
         }
-        
+
         $subscriber = $subscriber_data[0];
-        
-        // Build context
-        $context = [
+
+        // ====================================================================
+        // ENTER THE CAMPAIGN BLOCK THROUGH THE BLOCK EXECUTOR
+        // ====================================================================
+        // Forced entry (no expected state): the campaign moves the user wherever they are.
+        $exec_ctx = new ExecutionContext($chat_id, $id_bot, $id_scenario, $execution['id_user'], $token);
+        $exec_ctx->scenario_settings = $scenario_settings;
+        $exec_ctx->priority = 5; // Low priority for bulk messaging
+        $exec_ctx->entry = 'bulk';
+        $exec_ctx->expected_state = null;
+        $exec_ctx->vars = [
             'first_name' => $subscriber['first_name'] ?? '',
             'last_name' => $subscriber['last_name'] ?? '',
             'user_name' => $subscriber['user_name'] ?? '',
             'chat_id' => $chat_id,
             'id_user' => $subscriber['id_user'] ?? null
         ];
-        
-        // ====================================================================
-        // USE MESSAGE SENDER TO SEND MESSAGE
-        // ====================================================================
-        $result = $objMessageSender->sendFsmBlockMessage([
-            'chat_id' => $chat_id,
-            'id_bot' => $id_bot,
-            'id_scenario' => $id_scenario,
-            'target_step_key' => $target_step_key,
-            'token' => $token,
-            'context' => $context,
-            'scenario_settings' => $scenario_settings,
-            'priority' => 5, // Low priority for bulk messaging
-            'objData' => $objData,
-            'objFSM' => $objFSM,
-            'objFSMstates' => $objFSMstates,
-            'objTGbot' => $objTGbot,
-            'objVariableManager' => $objVariableManager,
-            'objSubscribers' => $objSubscribers,
-            'objHistory' => $objHistory,
-            'objBots' => $objBots,
-            'objScheduleModule' => $objScheduleModule
-        ]);
-        
-        // Rate-limit abort is not a delivery failure: leave this recipient and the rest
-        // pending; the execution goes back to 'ready' below and the next run resumes.
-        if (!$result['success'] && $result['error'] === MessageSender::ERR_RATE_LIMIT) {
-            $rate_limited = true;
+
+        $result = $objBlockExecutor->enter($exec_ctx, $target_step_key);
+
+        // Recipient status from the result, first matching rule wins.
+        // A recipient whose chain already ran (hops >= 1) is never re-entered: its pre-send
+        // actions have run, a second entry would run them again.
+        if ($result->status === BlockResult::BANNED) {
+            $recipient_status = 'failed';
+            $recipient_error = 'banned';
+        } elseif ($result->status === BlockResult::BUDGET_EXCEEDED && $result->hops === 0) {
+            // nothing was written: stays pending, the next run picks it up
+            $resume_later = true;
             break;
+        } elseif (!empty($result->message_ids)) {
+            $recipient_status = 'sent';
+            $recipient_error = null;
+        } elseif ($result->last_send !== null && !$result->last_send->ok) {
+            $recipient_status = 'failed';
+            $recipient_error = $result->last_send->description !== '' ? $result->last_send->description : 'Unknown error';
+        } else {
+            // the chain ran, no block had content to send
+            $recipient_status = 'sent';
+            $recipient_error = null;
         }
 
-        // Update recipient status based on result
-        if ($result['success']) {
+        if ($recipient_status === 'sent') {
             $objData->Query(
                 "UPDATE bulk_messages_recipients SET status = 'sent', sent_at = NOW() WHERE id = :id",
                 ['id' => $recipient_id],
@@ -227,20 +230,17 @@ foreach ($ready_executions as $execution) {
                 "UPDATE bulk_messages_recipients SET status = 'failed', error_message = :error WHERE id = :id",
                 [
                     'id' => $recipient_id,
-                    'error' => substr($result['error'], 0, 500)
+                    'error' => substr($recipient_error, 0, 500)
                 ],
                 0, 0
             );
             $failed_count++;
         }
-        
-        // Rate limiting
-        // usleep($delay_microseconds);
-        
+
         // Update progress every 10 messages
         if (($sent_count + $failed_count) % 10 === 0) {
             $objData->Query(
-                "UPDATE bulk_messages_executions 
+                "UPDATE bulk_messages_executions
                  SET last_processed_at = NOW(), sent_count = :sent, failed_count = :failed
                  WHERE id = :id",
                 ['id' => $id_execution, 'sent' => $sent_count, 'failed' => $failed_count],
@@ -248,11 +248,13 @@ foreach ($ready_executions as $execution) {
             );
         }
     }
-    
+
     // ========================================================================
     // FINALIZE EXECUTION
     // ========================================================================
-    if ($rate_limited) {
+    if ($resume_later) {
+        // Recipients are left pending: back to 'ready' (counts kept, no completed_at) so the
+        // next run re-claims this execution and continues with the pending rows.
         $objData->Query(
             "UPDATE bulk_messages_executions
              SET status = 'ready', last_processed_at = NOW(), sent_count = :sent, failed_count = :failed
@@ -260,7 +262,7 @@ foreach ($ready_executions as $execution) {
             ['id' => $id_execution, 'sent' => $sent_count, 'failed' => $failed_count],
             0, 0
         );
-        logEvent('[BULK_MESSAGING_CRON] Rate limit deadline hit, execution returned to ready', [
+        logEvent('[BULK_MESSAGING_CRON] Time budget spent, execution returned to ready', [
             'id_execution' => $id_execution,
             'sent' => $sent_count,
             'failed' => $failed_count

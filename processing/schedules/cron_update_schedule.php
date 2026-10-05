@@ -50,7 +50,7 @@ try {
     schedule_cron_log("Найдено уникальных ботов для обновления: " . count($report_tasks));
 
     // 2. Создаем экземпляр нашего отчетника ОДИН РАЗ
-    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
+    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTelegramDispatcher);
     $reporter = new ScheduleReporter($config, $objData, $objHistory, $objTGbot, $objScenarios, $objPinnedMessagePoster);
 
     // 3. Проходим в цикле по каждому уникальному боту

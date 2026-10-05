@@ -1,0 +1,342 @@
+<?php
+/**
+ * BLOCK EXECUTOR - the one pipeline that moves a user through the FSM
+ *
+ * enter() takes one ExecutionContext and a start block and runs a chain of hops:
+ *
+ *   per hop:  budget check -> state check -> load block -> moveTo() -> process actions ->
+ *             dispatch by block type (router / trigger / schedule / module / message)
+ *   message:  render -> send (if there is content) -> after_send actions ->
+ *             waiting block ? stop : next_state ? next hop : done
+ *
+ * Callers (botIndex, trigger_checker, bulk cron) differ only in the context they pass; the
+ * executor never branches on who called it. State is written before actions (most actions run
+ * before the message is sent); delivery is at-most-once and state is never rolled back.
+ *
+ * Statuses: see BlockResult.
+ */
+
+class BlockExecutor
+{
+    private $objFSM;
+    private $objFSMstates;
+    private $objSubscribers;
+    private $objRenderer;
+    private $objActionRunner;
+    private $objResolver;
+    private $objHistoryRecorder;
+    private $objDispatcher;
+    private $objScheduleModule;
+    private $objBots;
+    private $objVariableManager;
+
+    /** @var float Process start (or construction, whichever is earlier) */
+    private $started_at;
+
+    public function __construct(
+        $objFSM, $objFSMstates, $objSubscribers, $objRenderer, $objActionRunner, $objResolver,
+        $objHistoryRecorder, $objDispatcher, $objScheduleModule, $objBots, $objVariableManager
+    ) {
+        $this->objFSM             = $objFSM;
+        $this->objFSMstates       = $objFSMstates;
+        $this->objSubscribers     = $objSubscribers;
+        $this->objRenderer        = $objRenderer;
+        $this->objActionRunner    = $objActionRunner;
+        $this->objResolver        = $objResolver;
+        $this->objHistoryRecorder = $objHistoryRecorder;
+        $this->objDispatcher      = $objDispatcher;
+        $this->objScheduleModule  = $objScheduleModule;
+        $this->objBots            = $objBots;
+        $this->objVariableManager = $objVariableManager;
+
+        $now = microtime(true);
+        $this->started_at = isset($_SERVER['REQUEST_TIME_FLOAT']) ? min((float)$_SERVER['REQUEST_TIME_FLOAT'], $now) : $now;
+    }
+
+    /**
+     * True once 85% of max_execution_time (360 s if unlimited) has passed since the process
+     * started. Checked at the start of every hop; cron callers use it to stop taking new
+     * users or recipients.
+     */
+    public function budgetExceeded()
+    {
+        $max = (int)ini_get('max_execution_time');
+        $max = $max > 0 ? $max : 360;
+        return (microtime(true) - $this->started_at) > $max * 0.85;
+    }
+
+    /**
+     * @param ExecutionContext $ctx
+     * @param string           $state_key Block to enter first
+     * @return BlockResult
+     */
+    public function enter(ExecutionContext $ctx, $state_key)
+    {
+        $result = new BlockResult();
+
+        // vars: scenario settings are fallbacks, caller extras override them, identity keys always win
+        $this->objVariableManager->setScenarioSettings($ctx->scenario_settings);
+        $ctx->vars = array_merge($ctx->scenario_settings, $ctx->vars, [
+            'chat_id'     => $ctx->chat_id,
+            'id_bot'      => $ctx->id_bot,
+            'id_scenario' => $ctx->id_scenario,
+        ]);
+
+        // Banned users: nothing is moved or sent; the caller decides whether to tell them
+        $subscriber = $this->objSubscribers->getSubscriberByChatAndBotId($ctx->chat_id, $ctx->id_bot);
+        if (!empty($subscriber) && is_array($subscriber) && !empty($subscriber[0]['is_banned'])) {
+            $result->status = BlockResult::BANNED;
+            $result->vars   = $ctx->vars;
+            return $result;
+        }
+
+        // Make sure the fsm_subscribers row exists (lazy-created, as everywhere else)
+        $this->objFSM->getFsmSubscriber($ctx->chat_id, $ctx->id_scenario);
+
+        $last_written = $ctx->expected_state;
+        $first_hop    = true;
+        $previous     = null;   // message block we advanced past; history is written once the next hop is entered
+        $released     = false;
+        $visited      = [];
+        $key          = $state_key;
+
+        while (true) {
+            if ($this->budgetExceeded()) {
+                logEvent('[BlockExecutor] Time budget exceeded', ['visited' => $visited, 'entry' => $ctx->entry], 'WARNING');
+                $result->status = BlockResult::BUDGET_EXCEEDED;
+                break;
+            }
+
+            // State check: stop if somebody else moved the user since we last looked
+            $current = $this->objFSM->readState($ctx->chat_id, $ctx->id_scenario);
+            if ($first_hop) {
+                if ($ctx->expected_state !== null && $current !== $ctx->expected_state) {
+                    $result->status = BlockResult::STOPPED_EXTERNALLY;
+                    break;
+                }
+            } elseif ($current !== $last_written) {
+                logEvent('[BlockExecutor] Chain stopped, user was moved externally', [
+                    'chat_id' => $ctx->chat_id, 'expected' => $last_written, 'found' => $current
+                ], 'INFO');
+                $result->status = BlockResult::STOPPED_EXTERNALLY;
+                break;
+            }
+
+            $block_arr = $this->objFSMstates->getCurrentStep($ctx->id_scenario, $key);
+            if (empty($block_arr)) {
+                logEvent('[BlockExecutor] Block not found', ['state_key' => $key, 'id_scenario' => $ctx->id_scenario], 'ERROR');
+                $result->status = BlockResult::COMPLETED;
+                break;
+            }
+            $block = $block_arr[0];
+
+            // Move the user (state before actions)
+            $this->objFSM->moveTo(
+                $ctx->chat_id,
+                $ctx->id_scenario,
+                $key,
+                !empty($block['module_key']) ? $block['module_key'] : 'scenario',
+                !empty($block['next_module_id']) ? $block['next_module_id'] : null,
+                $ctx->relative_trigger_progress
+            );
+            $last_written = $key;
+            $first_hop    = false;
+            $visited[]    = $key;
+            $result->hops++;
+            $result->final_state_key = $key;
+
+            if ($previous !== null) {
+                $this->objHistoryRecorder->recordPassed($previous, $ctx);
+                $previous = null;
+            }
+
+            $this->objActionRunner->run($block, 'process', $ctx);
+
+            $type   = $block['type_text'] ?? null;
+            $module = $block['module_key'] ?? null;
+
+            if ($type === 'router') {
+                $next = $this->objResolver->resolve($block, $ctx);
+                if (empty($next)) {
+                    logEvent('Роутер не определил следующий шаг. Выполнение остановлено.', ['router_step_key' => $key], 'WARNING');
+                    $result->status = BlockResult::COMPLETED;
+                    break;
+                }
+                $key = $next;
+                continue;
+            }
+
+            if ($type === 'trigger') {
+                // A trigger is a pass-through in the executor; reminders are the cron's job
+                if (empty($block['next_state'])) {
+                    logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $key], 'WARNING');
+                    $result->status = BlockResult::COMPLETED;
+                    break;
+                }
+                $key = $block['next_state'];
+                continue;
+            }
+
+            if ($module === 'schedule') {
+                $next = $this->showSchedule($block, $ctx, $result);
+                if ($next !== null) {
+                    $key = $next;
+                    continue;
+                }
+                break; // status set by showSchedule()
+            }
+
+            if (in_array($module, ['bulkMessages', 'analytics', 'gamification'], true)) {
+                logEvent('[BlockExecutor] Module block cannot be entered by a user', ['state_key' => $key, 'module_key' => $module], 'WARNING');
+                $result->status = BlockResult::COMPLETED;
+                break;
+            }
+
+            // ---- message block ----
+            $msg  = $this->objRenderer->render($block, $ctx);
+            $send = null;
+
+            if ($msg['text'] !== '' || $msg['media_id'] !== null) {
+                $send = $this->objDispatcher->sendStep(
+                    $ctx->id_bot,
+                    $ctx->token,
+                    $ctx->chat_id,
+                    ['media_id' => $msg['media_id']],
+                    $msg['text'],
+                    $msg['keyboard'],
+                    $ctx->edit_message_id,
+                    $ctx->priority,
+                    true
+                );
+                $result->last_send = $send;
+
+                if ($send->ok) {
+                    if ($send->message_id !== null) {
+                        $result->message_ids[]  = $send->message_id;
+                        $ctx->edit_message_id   = $send->message_id; // the chain keeps writing into this message
+                    }
+                    if ($ctx->release_connection && !$released && function_exists('fastcgi_finish_request')) {
+                        fastcgi_finish_request();
+                        $released = true;
+                    }
+                } elseif ($send->isPermanent()) {
+                    logEvent('[BlockExecutor] Permanent delivery failure', [
+                        'chat_id' => $ctx->chat_id, 'state_key' => $key, 'description' => $send->description
+                    ], 'WARNING');
+                    $result->status = BlockResult::FAILED;
+                    break; // after_send actions are skipped
+                } else {
+                    logEvent('[BlockExecutor] Message was not delivered, continuing', [
+                        'chat_id' => $ctx->chat_id, 'state_key' => $key, 'description' => $send->description,
+                        'full_response' => $send->raw
+                    ], 'ERROR');
+                }
+            }
+
+            // after_send also runs for blocks without content (they only carry actions)
+            $this->objActionRunner->run($block, 'after_send', $ctx, $send !== null ? $send->message_id : null);
+
+            if ($this->isWaitingBlock($block)) {
+                $result->status = BlockResult::WAITING;
+                break;
+            }
+
+            if (!empty($block['next_state'])) {
+                $previous = $block;
+                $key      = $block['next_state'];
+                continue;
+            }
+
+            $result->status = BlockResult::COMPLETED;
+            break;
+        }
+
+        $result->vars = $ctx->vars;
+        return $result;
+    }
+
+    /**
+     * Shows the schedule module's UI for a schedule block.
+     *
+     * @return string|null A state key to continue with (no free slots and a pin target is set),
+     *                     or null when the chain ends here ($result->status is set)
+     */
+    private function showSchedule(array $block, ExecutionContext $ctx, BlockResult $result)
+    {
+        $schedule_id = $block['next_module_id'] ?? null;
+        if (empty($schedule_id)) {
+            logEvent('[BlockExecutor] Schedule block without a schedule', ['state_key' => $block['state_key'] ?? null], 'WARNING');
+            $result->status = BlockResult::COMPLETED;
+            return null;
+        }
+
+        $this->objScheduleModule->setBotTimezone(TimezoneHelper::getBotTimezoneFromBotId($ctx->id_bot, $this->objBots));
+
+        $nav_key = 'Sc:' . $ctx->id_scenario . ':' . ($block['next_state'] ?? '');
+        $ui = $this->objScheduleModule->getScheduleInterface($schedule_id, $block['id_state'], $nav_key, null);
+
+        if (!empty($ui['no_slots'])) {
+            $pins = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
+            if (is_array($pins) && !empty($pins['no_slots_target'])) {
+                return $pins['no_slots_target'];
+            }
+        }
+
+        // Plain text (no parse mode), as the schedule UI has always been sent
+        if ($ctx->edit_message_id !== null) {
+            $send = $this->objDispatcher->editText(
+                $ctx->id_bot, $ctx->token, $ctx->chat_id, $ctx->edit_message_id,
+                $ui['text'], $ui['keyboard_json'], [], $ctx->priority, true
+            );
+        } else {
+            $send = $this->objDispatcher->sendText(
+                $ctx->id_bot, $ctx->token, $ctx->chat_id,
+                $ui['text'], $ui['keyboard_json'], [], $ctx->priority, true
+            );
+        }
+        $result->last_send = $send;
+
+        if ($send->ok) {
+            if ($send->message_id !== null) {
+                $result->message_ids[] = $send->message_id;
+                $ctx->edit_message_id  = $send->message_id;
+            }
+        } elseif ($send->isPermanent()) {
+            $result->status = BlockResult::FAILED;
+            return null;
+        } else {
+            logEvent('[BlockExecutor] Schedule UI was not delivered', [
+                'chat_id' => $ctx->chat_id, 'description' => $send->description
+            ], 'ERROR');
+        }
+
+        $result->status = BlockResult::WAITING;
+        return null;
+    }
+
+    /**
+     * A message block waits for the user when it has buttons, a validate action, or a
+     * saveUserAnswer / saveDialogQuestion action.
+     */
+    private function isWaitingBlock(array $block)
+    {
+        if (!empty($block['keyboard_json'])) {
+            $kb = json_decode($block['keyboard_json'], true);
+            if (!empty($kb['inline_keyboard'][0])) {
+                return true;
+            }
+        }
+
+        $actions = !empty($block['actions_json']) ? json_decode($block['actions_json'], true) : [];
+        if (is_array($actions)) {
+            foreach ($actions as $action) {
+                $function = $action['function'] ?? '';
+                if (($action['hook'] ?? '') === 'validate' || $function === 'saveUserAnswer' || $function === 'saveDialogQuestion') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+}

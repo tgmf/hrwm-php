@@ -40,7 +40,7 @@ try {
 
     gamification_cron_log('[CRON Gamification] Найдено ботов для обновления: ' . count($bot_ids));
 
-    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTGbot, $objMessageSender);
+    $objPinnedMessagePoster = new PinnedMessagePoster($objData, $objTelegramDispatcher);
 
     $reporter = new GamificationReporter(
         $config, $objData, $objGamificationModule, $objScenarios, $objPinnedMessagePoster,

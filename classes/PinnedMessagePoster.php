@@ -5,18 +5,17 @@
 // send, clean up if deleted" logic. Extracted from AnalyticsReporter/ScheduleReporter,
 // which each had a near-identical private copy of this. Used by AnalyticsReporter,
 // ScheduleReporter and GamificationReporter.
+// All Telegram calls go through TelegramDispatcher (rate limited, priority 5).
 
 class PinnedMessagePoster
 {
     private $objData;
-    private $objTGbot;
-    private $objMessageSender;
+    private $objDispatcher;
 
-    public function __construct($objData, $objTGbot, $objMessageSender)
+    public function __construct($objData, $objDispatcher)
     {
-        $this->objData          = $objData;
-        $this->objTGbot         = $objTGbot;
-        $this->objMessageSender = $objMessageSender;
+        $this->objData       = $objData;
+        $this->objDispatcher = $objDispatcher;
     }
 
     /**
@@ -45,19 +44,18 @@ class PinnedMessagePoster
         $message_id = is_array($result) && isset($result['message_id']) ? $result['message_id'] : null;
 
         if ($message_id) {
-            if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
+            $update = $this->objDispatcher->editText($id_bot, $bot_token, $group_chat_id, $message_id, $text, null, $options, 5);
+
+            if ($update->isRateLimited()) {
                 logEvent('[PinnedMessagePoster] Rate limit deadline exceeded, skipping edit', [
                     'id_bot'       => $id_bot,
                     'message_type' => $message_type,
                 ], 'ERROR');
                 return;
             }
-            $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
-            $update = $this->objTGbot->editMessageText($bot_token, $group_chat_id, $message_id, $text, null, $options);
-
-            if (isset($update['ok']) && $update['ok'] === false) {
-                $desc = $update['description'] ?? '';
+            if (!$update->ok) {
+                $desc = $update->description;
                 if (strpos($desc, 'message to edit not found') !== false || strpos($desc, 'message not found') !== false
                     || strpos($desc, "message can't be edited") !== false) {
                     // Message was deleted in Telegram, or was posted by another bot (scenario moved to a
@@ -89,21 +87,20 @@ class PinnedMessagePoster
         }
 
         // Send new message
-        if (!$this->objMessageSender->claimRateSlot($id_bot, $this->objData, 5)) {
+        $response = $this->objDispatcher->sendText($id_bot, $bot_token, $group_chat_id, $text, null, $options, 5);
+
+        if ($response->isRateLimited()) {
             logEvent('[PinnedMessagePoster] Rate limit deadline exceeded, skipping send', [
                 'id_bot'       => $id_bot,
                 'message_type' => $message_type,
             ], 'ERROR');
             return;
         }
-        $this->objMessageSender->cleanRateLog($id_bot, $this->objData);
 
-        $response = $this->objTGbot->sendMessage($bot_token, $group_chat_id, $text, null, $options);
-
-        if (isset($response['ok']) && $response['ok'] === true) {
+        if ($response->ok && $response->message_id !== null) {
             $insert_rows = $this->objData->Query(
                 'INSERT INTO bot_pinned_messages (group_chat_id, thread_id, message_type, message_id) VALUES (?, ?, ?, ?)',
-                [$group_chat_id, $thread_id, $message_type, $response['result']['message_id']],
+                [$group_chat_id, $thread_id, $message_type, $response->message_id],
                 false,
                 false
             );
@@ -117,7 +114,8 @@ class PinnedMessagePoster
         } else {
             logEvent('[PinnedMessagePoster] sendMessage failed', [
                 'id_bot'   => $id_bot,
-                'response' => $response,
+                'response' => $response->raw,
+                'description' => $response->description,
             ], 'ERROR');
         }
     }

@@ -1701,7 +1701,7 @@ class Subscribers extends Base
 	}
 
 	/**
-	 * TODO: Migrate subscriber list bulk send (subscribersProc.php) to use MessageSender
+	 * TODO: Migrate subscriber list bulk send (subscribersProc.php) to send through TelegramDispatcher
 	 * Send bulk message to filtered subscribers
 	 * 
 	 * @param int $id_user User ID (required when called from web interface)

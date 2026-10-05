@@ -41,7 +41,15 @@ require_once 'BulkMessagesModule.php';
 require_once 'FSM_states.php';
 require_once 'FSM.php';
 require_once 'History.php';
-require_once 'MessageSender.php';
+require_once 'SendResult.php';
+require_once 'TelegramDispatcher.php';
+require_once 'ExecutionContext.php';
+require_once 'BlockResult.php';
+require_once 'BlockRenderer.php';
+require_once 'StepResolver.php';
+require_once 'HistoryRecorder.php';
+require_once 'ActionRunner.php';
+require_once 'BlockExecutor.php';
 require_once 'Profile.php';
 require_once 'Scenario.php';
 require_once 'Scenarios.php';
@@ -64,11 +72,13 @@ $objSession = new Session($config);
 $objBlock = new Block($config);
 $objErrors = new Errors($config);
 $objLogin = new Login($config);
-$objMessageSender = new MessageSender($config);
 $objProfile = new Profile($config);
 $objUser = new User($config);
 $objToasts = new Toasts($config);
 $objTGbot = new TGbot($config, isset($token) ? $token : null);
+$objTelegramDispatcher = new TelegramDispatcher($config);
+$objTelegramDispatcher->getObjDatabase($objData);
+$objTelegramDispatcher->getObjTGbot($objTGbot);
 $objBots = new Bots($config);
 $objSubscribers = new Subscribers($config);
 $objScenarios = new Scenarios($config);
@@ -84,3 +94,13 @@ $objVariableManager = new VariableManager($config);
 $objAnalytics = new Analytics($config);
 $objAnalyticsModule = new AnalyticsModule($config);
 $objGamificationModule = new GamificationModule($config);
+
+// FSM execution pipeline (see BlockExecutor). Plain classes, wired by constructor.
+$objBlockRenderer   = new BlockRenderer($objVariableManager, $objSubscribers, $objHistory);
+$objStepResolver    = new StepResolver($objVariableManager, $objSubscribers, $objHistory);
+$objHistoryRecorder = new HistoryRecorder($objHistory, $objFSM, $objVariableManager, $objSubscribers);
+$objActionRunner    = new ActionRunner($objData, $objHistory, $objTGbot, $objBots, $objVariableManager, $objScheduleModule, $objTelegramDispatcher);
+$objBlockExecutor   = new BlockExecutor(
+	$objFSM, $objFSMstates, $objSubscribers, $objBlockRenderer, $objActionRunner, $objStepResolver,
+	$objHistoryRecorder, $objTelegramDispatcher, $objScheduleModule, $objBots, $objVariableManager
+);

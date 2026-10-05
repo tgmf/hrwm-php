@@ -108,6 +108,81 @@ class FSM extends Base
     }
 
     /**
+     * Returns the current state key of the subscriber, or null if there is no row.
+     * Read-only (does not create the row, unlike getFsmSubscriber()).
+     */
+    public function readState($chat_id, $id_scenario)
+    {
+        $row = $this->objDatabase->Query(
+            "SELECT current_state FROM {$this->tableFSMsubscribers} WHERE chat_id = :chat_id AND id_scenario = :id_scenario",
+            ['chat_id' => $chat_id, 'id_scenario' => $id_scenario],
+            0, 1
+        );
+        return (is_array($row) && isset($row['current_state'])) ? $row['current_state'] : null;
+    }
+
+    /**
+     * Moves the subscriber to a block: state, module and visit time in one UPDATE, plus
+     * the reminder (activity) columns:
+     *   - no $relative_progress: stuck_on_step, sent_relative_triggers and the reconnect
+     *     immunity are cleared (the user acted or was moved by something other than a reminder);
+     *   - with $relative_progress (a relative trigger's chain): stuck_on_step keeps the
+     *     original waiting block (COALESCE), sent_relative_triggers is replaced by the given
+     *     list, immunity is cleared.
+     * date_last_visit is always refreshed: it is the clock relative triggers count from.
+     *
+     * @param array|null $relative_progress ['stuck_on_step' => string, 'sent_relative_triggers' => string[]]
+     */
+    public function moveTo($chat_id, $id_scenario, $state_key, $module_key, $module_id, $relative_progress = null)
+    {
+        $params = [
+            'current_state'   => $state_key,
+            'module_key'      => $module_key,
+            'module_id'       => $module_id,
+            'date_last_visit' => date('Y-m-d H:i:s'),
+            'chat_id'         => $chat_id,
+            'id_scenario'     => $id_scenario,
+        ];
+
+        if ($relative_progress === null) {
+            $activity = 'stuck_on_step = NULL, sent_relative_triggers = NULL, trigger_immunity_until = NULL';
+        } else {
+            $activity = 'stuck_on_step = COALESCE(stuck_on_step, :stuck_on_step), sent_relative_triggers = :sent_relative_triggers, trigger_immunity_until = NULL';
+            $params['stuck_on_step']          = $relative_progress['stuck_on_step'];
+            $params['sent_relative_triggers'] = json_encode(array_values($relative_progress['sent_relative_triggers']));
+        }
+
+        $this->objDatabase->Query(
+            "UPDATE {$this->tableFSMsubscribers}
+             SET current_state = :current_state,
+                 module_key = :module_key,
+                 module_id = :module_id,
+                 date_last_visit = :date_last_visit,
+                 {$activity}
+             WHERE chat_id = :chat_id AND id_scenario = :id_scenario",
+            $params,
+            0, 0
+        );
+    }
+
+    /**
+     * Any webhook update, even without a state change: restart the reminder clock.
+     * stuck_on_step, sent_relative_triggers and date_last_visit always change together
+     * (a fresh stuck_on_step with a stale date_last_visit would fire every condition at once).
+     * trigger_immunity_until is NOT touched: it is lifted only by a state change (moveTo()).
+     */
+    public function resetActivity($chat_id, $id_scenario)
+    {
+        $this->objDatabase->Query(
+            "UPDATE {$this->tableFSMsubscribers}
+             SET stuck_on_step = NULL, sent_relative_triggers = NULL, date_last_visit = :date_last_visit
+             WHERE chat_id = :chat_id AND id_scenario = :id_scenario",
+            ['date_last_visit' => date('Y-m-d H:i:s'), 'chat_id' => $chat_id, 'id_scenario' => $id_scenario],
+            0, 0
+        );
+    }
+
+    /**
      * Updates the subscriber's FSM state after a step is processed.
      *
      * Keyed on (chat_id, id_scenario).

@@ -42,7 +42,6 @@ $objScenarios->getObjDatabase($objData);
 $objHistory->getObjDatabase($objData);
 $objVariableManager->getObjDatabase($objData);
 $objScheduleModule->getObjDatabase($objData);
-$objMessageSender->getObjDatabase($objData);
 $objAnalytics->getObjDatabase($objData);
 $objAnalyticsModule->getObjDatabase($objData);
 $objAnalyticsModule->setObjAnalytics($objAnalytics);
@@ -151,24 +150,9 @@ $objVariableManager->setScenarioSettings($scenario_settings);
 // Сброс stuck_on_step при любой активности.
 // Иммунитет (trigger_immunity_until) снимается только при смене шага — в processStep(),
 // вместе с sent_relative_triggers, чтобы свободный текст не запускал устаревшие "дожимы".
-$sql_reset_immunity = "UPDATE fsm_subscribers
-                        SET stuck_on_step = NULL
-                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
-$objData->Query($sql_reset_immunity, [
-    'chat_id' => $chat_id,
-    'id_scenario' => $id_scenario
-]);
-
-// Initialize ActionHandler
-$actionHandler = new ActionHandler(
-    $objData,
-    $objHistory,
-    $objTGbot, 
-    $token, 
-    $objBots, 
-    $objVariableManager, 
-    $objScheduleModule
-);
+// stuck_on_step, sent_relative_triggers and date_last_visit restart together (the reminder
+// clock); the reconnect immunity stays until a real state change (FSM::moveTo)
+$objFSM->resetActivity($chat_id, $id_scenario);
 
 // =========================================================
 // ADMIN COMMANDS (GROUP ONLY)
@@ -219,7 +203,7 @@ if ($is_command_input) {
 
             $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
             if ($resolved === null) {
-                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null, [], 1);
                 exit();
             }
 
@@ -231,7 +215,7 @@ if ($is_command_input) {
             }
 
             $objSubscribers->deleteHistoryTGSubscriber($id_user, $id_bot_from_webhook, $actual_chat_id);
-            $objTGbot->sendMessage($token, $message_chat_id, '✅ Данные пользователя удалены: ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null);
+            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Данные пользователя удалены: ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null, [], 1);
             logEvent('Admin deletion completed', ['admin' => $chat_id, 'target' => $actual_chat_id]);
             exit();
         }
@@ -242,7 +226,7 @@ if ($is_command_input) {
 
             $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
             if ($resolved === null) {
-                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null, [], 1);
                 exit();
             }
 
@@ -255,13 +239,13 @@ if ($is_command_input) {
 
             $new_status = $objSubscribers->blockSubscriber($id_user, $id_bot_from_webhook, $actual_chat_id, true);
             if ($new_status === false) {
-                $objTGbot->sendMessage($token, $message_chat_id, '❌ Ошибка при изменении статуса блокировки.', null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '❌ Ошибка при изменении статуса блокировки.', null, [], 1);
                 logEvent('Ban toggle failed', ['target' => $actual_chat_id], 'ERROR');
                 exit();
             }
 
             $status_text = ($new_status == 1) ? '🔒 заблокирован' : '🔓 разблокирован';
-            $objTGbot->sendMessage($token, $message_chat_id, '✅ Пользователь ' . $status_text . ': ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null);
+            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Пользователь ' . $status_text . ': ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null, [], 1);
             logEvent('Admin ban toggle completed', ['admin' => $chat_id, 'target' => $actual_chat_id, 'new_status' => $new_status]);
             exit();
         }
@@ -276,12 +260,12 @@ if ($is_command_input) {
             $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
 
             if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $variable_name)) {
-                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null, [], 1);
                 exit();
             }
 
             if (in_array($variable_name, $reserved_setting_keys, true)) {
-                $objTGbot->sendMessage($token, $message_chat_id, '⚠️ Нельзя изменить системный ключ через /set: ' . htmlspecialchars($variable_name), null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Нельзя изменить системный ключ через /set: ' . htmlspecialchars($variable_name), null, [], 1);
                 exit();
             }
 
@@ -291,7 +275,7 @@ if ($is_command_input) {
             $updated_settings[$variable_name] = $new_value;
             $objScenarios->setSettings($id_scenario, $updated_settings);
 
-            $objTGbot->sendMessage($token, $message_chat_id, '✅ Настройка сценария обновлена: ' . htmlspecialchars($variable_name) . ' = ' . htmlspecialchars($new_value), null);
+            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Настройка сценария обновлена: ' . htmlspecialchars($variable_name) . ' = ' . htmlspecialchars($new_value), null, [], 1);
             logEvent('Admin scenario setting updated', ['admin' => $chat_id, 'variable' => $variable_name]);
             exit();
         }
@@ -317,11 +301,11 @@ if ($is_command_input) {
             }
 
             if (count($lines) === 1) {
-                $objTGbot->sendMessage($token, $message_chat_id, 'ℹ️ Пользовательских настроек сценария нет.', null);
+                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, 'ℹ️ Пользовательских настроек сценария нет.', null, [], 1);
                 exit();
             }
 
-            $objTGbot->sendMessage($token, $message_chat_id, implode("\n", $lines), null, ['parse_mode' => 'HTML']);
+            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, implode("\n", $lines), null, ['parse_mode' => 'HTML'], 1);
             logEvent('Admin listed scenario settings', ['admin' => $chat_id, 'count' => count($lines) - 1]);
             exit();
         }
@@ -347,11 +331,14 @@ if ($normalized_user_input_text === '/deleteme') {
     );
     
     // Send confirmation message
-    $objTGbot->sendMessage(
-        $token, 
-        $chat_id, 
-        '✅ Все ваши данные были удалены. Отправьте /start, чтобы начать заново.', 
-        null
+    $objTelegramDispatcher->sendText(
+        $id_bot_from_webhook,
+        $token,
+        $chat_id,
+        '✅ Все ваши данные были удалены. Отправьте /start, чтобы начать заново.',
+        null,
+        [],
+        1
     );
     
     logEvent('Data deletion completed', ['chat_id' => $chat_id]);
@@ -375,12 +362,14 @@ if ($normalized_user_input_text === '/myid') {
     $response .= "Username: {$username}\n";
     $response .= "Chat ID: <code>{$chat_id}</code>";
     
-    $objTGbot->sendMessage(
+    $objTelegramDispatcher->sendText(
+        $id_bot_from_webhook,
         $token,
         $message_chat_id, // Send to the chat where command was called
         $response,
         null,
-        ['parse_mode' => 'HTML']
+        ['parse_mode' => 'HTML'],
+        1
     );
     
     logEvent('Command /myid', ['chat_id' => $chat_id, 'username' => $username, 'message_chat' => $message_chat_id]);
@@ -428,7 +417,7 @@ if ($normalized_user_input_text === '/start') {
                         exit;
                     }
                 }
-                $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
+                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], [], 1);
                 break;
 
             // ==========================================================
@@ -561,7 +550,7 @@ if ($normalized_user_input_text === '/start') {
                         processStep($next_state_key, 'scenario', null, $context);
                     } else {
                         logEvent("Бронь прошла успешно, но не найден следующий шаг для перехода!", ['nav_string' => $nav_str], 'ERROR');
-                        $objTGbot->editMessageText($token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null);
+                        $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null, [], 1);
                     }
                     exit; // Важно завершить скрипт после вызова processStep
 
@@ -582,7 +571,7 @@ if ($normalized_user_input_text === '/start') {
                     //TODO: test the doublebooking
                     $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
                     $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет. Нажмите на /start чтобы начать заново.";
-                    $objTGbot->editMessageText($token, $chat_id, $message_id, $final_text, $response['keyboard_json']);
+                    $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $final_text, $response['keyboard_json'], [], 1);
                     exit;
                 }
                 break;
@@ -626,17 +615,23 @@ if ($normalized_user_input_text === '/start') {
     }
     $currentStepData = $currentStepDataArray[0];
 
-    $actions = !empty($currentStepData['actions_json']) ? json_decode($currentStepData['actions_json'], true) : array();
     $validation_passed = true;
-    
-    foreach ($actions as $action) {
-        if (isset($action['hook']) && $action['hook'] === 'validate') {
-            if (!$actionHandler->{$action['function']}(array('user_text' => $user_input_text, 'chat_id' => $chat_id))) {
-                logEvent("Валидация текста не пройдена.", ['validator' => $action['function'], 'text' => $user_input_text], 'WARNING');
-                $validation_passed = false;
-                break;
-            }
-        }
+
+    $val_ctx = buildWebhookContext($context);
+    $validation_error = $objActionRunner->validate($currentStepData, $user_input_text, $val_ctx);
+
+    if ($validation_error !== null) {
+        $validation_passed = false;
+
+        // Show the same block again with the error in its text. No state change, no actions,
+        // no history: the user simply answers again. The old question is replaced.
+        $val_msg = $objBlockRenderer->render($currentStepData, $val_ctx, $validation_error);
+        $objTelegramDispatcher->sendStep(
+            $id_bot_from_webhook, $token, $chat_id,
+            ['media_id' => $val_msg['media_id']],
+            $val_msg['text'], $val_msg['keyboard'],
+            null, 1, true
+        );
     }
 
     if ($validation_passed) {
@@ -673,663 +668,77 @@ function getSchedulePinTargets($stepData)
 }
 
 /**
- * Обрабатывает логику перехода по шагам.
- * - Исправлена логика мгновенного прохода через Триггер.
- * - Вся остальная ваша логика сохранена.
+ * ExecutionContext for the current webhook update.
+ *
+ * @param array $context botIndex vars (identity, group_id, scenario settings, booking context ...)
+ */
+function buildWebhookContext($context = [])
+{
+    global $chat_id, $id_bot_from_webhook, $id_scenario, $id_user, $token, $scenario_settings,
+        $message_id, $is_callback, $update, $normalized_user_input_text;
+
+    $ctx = new ExecutionContext($chat_id, $id_bot_from_webhook, $id_scenario, $id_user, $token);
+    $ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
+    $ctx->priority = 1;
+    $ctx->entry = ($normalized_user_input_text === '/start') ? 'start' : ($is_callback ? 'callback' : 'input');
+    // A button click edits the clicked message; text input and /start send a fresh one
+    $ctx->edit_message_id = ($is_callback && $message_id) ? $message_id : null;
+    // Telegram needs no response body: release the HTTP connection after the first send
+    $ctx->release_connection = true;
+
+    $vars = is_array($context) ? $context : [];
+    $user_info = $update['callback_query']['from'] ?? ($update['message']['from'] ?? []);
+    if (!empty($user_info)) {
+        $vars['first_name'] = $user_info['first_name'] ?? '';
+        $vars['last_name']  = $user_info['last_name'] ?? '';
+        $vars['username']   = $user_info['username'] ?? '';
+    }
+    $ctx->vars = $vars;
+
+    return $ctx;
+}
+
+/**
+ * Moves the user to $state_key through the BlockExecutor.
+ * $module_key / $module_id are kept for the call sites; the executor takes them from the block itself.
  */
 function processStep($state_key, $module_key, $module_id, $context = [])
 {
-    global $chat_id, $message_id, $is_callback, $user_input_text, $normalized_user_input_text, $id_scenario,
-        $objFSM, $objFSMstates, $objTGbot, $token, $id_bot_from_webhook, $actionHandler, $id_user, $update, $callback_data,
-        $objScheduleModule, $objSubscribers, $objHistory, $objData, $objBots, $objVariableManager, $objScenarios, $objMessageSender, $scenario_settings;
+    global $chat_id, $id_scenario, $id_bot_from_webhook, $token, $is_callback, $message_id,
+        $callback_data, $user_input_text, $normalized_user_input_text,
+        $objFSM, $objFSMstates, $objSubscribers, $objHistoryRecorder, $objBlockExecutor, $objTelegramDispatcher;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
 
-    if (empty($context)) {
-        $context = ['id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario, 'chat_id' => $chat_id]; // Ensure context has essential identifiers
-    }
-
-    if (!$is_callback && !empty($context['last_message_id'])) {
-        $message_id = $context['last_message_id'];
-        $is_callback = true;
-    }
-
-    // =========================================================================
-    // >>>>> БЛОК ОЧИСТКИ ТРИГГЕРОВ <<<<<
-    // =========================================================================
-    // При любом действии пользователя очищаем поле с отправленными "дожимами"
-    $sql_reset_triggers = "UPDATE fsm_subscribers SET sent_relative_triggers = NULL, stuck_on_step = NULL, trigger_immunity_until = NULL WHERE chat_id = :chat_id AND id_scenario = :id_scenario";
-    $objData->Query($sql_reset_triggers, [
-        'chat_id' => $chat_id,
-        'id_scenario'  => $id_scenario
-    ]);
-    // =========================================================================	   
-
-    // --- Блок проверки бана ---
+    // Banned users get nothing moved, nothing recorded
     $subscriberData = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
-    if (!empty($subscriberData) && isset($subscriberData[0]['is_banned']) && $subscriberData[0]['is_banned'] == 1) {
+    if (!empty($subscriberData) && !empty($subscriberData[0]['is_banned'])) {
         $ban_message = "К сожалению, ваше участие в этом диалоге ограничено.";
         if ($is_callback && $message_id) {
-            $objTGbot->editMessageText($token, $chat_id, $message_id, $ban_message, null);
+            $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $ban_message, null, [], 1);
         } else {
-            $objTGbot->sendMessage($token, $chat_id, $ban_message, null);
+            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $chat_id, $ban_message, null, [], 1);
         }
         logEvent("Действие от заблокированного пользователя было отклонено.", [], 'WARNING');
         exit();
     }
 
-    // Блок "При уходе"
-    if ($normalized_user_input_text !== '/start') {
-        $fsmSubscriberLeaving = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
-        if ($fsmSubscriberLeaving) {
-            $lastStepArr = $objFSMstates->getCurrentStep($id_scenario, $fsmSubscriberLeaving['current_state']);
-            if (isset($lastStepArr[0])) {
-                $lastStepData = $lastStepArr[0];
-                $lastStepType = $lastStepData['type_text'] ?? null;
-                if ($lastStepType === 'trigger') {
-                } else {
-                    // Check if scenario has save_all_steps_to_history enabled
-                    if (empty($scenario_settings)) {
-                        $scenario_settings = $objScenarios->getSettings($id_scenario);
-                    }
-                    $save_all_steps_to_history = !empty($scenario_settings['save_all_steps_to_history']) ? 1 : 0;
+    $ctx = buildWebhookContext($context);
+    $is_start = ($normalized_user_input_text === '/start');
 
-                    // Check if previous step has saveUserAnswer action
-                    $actionsOnExit = !empty($lastStepData['actions_json']) ? json_decode($lastStepData['actions_json'], true) : array();
-                    $hasSaveUserAnswer = false;
-                    $hasSaveDialogQuestion = false;
-
-                    foreach ($actionsOnExit as $action) {
-                        if ($action['function'] === 'saveUserAnswer') {
-                            $hasSaveUserAnswer = true;
-                        }
-                        if ($action['function'] === 'saveDialogQuestion') {
-                            $hasSaveDialogQuestion = true;
-                        }
-                    }
-                    
-                    // Save if: (1) has saveUserAnswer action, OR (2) save_all_steps_to_history is enabled
-                    if ($hasSaveUserAnswer || $save_all_steps_to_history) {
-                        if ($callback_data && !empty($lastStepData['keyboard_json'])) {
-                            $kb = json_decode($lastStepData['keyboard_json'], true);
-                            if (!empty($kb['inline_keyboard'])) {
-                                foreach ($kb['inline_keyboard'] as &$row) {
-                                    foreach ($row as &$btn) {
-                                        if (strpos($btn['text'], '{') !== false) {
-                                            $btn['text'] = $objVariableManager->replaceVarsInText(
-                                                array_merge($lastStepData, ['message_text' => $btn['text']]),
-                                                $chat_id, $context, $objSubscribers, $objHistory
-                                            );
-                                        }
-                                        if (isset($btn['points'])) {
-                                            $btn['points'] = (int)$objVariableManager->replaceVarsInText(
-                                                array_merge($lastStepData, ['message_text' => $btn['points']]),
-                                                $chat_id, $context, $objSubscribers, $objHistory
-                                            );
-                                        }
-                                    }
-                                }
-                                unset($row, $btn);
-                                $lastStepData['keyboard_json'] = json_encode($kb, JSON_UNESCAPED_UNICODE);
-                            }
-                        }
-                        $historyData = $objHistory->buildHistoryData($callback_data, $user_input_text, $lastStepData, $fsmSubscriberLeaving, $id_user, $id_scenario);
-                        $objHistory->saveFsmStep($historyData);
-                        
-                        // Create q_[state_key] and a_[state_key] variables for easy access in scenarios
-                        if (!empty($historyData['state_key']) && !empty($historyData['is_answer'])) {
-                            $state_key_for_var = $historyData['state_key'];
-                            
-                            // Extract clean question text
-                            $full_block_text = $historyData['text_info_block'] ?? '';
-                            $question_start_pos = strpos($full_block_text, '<b>');
-                            $question_part = ($question_start_pos !== false) 
-                                ? substr($full_block_text, $question_start_pos) 
-                                : $full_block_text;
-                            $raw_question_text = strip_tags($question_part);
-                            
-                            // Strip options list from question
-                            $question_text = $raw_question_text;
-                            if (preg_match('/(\s1[\.\)])/', $raw_question_text, $matches, PREG_OFFSET_CAPTURE)) {
-                                $question_text = trim(substr($raw_question_text, 0, $matches[0][1]));
-                            }
-                            
-                            // SIMPLIFIED: use text_answer directly, same as generateAndShowQuestionnaire
-                            $answer_text = trim($historyData['text_answer'] ?? '');
-                            
-                            $tag = $objHistory->resolveTag($lastStepData);
-                            $objVariableManager->set($chat_id, $id_scenario, [
-                                "q_{$state_key_for_var}" => $question_text,
-                                "a_{$state_key_for_var}" => $answer_text
-                            ], $tag);
-                        }
-                    }
-
-                    if ($hasSaveDialogQuestion) {
-                        $input_text = $user_input_text;
-                        
-                        // Button click - resolve label from keyboard
-                        if ($callback_data && strpos($callback_data, '|') !== false) {
-                            $input_text = '';
-                            $keyboard = json_decode($lastStepData['keyboard_json'] ?? '{}', true);
-                            if (!empty($keyboard['inline_keyboard'])) {
-                                foreach ($keyboard['inline_keyboard'] as $row) {
-                                    foreach ($row as $button) {
-                                        if ($button['callback_data'] === $callback_data) {
-                                            $input_text = $button['text'];
-                                            break 2;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!empty($input_text) && strpos(trim($input_text), '/') !== 0) {
-                            $block_id = $lastStepData['state_key'];
-                            $tag = $objHistory->resolveTag($lastStepData);
-                            $var_name = 'ai_dialog_' . $block_id . '_question';
-                            $objVariableManager->set($chat_id, $id_scenario, [$var_name => $input_text], $tag);
-                        }
-                    }
-                }
-            }
+    // The block the user is leaving: record their answer to it
+    $fsmRow = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+    if (!$is_start && !empty($fsmRow)) {
+        $leaving = $objFSMstates->getCurrentStep($id_scenario, $fsmRow['current_state']);
+        if (isset($leaving[0]) && ($leaving[0]['type_text'] ?? null) !== 'trigger') {
+            $objHistoryRecorder->recordAnswer($leaving[0], $fsmRow, $callback_data, $user_input_text, $ctx);
         }
     }
 
-    // Получение данных нового шага
-    $newStepArr = $objFSMstates->getCurrentStep($id_scenario, $state_key);
-    if (!isset($newStepArr[0])) {
-        logEvent(
-            "КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные для шага из базы данных!",
-            ['scenario_id' => $id_scenario, 'state_key' => $state_key],
-            'ERROR'
-        );
-        return;
-    }
-    $newStep = $newStepArr[0];
+    // /start is a forced entry; everything else expects the state we just read
+    $ctx->expected_state = $is_start ? null : ($fsmRow['current_state'] ?? null);
 
-    // Обновляем состояние пользователя ДО обработки
-    $objFSM->setFsmSubscriber($chat_id, $id_scenario, $state_key, $module_key, $module_id);
-
-    // ГОТОВИМ УНИВЕРСАЛЬНЫЙ "РЮКЗАК" (КОНТЕКСТ)
-    $context['chat_id'] = $chat_id;
-    $context['id_bot'] = $id_bot_from_webhook;
-    $context['id_scenario'] = $id_scenario;
-
-    // Добавляем переменные из самого сценария ({administrators}, {destinations}, Google credentials)
-    if (!empty($scenario_settings)) {
-        $context = array_merge($context, $scenario_settings);
-        $objVariableManager->setScenarioSettings($scenario_settings);
-    }
-    
-    // Pre-populate system variables from webhook to avoid DB query in VariableManager
-    // In cron/triggered contexts, VariableManager will still query DB via objSubscribers
-    $user_info = $update['callback_query']['from'] ?? ($update['message']['from'] ?? []);
-    if (!empty($user_info)) {
-        $context['first_name'] = $user_info['first_name'] ?? '';
-        $context['last_name'] = $user_info['last_name'] ?? '';
-        $context['username'] = $user_info['username'] ?? '';
-    }
-
-    // ВЫПОЛНЯЕМ ДЕЙСТВИЯ, ПРИВЯЗАННЫЕ К ШАГУ
-    $actionsOnEnter = !empty($newStep['actions_json']) ? json_decode($newStep['actions_json'], true) : [];
-    $longestActionDuration = 0; // NEW: Track longest action execution time
-
-    foreach ($actionsOnEnter as $action) {
-        $hook = $action['hook'] ?? 'process'; // По умолчанию считаем 'process'
-
-        // Выполняем действия, КРОМЕ валидации и действий 'after_send'.
-        if ($hook !== 'validate' && $hook !== 'after_send') {
-
-            $functionName = $action['function'] ?? null;
-            if ($functionName && method_exists($actionHandler, $functionName)) {
-                $startTime = microtime(true); 
-                // logEvent(
-                //     "Выполняем немедленное действие '{$functionName}' с хуком '{$hook}'",
-                //     ['params' => $action['params'] ?? 'Нет параметров']
-                // );
-
-                $params_for_action = [
-                    'chat_id' => $chat_id,
-                    'id_bot' => $id_bot_from_webhook,
-                    'id_scenario' => $id_scenario,
-                    'stepData' => $newStep,
-                    'params' => $action['params'] ?? [],
-                    'user_info' => $update['callback_query']['from'] ?? ($update['message']['from'] ?? []),
-                    'context' => $context,
-                    'user_input_text' => $user_input_text,
-                    'callback_data' => $callback_data,    
-                ];
-                $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                            
-                $duration = microtime(true) - $startTime; // Calculate duration
-                $longestActionDuration = max($longestActionDuration, $duration); // Track longest
-                
-                if (is_array($resultFromAction)) {
-                    $context = array_merge($context, $resultFromAction);
-                }
-            }
-        }
-        
-        // Refresh connection if any action took more than 10 seconds
-        if ($longestActionDuration > 10) {
-            try {
-                $objData->pdo = $objData->getFreshConnection();
-            } catch (Exception $e) {
-                logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
-            }
-        }
-    }
-
-    // МАРШРУТИЗАЦИЯ И ОТПРАВКА ОТВЕТА
-    $step_type = $newStep['type_text'] ?? null;
-
-    if ($step_type === 'router') {
-        $nextStep = handleRouterLogic($newStep, $context);
-        if ($nextStep) {
-            processStep($nextStep, 'scenario', null, $context);
-        } else {
-            logEvent("Роутер не определил следующий шаг. Выполнение остановлено.", ['router_step_key' => $state_key], 'WARNING');
-        }
-        return;
-    } elseif ($step_type === 'trigger') {
-
-        // Триггер в рамках вебхука - это всегда "проходной двор".
-        // Логика "залипания" и "напоминаний" полностью лежит на крон-скрипте.
-        $default_target = isset($newStep['next_state']) ? $newStep['next_state'] : null;
-
-        if ($default_target) {
-            // logEvent(message: "Триггер пройден мгновенно. Переходим к следующему шагу: '{$default_target}'", ['trigger_step_key' => $state_key]);
-            processStep($default_target, 'scenario', null, $context);
-        } else {
-            logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $state_key], 'WARNING');
-        }
-        return;
-    }
-
-    // Если это расписание, то обрабатываем его особым образом - показываем интерфейс расписания и выходим, не доходя до отправки обычного сообщения
-    if (isset($newStep['module_key']) && $newStep['module_key'] === 'schedule') {
-        $schedule_id = $newStep['next_module_id'];
-        $parent_state_id = $newStep['id_state'];
-        $nav_key = "Sc:{$id_scenario}:{$newStep['next_state']}";
-
-        if (empty($schedule_id)) {
-            return;
-        }
-
-        // Set bot timezone for proper time display
-        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
-        $objScheduleModule->setBotTimezone($bot_timezone);
-
-        $response = $objScheduleModule->getScheduleInterface($schedule_id, $parent_state_id, $nav_key, null);
-
-        if (!empty($response['no_slots'])) {
-            $pinTargets = getSchedulePinTargets($newStep);
-            if (!empty($pinTargets['no_slots_target'])) {
-                processStep($pinTargets['no_slots_target'], 'scenario', null, $context);
-                return;
-            }
-        }
-
-        $sent_message = null;
-        if ($is_callback && $message_id) {
-            $sent_message = $objTGbot->editMessageText($token, $chat_id, $message_id, $response['text'], $response['keyboard_json']);
-        } else {
-
-            $sent_message = $objTGbot->sendMessage($token, $chat_id, $response['text'], $response['keyboard_json']);
-            // Улика: Удалось ли достучаться до Telegram?
-            if (!$sent_message || (isset($sent_message['ok']) && !$sent_message['ok'])) {
-                // Мы логируем только неудачу, т.к. удачных отправок будет слишком много.
-                logEvent(
-                    "Не удалось отправить сообщение в Telegram!",
-                    ['reason' => isset($sent_message['description']) ? $sent_message['description'] : 'Unknown error', 'request_data' => ['text' => $response['text']]],
-                    'ERROR'
-                );
-            }
-        }
-
-        if ($sent_message && isset($sent_message['result']['message_id'])) {
-            $objTGbot->updateMessageTracking($objData, $chat_id, $id_bot_from_webhook, $sent_message['result']['message_id'], false);
-        }
-
-        return;
-    }
-
-    // Если это ОБЫЧНЫЙ ШАГ
-    $message_text = $objVariableManager->replaceVarsInText(
-        $newStep,
-        $chat_id,
-        $context,
-        $objSubscribers,
-        $objHistory
-    );
-
-    $keyboard = null;
-    if (!empty($newStep['keyboard_json'])) {
-        $keyboard = json_decode($newStep['keyboard_json'], true);
-        if (!empty($keyboard['inline_keyboard'])) {
-            foreach ($keyboard['inline_keyboard'] as &$row) {
-                foreach ($row as &$btn) {
-                    unset($btn['points']); // internal, resolved on click
-                    if (strpos($btn['text'], '{') !== false) {
-                        $btn['text'] = $objVariableManager->replaceVarsInText(
-                            array_merge($newStep, ['message_text' => $btn['text']]),
-                            $chat_id, $context, $objSubscribers, $objHistory
-                        );
-                    }
-                }
-            }
-            unset($row, $btn);
-        }
-    }
-    
-    $has_text = !empty($message_text);
-    $has_media = !empty($newStep['media_id']);
-    $should_send_message = $has_text || $has_media;
-
-    $sent_message = null;
-
-    if ($should_send_message) {
-        if (!$objMessageSender->claimRateSlot($id_bot_from_webhook, $objData, 1)) {
-            logEvent('[botIndex] Rate limit deadline exceeded — sending best-effort', [
-                'id_bot'  => $id_bot_from_webhook,
-                'chat_id' => $chat_id
-            ], 'ERROR');
-            // Don't abort — send anyway, losing this message is worse than a brief over-limit
-        }
-        $objMessageSender->cleanRateLog($id_bot_from_webhook, $objData);
-
-        $sent_message = $objTGbot->sendStepMessage(
-            $objData,
-            $token,
-            $chat_id,
-            $id_bot_from_webhook,
-            $newStep,
-            $message_text,
-            $keyboard,
-            $is_callback,
-            $message_id
-        );
-
-        // Улика: Удалось ли достучаться до Telegram?
-        if (!$sent_message || (isset($sent_message['ok']) && !$sent_message['ok'])) {
-            logEvent(
-                "Не удалось отправить сообщение в Telegram!",
-                [
-                    'reason' => $sent_message['description'] ?? 'Unknown error',
-                    'request_data' => ['text' => $message_text],
-                    'full_response' => $sent_message,  // ADD THIS
-                    'has_media' => !empty($newStep['media_id']),
-                    'media_id' => $newStep['media_id'] ?? null,
-                    'media_url' => $newStep['media_url'] ?? null // TODO: deprecate media_url properly
-                ],
-                'ERROR'
-            );
-        }
-    } else {
-        // No message to send - just execute actions and move on
-        logEvent("Блок без текста/медиа - только действия", ['state_key' => $state_key]);
-    }
-
-    // last_bot_message_id is written by TGbot::sendStepMessage() itself.
-
-        // Release HTTP connection — Telegram has its confirmation, rest runs in background
-    if (function_exists('fastcgi_finish_request')) {
-        fastcgi_finish_request();
-    }
-
-    // --- ВЫПОЛНЯЕМ ДЕЙСТВИЯ ПОСЛЕ ОТПРАВКИ СООБЩЕНИЯ ('after_send') ---
-    if (is_array($actionsOnEnter)) {
-        $longestActionDuration = 0; // Reset for after_send actions
-        foreach ($actionsOnEnter as $action) {
-            $hook = isset($action['hook']) ? $action['hook'] : '';
-            
-            if ($hook === 'after_send') {
-                $functionName = isset($action['function']) ? $action['function'] : null;
-                if ($functionName && method_exists($actionHandler, $functionName)) {
-                    $startTime = microtime(true);
-                    
-                    $params_for_action = [
-                        'chat_id' => $chat_id, 
-                        'id_bot' => $id_bot_from_webhook, 
-                        'id_scenario' => $id_scenario,
-                        'stepData' => $newStep, 
-                        'params' => isset($action['params']) ? $action['params'] : [],
-                        'user_info' => isset($update['callback_query']['from']) ? $update['callback_query']['from'] : (isset($update['message']['from']) ? $update['message']['from'] : []),
-                        'context' => $context,
-                        'sent_message_id' => isset($sent_message['result']['message_id']) ? $sent_message['result']['message_id'] : null,
-                        'user_input_text' => $user_input_text,  // ADD
-                        'callback_data' => $callback_data,    
-                    ];
-                    
-                    $resultFromAction = $actionHandler->{$functionName}($params_for_action);
-                    
-                    $duration = microtime(true) - $startTime; // Calculate duration
-                    $longestActionDuration = max($longestActionDuration, $duration); // Update longest
-                    
-                    if (is_array($resultFromAction)) {
-                        // logEvent(
-                        //     "Действие 'after_send' '{$functionName}' вернуло результат. Обновляем контекст.",
-                        //     ['has_ai_assessment' => isset($resultFromAction['ai_assessment']), 'ai_assessment_length' => isset($resultFromAction['ai_assessment']) ? strlen($resultFromAction['ai_assessment']) : 0]
-                        // );
-                        $context = array_merge($context, $resultFromAction);
-                    }
-                }
-            }
-        }
-    }
-
-    // NEW: Refresh connection if any action took more than 10 seconds
-    if ($longestActionDuration > 10) {
-        try {
-            $objData->pdo = $objData->getFreshConnection();
-        } catch (Exception $e) {
-            logEvent("Ошибка обновления соединения: " . $e->getMessage(), [], 'ERROR');
-        }
-    }
-
-    // --- АВТОПЕРЕХОД ---
-
-    // 1. Проверяем, нужно ли ждать на ТЕКУЩЕМ шаге (том, что только что отправили)
-    $hasButtonsOnCurrentStep = !empty($keyboard['inline_keyboard'][0]);
-
-    $isWaitingOnCurrentStep = false;
-    if (is_array($actionsOnEnter)) {
-        foreach ($actionsOnEnter as $action) {
-            // Проверяем, существует ли ключ 'hook', перед тем как его использовать
-            $hook = isset($action['hook']) ? $action['hook'] : '';
-
-            // Если на шаге есть валидация или сохранение ответа, мы ждем ввода от пользователя
-            if ($hook === 'validate' || $action['function'] === 'saveUserAnswer' || $action['function'] === 'saveDialogQuestion') {
-                $isWaitingOnCurrentStep = true;
-                break;
-            }
-        }
-    }
-
-    // TODO: DOESNT WORK IF THE NEXT STEP IS ROUTER (check triggers too)!!!
-    // TODO: processStep() and handleRouterLogic() here are duplicated in trigger_checker.php
-    // (resolveRouterForTrigger) and should be consolidated into MessageSender::sendFsmBlockMessage().
-    // MessageSender also needs: (1) router resolution chain, (2) per-bot rate limiting via shared DB
-    // table so that botIndex webhook sends + all cron senders respect Telegram's 30 msg/sec per bot.
-    // 2. Если ждать НЕ нужно (нет кнопок и нет ожидания ввода) и есть куда идти дальше...
-    if (!$isWaitingOnCurrentStep && !$hasButtonsOnCurrentStep && !empty($newStep['next_state'])) {
-        // ...то немедленно запускаем обработку следующего шага.
-        $context['last_message_id'] = $sent_message['result']['message_id'] ?? null;
-        log_to_file('[botIndex] auto-advance last_message_id=' . ($context['last_message_id'] ?? 'null'));
-        log_to_file('[botIndex] processStep ' . $state_key . ': is_callback=' . ($is_callback?'true':'false') . ' message_id=' . ($message_id??'null') . ' last_message_id=' . ($context['last_message_id']??'null'));
-
-        processStep($newStep['next_state'], 'scenario', null, $context);
-    } else {
-        // Если есть кнопки или нужно ждать ввода - просто завершаем работу.
-        $reason = $hasButtonsOnCurrentStep ? 'has buttons' : 'waits for user input';
-    }
-}
-
-/**
- * Обрабатывает логику блока-роутера.
- */
-function handleRouterLogic($stepData, $context)
-{
-    global $objVariableManager, $objSubscribers, $objHistory;
-
-    // TODO: check why assessQuestionnaireWithAi doesn't work here!!! 
-    // Проверяем, что условия существуют и являются массивом
-    $conditions = !empty($stepData['conditions_json']) ? json_decode($stepData['conditions_json'], true) : [];
-    if (!is_array($conditions)) {
-        $conditions = [];
-    }
-
-    // Group flat conditions into AND-groups.
-    // Conditions with no group_id form standalone single-condition groups.
-    $groups = [];
-    $gid_index = []; // group_id => index in $groups
-    
-    foreach ($conditions as $condition) {
-        if (!isset($condition['variable'])) continue; // skip malformed conditions
-
-        $gid = $condition['group_id'] ?? null;
-
-        if ($gid === null) {
-            // Standalone condition — its own group
-            $groups[] = [$condition];
-        } elseif (isset($gid_index[$gid])) {
-            // Append to existing named group
-            $groups[$gid_index[$gid]][] = $condition;
-        } else {
-            // First condition of a new named group
-            $gid_index[$gid] = count($groups);
-            $groups[] = [$condition];
-        }
-    }
-
-    // Evaluate groups in order — first group where ALL conditions match fires its target
-    foreach ($groups as $group) {
-        $group_matched = true;
-        $group_target  = $group[0]['target'] ?? null; // all conditions in group carry same target
-
-        foreach ($group as $condition) {
-            // --- 2. Получение данных для сравнения ---
-            // Use replace to resolve variable references (including {tag:variable})
-            $variableName = $condition['variable'];
-            $actualValue = $objVariableManager->replaceVarsInText(
-                array_merge($stepData, ['message_text' => $variableName]),
-                $context['chat_id'],
-                $context,
-                $objSubscribers,
-                $objHistory
-            );
-
-            $ruleMatched = false;
-
-            // RANGE OPERATOR (backward compatibility)
-            if (isset($condition['from']) || isset($condition['to'])) {
-                // ЛОГИКА ДЛЯ ДИАПАЗОНОВ
-                $valueAsNumber = (float)$actualValue;
-                $from = (isset($condition['from']) && $condition['from'] !== '') ? (float)$condition['from'] : -INF;
-                $to = (isset($condition['to']) && $condition['to'] !== '') ? (float)$condition['to'] : INF;
-                $ruleMatched = ($valueAsNumber >= $from && $valueAsNumber <= $to);
-
-            } elseif (isset($condition['operator'])) {
-                // ЛОГИКА ДЛЯ ОПЕРАТОРОВ
-                $operator = $condition['operator'];
-                $valueToCompare = $condition['value'] ?? '';
-                
-                // Resolve valueToCompare if it contains variables
-                $valueToCompare = $objVariableManager->replaceVarsInText(
-                    array_merge($stepData, ['message_text' => $valueToCompare]),
-                    $context['chat_id'],
-                    $context,
-                    $objSubscribers,
-                    $objHistory
-                );
-                
-                // Determine comparison type: if at least one value is numeric, compare as numbers
-                $leftIsNum  = is_numeric($actualValue);
-                $rightIsNum = is_numeric($valueToCompare);
-                if ($leftIsNum || $rightIsNum) {
-                    $leftValue  = (float)$actualValue;
-                    $rightValue = (float)$valueToCompare;
-                } else {
-                    $leftValue  = (string)$actualValue;
-                    $rightValue = (string)$valueToCompare;
-                }
-
-                switch ($operator) {
-                    case '==':  $ruleMatched = ($leftValue == $rightValue); break;
-                    case '!=':  $ruleMatched = ($leftValue != $rightValue); break;
-                    case '>':   $ruleMatched = ($leftValue >  $rightValue); break;
-                    case '>=':  $ruleMatched = ($leftValue >= $rightValue); break;
-                    case '<':   $ruleMatched = ($leftValue <  $rightValue); break;
-                    case '<=':  $ruleMatched = ($leftValue <= $rightValue); break;
-                    
-                    case 'range':
-                        $from = isset($condition['from']) && $condition['from'] !== '' ? (float)$condition['from'] : -INF;
-                        $to = isset($condition['to']) && $condition['to'] !== '' ? (float)$condition['to'] : INF;
-                        $ruleMatched = ((float)$actualValue >= $from && (float)$actualValue <= $to);
-                        break;
-                    
-                    case 'contains':
-                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') !== false);
-                        break;
-                    case 'not_contains':
-                        $ruleMatched = (mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === false);
-                        break;
-                    case 'starts_with':
-                        $ruleMatched = ($valueToCompare !== '' && mb_stripos((string)$actualValue, (string)$valueToCompare, 0, 'UTF-8') === 0);
-                        break;
-                    case 'ends_with':
-                        if ($valueToCompare !== '') {
-                            $actualStr = (string)$actualValue;
-                            $compareStr = (string)$valueToCompare;
-                            $expectedPos = mb_strlen($actualStr, 'UTF-8') - mb_strlen($compareStr, 'UTF-8');
-                            $ruleMatched = ($expectedPos >= 0 && mb_stripos($actualStr, $compareStr, 0, 'UTF-8') === $expectedPos);
-                        }
-                        break;
-                    
-                    // LIST OPERATIONS
-                    case 'in':
-                    case 'not_in':
-                        // Split by comma, trim each item
-                        $listItems = array_map('trim', explode(',', (string)$valueToCompare));
-                        $found = false;
-                        
-                        foreach ($listItems as $item) {
-                            if (strcasecmp((string)$actualValue, $item) === 0) {
-                                $found = true;
-                                break;
-                            }
-                        }
-                        $ruleMatched = ($operator === 'in') ? $found : !$found;
-                        break;
-                    
-                    // STATE CHECKS
-                    case 'is_empty':
-                        $ruleMatched = ($actualValue === null || $actualValue === '');
-                        break;
-                    case 'is_not_empty':
-                        $ruleMatched = ($actualValue !== null && $actualValue !== '');
-                        break;
-                }
-            }
-
-            // --- Если правило не сработало ---
-            if (!$ruleMatched) {
-                $group_matched = false;
-                break;
-            }
-        }
-
-        if ($group_matched) {
-            logEvent("Роутер: группа сработала. Цель: '{$group_target}'.");
-            return $group_target;
-        }
-    }
-
-    // No group matched — use default path
-    $defaultTarget = $stepData['next_state'] ?? null;
-    logEvent("Роутер: Ни одно правило не сработало. Используется путь по умолчанию: '{$defaultTarget}'.");
-    return $defaultTarget;
+    $objBlockExecutor->enter($ctx, $state_key);
 }
 
 /**
