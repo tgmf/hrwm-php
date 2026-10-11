@@ -259,18 +259,8 @@ class Blog extends Base
 	 */
 	public function savePost(array $data, $idUser)
 	{
-		// debug trail in the platform journal: what came in, what came out (never the post body)
-		$this->debug('savePost start', [
-			'id' => isset($data['id']) ? $data['id'] : null,
-			'lang' => isset($data['lang']) ? $data['lang'] : null,
-			'status' => isset($data['status']) ? $data['status'] : null,
-			'title_len' => mb_strlen(isset($data['title']) ? (string) $data['title'] : ''),
-			'content_len' => strlen(isset($data['content_html']) ? (string) $data['content_html'] : ''),
-			'id_user' => $idUser,
-			'id_user_type' => gettype($idUser),
-		]);
-
 		try {
+
 			$result = $this->doSavePost($data, $idUser);
 		} catch (Throwable $e) {
 			$this->lastError = 'Исключение: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
@@ -278,7 +268,9 @@ class Blog extends Base
 			return false;
 		}
 
-		$this->debug($result === false ? 'savePost failed' : 'savePost ok', ['result' => $result, 'error' => $this->lastError], $result === false ? 'ERROR' : 'INFO');
+		if ($result === false) {
+			$this->debug('savePost failed', ['id' => isset($data['id']) ? $data['id'] : null, 'error' => $this->lastError], 'ERROR');
+		}
 		return $result;
 	}
 
