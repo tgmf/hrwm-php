@@ -2758,9 +2758,10 @@ function renderSidebarRouter() {
  * @param {string} selectedValue - Current variable value (with or without {})
  * @param {Function} onChange - Callback when variable changes
  * @param {Object} presetVariables - Extra suggestions shown with the existing variables: {'{key}': {label, group}}
+ * @param {Function|null} isAllowed - (varData, varKey) => bool; hides suggestions it rejects (typing stays free)
  * @returns {HTMLElement} - The autocomplete container element
  */
-function createVariableAutocomplete(selectedValue, onChange, presetVariables = {}) {
+function createVariableAutocomplete(selectedValue, onChange, presetVariables = {}, isAllowed = null) {
     const container = document.createElement('div');
     container.className = 'position-relative';
     container.style.cssText = 'flex: 1;';
@@ -2803,6 +2804,7 @@ function createVariableAutocomplete(selectedValue, onChange, presetVariables = {
         const combinedVariables = Object.assign({}, presetVariables, allVariables, aggVariables);
         for (const varKey in combinedVariables) {
             const varData = combinedVariables[varKey]
+            if (isAllowed && !isAllowed(varData, varKey)) continue;
             const keyWithoutBraces = varKey.slice(1, -1); // '{score}' → 'score'
             const matchesKey = keyWithoutBraces.toLowerCase().includes(searchTerm);
             const matchesLabel = varData.label.toLowerCase().includes(searchTerm);
@@ -3006,7 +3008,10 @@ function renderSidebarTrigger() {
                     updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                     saveAllBlocks();
                 },
-                datePresets
+                datePresets,
+                // Hide what is known not to be a date: aggregates, registry variables and scenario settings
+                // without is_date. Variables set by actions (no `source`) stay: their values are unknown here
+                (varData, varKey) => !(varKey in aggVariables) && !((varData.source || varData.group === 'Настройки сценария') && !varData.is_date)
             ));
         } else {
             group.querySelector('.time-value').oninput = function() {

@@ -137,7 +137,14 @@ $group_id = (!empty($source_chat['type']) && in_array($source_chat['type'], ['gr
     ? ($source_chat['id'] ?? null)
     : null;
 $context['group_id'] = $group_id;
-$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id], 'default');
+
+// {last_visit}: last user action, kept in the default tag (state changes by triggers/bulk don't touch it).
+// The processing below sees the activity BEFORE this update; this update is stamped now.
+$bot_tz = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
+$now_in_bot_tz = (new DateTime('now', new DateTimeZone($bot_tz ?: 'UTC')))->format(TimezoneHelper::getDateFormat($bot_tz) . ' H:i'); // same as {datetime}
+
+$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id, 'last_visit' => $now_in_bot_tz], 'default', $overwritten);
+$previous_last_visit = (string)($overwritten['last_visit'] ?? '');
 
 $scenario_settings = $objScenarios->getSettings($id_scenario);
 $context = array_merge($context, $scenario_settings); // Add scenario settings to context for variable manager
@@ -696,9 +703,10 @@ function buildWebhookContext($context = [])
         $vars['username']   = $user_info['username'] ?? '';
     }
     // {current_state}: the block the user is on now (the executor updates it on every hop)
-    global $objFSM;
+    global $objFSM, $previous_last_visit;
     $fsm_row = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
     $vars['current_state'] = $fsm_row['current_state'] ?? null;
+    $vars['last_visit'] = $previous_last_visit; // the stored value is already this update's
     $ctx->vars = $vars;
 
     return $ctx;

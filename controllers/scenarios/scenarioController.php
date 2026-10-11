@@ -107,7 +107,10 @@ if (!empty($scenario_settings) && is_array($scenario_settings)) {
             'label' => $key,
             'type' => 'string',
             'count' => 1,
-            'group' => 'Настройки сценария'
+            'group' => 'Настройки сценария',
+            // The value is known here: a plain date, or text with variables / a slash date (bot format unknown here)
+            'is_date' => is_string($value)
+                && (DateValue::parse($value) !== null || strpos($value, '{') !== false || preg_match('/^\d{1,2}\/\d{1,2}\/\d{2,4}/', $value) === 1)
         ];
     }
 }

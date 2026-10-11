@@ -57,9 +57,10 @@ class VariableManager extends Base
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
      * @param string $tag Tag for isolation
+     * @param array|null $previous Optional, filled with the values these keys had before (saves a second read)
      * @return array Same variables (for botIndex to merge into runtime_context)
      */
-    public function set($chat_id, $id_scenario, $variables, $tag = 'default')
+    public function set($chat_id, $id_scenario, $variables, $tag = 'default', &$previous = null)
     {
         if (empty($variables) || !is_array($variables)) {
             logEvent('VariableManager::set called with invalid variables', [
@@ -73,6 +74,8 @@ class VariableManager extends Base
         
         // Initialize tag if doesn't exist
         if (!isset($all_vars[$tag])) $all_vars[$tag] = [];
+
+        $previous = array_intersect_key($all_vars[$tag], $variables);
 
         // Merge new variables under tag
         foreach ($variables as $key => $value) {
@@ -514,7 +517,7 @@ class VariableManager extends Base
         $objHistory
     )
     {
-        $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id', 'current_state'];
+        $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id', 'current_state', 'previous_state', 'last_visit'];
         $id_bot = $context['id_bot'] ?? null;
         
         // === LAYER 1: SYSTEM VARIABLES ===

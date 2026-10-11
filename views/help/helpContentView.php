@@ -274,7 +274,7 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <ol>
 	<li><code>agg.*</code> — сводные показатели.</li>
 	<li>Дата и время: <code>date</code>, <code>datetime</code>, <code>time</code>, <code>weekday</code>, <code>timezone</code>.</li>
-	<li>Системные: <code>first_name</code>, <code>last_name</code>, <code>username</code>, <code>chat_id</code>, <code>current_state</code> — их нельзя переопределить.</li>
+	<li>Системные: <code>first_name</code>, <code>last_name</code>, <code>username</code>, <code>chat_id</code>, <code>current_state</code>, <code>previous_state</code>, <code>last_visit</code> — их нельзя переопределить.</li>
 	<li>Переменные пользователя в теге блока.</li>
 	<li>Пользовательские переменные из настроек сценария.</li>
 	<li>Пустая строка.</li>
@@ -302,6 +302,8 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <tr><td><code>{first_name}</code>, <code>{last_name}</code></td><td>Имя и фамилия из Telegram</td></tr>
 <tr><td><code>{username}</code></td><td>Никнейм, <b>@ добавляется автоматически</b></td></tr>
 <tr><td><code>{chat_id}</code></td><td>ID пользователя в Telegram</td></tr>
+<tr><td><code>{last_visit}</code></td><td>Дата и время последнего действия пользователя (в формате <code>{datetime}</code>, часовой пояс бота). Переходы, которые делают триггеры и рассылки, не считаются. Когда пользователь пишет сам, значение — его активность <b>до</b> этого сообщения, поэтому <code>{= datetime - last_visit}</code> — сколько секунд его не было. Пусто, если активности ещё не было. Это <a href="#math-dates">дата</a></td></tr>
+<tr><td><code>{previous_state}</code></td><td>ID блока, на котором пользователь был <b>до</b> перехода на текущий блок. Нужен, чтобы запомнить, откуда его увела цепочка — например, после триггера: на целевом блоке действием «Установить переменные» (до отправки) <code>triggered_from = {previous_state}</code>. На следующих блоках цепочки значение уже другое, поэтому сохраняйте его сразу</td></tr>
 <tr><td><code>{current_state}</code></td><td>ID блока, который выполняется сейчас (для кнопки — блок, в котором она нажата). Работает везде, где работают переменные, в т. ч. в <a href="#block-targets">полях перехода</a>: <code>{= current_state + 1}</code> — следующий по номеру блок</td></tr>
 <tr><td><code>{date}</code> / <code>{time}</code></td><td>Сейчас, в часовом поясе бота: <code>27.09.2026</code> / <code>14:05</code>. Формат даты зависит от региона часового пояса: США — <code>09/27/2026</code>, Япония, Китай, Корея, Тайвань — <code>2026-09-27</code>, Великобритания, Ирландия, Франция, Испания, Италия, Португалия, Бельгия, Латинская Америка, Канада, Индия, Австралия, Новая Зеландия — <code>27/09/2026</code>, остальные (в т. ч. Россия) — <code>27.09.2026</code>. Это <a href="#math-dates">дата</a>: с ней работают арифметика и сравнение в роутере</td></tr>
 <tr><td><code>{datetime}</code></td><td>Дата и время вместе в формате региона бота: <code>27.09.2026 14:05</code>. В отличие от <code>{date}</code> (она на 00:00) содержит текущее время, поэтому подходит для сравнения с датой со временем: <code>datetime</code> меньше <code>31.12.2026 18:00</code></td></tr>

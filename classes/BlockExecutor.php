@@ -99,6 +99,12 @@ class BlockExecutor
         // Make sure the fsm_subscribers row exists (lazy-created, as everywhere else)
         $this->objFSM->getFsmSubscriber($ctx->chat_id, $ctx->id_scenario);
 
+        // {last_visit}: last user action, stored in the default tag. The webhook sets it itself (the
+        // value from before the current update); cron callers read it, whatever the block's tag
+        if (!array_key_exists('last_visit', $ctx->vars)) {
+            $ctx->vars['last_visit'] = (string)$this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'last_visit', 'default');
+        }
+
         $last_written = $ctx->expected_state;
         $first_hop    = true;
         $previous     = null;   // message block we advanced past; history is written once the next hop is entered
@@ -135,6 +141,9 @@ class BlockExecutor
                 break;
             }
             $block = $block_arr[0];
+
+            // {previous_state}: where the user was before this hop (the state read above, not yet moved)
+            $ctx->vars['previous_state'] = (string)$current;
 
             // Move the user (state before actions)
             $this->objFSM->moveTo(
