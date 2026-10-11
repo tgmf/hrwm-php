@@ -485,6 +485,25 @@ if ($normalized_user_input_text === '/start') {
                     $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
                     $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
 
+                    // What each absolute trigger already fired for ("uuid@anchor_timestamp" entries). The newest task of
+                    // every trigger holds the whole history (it is carried forward below), so a condition never fires
+                    // twice for the same datetime, however many times the user rebooks
+                    $fired_memory = [];
+                    $previous_tasks = $objData->Query(
+                        'SELECT trigger_block_key, processed_conditions FROM trigger_queue
+                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag
+                        ORDER BY id DESC',
+                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag], true, true
+                    );
+                    foreach ((array)$previous_tasks as $previous_task) {
+                        $memory_trigger_key = $previous_task['trigger_block_key'];
+                        if (isset($fired_memory[$memory_trigger_key])) continue; // older task of the same trigger
+                        $entries = !empty($previous_task['processed_conditions']) ? json_decode($previous_task['processed_conditions'], true) : [];
+                        $fired_memory[$memory_trigger_key] = array_values(array_filter((array)$entries, function ($entry) {
+                            return strpos($entry, '@') !== false; // bare uuids belong to the old once-per-task format
+                        }));
+                    }
+
                     $objData->Query(
                         'UPDATE trigger_queue SET status = \'cancelled\'
                         WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
@@ -501,15 +520,17 @@ if ($normalized_user_input_text === '/start') {
                     $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario, 'primary_tag' => $tag], true, true);
 
                     if (!empty($all_triggers)) {
-                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime) VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime)";
+                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime, processed_conditions) VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime, :processed_conditions)";
 
                         foreach ($all_triggers as $trigger) {
+                            $carried = $fired_memory[$trigger['state_key']] ?? [];
                             $objData->Query($sql_insert_task, [
-                                'chat_id'           => $chat_id,
-                                'id_scenario'       => $id_scenario,
-                                'trigger_block_key' => $trigger['state_key'],
-                                'trigger_block_tag' => $tag,
-                                'base_datetime'     => $booking_datetime_for_trigger
+                                'chat_id'              => $chat_id,
+                                'id_scenario'          => $id_scenario,
+                                'trigger_block_key'    => $trigger['state_key'],
+                                'trigger_block_tag'    => $tag,
+                                'base_datetime'        => $booking_datetime_for_trigger,
+                                'processed_conditions' => !empty($carried) ? json_encode($carried) : null
                             ]);
                         }
                     } else {
@@ -590,7 +611,10 @@ if ($normalized_user_input_text === '/start') {
     }
 
     // --- БЛОК ОБРАБОТКА ОБЫЧНЫХ КОЛБЭКОВ ---
-    $target_info = getTargetFromCallback($callback_data, $parentStepData);
+    // "Sc:{id_scenario}:{state_key}:{answer}" splits into prefix / scenario id / state_key: the block that
+    // holds the clicked button is the third part
+    $clicked_block = $objFSMstates->getCurrentStep($id_scenario, $action_or_slot_id)[0] ?? null;
+    $target_info = getTargetFromCallback($callback_data, $clicked_block);
     $target_state_key = $target_info[0];
 
     if ($target_state_key) {
@@ -771,6 +795,17 @@ function getTargetFromCallback($data, $parentStepData = null)
                 if (isset($btn['target']) && ($btn['callback_data'] ?? null) === $data) {
                     global $objBlockExecutor, $context;
                     $key = $objBlockExecutor->resolveTarget($btn['target'], $parentStepData, buildWebhookContext($context));
+                    if (!$key) {
+                        global $objHistory, $objVariableManager, $chat_id, $id_scenario;
+                        $diag_tag = $objHistory->resolveTag($parentStepData);
+                        logEvent("getTargetFromCallback: Цель кнопки с переменной вычислилась в пустое значение.", [
+                            'target'      => $btn['target'],
+                            'state_key'   => $parentStepData['state_key'] ?? null,
+                            'tag'         => $diag_tag,
+                            'block_tags'  => $parentStepData['block_tags'] ?? null,
+                            'stored_vars' => array_keys((array)$objVariableManager->get($chat_id, $id_scenario, null, $diag_tag)),
+                        ], 'WARNING');
+                    }
                     return $key ? array($key, 'scenario', null) : array(null, null, null);
                 }
             }

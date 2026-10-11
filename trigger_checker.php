@@ -358,7 +358,7 @@ if (!empty($tasks)) {
 
         $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
         $processed_conditions = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
-        $original_processed_count = count($processed_conditions);
+        $original_processed_json = json_encode($processed_conditions);
 
         if (is_array($conditions)) {
             $all_condition_uuids = array();
@@ -367,6 +367,10 @@ if (!empty($tasks)) {
                     if (isset($condition['uuid'])) $all_condition_uuids[] = $condition['uuid'];
                 }
             }
+
+            // Conditions that are done for good: a legacy bare uuid, or a booking-date condition fired for the task's
+            // booking. Conditions anchored on a variable are never "done": the variable can change again
+            $resolved_uuids = array_values(array_intersect($all_condition_uuids, $processed_conditions));
 
             foreach ($conditions as $condition) {
                 if (isset($condition['rule_type']) && $condition['rule_type'] === 'absolute') {
@@ -418,6 +422,21 @@ if (!empty($tasks)) {
                         logEvent('Неверный часовой пояс', ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
                         continue;
                     }
+
+                    // A condition fires at most once per anchor datetime: it is remembered as "uuid@anchor_timestamp".
+                    // A new booking datetime or a new variable value ({last_visit}, {deadline}) is a new anchor, so
+                    // the condition fires again; the same datetime never fires twice (the memory is carried over to
+                    // the new task when the user rebooks, see botIndex)
+                    $is_dynamic = ($anchor_raw === null);
+                    $condition_key = $condition['uuid'] . '@' . $base_time_in_bot_tz;
+                    if (in_array($condition_key, $processed_conditions)) {
+                        if (!$is_dynamic) $resolved_uuids[] = $condition['uuid'];
+                        continue;
+                    }
+                    $mark_processed = function () use (&$processed_conditions, &$resolved_uuids, $condition, $condition_key, $is_dynamic) {
+                        $processed_conditions[] = $condition_key;
+                        if (!$is_dynamic) $resolved_uuids[] = $condition['uuid'];
+                    };
 
                     $offset_value = (int)$condition['offset_value'];
                     $offset_unit = isset($condition['offset_unit']) ? $condition['offset_unit'] : 'minutes';
@@ -486,7 +505,7 @@ if (!empty($tasks)) {
                                 $objHistoryRecorder->recordTriggerFired($trigger_data_array[0], $condition, 'absolute', $exec_ctx);
                             }
 
-                            $processed_conditions[] = $condition['uuid'];
+                            $mark_processed();
                             $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
                             $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
                         } elseif ($exec_result->status === BlockResult::BANNED || ($last_send !== null && $last_send->isPermanent())) {
@@ -494,7 +513,7 @@ if (!empty($tasks)) {
                                 'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
                                 'error' => $last_send !== null ? $last_send->description : 'banned'
                             ], 'WARNING');
-                            $processed_conditions[] = $condition['uuid'];
+                            $mark_processed();
                             $objData->Query(
                                 'UPDATE trigger_queue SET processed_conditions = :processed, status = :status WHERE id = :id',
                                 ['processed' => json_encode($processed_conditions), 'status' => 'cancelled', 'id' => $task['id']]
@@ -507,17 +526,23 @@ if (!empty($tasks)) {
                         }
                     } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
                         // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);
-                        $processed_conditions[] = $condition['uuid'];
+                        $mark_processed();
                     }
                 }
             }
 
-            if (count($processed_conditions) > $original_processed_count) {
+            // Forget anchors older than 90 days: their trigger time is long past the window, so they can never fire
+            $processed_conditions = array_values(array_filter($processed_conditions, function ($entry) use ($now) {
+                $at = strrpos((string)$entry, '@');
+                return $at === false || (int)substr($entry, $at + 1) >= $now - 90 * 86400;
+            }));
+
+            if (json_encode($processed_conditions) !== $original_processed_json) {
                 $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
                 $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
             }
 
-            if (count(array_diff($all_condition_uuids, $processed_conditions)) === 0) {
+            if (count(array_diff($all_condition_uuids, $resolved_uuids)) === 0) {
                 $sql_complete_task = 'UPDATE trigger_queue SET status = \'processed\' WHERE id = :id';
                 $objData->Query($sql_complete_task, ['id' => $task['id']]);
                 // logEvent("Все условия по задаче выполнены. Задача закрыта.", ['task_id' => $task['id'], 'status' => 'processed']);
