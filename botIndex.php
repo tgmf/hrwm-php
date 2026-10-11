@@ -695,6 +695,10 @@ function buildWebhookContext($context = [])
         $vars['last_name']  = $user_info['last_name'] ?? '';
         $vars['username']   = $user_info['username'] ?? '';
     }
+    // {current_state}: the block the user is on now (the executor updates it on every hop)
+    global $objFSM;
+    $fsm_row = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+    $vars['current_state'] = $fsm_row['current_state'] ?? null;
     $ctx->vars = $vars;
 
     return $ctx;

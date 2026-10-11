@@ -33,6 +33,11 @@ class BlockRenderer
             return $target;
         }
 
+        // Also called outside the executor loop (button click, schedule pins): the target belongs to this block
+        if (isset($block['state_key'])) {
+            $ctx->vars['current_state'] = $block['state_key'];
+        }
+
         $resolved = trim((string)$this->objVariableManager->replaceVarsInText(
             array_merge($block, ['message_text' => $target]),
             $ctx->chat_id,

@@ -378,6 +378,7 @@ if (!empty($tasks)) {
                     try {
                         // Select anchor datetime based on condition's date_variable
                         $date_variable = $condition['date_variable'] ?? '{booking_datetime}';
+                        $anchor_raw = null;
                         switch ($date_variable) {
                             case '{booking_end_time}':
                                 $anchor_raw = $booking['slot_time_end'];
@@ -385,13 +386,34 @@ if (!empty($tasks)) {
                             case '{booking_created_at}':
                                 $anchor_raw = $booking['booking_time'];
                                 break;
-                            default: // {booking_datetime}
+                            case '{booking_start_time}':
+                            case '{booking_datetime}':
                                 $anchor_raw = $booking['slot_time_start'];
                                 break;
+                            // anything else is a user variable or an expression: {deadline}, {= date + 86400}
                         }
 
-                        $booking_dt = TimezoneHelper::convertToBotTimezone($anchor_raw, $bot_timezone);
-                        $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($anchor_raw);
+                        if ($anchor_raw !== null) {
+                            $booking_dt = TimezoneHelper::convertToBotTimezone($anchor_raw, $bot_timezone);
+                            $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($anchor_raw);
+                        } else {
+                            // Resolved from the user's variables at every run; the value is a date in the bot's timezone
+                            $anchor_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], null);
+                            $anchor_settings = $objScenarios->getSettings($task['id_scenario']);
+                            $anchor_ctx->scenario_settings = is_array($anchor_settings) ? $anchor_settings : [];
+                            $anchor_ctx->vars = array_merge($anchor_ctx->scenario_settings, [
+                                'chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot'], 'id_scenario' => $task['id_scenario']
+                            ]);
+                            $objVariableManager->setScenarioSettings($anchor_ctx->scenario_settings);
+
+                            $anchor_text = $objBlockExecutor->resolveTarget($date_variable, $trigger_data_array[0], $anchor_ctx);
+                            $anchor_date = DateValue::parse($anchor_text, TimezoneHelper::getDateFormat($bot_timezone));
+                            if ($anchor_date === null) {
+                                continue; // not a date (yet): the condition stays pending
+                            }
+                            $anchor_dt = new DateTime(gmdate('Y-m-d H:i:s', $anchor_date->timestamp), new DateTimeZone($bot_timezone ?: 'UTC'));
+                            $base_time_in_bot_tz = $anchor_dt->getTimestamp();
+                        }
                     } catch (Exception $e) {
                         logEvent('Неверный часовой пояс', ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
                         continue;

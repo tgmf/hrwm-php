@@ -2757,9 +2757,10 @@ function renderSidebarRouter() {
  * Creates an autocomplete variable input
  * @param {string} selectedValue - Current variable value (with or without {})
  * @param {Function} onChange - Callback when variable changes
+ * @param {Object} presetVariables - Extra suggestions shown with the existing variables: {'{key}': {label, group}}
  * @returns {HTMLElement} - The autocomplete container element
  */
-function createVariableAutocomplete(selectedValue, onChange) {
+function createVariableAutocomplete(selectedValue, onChange, presetVariables = {}) {
     const container = document.createElement('div');
     container.className = 'position-relative';
     container.style.cssText = 'flex: 1;';
@@ -2799,7 +2800,7 @@ function createVariableAutocomplete(selectedValue, onChange) {
 
         // Group variables with filtering
         const grouped = {};
-        const combinedVariables = Object.assign({}, allVariables, aggVariables);
+        const combinedVariables = Object.assign({}, presetVariables, allVariables, aggVariables);
         for (const varKey in combinedVariables) {
             const varData = combinedVariables[varKey]
             const keyWithoutBraces = varKey.slice(1, -1); // '{score}' → 'score'
@@ -2923,15 +2924,6 @@ function renderSidebarTrigger() {
 
         if (condition.rule_type === 'absolute') {
             // РИСУЕМ "АБСОЛЮТНОЕ" ПРАВИЛО
-            let variableOptions = '';
-            for (const groupName in triggerAvailableDateVariables) {
-                variableOptions += `<optgroup label="${groupName}">`;
-                for (const varName in triggerAvailableDateVariables[groupName]) {
-                    const isSelected = varName === condition.date_variable ? 'selected' : '';
-                    variableOptions += `<option value="${varName}" ${isSelected}>${triggerAvailableDateVariables[groupName][varName]}</option>`;
-                }
-                variableOptions += `</optgroup>`;
-            }
             conditionHtml = `
             <div class="input-group input-group-sm">
                 <span class="input-group-text">Напомнить за</span>
@@ -2946,10 +2938,10 @@ function renderSidebarTrigger() {
                     <option value="after" ${condition.offset_direction === 'after' ? 'selected' : ''}>ПОСЛЕ</option>
                 </select>
             </div>
-            <div class="input-group input-group-sm mt-2">
-                <span class="input-group-text">даты из переменной</span>
-                <select class="form-select date-variable">${variableOptions}</select>
-                <button class="btn btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
+            <div class="d-flex align-items-start gap-1 mt-2">
+                <span class="input-group input-group-sm w-auto"><span class="input-group-text">даты из переменной</span></span>
+                <div class="date-variable-slot" style="flex: 1;"></div>
+                <button class="btn btn-sm btn-outline-danger delete-condition-btn" title="Удалить условие"><i class="fa-solid fa-times"></i></button>
             </div>
         `;
         } else {
@@ -3000,11 +2992,22 @@ function renderSidebarTrigger() {
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             };
-            group.querySelector('.date-variable').onchange = function() {
-                condition.date_variable = this.value;
-                updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
-                saveAllBlocks();
-            };
+            // Booking dates as presets, plus any variable or {= expression}, like in the router
+            const datePresets = {};
+            for (const groupName in triggerAvailableDateVariables) {
+                for (const varName in triggerAvailableDateVariables[groupName]) {
+                    datePresets[varName] = { label: triggerAvailableDateVariables[groupName][varName], group: groupName };
+                }
+            }
+            group.querySelector('.date-variable-slot').appendChild(createVariableAutocomplete(
+                condition.date_variable || '',
+                (newVariable) => {
+                    condition.date_variable = newVariable;
+                    updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+                    saveAllBlocks();
+                },
+                datePresets
+            ));
         } else {
             group.querySelector('.time-value').oninput = function() {
                 condition.time_value = parseInt(this.value, 10) || 0;

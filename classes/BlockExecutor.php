@@ -146,6 +146,7 @@ class BlockExecutor
                 $ctx->relative_trigger_progress
             );
             $last_written = $key;
+            $ctx->vars['current_state'] = $key; // {current_state}: the block being processed
             $first_hop    = false;
             $visited[]    = $key;
             $result->hops++;

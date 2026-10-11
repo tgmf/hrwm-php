@@ -514,7 +514,7 @@ class VariableManager extends Base
         $objHistory
     )
     {
-        $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id'];
+        $system_var_keys = ['first_name', 'last_name', 'username', 'chat_id', 'current_state'];
         $id_bot = $context['id_bot'] ?? null;
         
         // === LAYER 1: SYSTEM VARIABLES ===

@@ -174,7 +174,7 @@ $replaced = $objVariableManager->replaceVarsInText(
 **Variable Syntax:**
 - Simple: `{variable_name}` - Resolves from current tag scope
 - Tag-prefixed: `{tag_name:variable_name}` - Cross-tag access
-- System: `{first_name}`, `{chat_id}`, `{bot_name}` - Auto-populated
+- System: `{first_name}`, `{chat_id}`, `{bot_name}`, `{current_state}` - Auto-populated. `{current_state}` is the id of the block being processed (set on every executor hop; for a button click, the block holding the button); user variables cannot override it
 - Nested: `{result{x}}` - Inner variable is resolved first (`x = 1` → `{result1}`); works in tags (`{quiz{n}:score}`) and expressions (`{= score{x} * 2}`), up to 5 nested layers
 - Math: `{= score * 2 + quiz_1:bonus}` - Arithmetic over bare variable names (plain, tagged, `agg.*`)
   - Operators: `+ - * / %`, unary minus, parentheses
@@ -213,6 +213,7 @@ The scenario settings modal can fill its custom variables from a `.csv` file or 
 - `ActionHandler`: All actions save variables via VariableManager
 - `botIndex.php`: Message rendering uses `replaceVarsInText()`
 - `trigger_checker.php`: Cron notifications support variables
+- Absolute triggers: the anchor date (`date_variable`) is a booking preset (`{booking_start_time}`, `{booking_end_time}`, `{booking_created_at}`) or any variable / `{= expr}`. Presets use the booking record; anything else is resolved from the user's variables (trigger tag) on every cron run as a date in the bot timezone, and the condition waits while it isn't a date. Queueing still happens at booking time
 
 ### Multimedia Support
 
