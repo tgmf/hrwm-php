@@ -145,6 +145,30 @@ class TimezoneHelper
     }
     
     /**
+     * Date format used by {date} for a timezone's region: US m/d/Y, East Asia Y-m-d,
+     * UK/Ireland/France/Spain/Italy/Portugal/Belgium, Latin America, Canada, India and Oceania d/m/Y,
+     * everything else (incl. Russia and the rest of Europe) d.m.Y
+     *
+     * @param string|null $timezone
+     * @return string 'm/d/Y', 'd/m/Y', 'Y-m-d' or 'd.m.Y'
+     */
+    public static function getDateFormat($timezone)
+    {
+        $timezone = (string)$timezone;
+
+        if (preg_match('#^(America/(New_York|Detroit|Chicago|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome|Adak|Menominee|Metlakatla|Yakutat|Indiana/.+|Kentucky/.+|North_Dakota/.+)|Pacific/Honolulu|US/.+)$#', $timezone)) {
+            return 'm/d/Y';
+        }
+        if (preg_match('#^(Asia/(Tokyo|Shanghai|Chongqing|Harbin|Seoul|Taipei)|Japan|PRC|ROK)$#', $timezone)) {
+            return 'Y-m-d';
+        }
+        if (preg_match('#^(America/.+|Europe/(London|Dublin|Paris|Madrid|Rome|Lisbon|Brussels)|Asia/(Kolkata|Calcutta)|Australia/.+|Pacific/(Auckland|Fiji)|Canada/.+)$#', $timezone)) {
+            return 'd/m/Y';
+        }
+        return 'd.m.Y';
+    }
+
+    /**
      * Get current datetime in server timezone for database storage
      * Replacement for date('Y-m-d H:i:s')
      * 

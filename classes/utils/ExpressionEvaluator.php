@@ -5,6 +5,10 @@
  * Supports: + - * / %, unary minus, parentheses,
  * round(x[, n]), floor(x), ceil(x), abs(x), min(a, b, ...), max(a, b, ...)
  *
+ * Variables holding a date (see DateValue) take part in + and -, with the other operand in seconds:
+ * date + n / n + date / date - n -> date in the same format, date - date -> seconds.
+ * Any other operator or function on a date is an error.
+ *
  * Identifiers are variable names as used in {var} syntax: score, quiz_1:bonus, agg.sum.x, promo:agg.sum.x.
  * Values are resolved by the caller (VariableManager) and passed in; this class never touches the DB
  * and never uses eval().
@@ -16,6 +20,7 @@ class ExpressionEvaluator
     private $tokens = [];
     private $pos = 0;
     private $values = [];
+    private $dateFormat = null;
 
     /**
      * Variable names referenced in the expression (identifiers not followed by '(')
@@ -45,9 +50,10 @@ class ExpressionEvaluator
      *
      * @param string $expr
      * @param array $values Identifier => raw value (non-numeric values count as 0)
-     * @return float|null Null on syntax error, unknown function, or division by zero
+     * @param string|null $dateFormat Bot's date format, see DateValue::parse
+     * @return float|DateValue|null Null on syntax error, unknown function, division by zero or invalid date math
      */
-    public static function evaluate(string $expr, array $values): ?float
+    public static function evaluate(string $expr, array $values, ?string $dateFormat = null)
     {
         $tokens = self::tokenize($expr);
         if (empty($tokens)) {
@@ -57,10 +63,14 @@ class ExpressionEvaluator
         $evaluator = new self();
         $evaluator->tokens = $tokens;
         $evaluator->values = $values;
+        $evaluator->dateFormat = $dateFormat;
 
         try {
             $result = $evaluator->parseExpr();
-            if ($evaluator->pos !== count($tokens) || !is_finite($result)) {
+            if ($evaluator->pos !== count($tokens)) {
+                return null;
+            }
+            if (is_float($result) && !is_finite($result)) {
                 return null;
             }
             return $result;
@@ -72,8 +82,11 @@ class ExpressionEvaluator
     /**
      * Format result: integers without decimals, floats without trailing zeros, always '.' as separator
      */
-    public static function format(float $result): string
+    public static function format($result): string
     {
+        if ($result instanceof DateValue) {
+            return $result->toString();
+        }
         if (floor($result) == $result && abs($result) < 1e15) {
             return (string)(int)$result;
         }
@@ -107,24 +120,50 @@ class ExpressionEvaluator
     }
 
     // expr := term (('+'|'-') term)*
-    private function parseExpr(): float
+    // Dates (DateValue, UTC seconds): date +/- number = date in the same format, date - date = seconds
+    private function parseExpr()
     {
         $left = $this->parseTerm();
         while (($op = $this->peekOp()) === '+' || $op === '-') {
             $this->pos++;
             $right = $this->parseTerm();
-            $left = $op === '+' ? $left + $right : $left - $right;
+            $left = $this->addOrSubtract($op, $left, $right);
         }
         return $left;
     }
 
+    private function addOrSubtract(string $op, $left, $right)
+    {
+        $leftIsDate = $left instanceof DateValue;
+        $rightIsDate = $right instanceof DateValue;
+
+        if (!$leftIsDate && !$rightIsDate) {
+            return $op === '+' ? $left + $right : $left - $right;
+        }
+        if ($leftIsDate && $rightIsDate) {
+            if ($op === '+') {
+                throw new RuntimeException('Cannot add two dates');
+            }
+            return (float)($left->timestamp - $right->timestamp);
+        }
+        if ($leftIsDate) {
+            $seconds = $op === '+' ? $right : -$right;
+            return new DateValue($left->timestamp + (int)round($seconds), $left->format);
+        }
+        if ($op === '-') {
+            throw new RuntimeException('Cannot subtract a date from a number');
+        }
+        return new DateValue($right->timestamp + (int)round($left), $right->format);
+    }
+
     // term := unary (('*'|'/'|'%') unary)*
-    private function parseTerm(): float
+    private function parseTerm()
     {
         $left = $this->parseUnary();
         while (($op = $this->peekOp()) === '*' || $op === '/' || $op === '%') {
             $this->pos++;
             $right = $this->parseUnary();
+            $this->requireNumbers($left, $right);
             if ($op === '*') {
                 $left = $left * $right;
             } else {
@@ -138,17 +177,28 @@ class ExpressionEvaluator
     }
 
     // unary := '-' unary | primary
-    private function parseUnary(): float
+    private function parseUnary()
     {
         if ($this->peekOp() === '-') {
             $this->pos++;
-            return -$this->parseUnary();
+            $operand = $this->parseUnary();
+            $this->requireNumbers($operand);
+            return -$operand;
         }
         return $this->parsePrimary();
     }
 
+    private function requireNumbers(...$operands): void
+    {
+        foreach ($operands as $operand) {
+            if ($operand instanceof DateValue) {
+                throw new RuntimeException('Operator is not applicable to dates');
+            }
+        }
+    }
+
     // primary := number | ident | func '(' args ')' | '(' expr ')'
-    private function parsePrimary(): float
+    private function parsePrimary()
     {
         $token = $this->tokens[$this->pos] ?? null;
         if ($token === null) {
@@ -165,7 +215,8 @@ class ExpressionEvaluator
                 $this->pos++;
                 return $this->callFunction($token['value'], $this->parseArgs());
             }
-            return self::toNumber($this->values[$token['value']] ?? '');
+            $raw = $this->values[$token['value']] ?? '';
+            return DateValue::parse($raw, $this->dateFormat) ?? self::toNumber($raw);
         }
 
         if ($token['value'] === '(') {
@@ -199,6 +250,7 @@ class ExpressionEvaluator
     private function callFunction(string $name, array $args): float
     {
         $count = count($args);
+        $this->requireNumbers(...$args);
         switch (strtolower($name)) {
             case 'round':
                 if ($count < 1 || $count > 2) break;

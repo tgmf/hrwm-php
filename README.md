@@ -182,6 +182,9 @@ $replaced = $objVariableManager->replaceVarsInText(
   - Non-numeric or empty values count as `0`; `3,5` is read as `3.5`
   - Result uses `.` as decimal separator, integers without decimals (`0.1 + 0.2` → `0.3`)
   - Invalid expression or division by zero → empty string + WARNING in log
+  - Dates: a variable holding `Y-m-d`, `d.m.Y` (optionally with `H:i` / `H:i:s`) or the bot's slash format is a date (`DateValue`); numbers in date math are seconds. `date + n`, `n + date`, `date - n` → date in the same format; `date - date` → seconds; other operators/functions on dates → empty string. Calculated in UTC
+- Date: `{date}` - Current date in bot timezone, format by timezone region (`TimezoneHelper::getDateFormat`): US `m/d/Y`; Japan/China/Korea/Taiwan `Y-m-d`; UK, Ireland, France, Spain, Italy, Portugal, Belgium, Latin America, Canada, India, Australia, NZ `d/m/Y`; everything else `d.m.Y`. Slash dates are recognized only in the bot's own order
+- Router conditions: when both sides are dates, `== != > >= < <=` compare by timestamp (formats may differ); otherwise numeric if either side is a number, else string
   - Works everywhere `{var}` works: messages, button text/points, action params, setVariables (`counter = {= counter + 1}`), router conditions, analytics templates
 
 **Storage Structure:**

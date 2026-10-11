@@ -108,10 +108,17 @@ class StepResolver
                         $objHistory
                     );
                 
-                    // Determine comparison type: if at least one value is numeric, compare as numbers
+                    // Determine comparison type: two dates compare by moment (formats may differ),
+                    // otherwise if at least one value is numeric, compare as numbers
+                    $dateFormat = $objVariableManager->getBotDateFormat($context);
+                    $leftDate  = DateValue::parse($actualValue, $dateFormat);
+                    $rightDate = DateValue::parse($valueToCompare, $dateFormat);
                     $leftIsNum  = is_numeric($actualValue);
                     $rightIsNum = is_numeric($valueToCompare);
-                    if ($leftIsNum || $rightIsNum) {
+                    if ($leftDate && $rightDate) {
+                        $leftValue  = $leftDate->timestamp;
+                        $rightValue = $rightDate->timestamp;
+                    } elseif ($leftIsNum || $rightIsNum) {
                         $leftValue  = (float)$actualValue;
                         $rightValue = (float)$valueToCompare;
                     } else {

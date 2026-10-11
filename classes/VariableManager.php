@@ -255,7 +255,7 @@ class VariableManager extends Base
                 ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase)
                 : 'UTC';
             $now = new DateTime('now', new DateTimeZone($tz_string ?: 'UTC'));
-            if (in_array('date',     $needed_datetime_keys)) $replacements['{date}']     = $now->format('d.m.Y');
+            if (in_array('date',     $needed_datetime_keys)) $replacements['{date}']     = $now->format(TimezoneHelper::getDateFormat($tz_string));
             if (in_array('time',     $needed_datetime_keys)) $replacements['{time}']     = $now->format('H:i');
             if (in_array('weekday',  $needed_datetime_keys)) $replacements['{weekday}']  = self::RUSSIAN_WEEKDAYS_SHORT[$now->format('N')];
             if (in_array('timezone', $needed_datetime_keys)) $replacements['{timezone}'] = $tz_string ?: 'UTC';
@@ -263,6 +263,19 @@ class VariableManager extends Base
 
         // Replace all variables in one pass
         return strtr($text, $replacements);
+    }
+
+    /**
+     * Date format of the bot's timezone region (what {date} outputs), see TimezoneHelper::getDateFormat
+     *
+     * @param array $context Runtime context with id_bot
+     * @return string
+     */
+    public function getBotDateFormat($context)
+    {
+        $id_bot = $context['id_bot'] ?? null;
+        $tz_string = $id_bot ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase) : 'UTC';
+        return TimezoneHelper::getDateFormat($tz_string);
     }
 
     /**
@@ -363,9 +376,10 @@ class VariableManager extends Base
             $values = array_combine($identifiers, array_pad($resolved, count($identifiers), ''));
         }
 
+        $dateFormat = $this->getBotDateFormat($context);
         $replacements = [];
         foreach ($expr_matches[0] as $i => $full_match) {
-            $result = ExpressionEvaluator::evaluate($expr_matches[1][$i], $values);
+            $result = ExpressionEvaluator::evaluate($expr_matches[1][$i], $values, $dateFormat);
             if ($result === null) {
                 logEvent('[VariableManager] Expression error', ['expr' => $full_match], 'WARNING');
                 $replacements[$full_match] = '';
