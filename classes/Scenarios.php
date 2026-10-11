@@ -657,6 +657,24 @@ public function getAllScenariosForUser($id_user)
 		} 			
 	}
 
+	// ids of ALL scenarios linked to a bot (getIdScenarioByIdBot returns only the first one)
+	public function getIdsScenarioByIdBot(
+		$id_bot
+	)
+	{
+		if( $id_bot == '' )
+		{
+			return [];
+		}
+
+		$res = $this -> objDatabase -> Query(
+			"SELECT id_scenario FROM {$this->tableScenarios} WHERE id_bot = :id_bot",
+			['id_bot' => $id_bot], 1, 1
+		);
+
+		return is_array($res) ? array_map('intval', array_column($res, 'id_scenario')) : [];
+	}
+
 	// редирект на страницу subscribers
 	public function redirectToScenarios()
 	{

@@ -425,11 +425,12 @@ class Bots extends Base
 				// Выполняем
 				$this->objDatabase->Query($query, $params, 0, 0);
 
-				// останавливаем триггеры и удаляем данные репортеров сценариев бота
-				$id_scenario = $this->objScenarios->getIdScenarioByIdBot($id_bot);
-				if ($id_scenario) {
-					$this->objScenarios->stopTriggers((int)$id_scenario);
-					$this->objScenarios->purgeReports((int)$id_scenario);
+				// бот в корзине: отвязываем от него ВСЕ его сценарии (статус «Не связан»), останавливаем триггеры
+				// (это делает linkScenariotoBot) и удаляем данные репортеров. После восстановления бота
+				// сценарий нужно подключить заново — индексы репортеров пересоберутся при привязке.
+				foreach ($this->objScenarios->getIdsScenarioByIdBot($id_bot) as $id_scenario) {
+					$this->objScenarios->linkScenariotoBot('disconnect', $id_scenario);
+					$this->objScenarios->purgeReports($id_scenario);
 				}
 
 				// проверяем информацию о вебхуке 

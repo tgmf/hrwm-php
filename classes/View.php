@@ -1802,6 +1802,12 @@ class View extends Base
 			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? '');
 			$value_save_all_steps_to_history = (int)($all_settings['save_all_steps_to_history'] ?? 0);
 
+			// reset per row: otherwise a scenario whose bot is not in the list shows the previous row's bot
+			$t = '';
+			$id_bot_ = '';
+			$bot_name_tg = '';
+			$bot_name_user = '';
+
 			if (!empty($AllGetBots) && is_array($AllGetBots)) {
 				foreach ($AllGetBots as $row) {
 					$bot_name_user_by_bots = htmlspecialchars($row['bot_name_user']);
@@ -1819,9 +1825,16 @@ class View extends Base
 						$t = '';
 					}
 				}
-			}        // Выводим одну строку таблицы с данными бота 
-			echo '	
+			}
+			// linked to a bot id that is not in the list (deleted bot): say so instead of showing another bot
+			if ($t !== 1 && $id_bot !== 'disconnect' && $id_bot !== '') {
+				$t = 'deleted';
+			}        // Выводим одну строку таблицы с данными бота
+			echo '
             <tr>';
+			if ($t === 'deleted') {
+				echo '<td>[' . $id_bot . '] <span class="text-muted">(бот удалён)</span></td>';
+			}
 			if ($t == 1) {
 				echo '<td>' . $id_bot_ . '<a href="https://t.me/' . $bot_name_tg . '" target="_blank">@' . $bot_name_tg . ' </a> ' . $bot_name_user . '</td>';
 			}
