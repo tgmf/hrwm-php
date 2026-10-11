@@ -35,8 +35,17 @@ foreach (['filter_lang' => 'lang', 'filter_status' => 'status'] as $field => $pa
 }
 $listUrlWithFilters = $listUrl . (empty($listQuery) ? '' : '?' . http_build_query($listQuery));
 
+// debug trail (platform_journal.log): which action came in and whether the CSRF token matched
+$csrfOk = $objBlog->checkCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '');
+logEvent('[Blog] request', [
+	'action' => isset($_POST['save_post']) ? 'save_post' : (isset($_POST['delete_post']) ? 'delete_post' : (isset($_POST['toggle_post_status']) ? 'toggle_post_status' : 'unknown')),
+	'csrf_ok' => $csrfOk,
+	'id_user' => $id_user,
+	'post_id' => isset($_POST['id']) ? $_POST['id'] : null,
+]);
+
 // CSRF
-if (!$objBlog->checkCsrf(isset($_POST['csrf_token']) ? $_POST['csrf_token'] : '')) {
+if (!$csrfOk) {
 	$objToasts->insertToast($id_user, 'Сессия устарела, обновите страницу и повторите', 'error');
 	header('Location: ' . $listUrl);
 	exit;

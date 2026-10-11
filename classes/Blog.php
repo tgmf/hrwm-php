@@ -259,6 +259,31 @@ class Blog extends Base
 	 */
 	public function savePost(array $data, $idUser)
 	{
+		// debug trail in the platform journal: what came in, what came out (never the post body)
+		$this->debug('savePost start', [
+			'id' => isset($data['id']) ? $data['id'] : null,
+			'lang' => isset($data['lang']) ? $data['lang'] : null,
+			'status' => isset($data['status']) ? $data['status'] : null,
+			'title_len' => mb_strlen(isset($data['title']) ? (string) $data['title'] : ''),
+			'content_len' => strlen(isset($data['content_html']) ? (string) $data['content_html'] : ''),
+			'id_user' => $idUser,
+			'id_user_type' => gettype($idUser),
+		]);
+
+		try {
+			$result = $this->doSavePost($data, $idUser);
+		} catch (Throwable $e) {
+			$this->lastError = 'Исключение: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+			$this->debug('savePost exception', ['message' => $e->getMessage(), 'at' => basename($e->getFile()) . ':' . $e->getLine()], 'ERROR');
+			return false;
+		}
+
+		$this->debug($result === false ? 'savePost failed' : 'savePost ok', ['result' => $result, 'error' => $this->lastError], $result === false ? 'ERROR' : 'INFO');
+		return $result;
+	}
+
+	private function doSavePost(array $data, $idUser)
+	{
 		$id = !empty($data['id']) ? (int) $data['id'] : 0;
 		$lang = isset($data['lang']) ? (string) $data['lang'] : '';
 		$title = trim(isset($data['title']) ? (string) $data['title'] : '');
@@ -569,6 +594,14 @@ class Blog extends Base
 			DELETE t FROM {$this->tableTags} t
 			LEFT JOIN {$this->tablePostTags} pt ON pt.id_tag = t.id
 			WHERE pt.id_tag IS NULL");
+	}
+
+	// Line in the platform journal (platform_journal.log), tagged [Blog]
+	private function debug($message, array $context = [], $level = 'INFO')
+	{
+		if (function_exists('logEvent')) {
+			logEvent('[Blog] ' . $message, $context, $level);
+		}
 	}
 
 	// Message for the admin toast; the same DB error goes to the platform journal (Data::Query() swallows it)
