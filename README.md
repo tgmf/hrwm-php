@@ -187,7 +187,8 @@ $replaced = $objVariableManager->replaceVarsInText(
 - Date: `{date}` - Current date in bot timezone, format by timezone region (`TimezoneHelper::getDateFormat`): US `m/d/Y`; Japan/China/Korea/Taiwan `Y-m-d`; UK, Ireland, France, Spain, Italy, Portugal, Belgium, Latin America, Canada, India, Australia, NZ `d/m/Y`; everything else `d.m.Y`. Slash dates are recognized only in the bot's own order
 - Datetime: `{datetime}` - Current date and time in bot timezone, `{date}` format + ` H:i` (e.g. `27.09.2026 14:05`); unlike `{date}` (midnight) it carries the current time
 - Router conditions: when both sides are dates, `== != > >= < <=` compare by timestamp (formats may differ); otherwise numeric if either side is a number, else string
-  - Works everywhere `{var}` works: messages, button text/points, action params, setVariables (`counter = {= counter + 1}`), router conditions, analytics templates
+  - Block targets: every output port has an ID field (typing an ID replaces dragging the connector; connected ports show the ID). It accepts `{var}` / `{= expr}`, resolved at run time (buttons: on click); no connector is drawn for such a port. A trigger reachable only via a variable target is not found by the stuck-user scan
+  - Works everywhere `{var}` works: messages, button text/points, block targets, action params, setVariables (`counter = {= counter + 1}`), router conditions, analytics templates
 
 **Storage Structure:**
 ```json
