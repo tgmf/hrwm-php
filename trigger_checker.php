@@ -345,18 +345,27 @@ if (!empty($tasks)) {
             ORDER BY sl.slot_time_start DESC LIMIT 1";
         $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario'], 'tag' => $task['trigger_block_tag']], false, true);
 
-        if (empty($booking)) {
-            // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
-            $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
-            continue;
-        }
-
-        $base_time = strtotime($booking['slot_time_start']);
-
         $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key']);
         if (empty($trigger_data_array)) continue;
 
         $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
+
+        // Booking dates need an active booking. Conditions anchored on a variable ({last_visit}, {deadline}) don't:
+        // such a task lives without a booking and is only cancelled when the booking-less trigger is gone
+        $booking_presets = ['{booking_start_time}', '{booking_end_time}', '{booking_created_at}', '{booking_datetime}'];
+        $has_variable_anchor = false;
+        foreach ((array)$conditions as $anchor_check) {
+            if (is_array($anchor_check) && ($anchor_check['rule_type'] ?? null) === 'absolute'
+                && !in_array($anchor_check['date_variable'] ?? '{booking_datetime}', $booking_presets, true)) {
+                $has_variable_anchor = true;
+            }
+        }
+
+        if (empty($booking) && !$has_variable_anchor) {
+            // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
+            $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
+            continue;
+        }
         $processed_conditions = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
         $original_processed_json = json_encode($processed_conditions);
 
@@ -382,6 +391,9 @@ if (!empty($tasks)) {
                     try {
                         // Select anchor datetime based on condition's date_variable
                         $date_variable = $condition['date_variable'] ?? '{booking_datetime}';
+                        if (empty($booking) && in_array($date_variable, $booking_presets, true)) {
+                            continue; // a booking date without a booking: nothing to count from
+                        }
                         $anchor_raw = null;
                         switch ($date_variable) {
                             case '{booking_end_time}':
@@ -401,14 +413,11 @@ if (!empty($tasks)) {
                             $booking_dt = TimezoneHelper::convertToBotTimezone($anchor_raw, $bot_timezone);
                             $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($anchor_raw);
                         } else {
-                            // Resolved from the user's variables at every run; the value is a date in the bot's timezone
+                            // Resolved from the user's variables at every run; the value is a date in the bot's timezone.
+                            // The executor gives it the same context as everything else (see prepareContext)
                             $anchor_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], null);
                             $anchor_settings = $objScenarios->getSettings($task['id_scenario']);
                             $anchor_ctx->scenario_settings = is_array($anchor_settings) ? $anchor_settings : [];
-                            $anchor_ctx->vars = array_merge($anchor_ctx->scenario_settings, [
-                                'chat_id' => $task['chat_id'], 'id_bot' => $task['id_bot'], 'id_scenario' => $task['id_scenario']
-                            ]);
-                            $objVariableManager->setScenarioSettings($anchor_ctx->scenario_settings);
 
                             $anchor_text = $objBlockExecutor->resolveTarget($date_variable, $trigger_data_array[0], $anchor_ctx);
                             $anchor_date = DateValue::parse($anchor_text, TimezoneHelper::getDateFormat($bot_timezone));

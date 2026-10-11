@@ -65,9 +65,38 @@ class BlockExecutor
         return (microtime(true) - $this->started_at) > $max * 0.85;
     }
 
+    /**
+     * The variables every caller gets, however it got here (webhook, cron, a standalone resolution):
+     * scenario settings as fallbacks, the caller's extras over them, identity keys always winning,
+     * and {last_visit}. Idempotent; enter() and resolveTarget() both run it.
+     */
+    public function prepareContext(ExecutionContext $ctx)
+    {
+        $this->objVariableManager->setScenarioSettings($ctx->scenario_settings);
+        $ctx->vars = array_merge($ctx->scenario_settings, $ctx->vars, [
+            'chat_id'     => $ctx->chat_id,
+            'id_bot'      => $ctx->id_bot,
+            'id_scenario' => $ctx->id_scenario,
+        ]);
+
+        // Per-user system variables. The webhook sets them itself (last_visit: the value from before the current
+        // update); everyone else reads them, whatever the block's tag. The executor then keeps current_state and
+        // previous_state up to date hop by hop.
+        if (!array_key_exists('last_visit', $ctx->vars)) {
+            $ctx->vars['last_visit'] = (string)$this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'last_visit', 'default');
+        }
+        if (!array_key_exists('current_state', $ctx->vars)) {
+            $ctx->vars['current_state'] = (string)$this->objFSM->readState($ctx->chat_id, $ctx->id_scenario); // where the user is now
+        }
+        if (!array_key_exists('previous_state', $ctx->vars)) {
+            $ctx->vars['previous_state'] = (string)$this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'previous_state', 'default');
+        }
+    }
+
     /** Resolves a target that may hold variables / expressions (see BlockRenderer::resolveTarget) */
     public function resolveTarget($target, array $block, ExecutionContext $ctx)
     {
+        $this->prepareContext($ctx);
         return $this->objRenderer->resolveTarget($target, $block, $ctx);
     }
 
@@ -80,13 +109,7 @@ class BlockExecutor
     {
         $result = new BlockResult();
 
-        // vars: scenario settings are fallbacks, caller extras override them, identity keys always win
-        $this->objVariableManager->setScenarioSettings($ctx->scenario_settings);
-        $ctx->vars = array_merge($ctx->scenario_settings, $ctx->vars, [
-            'chat_id'     => $ctx->chat_id,
-            'id_bot'      => $ctx->id_bot,
-            'id_scenario' => $ctx->id_scenario,
-        ]);
+        $this->prepareContext($ctx);
 
         // Banned users: nothing is moved or sent; the caller decides whether to tell them
         $subscriber = $this->objSubscribers->getSubscriberByChatAndBotId($ctx->chat_id, $ctx->id_bot);
@@ -98,12 +121,6 @@ class BlockExecutor
 
         // Make sure the fsm_subscribers row exists (lazy-created, as everywhere else)
         $this->objFSM->getFsmSubscriber($ctx->chat_id, $ctx->id_scenario);
-
-        // {last_visit}: last user action, stored in the default tag. The webhook sets it itself (the
-        // value from before the current update); cron callers read it, whatever the block's tag
-        if (!array_key_exists('last_visit', $ctx->vars)) {
-            $ctx->vars['last_visit'] = (string)$this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'last_visit', 'default');
-        }
 
         $last_written = $ctx->expected_state;
         $first_hop    = true;

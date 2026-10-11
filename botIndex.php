@@ -162,6 +162,7 @@ $objVariableManager->setScenarioSettings($scenario_settings);
 // stuck_on_step, sent_relative_triggers and date_last_visit restart together (the reminder
 // clock); the reconnect immunity stays until a real state change (FSM::moveTo)
 $objFSM->resetActivity($chat_id, $id_scenario);
+queueVariableAnchoredTriggers($chat_id, $id_scenario);
 
 // =========================================================
 // ADMIN COMMANDS (GROUP ONLY)
@@ -485,24 +486,8 @@ if ($normalized_user_input_text === '/start') {
                     $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
                     $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
 
-                    // What each absolute trigger already fired for ("uuid@anchor_timestamp" entries). The newest task of
-                    // every trigger holds the whole history (it is carried forward below), so a condition never fires
-                    // twice for the same datetime, however many times the user rebooks
-                    $fired_memory = [];
-                    $previous_tasks = $objData->Query(
-                        'SELECT trigger_block_key, processed_conditions FROM trigger_queue
-                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag
-                        ORDER BY id DESC',
-                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag], true, true
-                    );
-                    foreach ((array)$previous_tasks as $previous_task) {
-                        $memory_trigger_key = $previous_task['trigger_block_key'];
-                        if (isset($fired_memory[$memory_trigger_key])) continue; // older task of the same trigger
-                        $entries = !empty($previous_task['processed_conditions']) ? json_decode($previous_task['processed_conditions'], true) : [];
-                        $fired_memory[$memory_trigger_key] = array_values(array_filter((array)$entries, function ($entry) {
-                            return strpos($entry, '@') !== false; // bare uuids belong to the old once-per-task format
-                        }));
-                    }
+                    // What each absolute trigger already fired for, carried into the new tasks below
+                    $fired_memory = getFiredTriggerMemory($chat_id, $id_scenario, $tag);
 
                     $objData->Query(
                         'UPDATE trigger_queue SET status = \'cancelled\'
@@ -680,6 +665,85 @@ if (!$target_state_key) {
 
 processStep($target_state_key, $target_module_key, $target_module_id, $context);
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
+
+/**
+ * What the absolute triggers of a user already fired for: trigger_block_key => ["uuid@anchor_timestamp", ...].
+ * The newest task of every trigger holds the whole history (it is carried into each new task), so a
+ * condition never fires twice for the same datetime, however many times the tasks are replaced.
+ */
+function getFiredTriggerMemory($chat_id, $id_scenario, $tag)
+{
+    global $objData;
+
+    $memory = [];
+    $tasks = $objData->Query(
+        'SELECT trigger_block_key, processed_conditions FROM trigger_queue
+        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag
+        ORDER BY id DESC',
+        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag], true, true
+    );
+    foreach ((array)$tasks as $task) {
+        $trigger_key = $task['trigger_block_key'];
+        if (isset($memory[$trigger_key])) continue; // an older task of the same trigger
+        $entries = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
+        $memory[$trigger_key] = array_values(array_filter((array)$entries, function ($entry) {
+            return strpos($entry, '@') !== false; // bare uuids belong to the old once-per-task format
+        }));
+    }
+    return $memory;
+}
+
+/**
+ * Absolute triggers anchored on a variable ({last_visit}, {deadline}) have no booking to queue them, so every
+ * update makes sure the user has a pending task for each of them (the cron evaluates the condition).
+ */
+function queueVariableAnchoredTriggers($chat_id, $id_scenario)
+{
+    global $objData, $objHistory;
+
+    $booking_presets = ['{booking_start_time}', '{booking_end_time}', '{booking_created_at}', '{booking_datetime}'];
+
+    $triggers = $objData->Query(
+        "SELECT state_key, conditions_json, block_tags FROM fsm_states
+        WHERE id_scenario = :id_scenario AND type_text = 'trigger'
+        AND JSON_CONTAINS(conditions_json, '{\"rule_type\": \"absolute\"}')",
+        ['id_scenario' => $id_scenario], true, true
+    );
+
+    foreach ((array)$triggers as $trigger) {
+        $conditions = json_decode($trigger['conditions_json'] ?? '[]', true);
+        $anchored_on_variable = false;
+        foreach ((array)$conditions as $condition) {
+            if (is_array($condition) && ($condition['rule_type'] ?? null) === 'absolute'
+                && !in_array($condition['date_variable'] ?? '{booking_datetime}', $booking_presets, true)) {
+                $anchored_on_variable = true;
+            }
+        }
+        if (!$anchored_on_variable) continue;
+
+        $pending = $objData->Query(
+            "SELECT id FROM trigger_queue
+            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_key = :key AND status = 'pending' LIMIT 1",
+            ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'key' => $trigger['state_key']], false, true
+        );
+        if (!empty($pending)) continue;
+
+        $tag = $objHistory->resolveTag($trigger);
+        $carried = getFiredTriggerMemory($chat_id, $id_scenario, $tag)[$trigger['state_key']] ?? [];
+        $objData->Query(
+            'INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime, processed_conditions)
+            VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime, :processed_conditions)',
+            [
+                'chat_id'              => $chat_id,
+                'id_scenario'          => $id_scenario,
+                'trigger_block_key'    => $trigger['state_key'],
+                'trigger_block_tag'    => $tag,
+                'base_datetime'        => date('Y-m-d H:i:s'),
+                'processed_conditions' => !empty($carried) ? json_encode($carried) : null
+            ]
+        );
+    }
+}
 
 /**
  * Читает пины Schedule-модуля (no_slots_target / error_target), сохранённые
