@@ -54,7 +54,7 @@ class ScheduleReporter
                     $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario);
 
                     foreach ($destinations as $dest) {
-                        $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $dest['chat_id'], $message_type, $report_text, $dest['thread_id']);
+                        $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $dest['chat_id'], $message_type, $report_text, $dest['thread_id'], (int)$id_scenario);
                     }
                 } catch (Exception $e) {
                     logEvent('[ScheduleReporter] Error generating report', ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');

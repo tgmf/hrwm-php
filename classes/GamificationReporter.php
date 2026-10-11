@@ -75,7 +75,8 @@ class GamificationReporter
                         $dest['chat_id'],
                         $message_type,
                         $rendered_text,
-                        $dest['thread_id']
+                        $dest['thread_id'],
+                        (int)$id_scenario
                     );
                 }
             } catch (Exception $e) {

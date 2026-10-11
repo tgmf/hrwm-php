@@ -9,13 +9,18 @@
 
 class PinnedMessagePoster
 {
+    /** Consecutive permanent edit failures after which the destination is removed from the scenario */
+    const MAX_DEAD_ATTEMPTS = 3;
+
     private $objData;
     private $objDispatcher;
+    private $objPruner;
 
-    public function __construct($objData, $objDispatcher)
+    public function __construct($objData, $objDispatcher, $objPruner = null)
     {
         $this->objData       = $objData;
         $this->objDispatcher = $objDispatcher;
+        $this->objPruner     = $objPruner;
     }
 
     /**
@@ -28,7 +33,8 @@ class PinnedMessagePoster
         string $group_chat_id,
         string $message_type,
         string $text,
-        ?int $thread_id = null
+        ?int $thread_id = null,
+        ?int $id_scenario = null
     ): void {
         $options = ['parse_mode' => 'HTML', 'disable_web_page_preview' => true];
         if (!empty($thread_id)) {
@@ -67,18 +73,54 @@ class PinnedMessagePoster
                         false
                     );
                     $message_id = null;
+                } elseif ($update->isPermanent()) {
+                    // Bot blocked / removed from the chat / chat gone. Count consecutive failures on
+                    // the pinned record; after MAX_DEAD_ATTEMPTS drop the destination from the scenario.
+                    $this->objData->Query(
+                        'UPDATE bot_pinned_messages SET fail_count = fail_count + 1 WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
+                        [$group_chat_id, $message_type, $thread_id],
+                        false,
+                        false
+                    );
+                    $row   = $this->objData->Query(
+                        'SELECT fail_count FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ? LIMIT 1',
+                        [$group_chat_id, $message_type, $thread_id],
+                        false,
+                        true
+                    );
+                    $fails = is_array($row) ? (int)$row['fail_count'] : 0;
+                    logEvent('[PinnedMessagePoster] Destination unreachable', [
+                        'id_bot'        => $id_bot,
+                        'group_chat_id' => $group_chat_id,
+                        'message_type'  => $message_type,
+                        'fail_count'    => $fails,
+                        'description'   => $desc,
+                    ], 'WARNING');
+
+                    if ($fails >= self::MAX_DEAD_ATTEMPTS && $this->objPruner !== null && $id_scenario !== null) {
+                        $this->objPruner->prune($id_scenario, $group_chat_id);
+                        $this->objData->Query(
+                            'DELETE FROM bot_pinned_messages WHERE group_chat_id = ? AND message_type = ?',
+                            [$group_chat_id, $message_type],
+                            false,
+                            false
+                        );
+                    }
+                    return;
                 } else {
                     // Some other error occurred, log and skip
                     logEvent('[PinnedMessagePoster] editMessageText failed', [
-                        'id_bot'      => $id_bot,
-                        'description' => $desc,
+                        'id_bot'        => $id_bot,
+                        'group_chat_id' => $group_chat_id,
+                        'message_type'  => $message_type,
+                        'description'   => $desc,
                     ], 'ERROR');
                     return;
                 }
             } else {
                 // Update was successful, update last_updated timestamp
                 $this->objData->Query(
-                    'UPDATE bot_pinned_messages SET last_updated = NOW() WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
+                    'UPDATE bot_pinned_messages SET last_updated = NOW(), fail_count = 0 WHERE group_chat_id = ? AND message_type = ? AND thread_id <=> ?',
                     [$group_chat_id, $message_type, $thread_id],
                     false, false
                 );
@@ -112,11 +154,14 @@ class PinnedMessagePoster
                 ], 'ERROR');
             }
         } else {
+            $unreachable = $response->isPermanent() || $response->error_code === 401;
             logEvent('[PinnedMessagePoster] sendMessage failed', [
-                'id_bot'   => $id_bot,
-                'response' => $response->raw,
-                'description' => $response->description,
-            ], 'ERROR');
+                'id_bot'        => $id_bot,
+                'group_chat_id' => $group_chat_id,
+                'message_type'  => $message_type,
+                'response'      => $response->raw,
+                'description'   => $response->description,
+            ], $unreachable ? 'WARNING' : 'ERROR');
         }
     }
 }

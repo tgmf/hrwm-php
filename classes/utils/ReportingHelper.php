@@ -69,4 +69,20 @@ class ReportingHelper
 
         return $destinations;
     }
+
+    /**
+     * Removes every literal entry for $chat_id (any thread) from a destination string.
+     * {placeholders} are left alone — the ids they expand to live in scenario settings.
+     */
+    public static function removeChat($raw, $chat_id): string
+    {
+        $kept = [];
+        foreach (array_filter(array_map('trim', explode(',', (string)$raw))) as $entry) {
+            if (strpos($entry, '{') === false && trim(explode(':', $entry, 2)[0]) === (string)$chat_id) {
+                continue;
+            }
+            $kept[] = $entry;
+        }
+        return implode(',', $kept);
+    }
 }

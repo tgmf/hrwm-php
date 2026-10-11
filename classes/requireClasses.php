@@ -56,6 +56,7 @@ require_once 'Scenario.php';
 require_once 'Scenarios.php';
 require_once 'ScheduleModule.php';
 require_once 'Schedules.php';
+require_once 'DestinationPruner.php';
 require_once 'Session.php';
 require_once 'Subscribers.php';
 require_once 'TGbot.php';
