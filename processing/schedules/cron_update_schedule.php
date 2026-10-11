@@ -6,6 +6,9 @@
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
 
+// Browser runs are Admin-only (see cronWebGuard.php); the real cron runs via CLI
+require_once __DIR__ . '/../cronWebGuard.php';
+
 $config = require(__DIR__ . '/../../config.php');
 require_once __DIR__ . '/../../classes/requireClasses.php';
 require_once __DIR__ . '/../../classes/PinnedMessagePoster.php';

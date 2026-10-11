@@ -275,6 +275,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // ============================================================================
+    // BLOG ADMIN ROUTES (Admin only, checked again in blogProc.php)
+    // ============================================================================
+
+    // save_post / delete_post / toggle_post_status
+    if (isset($_POST['save_post']) || isset($_POST['delete_post']) || isset($_POST['toggle_post_status'])) {
+        require_once 'processing/blog/blogProc.php';
+        exit;
+    }
+
     // Если действие неизвестное
     echo 'Неизвестное действие';
     exit;

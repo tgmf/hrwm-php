@@ -4,7 +4,8 @@
 class Data 
 {
     public $pdo; // подключение к БД через PDO
-    private $config; // файл конфикурации 
+    private $config; // файл конфикурации
+    private $lastError = ''; // текст последней ошибки Query()
 
     // Конструктор
     public function __construct(
@@ -38,6 +39,11 @@ class Data
 		{
 			die("Ошибка подключения к базе данных: " . $e->getMessage());
 		}
+	}
+
+	// Текст ошибки последнего неудачного Query() (пусто, если ошибок не было)
+	public function getLastError() {
+		return $this->lastError;
 	}
 
 	public function getPDO() {
@@ -115,7 +121,8 @@ class Data
 
 		} catch (PDOException $e) {
 			// Обработка ошибки запроса
-			//echo "Ошибка выполнения запроса: " . $e->getMessage(); 
+			//echo "Ошибка выполнения запроса: " . $e->getMessage();
+			$this->lastError = $e->getMessage();
 			return false;
 		}
 	}

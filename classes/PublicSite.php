@@ -3,16 +3,16 @@
 // Public informational site: routing, language, content loading, meta, rendering.
 class PublicSite extends Base
 {
-	// route name => [template page, layout]
+	// route name => [template page, layout, content file]
 	private $routes = [
-		'home' => ['home', 'layout'],
-		'features' => ['features', 'layout'],
-		'partners' => ['partners', 'layout'],
-		'integration' => ['integration', 'layout'],
-		'hr' => ['hr', 'layout_standalone'],
-		'blog' => ['blog_index', 'layout'],
-		'blog_tag' => ['blog_tag', 'layout'],
-		'blog_post' => ['blog_post', 'layout'],
+		'home' => ['home', 'layout', 'home'],
+		'features' => ['features', 'layout', 'features'],
+		'partners' => ['partners', 'layout', 'partners'],
+		'integration' => ['integration', 'layout', 'integration'],
+		'hr' => ['hr', 'layout_standalone', 'hr'],
+		'blog' => ['blog_index', 'layout', 'blog'],
+		'blog_tag' => ['blog_index', 'layout', 'blog'],
+		'blog_post' => ['blog_post', 'layout', 'blog'],
 	];
 
 	private $siteConfig;
@@ -20,7 +20,11 @@ class PublicSite extends Base
 	private $route;		// route name from $routes, or '404'
 	private $params = [];	// slug etc.
 	private $content = [];
-	private $meta = [];	// per-request meta overrides (blog posts)
+	private $meta = [];	// per-request meta overrides (blog)
+	private $blog;		// Blog, created on first use; false when the database is unreachable
+	private $blogView = [];	// data of the current blog page (posts, pagination, post, tag...)
+	private $altPaths = [];	// lang => route path for the language switch, where it is not 'same page'
+	private $statusCode = 200;
 
 	public function __construct(array $config)
 	{
@@ -34,6 +38,9 @@ class PublicSite extends Base
 	{
 		$path = (string) parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
 		$this->resolve($path);
+		if (in_array($this->route, ['blog', 'blog_tag', 'blog_post'], true)) {
+			$this->prepareBlog();
+		}
 
 		// Route known, template not written yet -> 404
 		if ($this->route !== '404' && !is_file($this->templatePath('pages/' . $this->routes[$this->route][0]))) {
@@ -44,9 +51,10 @@ class PublicSite extends Base
 		$page = $this->route === '404' ? '404' : $this->routes[$this->route][0];
 		$layout = $this->route === '404' ? 'layout' : $this->routes[$this->route][1];
 
-		if ($this->route === '404') {
-			http_response_code(404);
+		if ($this->route === '404' && $this->statusCode === 200) {
+			$this->statusCode = 404;
 		}
+		http_response_code($this->statusCode);
 		header('Content-Type: text/html; charset=utf-8');
 
 		$s = $this;
@@ -95,7 +103,7 @@ class PublicSite extends Base
 	{
 		$dir = __DIR__ . '/../site/content/' . $this->lang . '/';
 		$common = $this->loadContentFile($dir . 'common.php');
-		$pageName = $this->route === '404' ? '404' : $this->routes[$this->route][0];
+		$pageName = $this->route === '404' ? '404' : $this->routes[$this->route][2];
 		$page = $this->loadContentFile($dir . $pageName . '.php');
 		// Standalone pages (/hr) must not show the shared product footer; they use their own or none
 		if ($this->route !== '404' && $this->routes[$this->route][1] === 'layout_standalone') {
@@ -172,15 +180,174 @@ class PublicSite extends Base
 		return '/' . $path;
 	}
 
-	// Latest published posts for the home page; empty until Blog is implemented (task 08)
+	// Latest published posts for the home page; empty when the blog is unavailable
 	public function latestPosts($limit)
 	{
-		if (!method_exists('Blog', 'getPublishedPosts')) {
-			return [];
+		$blog = $this->getBlog();
+		return $blog ? $blog->getPublishedPosts($this->lang, $limit, 0) : [];
+	}
+
+	// Date of a post (UTC datetime) in the language's format
+	public function formatDate($utcDateTime)
+	{
+		$format = $this->get('date_format');
+		return date(is_string($format) ? $format : 'Y-m-d', strtotime($utcDateTime . ' UTC'));
+	}
+
+	// Data of the current blog page: posts, page, pages, base, tag, post, translation, preview, is_draft
+	public function blogView($key)
+	{
+		return isset($this->blogView[$key]) ? $this->blogView[$key] : null;
+	}
+
+	// Blog on first use; null when the database is unreachable or the config lacks the blog tables.
+	// Data::__construct() would die() with the raw DB error, so the connection is probed first.
+	private function getBlog()
+	{
+		if ($this->blog === null) {
+			$this->blog = false;
+			try {
+				$db = $this->config['db'];
+				new PDO('mysql:host=' . $db['host'] . ';dbname=' . $db['database'] . ';charset=utf8mb4', $db['user'], $db['password'], [PDO::ATTR_TIMEOUT => 3]);
+				$blog = new Blog($this->config);
+				$blog->getObjDatabase(new Data($this->config));
+				$this->blog = $blog;
+			} catch (Throwable $e) {
+				$this->blog = false;
+			}
 		}
-		$blog = new Blog($this->config);
-		$blog->getObjDatabase(new Data($this->config));
-		return $blog->getPublishedPosts($this->lang, $limit, 0);
+		return $this->blog ? $this->blog : null;
+	}
+
+	// Loads the data of /blog, /blog/tag/{slug} or /blog/{slug}; unknown things become 404
+	private function prepareBlog()
+	{
+		$blog = $this->getBlog();
+		if (!$blog) {
+			$this->route = '404';
+			$this->statusCode = 503;
+			header('Retry-After: 300');
+			return;
+		}
+
+		// language switch: the other language's blog list unless a post translation says otherwise
+		foreach ($this->siteConfig['langs'] as $lang) {
+			if ($lang !== $this->lang) {
+				$this->altPaths[$lang] = 'blog';
+			}
+		}
+
+		if ($this->route === 'blog_post') {
+			$this->prepareBlogPost($blog);
+		} else {
+			$this->prepareBlogList($blog);
+		}
+	}
+
+	private function prepareBlogList(Blog $blog)
+	{
+		$tag = null;
+		if ($this->route === 'blog_tag') {
+			$tag = $blog->getTagBySlug($this->lang, $this->params['slug']);
+			if (!$tag) {
+				$this->route = '404';
+				return;
+			}
+		}
+
+		// ?page=n: digits only, 1 is the canonical list itself
+		$page = 1;
+		if (isset($_GET['page'])) {
+			if (!is_string($_GET['page']) || !ctype_digit($_GET['page']) || (int) $_GET['page'] < 1) {
+				$this->route = '404';
+				return;
+			}
+			$page = (int) $_GET['page'];
+			if ($page === 1) {
+				header('Location: ' . $this->url($this->currentRoutePath()), true, 301);
+				exit;
+			}
+		}
+
+		$perPage = max(1, (int) $this->siteConfig['blog_per_page']);
+		$tagSlug = $tag ? $tag['slug'] : null;
+		$total = $blog->countPublishedPosts($this->lang, $tagSlug);
+		$pages = max(1, (int) ceil($total / $perPage));
+		// out of range, or a tag with nothing published
+		if ($page > $pages || ($tag && $total === 0)) {
+			$this->route = '404';
+			return;
+		}
+
+		$this->blogView = [
+			'posts' => $blog->getPublishedPosts($this->lang, $perPage, ($page - 1) * $perPage, $tagSlug),
+			'page' => $page,
+			'pages' => $pages,
+			'base' => $this->url($this->currentRoutePath()),
+			'tag' => $tag,
+		];
+		$this->meta['canonical_query'] = $page > 1 ? '?page=' . $page : '';
+		if ($tag) {
+			// tag slugs are per language: no hreflang for tag pages
+			$this->meta['alternates'] = [];
+		}
+	}
+
+	private function prepareBlogPost(Blog $blog)
+	{
+		$preview = $this->isAdminPreview();
+		$post = $preview
+			? $blog->getPostBySlug($this->lang, $this->params['slug'])
+			: $blog->getPublishedPostBySlug($this->lang, $this->params['slug']);
+		if (!$post) {
+			$this->route = '404';
+			return;
+		}
+
+		// hreflang and the language switch point to the translation only when one exists (and is visible)
+		$translation = $blog->getTranslation($post, !$preview);
+		$origin = $this->origin();
+		$alternates = [];
+		if ($translation) {
+			$this->altPaths[$translation['lang']] = 'blog/' . $translation['slug'];
+			$alternates[$post['lang']] = $origin . $this->url('blog/' . $post['slug'], $post['lang']);
+			$alternates[$translation['lang']] = $origin . $this->url('blog/' . $translation['slug'], $translation['lang']);
+		}
+
+		$isDue = !empty($post['published_at']) && strtotime($post['published_at'] . ' UTC') <= time();
+		$this->blogView = [
+			'post' => $post,
+			'translation' => $translation,
+			'preview' => $preview,
+			'is_draft' => $post['status'] !== 'published' || !$isDue,
+		];
+
+		$this->meta['title'] = !empty($post['meta_title']) ? $post['meta_title'] : $post['title'];
+		$this->meta['description'] = !empty($post['meta_description']) ? $post['meta_description'] : (string) $post['excerpt'];
+		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : null;
+		$this->meta['alternates'] = $alternates;
+		if (!empty($post['published_at'])) {
+			$this->meta['published_time'] = gmdate('c', strtotime($post['published_at'] . ' UTC'));
+		}
+		if ($preview) {
+			$this->meta['noindex'] = true;
+		}
+	}
+
+	// ?preview=1 is honoured only for an Admin session. The session is started only when a session
+	// cookie exists (no cookie = cannot be the admin), so ordinary visitors never get a session.
+	private function isAdminPreview()
+	{
+		if (!isset($_GET['preview']) || $_GET['preview'] !== '1' || !isset($_COOKIE[session_name()])) {
+			return false;
+		}
+		session_start();
+		$isAdmin = isset($_SESSION['rights']) && $_SESSION['rights'] === 'Admin';
+		session_write_close();
+		if ($isAdmin) {
+			header('Cache-Control: no-store, private');
+		}
+		return $isAdmin;
 	}
 
 	public function e($value)
@@ -232,6 +399,9 @@ class PublicSite extends Base
 	// Same page in another language (for the language switch and hreflang)
 	public function altUrl($lang)
 	{
+		if (isset($this->altPaths[$lang])) {
+			return $this->url($this->altPaths[$lang], $lang);
+		}
 		return $this->url($this->currentRoutePath(), $lang);
 	}
 
@@ -259,7 +429,7 @@ class PublicSite extends Base
 	// Overrides for pages that know better than the content file (blog post)
 	public function setMeta(array $meta)
 	{
-		$this->meta = $meta;
+		$this->meta = array_merge($this->meta, $meta);
 	}
 
 	// Everything <head> needs
@@ -277,12 +447,18 @@ class PublicSite extends Base
 		$meta = [
 			'title' => is_string($title) ? $title : '[TODO meta.title]',
 			'description' => is_string($description) ? $description : '[TODO meta.description]',
-			'canonical' => $origin . $this->url($path),
+			'canonical' => $origin . $this->url($path) . (isset($this->meta['canonical_query']) ? $this->meta['canonical_query'] : ''),
 			'image' => $image ? $origin . $image : null,
 			'type' => $this->route === 'blog_post' ? 'article' : 'website',
-			'noindex' => !empty($this->siteConfig['noindex']) || $this->route === '404',
+			'noindex' => !empty($this->siteConfig['noindex']) || $this->route === '404' || !empty($this->meta['noindex']),
+			'published_time' => isset($this->meta['published_time']) ? $this->meta['published_time'] : null,
 			'alternates' => [],
 		];
+
+		// tag page: the tag name leads the title, the H1 shows the same name
+		if ($this->route === 'blog_tag' && !empty($this->blogView['tag'])) {
+			$meta['title'] = $this->blogView['tag']['name'] . ' — ' . $meta['title'];
+		}
 
 		// hreflang only for real pages; blog posts add theirs via setMeta()
 		if ($this->route !== '404') {

@@ -22,6 +22,9 @@
 //     die('This script can only be run from command line');
 // }
 
+// Browser runs are Admin-only (see processing/cronWebGuard.php); the real cron runs via CLI
+require_once __DIR__ . '/processing/cronWebGuard.php';
+
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/classes/requireClasses.php';
 

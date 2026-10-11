@@ -20,9 +20,15 @@ $meta = $s->meta();
 	<meta property="og:description" content="<?= $s->e($meta['description']) ?>">
 	<meta property="og:type" content="<?= $s->e($meta['type']) ?>">
 	<meta property="og:url" content="<?= $s->e($meta['canonical']) ?>">
+<?php if (!empty($meta['published_time'])): ?>
+	<meta property="article:published_time" content="<?= $s->e($meta['published_time']) ?>">
+<?php endif; ?>
 <?php if ($meta['image']): ?>
 	<meta property="og:image" content="<?= $s->e($meta['image']) ?>">
 <?php endif; ?>
+	<link rel="icon" type="image/png" sizes="32x32" href="/img/site/favicon-32.png">
+	<link rel="icon" type="image/png" sizes="256x256" href="/img/site/favicon-256.png">
+	<link rel="apple-touch-icon" href="/img/site/favicon-180.png">
 	<link rel="stylesheet" href="/css/site.css">
 </head>
 <body>

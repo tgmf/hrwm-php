@@ -10,6 +10,9 @@
 // БЛОК 0: РОТАЦИЯ ЛОГОВ
 // ===================================================================
 
+// Browser runs are Admin-only (see processing/cronWebGuard.php); the real cron runs via CLI
+require_once __DIR__ . '/processing/cronWebGuard.php';
+
 require_once __DIR__ . '/logger.php';
 
 $php_error_log = __DIR__ . '/php_cron_error.log';

@@ -10,6 +10,7 @@ print'
         <title>Вход</title>
  
         <meta charset="UTF-8">
+        <link rel="icon" type="image/png" sizes="32x32" href="/img/site/favicon-32.png">
         <!-- Настройка viewport -->
         <meta name="viewport" content="width=device-width, initial-scale=1"> 
 

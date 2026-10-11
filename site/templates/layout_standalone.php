@@ -24,6 +24,9 @@ $meta = $s->meta();
 <?php if ($meta['image']): ?>
 	<meta property="og:image" content="<?= $s->e($meta['image']) ?>">
 <?php endif; ?>
+	<link rel="icon" type="image/png" sizes="32x32" href="/img/site/favicon-32.png">
+	<link rel="icon" type="image/png" sizes="256x256" href="/img/site/favicon-256.png">
+	<link rel="apple-touch-icon" href="/img/site/favicon-180.png">
 	<link rel="stylesheet" href="/css/site.css">
 </head>
 <body>

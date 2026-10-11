@@ -17,6 +17,9 @@
 date_default_timezone_set('UTC');
 
 // Load config and classes
+// Browser runs are Admin-only (see cronWebGuard.php); the real cron runs via CLI
+require_once __DIR__ . '/../cronWebGuard.php';
+
 $config = require(__DIR__ . '/../../config.php');
 require_once __DIR__ . '/../../classes/requireClasses.php';
 

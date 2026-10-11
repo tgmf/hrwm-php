@@ -21,20 +21,8 @@ RedirectMatch 403 (?i)^/(tmp|tables|specs|tasks|lib|site)(/|$)
     Require all denied
 </FilesMatch>
 
-# Crons run via php CLI only
-<FilesMatch "^(cron_cleanupMedia|cron_update_schema|cron_bulk_messaging)\.php$">
-    Require all denied
-</FilesMatch>
-
-# Crons still called by wget on Hostinger and therefore left open:
-#   trigger_checker.php, cron_backup_tables.php,
-#   processing/schedules/cron_update_schedule.php,
-#   processing/analytics/cron_update_analytics.php,
-#   processing/gamification/cron_update_gamification.php
-# Once those cron jobs are switched to `php /path/file.php`, uncomment:
-#<FilesMatch "^(trigger_checker|cron_backup_tables|cron_update_schedule|cron_update_analytics|cron_update_gamification)\.php$">
-#    Require all denied
-#</FilesMatch>
+# Cron scripts are reachable on purpose: in a browser they are Admin-session-only
+# (processing/cronWebGuard.php), the real crons run through php CLI.
 
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"

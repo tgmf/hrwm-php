@@ -28,7 +28,7 @@ if (isset($btnLogin)) {
 	{
 		// Проверяем, заблокирован ли IP
 		if ($objBlock->checkStatusBlockUserIP($ip) === "locked") {
-			redirect($config['login_redirect_url']);
+			redirect($config['redirects']['login_redirect_url']);
 		}
 		
 		// Логируем попытку входа
