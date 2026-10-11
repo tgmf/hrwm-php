@@ -183,7 +183,9 @@ $replaced = $objVariableManager->replaceVarsInText(
   - Result uses `.` as decimal separator, integers without decimals (`0.1 + 0.2` → `0.3`)
   - Invalid expression or division by zero → empty string + WARNING in log
   - Dates: a variable holding `Y-m-d`, `d.m.Y` (optionally with `H:i` / `H:i:s`) or the bot's slash format is a date (`DateValue`); numbers in date math are seconds. `date + n`, `n + date`, `date - n` → date in the same format; `date - date` → seconds; other operators/functions on dates → empty string. Calculated in UTC
+  - Text: `&` joins operands as a string (lowest precedence), `"literals"` in double quotes: `{= date & " " & time}` → `27.09.2026 14:05`. Variables keep their raw text (`05` stays `05`); text can't be used in arithmetic (→ empty string). Router variable field: `= date & " " & time`
 - Date: `{date}` - Current date in bot timezone, format by timezone region (`TimezoneHelper::getDateFormat`): US `m/d/Y`; Japan/China/Korea/Taiwan `Y-m-d`; UK, Ireland, France, Spain, Italy, Portugal, Belgium, Latin America, Canada, India, Australia, NZ `d/m/Y`; everything else `d.m.Y`. Slash dates are recognized only in the bot's own order
+- Datetime: `{datetime}` - Current date and time in bot timezone, `{date}` format + ` H:i` (e.g. `27.09.2026 14:05`); unlike `{date}` (midnight) it carries the current time
 - Router conditions: when both sides are dates, `== != > >= < <=` compare by timestamp (formats may differ); otherwise numeric if either side is a number, else string
   - Works everywhere `{var}` works: messages, button text/points, action params, setVariables (`counter = {= counter + 1}`), router conditions, analytics templates
 

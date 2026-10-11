@@ -9,13 +9,28 @@
  * date + n / n + date / date - n -> date in the same format, date - date -> seconds.
  * Any other operator or function on a date is an error.
  *
+ * Text: "string literals" and '&' join operands as text (lowest precedence): date & " " & time.
+ * Variables keep their original text in '&' (e.g. "05"), numbers are formatted like the result.
+ * Text can't be used in arithmetic.
+ *
  * Identifiers are variable names as used in {var} syntax: score, quiz_1:bonus, agg.sum.x, promo:agg.sum.x.
  * Values are resolved by the caller (VariableManager) and passed in; this class never touches the DB
  * and never uses eval().
  */
+/** A variable's raw text, kept until we know whether it is used as a number, a date or text */
+class ExpressionText
+{
+    public $raw;
+
+    public function __construct(string $raw)
+    {
+        $this->raw = $raw;
+    }
+}
+
 class ExpressionEvaluator
 {
-    private const TOKEN_REGEX = '/\s*(?:(\d+(?:\.\d+)?)|([a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)|([-+*\/%(),]))/A';
+    private const TOKEN_REGEX = '/\s*(?:(\d+(?:\.\d+)?)|([a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)|([-+*\/%(),&])|"([^"]*)")/A';
 
     private $tokens = [];
     private $pos = 0;
@@ -51,7 +66,7 @@ class ExpressionEvaluator
      * @param string $expr
      * @param array $values Identifier => raw value (non-numeric values count as 0)
      * @param string|null $dateFormat Bot's date format, see DateValue::parse
-     * @return float|DateValue|null Null on syntax error, unknown function, division by zero or invalid date math
+     * @return float|DateValue|string|null Null on syntax error, unknown function, division by zero or invalid date/text math
      */
     public static function evaluate(string $expr, array $values, ?string $dateFormat = null)
     {
@@ -70,6 +85,9 @@ class ExpressionEvaluator
             if ($evaluator->pos !== count($tokens)) {
                 return null;
             }
+            if ($result instanceof ExpressionText) {
+                $result = $evaluator->operand($result);
+            }
             if (is_float($result) && !is_finite($result)) {
                 return null;
             }
@@ -86,6 +104,9 @@ class ExpressionEvaluator
     {
         if ($result instanceof DateValue) {
             return $result->toString();
+        }
+        if (is_string($result)) {
+            return $result;
         }
         if (floor($result) == $result && abs($result) < 1e15) {
             return (string)(int)$result;
@@ -106,7 +127,9 @@ class ExpressionEvaluator
             if (!preg_match(self::TOKEN_REGEX, $expr, $m, 0, $offset)) {
                 return null;
             }
-            if (isset($m[1]) && $m[1] !== '') {
+            if (isset($m[4])) {
+                $tokens[] = ['type' => 'str', 'value' => $m[4]];
+            } elseif (isset($m[1]) && $m[1] !== '') {
                 $tokens[] = ['type' => 'num', 'value' => $m[1]];
             } elseif (isset($m[2]) && $m[2] !== '') {
                 $tokens[] = ['type' => 'ident', 'value' => $m[2]];
@@ -119,9 +142,24 @@ class ExpressionEvaluator
         return $tokens;
     }
 
-    // expr := term (('+'|'-') term)*
-    // Dates (DateValue, UTC seconds): date +/- number = date in the same format, date - date = seconds
+    // expr := sum ('&' sum)*   -- '&' joins operands as text, the result is a string
     private function parseExpr()
+    {
+        $left = $this->parseSum();
+        if ($this->peekOp() !== '&') {
+            return $left;
+        }
+        $text = $this->toText($left);
+        while ($this->peekOp() === '&') {
+            $this->pos++;
+            $text .= $this->toText($this->parseSum());
+        }
+        return $text;
+    }
+
+    // sum := term (('+'|'-') term)*
+    // Dates (DateValue, UTC seconds): date +/- number = date in the same format, date - date = seconds
+    private function parseSum()
     {
         $left = $this->parseTerm();
         while (($op = $this->peekOp()) === '+' || $op === '-') {
@@ -132,8 +170,30 @@ class ExpressionEvaluator
         return $left;
     }
 
+    private function toText($value): string
+    {
+        if ($value instanceof ExpressionText) {
+            return $value->raw;
+        }
+        return is_string($value) ? $value : self::format($value);
+    }
+
+    // Number or date out of an operand; variable text counts as a number (0 if not numeric), string literals can't
+    private function operand($value)
+    {
+        if ($value instanceof ExpressionText) {
+            return DateValue::parse($value->raw, $this->dateFormat) ?? self::toNumber($value->raw);
+        }
+        if (is_string($value)) {
+            throw new RuntimeException('Text in arithmetic');
+        }
+        return $value;
+    }
+
     private function addOrSubtract(string $op, $left, $right)
     {
+        $left = $this->operand($left);
+        $right = $this->operand($right);
         $leftIsDate = $left instanceof DateValue;
         $rightIsDate = $right instanceof DateValue;
 
@@ -162,8 +222,8 @@ class ExpressionEvaluator
         $left = $this->parseUnary();
         while (($op = $this->peekOp()) === '*' || $op === '/' || $op === '%') {
             $this->pos++;
-            $right = $this->parseUnary();
-            $this->requireNumbers($left, $right);
+            $left = $this->number($left);
+            $right = $this->number($this->parseUnary());
             if ($op === '*') {
                 $left = $left * $right;
             } else {
@@ -181,20 +241,18 @@ class ExpressionEvaluator
     {
         if ($this->peekOp() === '-') {
             $this->pos++;
-            $operand = $this->parseUnary();
-            $this->requireNumbers($operand);
-            return -$operand;
+            return -$this->number($this->parseUnary());
         }
         return $this->parsePrimary();
     }
 
-    private function requireNumbers(...$operands): void
+    private function number($value): float
     {
-        foreach ($operands as $operand) {
-            if ($operand instanceof DateValue) {
-                throw new RuntimeException('Operator is not applicable to dates');
-            }
+        $value = $this->operand($value);
+        if ($value instanceof DateValue) {
+            throw new RuntimeException('Operator is not applicable to dates');
         }
+        return $value;
     }
 
     // primary := number | ident | func '(' args ')' | '(' expr ')'
@@ -215,8 +273,11 @@ class ExpressionEvaluator
                 $this->pos++;
                 return $this->callFunction($token['value'], $this->parseArgs());
             }
-            $raw = $this->values[$token['value']] ?? '';
-            return DateValue::parse($raw, $this->dateFormat) ?? self::toNumber($raw);
+            return new ExpressionText((string)($this->values[$token['value']] ?? ''));
+        }
+
+        if ($token['type'] === 'str') {
+            return $token['value'];
         }
 
         if ($token['value'] === '(') {
@@ -250,7 +311,7 @@ class ExpressionEvaluator
     private function callFunction(string $name, array $args): float
     {
         $count = count($args);
-        $this->requireNumbers(...$args);
+        $args = array_map([$this, 'number'], $args);
         switch (strtolower($name)) {
             case 'round':
                 if ($count < 1 || $count > 2) break;

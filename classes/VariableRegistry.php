@@ -33,7 +33,8 @@ class VariableRegistry extends Base
             '{administrators}'      => ['label' => 'ID чатов с правом администратора', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
             '{destinations}' => ['label' => 'ID групп и чатов для уведомлений', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
 
-            '{date}'     => ['label' => 'Текущая дата (дд.мм.гггг)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
+            '{date}'     => ['label' => 'Текущая дата (формат по региону бота)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
+            '{datetime}' => ['label' => 'Текущая дата и время (формат по региону бота)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{time}'     => ['label' => 'Текущее время (чч:мм)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{weekday}'  => ['label' => 'Текущий день недели (Пн-Вс)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{timezone}' => ['label' => 'Часовой пояс бота', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],

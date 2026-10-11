@@ -4,13 +4,14 @@
  *
  * Recognized formats (zero-padded, UTC, no timezone conversion):
  * Y-m-d, Y-m-d H:i, Y-m-d H:i:s, d.m.Y, d.m.Y H:i, d.m.Y H:i:s,
- * plus the bot's m/d/Y or d/m/Y (with the same time suffixes) when passed as $localFormat
+ * plus the bot's m/d/Y or d/m/Y (with the same time suffixes) when passed as $localFormat.
+ * d.m.y and the slash formats also accept a two-digit year (00-69 -> 2000s, 70-99 -> 1900s)
  *
  * Keeps the original format so arithmetic results can be rendered the same way.
  */
 class DateValue
 {
-    private const FORMATS = ['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d', 'd.m.Y H:i:s', 'd.m.Y H:i', 'd.m.Y'];
+    private const FORMATS = ['Y-m-d H:i:s', 'Y-m-d H:i', 'Y-m-d', 'd.m.Y H:i:s', 'd.m.Y H:i', 'd.m.Y', 'd.m.y H:i:s', 'd.m.y H:i', 'd.m.y'];
 
     public $timestamp;
     public $format;
@@ -36,7 +37,12 @@ class DateValue
 
         $formats = self::FORMATS;
         if ($localFormat !== null && strpos($localFormat, '/') !== false) {
-            array_push($formats, $localFormat . ' H:i:s', $localFormat . ' H:i', $localFormat);
+            $shortYear = str_replace('Y', 'y', $localFormat);
+            array_push(
+                $formats,
+                $localFormat . ' H:i:s', $localFormat . ' H:i', $localFormat,
+                $shortYear . ' H:i:s', $shortYear . ' H:i', $shortYear
+            );
         }
 
         $utc = new DateTimeZone('UTC');
