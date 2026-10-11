@@ -8,6 +8,7 @@ require_once __DIR__ . '/classes/Base.php';
 require_once __DIR__ . '/classes/Data.php';
 require_once __DIR__ . '/classes/Blog.php';
 require_once __DIR__ . '/classes/SiteContent.php';
+require_once __DIR__ . '/classes/SitePages.php';
 require_once __DIR__ . '/classes/PublicSite.php';
 
 // No DB connection here: PublicSite connects lazily and falls back to the file copy when the

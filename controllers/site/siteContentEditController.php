@@ -26,7 +26,8 @@ $objSiteContent->getObjDatabase($objData);
 $langs = $config['site']['langs'];
 $lang = isset($_GET['lang']) ? (string) $_GET['lang'] : '';
 $page = isset($_GET['page']) ? (string) $_GET['page'] : '';
-if (!in_array($lang, $langs, true) || !in_array($page, SiteContent::PAGES, true)) {
+// only the copy that is edited as a form; the landing pages are edited in the page editor
+if (!in_array($lang, $langs, true) || !in_array($page, SiteContent::FORM_PAGES, true)) {
 	header('Location: ' . $listUrl);
 	exit;
 }

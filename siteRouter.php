@@ -289,8 +289,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // PUBLIC SITE EDITOR ROUTES (Admin only, checked again in siteProc.php)
     // ============================================================================
 
-    // save_site_content / reset_site_content / save_site_settings
-    if (isset($_POST['save_site_content']) || isset($_POST['reset_site_content']) || isset($_POST['save_site_settings'])) {
+    // save_site_content / reset_site_content / save_site_settings / save_site_page / delete_site_page / import_site_pages
+    if (isset($_POST['save_site_content']) || isset($_POST['save_site_page']) || isset($_POST['delete_site_page']) || isset($_POST['import_site_pages']) || isset($_POST['reset_site_content']) || isset($_POST['save_site_settings'])) {
         require_once 'processing/site/siteProc.php';
         exit;
     }

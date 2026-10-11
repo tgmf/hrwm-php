@@ -87,4 +87,22 @@ abstract class Base
 	{
 		return !empty($_SESSION['blog_csrf']) && is_string($token) && hash_equals($_SESSION['blog_csrf'], $token);
 	}
+
+	// Cyrillic -> Latin with an explicit map (no iconv), lowercase, [a-z0-9-], max 190
+	public function slugify($text)
+	{
+		static $map = [
+			'а' => 'a', 'б' => 'b', 'в' => 'v', 'г' => 'g', 'д' => 'd', 'е' => 'e', 'ё' => 'e', 'ж' => 'zh',
+			'з' => 'z', 'и' => 'i', 'й' => 'y', 'к' => 'k', 'л' => 'l', 'м' => 'm', 'н' => 'n', 'о' => 'o',
+			'п' => 'p', 'р' => 'r', 'с' => 's', 'т' => 't', 'у' => 'u', 'ф' => 'f', 'х' => 'kh', 'ц' => 'ts',
+			'ч' => 'ch', 'ш' => 'sh', 'щ' => 'shch', 'ъ' => '', 'ы' => 'y', 'ь' => '', 'э' => 'e', 'ю' => 'yu',
+			'я' => 'ya', 'і' => 'i', 'ї' => 'yi', 'є' => 'ye', 'ґ' => 'g',
+		];
+
+		$text = strtr(mb_strtolower((string) $text, 'UTF-8'), $map);
+		$text = preg_replace('/[^a-z0-9]+/', '-', $text);
+		$text = trim($text, '-');
+		$text = trim(substr($text, 0, 190), '-');
+		return $text === '' ? 'post' : $text;
+	}
 }

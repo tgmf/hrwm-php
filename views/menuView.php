@@ -3,7 +3,7 @@
 	// имя файла: menuView.php
 
  
-// «Сайт» (блог, страницы, настройки) виден только администратору: один выпадающий список перед «Выход»
+// «Сайт» (блог, страницы, настройки) виден только администратору: один выпадающий список в начале меню, перед «Боты»
 $isBlogAdmin = isset($_SESSION['rights']) && $_SESSION['rights'] === 'Admin';
 $blogMenuNames = $isBlogAdmin ? [['Сайт', 'Блог', 'Страницы сайта', 'Настройки сайта']] : [];
 $blogMenuIds = $isBlogAdmin ? [['site', 'blog', 'site_pages', 'site_settings']] : [];
@@ -15,6 +15,7 @@ $objView ->  view_universal_menu(
     '',                         	// Поиск включен
     '/siteRouter.php?page=scenarios', // Ссылка бренда
     [                               // Массив вкладок
+        ...$blogMenuNames,
         ['Боты'], 
         ['Сценарии'], 
         [
@@ -29,10 +30,10 @@ $objView ->  view_universal_menu(
         ['Профиль'],
         ['Настройки'],
         ['Справка'],
-        ...$blogMenuNames,
         ['Выход']
     ],
     [                               // Массив ID
+        ...$blogMenuIds,
         ['bots_connection'], 
         ['scenarios'], 
         ['modules','analytics','gamification','bulk_messages','schedules'],
@@ -40,7 +41,6 @@ $objView ->  view_universal_menu(
         ['profile'],
         ['user_settings'],
         ['help'],
-        ...$blogMenuIds,
         ['exit']
     ],
     [                               // Массив классов
@@ -54,6 +54,7 @@ $objView ->  view_universal_menu(
         ''
     ],
     [                               // Массив ссылок (относительные - работают на любом домене)
+        ...$blogMenuLinks,
         ['/siteRouter.php?page=bots_connection'],
         ['/siteRouter.php?page=scenarios'],
         [
@@ -68,7 +69,6 @@ $objView ->  view_universal_menu(
         ['/siteRouter.php?page=profile'],
         ['/siteRouter.php?page=user_settings'],
         ['/siteRouter.php?page=help'],
-        ...$blogMenuLinks,
         ['/siteRouter.php?page=logout']
     ],
 	

@@ -1,12 +1,15 @@
 <?php
 // processing/site/siteProc.php
-// Public site editor actions: save_site_content, reset_site_content, save_site_settings.
+// Public site editor actions: save_site_content, reset_site_content, save_site_settings (shared copy and settings),
+// save_site_page, delete_site_page, import_site_pages (landing pages).
 // Routed through siteRouter.php (POST). Admin only + CSRF token on every action.
 header('Content-Type: text/html; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');
 require_once(__DIR__ . '/../../classes/requireClasses.php');
 require_once(__DIR__ . '/../../classes/SiteContent.php');
+require_once(__DIR__ . '/../../classes/SitePages.php');
+require_once(__DIR__ . '/../../classes/PublicSite.php');
 
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
@@ -22,6 +25,8 @@ $id_user = $_SESSION['id_user'];
 $objToasts->getObjDatabase($objData);
 $objSiteContent = new SiteContent($config);
 $objSiteContent->getObjDatabase($objData);
+$objSitePages = new SitePages($config);
+$objSitePages->getObjDatabase($objData);
 
 $listUrl = '/controllers/site/siteContentListController.php';
 $editUrl = '/controllers/site/siteContentEditController.php';
@@ -50,6 +55,42 @@ if (isset($_POST['save_site_content'])) {
 		$objToasts->insertToast($id_user, $objSiteContent->getLastError(), 'error');
 	}
 	header('Location: ' . $backUrl);
+	exit;
+}
+
+// SAVE A LANDING PAGE (new or existing)
+if (isset($_POST['save_site_page'])) {
+	$pageId = $objSitePages->save($_POST, $id_user);
+	if ($pageId !== false) {
+		$objToasts->insertToast($id_user, 'Страница сохранена', 'success');
+		header('Location: /controllers/site/sitePageEditController.php?id=' . (int) $pageId);
+	} else {
+		// keep what was typed so the editor can be refilled
+		$_SESSION['site_page_old'] = $_POST;
+		$objToasts->insertToast($id_user, $objSitePages->getLastError(), 'error');
+		$sameId = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+		header('Location: /controllers/site/sitePageEditController.php?' . ($sameId > 0 ? 'id=' . $sameId : 'lang=' . urlencode($lang)));
+	}
+	exit;
+}
+
+// DELETE A LANDING PAGE
+if (isset($_POST['delete_site_page'])) {
+	if ($objSitePages->delete(isset($_POST['id']) ? (int) $_POST['id'] : 0)) {
+		$objToasts->insertToast($id_user, 'Страница удалена', 'success');
+	} else {
+		$objToasts->insertToast($id_user, 'Не удалось удалить страницу', 'error');
+	}
+	header('Location: ' . $listUrl);
+	exit;
+}
+
+// MOVE THE FILE-BASED PAGES (home, features, partners, integration, hr) INTO THE EDITOR
+if (isset($_POST['import_site_pages'])) {
+	$objPublicSite = new PublicSite($config);
+	$created = $objSitePages->importLegacy($objSiteContent, $objPublicSite, $id_user);
+	$objToasts->insertToast($id_user, $created > 0 ? 'Перенесено страниц: ' . $created : 'Переносить нечего', $created > 0 ? 'success' : 'warning');
+	header('Location: ' . $listUrl);
 	exit;
 }
 

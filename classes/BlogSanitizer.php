@@ -1,25 +1,35 @@
 <?php
 // classes/BlogSanitizer.php
-// HTML sanitizing for blog posts (HTMLPurifier, standalone copy in lib/htmlpurifier/).
-// Used by Blog::savePost(); never trust HTML coming from the client.
+// HTML sanitizing for the editable parts of the public site (HTMLPurifier, standalone copy in lib/htmlpurifier/).
+// Two profiles:
+//   'post' (default): blog posts. Plain content tags, no classes, images only from the blog upload dir.
+//   'page': site pages built in the editor. Adds the layout elements and the CSS classes of css/site.css,
+//           ids for anchors, and images from the site upload dir and img/site/.
+// Used by Blog::savePost() and SiteContent; never trust HTML coming from the client.
 
 require_once __DIR__ . '/../lib/htmlpurifier/HTMLPurifier.auto.php';
 
-// Keeps only images that live in our own blog upload dir
+// Keeps only images that live in our own upload dirs
 class BlogImgSrcTransform extends HTMLPurifier_AttrTransform
 {
-	private $allowedPrefix;
+	private $allowedPrefixes;
 
-	public function __construct($allowedPrefix)
+	public function __construct(array $allowedPrefixes)
 	{
-		$this->allowedPrefix = $allowedPrefix;
+		$this->allowedPrefixes = $allowedPrefixes;
 	}
 
 	public function transform($attr, $config, $context)
 	{
 		$src = isset($attr['src']) ? $attr['src'] : '';
-		// Only our own upload dir, no path tricks; img without src is dropped by the purifier
-		if (strpos($src, $this->allowedPrefix) !== 0 || strpos($src, '..') !== false) {
+		$ok = false;
+		foreach ($this->allowedPrefixes as $prefix) {
+			if (strpos($src, $prefix) === 0) {
+				$ok = true;
+			}
+		}
+		// Only our own dirs, no path tricks; img without src is dropped by the purifier
+		if (!$ok || strpos($src, '..') !== false) {
 			unset($attr['src']);
 		}
 		return $attr;
@@ -28,13 +38,25 @@ class BlogImgSrcTransform extends HTMLPurifier_AttrTransform
 
 class BlogSanitizer
 {
-	private $purifier;
-	private $uploadPrefix;
+	// classes of css/site.css that page content may use (the rest of the CSS belongs to the site chrome)
+	const PAGE_CLASSES = [
+		'btn', 'btn-small', 'card', 'card-icon', 'container', 'cta', 'faq', 'grid', 'grid-2', 'grid-3', 'grid-4',
+		'hero', 'hero-compact', 'hero-subtitle', 'icon', 'icon-editor', 'icon-form', 'icon-ai', 'icon-calendar',
+		'icon-broadcast', 'icon-chart', 'intro', 'note', 'page-nav', 'points', 'points-large', 'result',
+		'scenario', 'scenario-body', 'section', 'section-alt', 'stat', 'stat-value', 'stats', 'steps',
+	];
 
-	// $uploadDir: config site.blog_upload_dir, e.g. 'uploads/blog/'
-	public function __construct($uploadDir)
+	private $purifier;
+	private $uploadPrefixes;
+	private $profile;
+
+	// $uploadDir: config site.blog_upload_dir, e.g. 'uploads/blog/' (used by the 'post' profile)
+	public function __construct($uploadDir, $profile = 'post')
 	{
-		$this->uploadPrefix = '/' . trim($uploadDir, '/') . '/';
+		$this->profile = $profile === 'page' ? 'page' : 'post';
+		$this->uploadPrefixes = $this->profile === 'page'
+			? ['/uploads/site/', '/img/site/']
+			: ['/' . trim($uploadDir, '/') . '/'];
 	}
 
 	public function sanitize($html)
@@ -53,15 +75,26 @@ class BlogSanitizer
 			@mkdir($cacheDir, 0755, true);
 		}
 
+		$isPage = $this->profile === 'page';
+		$allowed = 'p,h2,h3,h4,strong,em,a[href|title|target|rel],ul,ol,li,blockquote,'
+			. 'img[src|alt|width|height],figure,figcaption,table,thead,tbody,tr,th,td,code,pre,br,hr';
+		if ($isPage) {
+			// layout elements, h1 for the hero, class/id on everything
+			$allowed .= ',h1,section,div,span,nav,details[open],summary,*[class|id]';
+		}
+
 		$config = HTMLPurifier_Config::createDefault();
 		$config->set('Core.Encoding', 'UTF-8');
 		$config->set('HTML.Doctype', 'HTML 4.01 Transitional');
-		$config->set('HTML.Allowed', 'p,h2,h3,h4,strong,em,a[href|title|target|rel],ul,ol,li,blockquote,'
-			. 'img[src|alt|width|height],figure,figcaption,table,thead,tbody,tr,th,td,code,pre,br,hr');
+		$config->set('HTML.Allowed', $allowed);
 		$config->set('Attr.AllowedFrameTargets', ['_blank']);
 		$config->set('Attr.AllowedRel', ['noopener', 'noreferrer', 'nofollow']);
 		$config->set('URI.AllowedSchemes', ['http' => true, 'https' => true, 'mailto' => true, 'tel' => true]);
 		$config->set('AutoFormat.RemoveEmpty', false);
+		if ($isPage) {
+			$config->set('Attr.AllowedClasses', self::PAGE_CLASSES);
+			$config->set('Attr.EnableID', true);
+		}
 		// Definition cache lives inside lib/ (denied by .htaccess); no cache if it is not writable
 		if (is_writable($cacheDir)) {
 			$config->set('Cache.SerializerPath', $cacheDir);
@@ -70,14 +103,21 @@ class BlogSanitizer
 		}
 
 		// HTML5 elements that HTMLPurifier does not know
-		$config->set('HTML.DefinitionID', 'blog-html5');
-		$config->set('HTML.DefinitionRev', 3);
+		$config->set('HTML.DefinitionID', $isPage ? 'site-page' : 'blog-html5');
+		$config->set('HTML.DefinitionRev', $isPage ? 1 : 3);
 		$def = $config->maybeGetRawHTMLDefinition();
 		if ($def) {
 			$def->addElement('figure', 'Block', 'Optional: (figcaption, Flow) | (Flow, figcaption) | Flow', 'Common');
 			$def->addElement('figcaption', 'Inline', 'Flow', 'Common');
+			if ($isPage) {
+				$def->addElement('section', 'Block', 'Flow', 'Common');
+				$def->addElement('nav', 'Block', 'Flow', 'Common');
+				$def->addElement('details', 'Block', 'Flow', 'Common', ['open' => 'Bool#open']);
+				// summary counts as Inline so it is valid as the first child of details
+				$def->addElement('summary', 'Inline', 'Inline', 'Common');
+			}
 			$img = $def->getAnonymousModule()->addBlankElement('img');
-			$img->attr_transform_post[] = new BlogImgSrcTransform($this->uploadPrefix);
+			$img->attr_transform_post[] = new BlogImgSrcTransform($this->uploadPrefixes);
 		}
 
 		$this->purifier = new HTMLPurifier($config);

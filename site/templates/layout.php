@@ -1,6 +1,9 @@
 <?php
-// Main layout. Vars: $s (PublicSite), $body (rendered page)
+// The layout of every page. Vars: $s (PublicSite), $body (rendered page).
+// The header follows the page's flags: main navigation shown or not, optional button.
 $meta = $s->meta();
+$flags = $s->pageFlags();
+$navItems = $s->navItems();
 ?>
 <!DOCTYPE html>
 <html lang="<?= $s->e($s->lang()) ?>">
@@ -35,12 +38,19 @@ $meta = $s->meta();
 <header class="site-header">
 	<div class="container header-inner">
 		<a class="brand" href="<?= $s->e($s->url('')) ?>"><?= $s->t('brand') ?></a>
+<?php if ($flags['show_menu'] && !empty($navItems)): ?>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">&#9776;</button>
-		<nav id="site-nav" class="site-nav">
-<?php foreach ($s->items('nav') as $item): ?>
-			<a href="<?= $s->e($s->url(isset($item['route']) ? $item['route'] : '')) ?>"><?= $s->e(isset($item['label']) ? $item['label'] : '[TODO nav]') ?></a>
+<?php endif; ?>
+		<nav id="site-nav" class="site-nav<?= $flags['show_menu'] && !empty($navItems) ? '' : ' site-nav-static' ?>">
+<?php if ($flags['show_menu']): ?>
+<?php foreach ($navItems as $item): ?>
+			<a href="<?= $s->e($item['url']) ?>"><?= $s->e($item['label']) ?></a>
 <?php endforeach; ?>
+<?php endif; ?>
 			<?php $s->partial('lang_switch'); ?>
+<?php if ($flags['button_label'] !== ''): ?>
+			<a class="btn btn-small" href="<?= $s->e($flags['button_url']) ?>" target="_blank" rel="noopener"><?= $s->e($flags['button_label']) ?></a>
+<?php endif; ?>
 		</nav>
 	</div>
 </header>

@@ -3,13 +3,15 @@
 // Public informational site: routing, language, content loading, meta, rendering.
 class PublicSite extends Base
 {
-	// route name => [template page, layout, content file]
+	// route name => [template page, layout, content file, header flags]. The first five are the file-based
+	// landing pages: used only while the database has no row for them (or is down). 'page' is a SitePages row.
 	private $routes = [
 		'home' => ['home', 'layout', 'home'],
 		'features' => ['features', 'layout', 'features'],
 		'partners' => ['partners', 'layout', 'partners'],
 		'integration' => ['integration', 'layout', 'integration'],
-		'hr' => ['hr', 'layout_standalone', 'hr'],
+		'hr' => ['hr', 'layout', 'hr', ['show_menu' => false, 'button' => 'hero.cta_label', 'cta' => 'hr']],
+		'page' => ['_body', 'layout', null],
 		'blog' => ['blog_index', 'layout', 'blog'],
 		'blog_tag' => ['blog_index', 'layout', 'blog'],
 		'blog_post' => ['blog_post', 'layout', 'blog'],
@@ -25,8 +27,12 @@ class PublicSite extends Base
 	private $blogView = [];	// data of the current blog page (posts, pagination, post, tag...)
 	private $altPaths = [];	// lang => route path for the language switch, where it is not 'same page'
 	private $statusCode = 200;
+	private $exportMode = false;	// true while a page is rendered to become the starting HTML of the editor
 	private $siteContent;	// SiteContent: file defaults + admin overrides from the database
 	private $db;		// Data; false when the database is unreachable, null until first use
+	private $sitePages;	// SitePages: the landing pages stored in the database
+	private $dbPages = [];	// all pages of all languages without bodies (routing, navigation)
+	private $dbPage = null;	// the SitePages row served by this request
 
 	public function __construct(array $config)
 	{
@@ -34,14 +40,15 @@ class PublicSite extends Base
 		$this->siteConfig = $config['site'];
 		$this->lang = $this->siteConfig['default_lang'];
 		$this->siteContent = new SiteContent($config);
+		$this->sitePages = new SitePages($config);
 	}
 
 	// Entry point: resolve the URL and render the page
 	public function handle()
 	{
 		$path = (string) parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
-		$this->resolve($path);
 		$this->loadSettings();
+		$this->resolve($path);
 		if (in_array($this->route, ['blog', 'blog_tag', 'blog_post'], true)) {
 			$this->prepareBlog();
 		}
@@ -53,6 +60,10 @@ class PublicSite extends Base
 		$this->loadContent();
 
 		$page = $this->route === '404' ? '404' : $this->routes[$this->route][0];
+		// a legacy page whose body was saved by the earlier editor is shown from that body
+		if (in_array($this->route, SiteContent::HTML_PAGES, true) && is_string($this->get('body_html')) && trim($this->get('body_html')) !== '') {
+			$page = '_body';
+		}
 		$layout = $this->route === '404' ? 'layout' : $this->routes[$this->route][1];
 
 		if ($this->route === '404' && $this->statusCode === 200) {
@@ -89,6 +100,20 @@ class PublicSite extends Base
 		}
 
 		$count = count($segments);
+
+		// a landing page of the database: '' (home) or one word, never a blog address
+		if (($count === 0 || ($count === 1 && $segments[0] !== 'blog')) && !empty($this->dbPages)) {
+			$slug = $count === 0 ? '' : $segments[0];
+			foreach ($this->dbPages as $row) {
+				if ($row['lang'] === $this->lang && (string) $row['slug'] === $slug) {
+					$this->route = 'page';
+					$this->dbPage = $row;
+					$this->preparePage();
+					return;
+				}
+			}
+		}
+
 		if ($count === 0) {
 			$this->route = 'home';
 		} elseif ($count === 1 && in_array($segments[0], ['features', 'partners', 'integration', 'hr', 'blog'], true)) {
@@ -102,37 +127,57 @@ class PublicSite extends Base
 		}
 	}
 
-	// common.php + the page content file (page keys win on conflict)
+	// common copy + the copy of the page (the page's keys win on conflict)
 	private function loadContent()
 	{
+		// a landing page of the database: its row is the page, the rest comes from the shared copy
+		if ($this->route === 'page') {
+			$row = $this->sitePages->getBody($this->dbPage['id']);
+			if ($row) {
+				$overrides = $this->siteContent->getOverrides($this->lang, ['common', 'plans']);
+				$common = $this->siteContent->getEffective($this->lang, 'common', isset($overrides['common']) ? $overrides['common'] : []);
+				$brand = isset($common['brand']) && is_string($common['brand']) ? $common['brand'] : '';
+				$metaTitle = $row['meta_title'] !== '' ? $row['meta_title'] : $this->dbPage['title'] . ($brand !== '' ? ' — ' . $brand : '');
+				$this->content = array_merge($common, [
+					'meta' => ['title' => $metaTitle, 'description' => $row['meta_description']],
+					'body_html' => $row['body_html'],
+				]);
+				$this->content['plans'] = $this->siteContent->getEffective($this->lang, 'plans', isset($overrides['plans']) ? $overrides['plans'] : []);
+				return;
+			}
+			$this->route = '404';
+		}
+
 		// file defaults + the admin's overrides from the database (one query for all files of this page)
 		$pageName = $this->route === '404' ? '404' : $this->routes[$this->route][2];
 		$names = ['common', $pageName];
-		if (in_array($this->route, ['partners', 'integration'], true)) {
+		if (in_array($this->route, SiteContent::HTML_PAGES, true)) {
 			$names[] = 'plans';
 		}
 		$overrides = $this->siteContent->getOverrides($this->lang, $names);
 		$common = $this->siteContent->getEffective($this->lang, 'common', isset($overrides['common']) ? $overrides['common'] : []);
 		$page = $this->siteContent->getEffective($this->lang, $pageName, isset($overrides[$pageName]) ? $overrides[$pageName] : []);
-		// Standalone pages (/hr) must not show the shared product footer; they use their own or none
-		if ($this->route !== '404' && $this->routes[$this->route][1] === 'layout_standalone') {
-			unset($common['footer_text']);
-		}
 		$this->content = array_merge($common, $page);
+		// the site brand is one for all pages (the header shows it): a page's copy file does not override it
+		if (isset($common['brand'])) {
+			$this->content['brand'] = $common['brand'];
+		}
 
-		// Price list is shared by /partners and /integration
-		if (in_array($this->route, ['partners', 'integration'], true)) {
+		// Price list: the shared plans block ([plans] placeholder)
+		if (in_array($this->route, SiteContent::HTML_PAGES, true)) {
 			$this->content['plans'] = $this->siteContent->getEffective($this->lang, 'plans', isset($overrides['plans']) ? $overrides['plans'] : []);
 		}
 	}
 
-	// Settings saved in the admin (CTA links, noindex, blog page size, og image) on top of config.php
+	// Settings saved in the admin (CTA links, noindex, blog page size, og image) on top of config.php, and the page list
 	private function loadSettings()
 	{
 		$db = $this->getDb();
 		if ($db) {
 			$this->siteContent->getObjDatabase($db);
+			$this->sitePages->getObjDatabase($db);
 			$this->siteConfig = $this->siteContent->getSettings();
+			$this->dbPages = $this->sitePages->getAllLight();
 		}
 	}
 
@@ -418,6 +463,8 @@ class PublicSite extends Base
 		switch ($this->route) {
 			case 'home':
 				return '';
+			case 'page':
+				return (string) $this->dbPage['slug'];
 			case 'blog_tag':
 				return 'blog/tag/' . $this->params['slug'];
 			case 'blog_post':
@@ -441,6 +488,10 @@ class PublicSite extends Base
 	// Telegram link from config.site.cta
 	public function cta($key = 'default')
 	{
+		// while exporting, buttons carry the token /cta/<key>: the live link is put in at render time
+		if ($this->exportMode) {
+			return '/cta/' . (in_array($key, ['default', 'hr', 'partners', 'integration'], true) ? $key : 'default');
+		}
 		$cta = $this->siteConfig['cta'];
 		return isset($cta[$key]) ? $cta[$key] : $cta['default'];
 	}
@@ -512,8 +563,151 @@ class PublicSite extends Base
 		return $meta;
 	}
 
+	// Translation links of a database page: the same slug in another language, else that language's home page
+	private function preparePage()
+	{
+		$slug = (string) $this->dbPage['slug'];
+		$alternates = [];
+		$origin = $this->origin();
+		foreach ($this->siteConfig['langs'] as $lang) {
+			$found = false;
+			foreach ($this->dbPages as $row) {
+				if ($row['lang'] === $lang && (string) $row['slug'] === $slug) {
+					$found = true;
+				}
+			}
+			if ($lang !== $this->lang) {
+				$this->altPaths[$lang] = $found ? $slug : '';
+			}
+			if ($found) {
+				$alternates[$lang] = $origin . $this->url($slug, $lang);
+			}
+		}
+		// hreflang only when there is a translation
+		$this->meta['alternates'] = count($alternates) > 1 ? $alternates : [];
+	}
+
+	// Header of the current page: is the main navigation shown, and the optional button
+	public function pageFlags()
+	{
+		$flags = ['show_menu' => true, 'button_label' => '', 'button_url' => ''];
+		if ($this->route === 'page') {
+			$flags['show_menu'] = !empty($this->dbPage['show_menu']);
+			$flags['button_label'] = (string) $this->dbPage['header_button_label'];
+			$flags['button_url'] = $this->resolveLink((string) $this->dbPage['header_button_link']);
+		} elseif (isset($this->routes[$this->route][3])) {
+			// legacy file-based page with its flags in the route table
+			$legacy = $this->routes[$this->route][3];
+			$label = isset($legacy['button']) ? $this->get($legacy['button']) : null;
+			$flags['show_menu'] = !empty($legacy['show_menu']);
+			$flags['button_label'] = is_string($label) ? $label : '';
+			$flags['button_url'] = isset($legacy['cta']) ? $this->cta($legacy['cta']) : '';
+		}
+		if ($flags['button_url'] === '') {
+			$flags['button_label'] = '';
+		}
+		return $flags;
+	}
+
+	// '/cta/<key>' -> the Telegram link from the settings; http(s) addresses as they are; anything else -> ''
+	private function resolveLink($link)
+	{
+		if (preg_match('#^/cta/(default|hr|partners|integration)$#', $link, $m)) {
+			return $this->cta($m[1]);
+		}
+		return preg_match('#^https?://#i', $link) ? $link : '';
+	}
+
+	// Main navigation: the pages marked "in menu" (in their order), then the entries of the shared copy
+	// (common.nav, e.g. the blog) that are not one of those pages
+	public function navItems()
+	{
+		$items = [];
+		$slugs = [];
+		foreach ($this->dbPages as $row) {
+			if ($row['lang'] === $this->lang && !empty($row['in_menu'])) {
+				$items[] = ['label' => $row['title'], 'url' => $this->url((string) $row['slug'])];
+				$slugs[(string) $row['slug']] = true;
+			}
+		}
+		foreach ($this->items('nav') as $item) {
+			if (!isset($item['label'], $item['route'])) {
+				continue;
+			}
+			$route = preg_replace('/#.*$/', '', (string) $item['route']);
+			if (!isset($slugs[$route])) {
+				$items[] = ['label' => $item['label'], 'url' => $this->url((string) $item['route'])];
+			}
+		}
+		return $items;
+	}
+
+	// Body of a page built in the editor: stored HTML with the placeholders and /cta/<key> links resolved
+	public function renderBody()
+	{
+		$html = (string) $this->get('body_html');
+
+		// [plans], [latest_posts]: a paragraph holding just the token becomes the live block
+		$html = preg_replace_callback('#<p>\s*\[(plans|latest_posts)\]\s*</p>#', function ($m) {
+			ob_start();
+			$this->partial($m[1] === 'latest_posts' ? 'latest_posts_grid' : 'plans');
+			return ob_get_clean();
+		}, $html);
+
+		// buttons/links to /cta/<key> point at the Telegram link from the settings
+		$html = preg_replace_callback('#<a\s([^>]*?)href="/cta/(default|hr|partners|integration)"([^>]*)>#', function ($m) {
+			$attrs = preg_replace('/\s(?:target|rel)="[^"]*"/', '', ' ' . $m[1] . ' ' . $m[3]);
+			return '<a' . rtrim($attrs) . ' href="' . $this->e($this->cta($m[2])) . '" target="_blank" rel="noopener">';
+		}, $html);
+
+		return $html;
+	}
+
+	/**
+	 * The page as the editor's starting HTML: its template rendered with the content of the files (and the
+	 * admin's structured edits), buttons as /cta/<key> tokens, data-driven blocks as [plans] / [latest_posts].
+	 * $route: home|features|partners|integration|hr.
+	 */
+	public function exportPageHtml($lang, $route, SiteContent $siteContent)
+	{
+		if (!in_array($route, SiteContent::HTML_PAGES, true) || !in_array($lang, $this->siteConfig['langs'], true)) {
+			return '';
+		}
+		$this->exportMode = true;
+		$this->lang = $lang;
+		$this->route = $route;
+		$this->params = [];
+		$this->blogView = [];
+
+		$common = $siteContent->getEffective($lang, 'common');
+		$page = $siteContent->getEffective($lang, $this->routes[$route][2]);
+		unset($page['body_html']);
+		$this->content = array_merge($common, $page);
+
+		$s = $this;
+		ob_start();
+		include $this->templatePath('pages/' . $this->routes[$route][0]);
+		$html = ob_get_clean();
+		$this->exportMode = false;
+		return $html;
+	}
+
 	public function partial($partialName, array $vars = [])
 	{
+		// data-driven blocks stay placeholders in the editor's HTML
+		if ($this->exportMode && $partialName === 'plans') {
+			echo '<p>[plans]</p>';
+			return;
+		}
+		if ($this->exportMode && $partialName === 'latest_posts') {
+			// the section and its heading are plain HTML; only the cards are live
+			echo '<section class="section section-alt"><div class="container">';
+			if (is_string($this->get('blog.title'))) {
+				echo '<h2>' . $this->t('blog.title') . '</h2>';
+			}
+			echo '<p>[latest_posts]</p></div></section>';
+			return;
+		}
 		$s = $this;
 		extract($vars);
 		include $this->templatePath('partials/' . $partialName);

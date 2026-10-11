@@ -10,6 +10,13 @@ class SiteContent extends Base
 	// content files that can be edited
 	const PAGES = ['common', 'home', 'features', 'partners', 'integration', 'hr', 'plans', 'blog', '404'];
 
+	// pages edited as forms (shared strings and data blocks); the landing pages live in SitePages
+	const FORM_PAGES = ['common', 'plans', 'blog', '404'];
+
+	// the file-based landing pages: still rendered from their templates when the database has no row for them
+	// (and while the database is down); they are also the source of the import into SitePages
+	const HTML_PAGES = ['home', 'features', 'partners', 'integration', 'hr'];
+
 	// lang value of the row that holds the global settings
 	const SETTINGS_LANG = '';
 	const SETTINGS_PAGE = 'settings';
