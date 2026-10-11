@@ -57,7 +57,7 @@ class VariableManager extends Base
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
      * @param string $tag Tag for isolation
-     * @param array|null $previous Optional, filled with the values these keys had before (saves a second read)
+     * @param array|null $previous Optional, filled with all of the tag's variables as they were before this call (saves a second read)
      * @return array Same variables (for botIndex to merge into runtime_context)
      */
     public function set($chat_id, $id_scenario, $variables, $tag = 'default', &$previous = null)
@@ -75,7 +75,7 @@ class VariableManager extends Base
         // Initialize tag if doesn't exist
         if (!isset($all_vars[$tag])) $all_vars[$tag] = [];
 
-        $previous = array_intersect_key($all_vars[$tag], $variables);
+        $previous = $all_vars[$tag];
 
         // Merge new variables under tag
         foreach ($variables as $key => $value) {

@@ -269,6 +269,15 @@ class BlockExecutor
             break;
         }
 
+        // Persist {current_state} and {previous_state} (the block the user ended on and the one before it)
+        // in the default tag, so they are available at rest: button targets, validation, {default:current_state}
+        if ($result->hops > 0) {
+            $this->objVariableManager->set($ctx->chat_id, $ctx->id_scenario, [
+                'current_state'  => $ctx->vars['current_state'],
+                'previous_state' => $ctx->vars['previous_state'],
+            ], 'default');
+        }
+
         $result->vars = $ctx->vars;
         return $result;
     }

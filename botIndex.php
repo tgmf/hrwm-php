@@ -145,6 +145,8 @@ $now_in_bot_tz = (new DateTime('now', new DateTimeZone($bot_tz ?: 'UTC')))->form
 
 $objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id, 'last_visit' => $now_in_bot_tz], 'default', $overwritten);
 $previous_last_visit = (string)($overwritten['last_visit'] ?? '');
+// {previous_state} at rest: the block before the one the user is on (written by the executor at chain end)
+$previous_state_at_rest = (string)($overwritten['previous_state'] ?? '');
 
 $scenario_settings = $objScenarios->getSettings($id_scenario);
 $context = array_merge($context, $scenario_settings); // Add scenario settings to context for variable manager
@@ -703,9 +705,10 @@ function buildWebhookContext($context = [])
         $vars['username']   = $user_info['username'] ?? '';
     }
     // {current_state}: the block the user is on now (the executor updates it on every hop)
-    global $objFSM, $previous_last_visit;
+    global $objFSM, $previous_last_visit, $previous_state_at_rest;
     $fsm_row = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
     $vars['current_state'] = $fsm_row['current_state'] ?? null;
+    $vars['previous_state'] = $previous_state_at_rest; // before the first hop; the executor sets it per hop
     $vars['last_visit'] = $previous_last_visit; // the stored value is already this update's
     $ctx->vars = $vars;
 
