@@ -274,9 +274,14 @@ class Scenario extends Base
                         $db_id = isset($stateKeyToDbIdMap[$state_key_source]) ? $stateKeyToDbIdMap[$state_key_source] : 0;
                         $params_part = http_build_query(['b' => $db_id, 's' => $points]);
                         
+                        // Targets with variables ({var}) are kept on the button and resolved at click time
+                        // (callback_data is limited to 64 bytes)
                         $navigation_part = '';
                         $target_id = isset($button_data['target']) ? $button_data['target'] : null;
-                        if ($target_id !== null) {
+                        $target_expr = null;
+                        if ($target_id !== null && strpos((string)$target_id, '{') !== false) {
+                            $target_expr = $target_id;
+                        } elseif ($target_id !== null) {
                             $navigation_part = "Sc:{$id_scenario}:{$target_id}";
                         }
 
@@ -288,6 +293,9 @@ class Scenario extends Base
                         ];
                         if ($points_expr !== null) {
                             $clean_button['points'] = $points_expr;
+                        }
+                        if ($target_expr !== null) {
+                            $clean_button['target'] = $target_expr;
                         }
                         $button_row[] = $clean_button;
                     }

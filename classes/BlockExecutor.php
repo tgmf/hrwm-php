@@ -65,6 +65,12 @@ class BlockExecutor
         return (microtime(true) - $this->started_at) > $max * 0.85;
     }
 
+    /** Resolves a target that may hold variables / expressions (see BlockRenderer::resolveTarget) */
+    public function resolveTarget($target, array $block, ExecutionContext $ctx)
+    {
+        return $this->objRenderer->resolveTarget($target, $block, $ctx);
+    }
+
     /**
      * @param ExecutionContext $ctx
      * @param string           $state_key Block to enter first
@@ -156,7 +162,7 @@ class BlockExecutor
             $module = $block['module_key'] ?? null;
 
             if ($type === 'router') {
-                $next = $this->objResolver->resolve($block, $ctx);
+                $next = $this->objRenderer->resolveTarget($this->objResolver->resolve($block, $ctx), $block, $ctx);
                 if (empty($next)) {
                     logEvent('Роутер не определил следующий шаг. Выполнение остановлено.', ['router_step_key' => $key], 'WARNING');
                     $result->status = BlockResult::COMPLETED;
@@ -168,12 +174,13 @@ class BlockExecutor
 
             if ($type === 'trigger') {
                 // A trigger is a pass-through in the executor; reminders are the cron's job
-                if (empty($block['next_state'])) {
+                $next = $this->objRenderer->resolveTarget($block['next_state'] ?? null, $block, $ctx);
+                if (empty($next)) {
                     logEvent("Триггер является 'тупиковым' (нет пути по умолчанию). Выполнение остановлено.", ['trigger_step_key' => $key], 'WARNING');
                     $result->status = BlockResult::COMPLETED;
                     break;
                 }
-                $key = $block['next_state'];
+                $key = $next;
                 continue;
             }
 
@@ -241,9 +248,10 @@ class BlockExecutor
                 break;
             }
 
-            if (!empty($block['next_state'])) {
+            $next = $this->objRenderer->resolveTarget($block['next_state'] ?? null, $block, $ctx);
+            if (!empty($next)) {
                 $previous = $block;
-                $key      = $block['next_state'];
+                $key      = $next;
                 continue;
             }
 
@@ -272,13 +280,14 @@ class BlockExecutor
 
         $this->objScheduleModule->setBotTimezone(TimezoneHelper::getBotTimezoneFromBotId($ctx->id_bot, $this->objBots));
 
-        $nav_key = 'Sc:' . $ctx->id_scenario . ':' . ($block['next_state'] ?? '');
+        $nav_key = 'Sc:' . $ctx->id_scenario . ':' . ($this->objRenderer->resolveTarget($block['next_state'] ?? null, $block, $ctx) ?? '');
         $ui = $this->objScheduleModule->getScheduleInterface($schedule_id, $block['id_state'], $nav_key, null);
 
         if (!empty($ui['no_slots'])) {
             $pins = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
-            if (is_array($pins) && !empty($pins['no_slots_target'])) {
-                return $pins['no_slots_target'];
+            $no_slots = is_array($pins) ? $this->objRenderer->resolveTarget($pins['no_slots_target'] ?? null, $block, $ctx) : null;
+            if (!empty($no_slots)) {
+                return $no_slots;
             }
         }
 

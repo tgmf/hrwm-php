@@ -581,7 +581,7 @@ if ($normalized_user_input_text === '/start') {
     }
 
     // --- БЛОК ОБРАБОТКА ОБЫЧНЫХ КОЛБЭКОВ ---
-    $target_info = getTargetFromCallback($callback_data);
+    $target_info = getTargetFromCallback($callback_data, $parentStepData);
     $target_state_key = $target_info[0];
 
     if ($target_state_key) {
@@ -662,8 +662,10 @@ function getSchedulePinTargets($stepData)
     if (!is_array($decoded)) {
         return $targets;
     }
-    $targets['no_slots_target'] = $decoded['no_slots_target'] ?? null;
-    $targets['error_target']    = $decoded['error_target'] ?? null;
+    global $objBlockExecutor, $context;
+    $ctx = buildWebhookContext($context);
+    $targets['no_slots_target'] = $objBlockExecutor->resolveTarget($decoded['no_slots_target'] ?? null, $stepData, $ctx);
+    $targets['error_target']    = $objBlockExecutor->resolveTarget($decoded['error_target'] ?? null, $stepData, $ctx);
     return $targets;
 }
 
@@ -744,8 +746,22 @@ function processStep($state_key, $module_key, $module_id, $context = [])
 /**
  * Разбирает callback_data
  */
-function getTargetFromCallback($data)
+function getTargetFromCallback($data, $parentStepData = null)
 {
+    // A button target with variables lives on the button itself, not in callback_data
+    if (!empty($parentStepData['keyboard_json'])) {
+        $kb = json_decode($parentStepData['keyboard_json'], true);
+        foreach ($kb['inline_keyboard'] ?? [] as $row) {
+            foreach ($row as $btn) {
+                if (isset($btn['target']) && ($btn['callback_data'] ?? null) === $data) {
+                    global $objBlockExecutor, $context;
+                    $key = $objBlockExecutor->resolveTarget($btn['target'], $parentStepData, buildWebhookContext($context));
+                    return $key ? array($key, 'scenario', null) : array(null, null, null);
+                }
+            }
+        }
+    }
+
     if (empty($data) || strpos($data, '|') === false) {
         // Улика: "Пришла битая callback_data"
         logEvent("getTargetFromCallback: Получены некорректные данные (пусто или нет '|').", ['raw_data' => $data], 'WARNING');

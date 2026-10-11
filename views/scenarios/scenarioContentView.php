@@ -805,86 +805,22 @@ document.addEventListener("DOMContentLoaded", () => {
         });
 
     jsp.bind("connection", info => {
-        const targetId = info.target.id;
         const sourceBlockEl = info.source.closest('.block');
         if (!sourceBlockEl) return;
-        const sourceBlockId = sourceBlockEl.id;
-        const sourceBlockData = blocks.find(b => b.id == sourceBlockId);
+        const sourceBlockData = blocks.find(b => b.id == sourceBlockEl.id);
         if (!sourceBlockData) return;
 
-        if (sourceBlockData.type === 'router' || sourceBlockData.type === 'trigger') {
-            if (info.sourceId.startsWith('else-')) {
-                sourceBlockData.target_else = targetId;
-            } else {
-                const condition = sourceBlockData.conditions.find(c => c.uuid === info.sourceId);
-                if (condition) {
-                    // Propagate target to all conditions sharing the same group_id
-                    const gid = condition.group_id || null;
-                    sourceBlockData.conditions.forEach(c => {
-                        if ((c.group_id || null) === gid && c.uuid === condition.uuid) {
-                            c.target = targetId; // always set on the matched condition
-                        } else if (gid !== null && c.group_id === gid) {
-                            c.target = targetId; // propagate to group siblings
-                        }
-                    });
-                }
-            }
-        } else if (sourceBlockData.type === 'module' && sourceBlockData.moduleType === 'schedule') {
-            if (info.sourceId.startsWith('noslots-')) {
-                sourceBlockData.no_slots_target = targetId;
-            } else if (info.sourceId.startsWith('error-')) {
-                sourceBlockData.error_target = targetId;
-            } else {
-                sourceBlockData.target = targetId;
-            }
-        } else {
-            const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === info.sourceId);
-            if (sourceBtn) {
-                sourceBtn.target = targetId;
-            } else {
-                sourceBlockData.target = targetId;
-            }
-        }
+        setPortTarget(sourceBlockData, info.sourceId, info.target.id);
         saveAllBlocks();
     });
 
     jsp.bind("dblclick", conn => {
         const sourceBlockEl = conn.source.closest('.block');
         if (!sourceBlockEl) return;
-        const sourceBlockId = sourceBlockEl.id;
-        const sourceBlockData = blocks.find(b => b.id == sourceBlockId);
+        const sourceBlockData = blocks.find(b => b.id == sourceBlockEl.id);
         if (!sourceBlockData) return;
 
-        if (sourceBlockData.type === 'router' || sourceBlockData.type === 'trigger') {
-            if (conn.sourceId.startsWith('else-')) {
-                sourceBlockData.target_else = null;
-            } else {
-                const condition = (sourceBlockData.conditions || []).find(c => c.uuid === conn.sourceId);
-                if (condition) {
-                    const gid = condition.group_id || null;
-                    sourceBlockData.conditions.forEach(c => {
-                        if (c.uuid === condition.uuid || (gid !== null && c.group_id === gid)) {
-                            c.target = null;
-                        }
-                    });
-                }
-            }
-        } else if (sourceBlockData.type === 'module' && sourceBlockData.moduleType === 'schedule') {
-            if (conn.sourceId.startsWith('noslots-')) {
-                sourceBlockData.no_slots_target = null;
-            } else if (conn.sourceId.startsWith('error-')) {
-                sourceBlockData.error_target = null;
-            } else {
-                sourceBlockData.target = null;
-            }
-        } else {
-            const sourceBtn = (sourceBlockData.buttons || []).flat().find(btn => btn.uuid === conn.sourceId);
-            if (sourceBtn) {
-                sourceBtn.target = null;
-            } else {
-                sourceBlockData.target = null;
-            }
-        }
+        setPortTarget(sourceBlockData, conn.sourceId, null);
         jsp.deleteConnection(conn);
         saveAllBlocks();
     });
@@ -1832,6 +1768,85 @@ function addCommentBlock(x, y) {
 }
 
 /**
+ * Записывает (или сбрасывает при value = null) цель порта в данные блока
+ * и синхронизирует поле ввода ID этого порта.
+ */
+function setPortTarget(blockData, sourceId, value) {
+    if (blockData.type === 'router' || blockData.type === 'trigger') {
+        if (sourceId.startsWith('else-')) {
+            blockData.target_else = value;
+        } else {
+            const condition = (blockData.conditions || []).find(c => c.uuid === sourceId);
+            if (condition) {
+                // Цель общая для всех условий одной AND-группы
+                const gid = condition.group_id || null;
+                blockData.conditions.forEach(c => {
+                    if (c.uuid === condition.uuid || (gid !== null && c.group_id === gid)) {
+                        c.target = value;
+                    }
+                });
+            }
+        }
+    } else if (blockData.type === 'module' && blockData.moduleType === 'schedule') {
+        if (sourceId.startsWith('noslots-')) {
+            blockData.no_slots_target = value;
+        } else if (sourceId.startsWith('error-')) {
+            blockData.error_target = value;
+        } else {
+            blockData.target = value;
+        }
+    } else {
+        const sourceBtn = (blockData.buttons || []).flat().find(btn => btn.uuid === sourceId);
+        if (sourceBtn) {
+            sourceBtn.target = value;
+        } else {
+            blockData.target = value;
+        }
+    }
+
+    document.querySelectorAll('.port-target-input').forEach(input => {
+        if (input.dataset.portSource === sourceId) input.value = value ?? '';
+    });
+}
+
+/**
+ * Поле для ручного ввода ID целевого блока. Заменяет перетаскивание коннектора.
+ */
+function createTargetInput(blockId, sourceId, currentValue) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'port-target-input';
+    input.placeholder = 'ID';
+    input.title = 'ID целевого блока';
+    input.dataset.portSource = sourceId;
+    input.value = currentValue ?? '';
+    input.addEventListener('change', () => {
+        const blockData = blocks.find(b => b.id == blockId);
+        if (!blockData) return;
+
+        const value = input.value.trim();
+        const connections = jsp.getConnections({ source: sourceId });
+
+        // Значение с переменной ({x}, {= x + 1}) вычисляется в рантайме — коннектор не рисуем
+        const isDynamic = value.includes('{');
+
+        if (value !== '' && !isDynamic && !blocks.some(b => String(b.id) === value)) {
+            // Нет такого блока — возвращаем значение действующей связи
+            input.classList.add('is-invalid');
+            input.value = connections.length ? connections[0].target.id : '';
+            setTimeout(() => input.classList.remove('is-invalid'), 1500);
+            return;
+        }
+
+        connections.forEach(conn => jsp.deleteConnection(conn));
+        setPortTarget(blockData, sourceId, value === '' ? null : value);
+        if (value !== '' && !isDynamic) jsp.connect({ source: sourceId, target: value });
+        saveAllBlocks();
+    });
+    return input;
+}
+
+/**
  * Обновляет выходы для всех типов блоков.
  */
 function updateBlockOutputs(blockEl, blockData) {
@@ -1860,6 +1875,7 @@ function updateBlockOutputs(blockEl, blockData) {
             const elsePortRow = document.createElement('div');
             elsePortRow.className = 'router-port router-port-else';
             elsePortRow.innerHTML = `<span class="router-port-text">По умолчанию</span><div id="${elseHandleId}" class="router-port-handle"></div>`;
+            elsePortRow.prepend(createTargetInput(blockData.id, elseHandleId, blockData.target_else));
             portsContainer.appendChild(elsePortRow);
             jsp.makeSource(elseHandleId, {
                 anchor: "Right",
@@ -1920,6 +1936,7 @@ function updateBlockOutputs(blockEl, blockData) {
                 const condPortRow = document.createElement('div');
                 condPortRow.className = 'router-port';
                 condPortRow.innerHTML = `<span class="router-port-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span><div id="${firstCond.uuid}" class="router-port-handle"></div>`;
+                condPortRow.prepend(createTargetInput(blockData.id, firstCond.uuid, firstCond.target));
                 portsContainer.appendChild(condPortRow);
                 jsp.makeSource(firstCond.uuid, {
                     anchor: 'Right',
@@ -1943,6 +1960,7 @@ function updateBlockOutputs(blockEl, blockData) {
             const elsePortRow = document.createElement('div');
             elsePortRow.className = 'router-port router-port-else';
             elsePortRow.innerHTML = `<span class="router-port-text">По умолчанию</span><div id="${elseHandleId}" class="router-port-handle"></div>`;
+            elsePortRow.prepend(createTargetInput(blockData.id, elseHandleId, blockData.target_else));
             portsContainer.appendChild(elsePortRow);
             jsp.makeSource(elseHandleId, {
                 anchor: "Right",
@@ -1994,6 +2012,7 @@ function updateBlockOutputs(blockEl, blockData) {
                 const condPortRow = document.createElement('div');
                 condPortRow.className = 'router-port';
                 condPortRow.innerHTML = `<span class="router-port-text" title="${label}">${label}</span><div id="${cond.uuid}" class="router-port-handle"></div>`;
+                condPortRow.prepend(createTargetInput(blockData.id, cond.uuid, cond.target));
                 portsContainer.appendChild(condPortRow);
                 jsp.makeSource(cond.uuid, {
                     anchor: "Right",
@@ -2023,15 +2042,16 @@ function updateBlockOutputs(blockEl, blockData) {
             if (!portsContainer) return;
 
             const schedulePins = [
-                { id: 'source-point-' + blockData.id, label: 'Успешная запись' },
-                { id: 'noslots-' + blockData.id, label: 'Нет свободных слотов' },
-                { id: 'error-' + blockData.id, label: 'Ошибка' }
+                { id: 'source-point-' + blockData.id, label: 'Успешная запись', target: blockData.target },
+                { id: 'noslots-' + blockData.id, label: 'Нет свободных слотов', target: blockData.no_slots_target },
+                { id: 'error-' + blockData.id, label: 'Ошибка', target: blockData.error_target }
             ];
 
             schedulePins.forEach(pin => {
                 const portRow = document.createElement('div');
                 portRow.className = 'router-port';
                 portRow.innerHTML = `<span class="router-port-text">${pin.label}</span><div id="${pin.id}" class="router-port-handle"></div>`;
+                portRow.prepend(createTargetInput(blockData.id, pin.id, pin.target));
                 portsContainer.appendChild(portRow);
                 jsp.makeSource(pin.id, {
                     anchor: "Right",
@@ -2065,12 +2085,15 @@ function updateBlockOutputs(blockEl, blockData) {
                     const rowDiv = document.createElement('div');
                     rowDiv.style.cssText = 'display: flex; gap: 4px; margin-top: 4px;';
                     row.forEach(btnData => {
+                        const cell = document.createElement('div');
+                        cell.style.cssText = 'flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;';
                         const b = document.createElement('button');
                         b.id = btnData.uuid;
                         b.textContent = btnData.text;
                         b.className = 'bot-button';
-                        b.style.flex = '1';
-                        rowDiv.appendChild(b);
+                        cell.appendChild(b);
+                        cell.appendChild(createTargetInput(blockData.id, btnData.uuid, btnData.target));
+                        rowDiv.appendChild(cell);
                         jsp.makeSource(b, {
                             parent: rowDiv,
                             anchor: "Right",
@@ -2100,6 +2123,9 @@ function updateBlockOutputs(blockEl, blockData) {
                 sourcePoint.className = 'block-source-point';
                 sourcePoint.id = sourcePointId;
                 blockEl.appendChild(sourcePoint);
+                if (buttonsContainer) {
+                    buttonsContainer.appendChild(createTargetInput(blockData.id, sourcePointId, blockData.target));
+                }
                 jsp.makeSource(sourcePointId, {
                     anchor: "Right",
                     maxConnections: 1,

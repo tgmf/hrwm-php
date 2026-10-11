@@ -300,6 +300,9 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     text-overflow: ellipsis;
     position: relative;
 }
+.port-target-input { width: 100%; box-sizing: border-box; font-size: 11px; padding: 0 4px; border: 1px solid #cbd5e1; border-radius: 4px; background: rgba(255,255,255,0.9); color: #334155; }
+.port-target-input.is-invalid { border-color: #dc3545; }
+.router-port .port-target-input { float: right; width: 48px; }
 .router-port-else { font-weight: bold !important; }
 .router-port-handle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 10px; height: 10px; border: 2px solid white; border-radius: 50%; cursor: pointer; }
 

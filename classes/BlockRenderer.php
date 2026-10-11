@@ -21,6 +21,30 @@ class BlockRenderer
     }
 
     /**
+     * A target (next block key) may hold variables and expressions: "{next}", "{= step + 1}".
+     * Plain keys are returned as they are.
+     *
+     * @param array $block The block the target belongs to (needed for tag resolution)
+     * @return string|null The resolved key, null when the target was empty or resolved to nothing
+     */
+    public function resolveTarget($target, array $block, ExecutionContext $ctx)
+    {
+        if (!is_string($target) || strpos($target, '{') === false) {
+            return $target;
+        }
+
+        $resolved = trim((string)$this->objVariableManager->replaceVarsInText(
+            array_merge($block, ['message_text' => $target]),
+            $ctx->chat_id,
+            $ctx->vars,
+            $this->objSubscribers,
+            $this->objHistory
+        ));
+
+        return $resolved === '' ? null : $resolved;
+    }
+
+    /**
      * @param array       $block Row from FSM_states::getCurrentStep()[0]
      * @param string|null $error Validation error to show above the block text (botIndex only,
      *                           after a failed validation): the block is shown again so the
@@ -50,7 +74,7 @@ class BlockRenderer
                 if (!empty($keyboard['inline_keyboard'])) {
                     foreach ($keyboard['inline_keyboard'] as &$row) {
                         foreach ($row as &$btn) {
-                            unset($btn['points']); // internal, resolved on click
+                            unset($btn['points'], $btn['target']); // internal, resolved on click
                             if (isset($btn['text']) && strpos($btn['text'], '{') !== false) {
                                 $btn['text'] = $this->objVariableManager->replaceVarsInText(
                                     array_merge($block, ['message_text' => $btn['text']]),

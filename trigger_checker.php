@@ -271,9 +271,6 @@ if (empty($stuck_users)) {
 
             if ($best_notification_target) {
                 // logEvent("Найдено подходящее уведомление для 'залипшего'", ['chat_id' => $user['chat_id'], 'target_step' => $best_notification_target]);
-                $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target);
-                if (empty($notification_step_data_array)) continue;
-
                 // Delivery goes through the BlockExecutor: it replaces the previous bot message,
                 // moves the user, resolves routers, runs actions and sends. The reminder progress
                 // (stuck_on_step, sent list) is written by the move itself, so a failed send leaves
@@ -291,6 +288,12 @@ if (empty($stuck_users)) {
                     'sent_relative_triggers' => array_merge($sent_notifications, [$next_trigger_in_queue['uuid']])
                 ];
                 $exec_ctx->vars = !empty($subscriberInfo) ? $subscriberInfo[0] : [];
+
+                // The condition target may hold variables ({next}, {= step + 1})
+                $best_notification_target = $objBlockExecutor->resolveTarget($best_notification_target, $trigger_data_array[0], $exec_ctx);
+                if (empty($best_notification_target)) continue;
+                $notification_step_data_array = $objFSMstates->getCurrentStep($user['id_scenario'], $best_notification_target);
+                if (empty($notification_step_data_array)) continue;
 
                 $exec_result = $objBlockExecutor->enter($exec_ctx, $best_notification_target);
 
@@ -432,9 +435,6 @@ if (!empty($tasks)) {
 
                         $token = $objBots->getTokenByIdBot($task['id_bot'], 0);
 
-                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition['target']);
-                        if (empty($notification_step_data_array)) continue;
-
                         // Delivery goes through the BlockExecutor (replaces the previous bot message,
                         // moves the user, resolves routers, runs actions, sends).
                         // Booking display variables ({booking_time_formatted} etc.) come from the user's
@@ -448,7 +448,13 @@ if (!empty($tasks)) {
                         $exec_ctx->expected_state = $user_data['current_state'];
                         $exec_ctx->vars = $user_data;
 
-                        $exec_result = $objBlockExecutor->enter($exec_ctx, $condition['target']);
+                        // The condition target may hold variables ({next}, {= step + 1})
+                        $condition_target = $objBlockExecutor->resolveTarget($condition['target'], $trigger_data_array[0], $exec_ctx);
+                        if (empty($condition_target)) continue;
+                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition_target);
+                        if (empty($notification_step_data_array)) continue;
+
+                        $exec_result = $objBlockExecutor->enter($exec_ctx, $condition_target);
                         $last_send = $exec_result->last_send;
 
                         if ($exec_result->status === BlockResult::STOPPED_EXTERNALLY) {
