@@ -285,6 +285,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // ============================================================================
+    // PUBLIC SITE EDITOR ROUTES (Admin only, checked again in siteProc.php)
+    // ============================================================================
+
+    // save_site_content / reset_site_content / save_site_settings
+    if (isset($_POST['save_site_content']) || isset($_POST['reset_site_content']) || isset($_POST['save_site_settings'])) {
+        require_once 'processing/site/siteProc.php';
+        exit;
+    }
+
     // Если действие неизвестное
     echo 'Неизвестное действие';
     exit;

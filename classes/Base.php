@@ -73,4 +73,18 @@ abstract class Base
 	{
 		$this -> objDatabase = $objDatabase;
 	}
+	// CSRF: one per-session token for all admin forms that edit the public site (blog, pages, settings) and for the
+	// image upload endpoint. The session must be started by the caller.
+	public function getCsrfToken()
+	{
+		if (empty($_SESSION['blog_csrf'])) {
+			$_SESSION['blog_csrf'] = bin2hex(random_bytes(32));
+		}
+		return $_SESSION['blog_csrf'];
+	}
+
+	public function checkCsrf($token)
+	{
+		return !empty($_SESSION['blog_csrf']) && is_string($token) && hash_equals($_SESSION['blog_csrf'], $token);
+	}
 }

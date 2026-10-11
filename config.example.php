@@ -100,6 +100,7 @@ return [
         'blog_posts' => 'blog_posts',                           // Blog posts
         'blog_tags' => 'blog_tags',                             // Blog tags
         'blog_post_tags' => 'blog_post_tags',                   // Blog post <-> tag links
+        'site_content' => 'site_content',                           // Editable public site copy and settings
     ],
 
     // =====================================

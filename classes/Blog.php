@@ -509,23 +509,6 @@ class Blog extends Base
 	}
 
 	/*****************************************************************************************************************
-											CSRF (per-session token for blog forms and upload)
-	 *****************************************************************************************************************/
-
-	public function getCsrfToken()
-	{
-		if (empty($_SESSION['blog_csrf'])) {
-			$_SESSION['blog_csrf'] = bin2hex(random_bytes(32));
-		}
-		return $_SESSION['blog_csrf'];
-	}
-
-	public function checkCsrf($token)
-	{
-		return !empty($_SESSION['blog_csrf']) && is_string($token) && hash_equals($_SESSION['blog_csrf'], $token);
-	}
-
-	/*****************************************************************************************************************
 											Helpers
 	 *****************************************************************************************************************/
 

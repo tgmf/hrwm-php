@@ -1,0 +1,315 @@
+<?php
+// classes/SiteContent.php
+// Editable copy of the public site: the PHP files in site/content/{lang}/ are the defaults, the
+// site_content table holds the admin's overrides on top of them. Also keeps the site settings
+// (CTA links, noindex, blog page size, og image). Used by PublicSite (read) and the admin (write).
+// Without a database connection everything falls back to the files.
+
+class SiteContent extends Base
+{
+	// content files that can be edited
+	const PAGES = ['common', 'home', 'features', 'partners', 'integration', 'hr', 'plans', 'blog', '404'];
+
+	// lang value of the row that holds the global settings
+	const SETTINGS_LANG = '';
+	const SETTINGS_PAGE = 'settings';
+
+	private $tableContent;
+
+	public function __construct(array $config)
+	{
+		parent::__construct($config);
+		// the table name is optional in config.php: the default works without touching the server config
+		$this->tableContent = isset($config['tables']['site_content']) ? $config['tables']['site_content'] : 'site_content';
+	}
+
+	/*****************************************************************************************************************
+											Reading (public site and admin)
+	 *****************************************************************************************************************/
+
+	// Default copy from the PHP file; [] when there is no such file
+	public function getDefaults($lang, $page)
+	{
+		if (!$this->isValidTarget($lang, $page)) {
+			return [];
+		}
+		$file = __DIR__ . '/../site/content/' . $lang . '/' . $page . '.php';
+		if (!is_file($file)) {
+			return [];
+		}
+		$data = include $file;
+		return is_array($data) ? $data : [];
+	}
+
+	// Overrides saved by the admin for several pages of one language: page => array
+	public function getOverrides($lang, array $pages)
+	{
+		$pages = array_values(array_intersect($pages, self::PAGES));
+		if ($this->objDatabase === null || empty($pages) || !in_array($lang, $this->config['site']['langs'], true)) {
+			return [];
+		}
+
+		$marks = implode(',', array_fill(0, count($pages), '?'));
+		$rows = $this->objDatabase->Query(
+			"SELECT page, content_json FROM {$this->tableContent} WHERE lang = ? AND page IN ({$marks})",
+			array_merge([$lang], $pages)
+		);
+
+		$result = [];
+		if (is_array($rows)) {
+			foreach ($rows as $row) {
+				$decoded = json_decode($row['content_json'], true);
+				if (is_array($decoded)) {
+					$result[$row['page']] = $decoded;
+				}
+			}
+		}
+		return $result;
+	}
+
+	// What the site shows: defaults with the admin's overrides on top
+	public function getEffective($lang, $page, array $overrides = null)
+	{
+		if ($overrides === null) {
+			$all = $this->getOverrides($lang, [$page]);
+			$overrides = isset($all[$page]) ? $all[$page] : [];
+		}
+		return $this->merge($this->getDefaults($lang, $page), $overrides);
+	}
+
+	// Which (lang, page) pairs have an override: ['ru|home' => 'updated_at', ...]
+	public function getCustomized()
+	{
+		if ($this->objDatabase === null) {
+			return [];
+		}
+		$rows = $this->objDatabase->Query("SELECT lang, page, updated_at FROM {$this->tableContent} WHERE lang <> ''");
+		$result = [];
+		if (is_array($rows)) {
+			foreach ($rows as $row) {
+				$result[$row['lang'] . '|' . $row['page']] = $row['updated_at'];
+			}
+		}
+		return $result;
+	}
+
+	// Settings saved by the admin (only the keys that differ from config.php)
+	public function getSettingsOverrides()
+	{
+		if ($this->objDatabase === null) {
+			return [];
+		}
+		$row = $this->objDatabase->Query(
+			"SELECT content_json FROM {$this->tableContent} WHERE lang = :lang AND page = :page LIMIT 1",
+			['lang' => self::SETTINGS_LANG, 'page' => self::SETTINGS_PAGE],
+			false
+		);
+		$decoded = $row ? json_decode($row['content_json'], true) : null;
+		return is_array($decoded) ? $decoded : [];
+	}
+
+	// config.php 'site' with the saved settings on top
+	public function getSettings()
+	{
+		return array_replace_recursive($this->config['site'], $this->getSettingsOverrides());
+	}
+
+	/**
+	 * Defaults + overrides. Associative arrays are merged key by key, lists (0..n-1 keys) are replaced
+	 * as a whole: a list the admin shortened must not get its deleted items back from the defaults.
+	 */
+	public function merge(array $defaults, array $overrides)
+	{
+		foreach ($overrides as $key => $value) {
+			if (is_array($value) && isset($defaults[$key]) && is_array($defaults[$key])
+				&& !$this->isList($value) && !$this->isList($defaults[$key])) {
+				$defaults[$key] = $this->merge($defaults[$key], $value);
+			} else {
+				$defaults[$key] = $value;
+			}
+		}
+		return $defaults;
+	}
+
+	/*****************************************************************************************************************
+											Writing (admin)
+	 *****************************************************************************************************************/
+
+	/**
+	 * Turns the posted form (name="c[...]") into the array to store. Lists carry a '__list' marker so
+	 * an emptied list stays an empty list; list items keep the order of the form (the order of the DOM).
+	 * Returns false (see getLastError) when the data is not acceptable.
+	 */
+	public function normalizeForm($posted)
+	{
+		if (!is_array($posted)) {
+			$this->lastError = 'Пустая форма';
+			return false;
+		}
+		$result = $this->normalizeNode($posted, 0);
+		if ($result === false) {
+			return false;
+		}
+		if (strlen(json_encode($result, JSON_UNESCAPED_UNICODE)) > 400000) {
+			$this->lastError = 'Слишком большой объём данных';
+			return false;
+		}
+		return $result;
+	}
+
+	private function normalizeNode($node, $depth)
+	{
+		if ($depth > 8) {
+			$this->lastError = 'Слишком глубокая структура';
+			return false;
+		}
+
+		$isList = isset($node['__list']);
+		unset($node['__list']);
+
+		$out = [];
+		foreach ($node as $key => $value) {
+			if (is_array($value)) {
+				$value = $this->normalizeNode($value, $depth + 1);
+				if ($value === false) {
+					return false;
+				}
+			} else {
+				$value = str_replace("\r\n", "\n", (string) $value);
+				if (strlen($value) > 20000) {
+					$this->lastError = 'Слишком длинный текст в поле «' . $key . '»';
+					return false;
+				}
+				// _html fields are written raw to the page: same sanitizing as blog posts
+				if (substr((string) $key, -5) === '_html') {
+					$value = $this->getSanitizer()->sanitize($value);
+				}
+			}
+
+			if ($isList) {
+				$out[] = $value;
+			} else {
+				if (!preg_match('/^[A-Za-z0-9_-]+$/', (string) $key)) {
+					$this->lastError = 'Недопустимое имя поля';
+					return false;
+				}
+				$out[$key] = $value;
+			}
+		}
+		return $out;
+	}
+
+	// Save the override of one page; the defaults are not touched
+	public function saveOverride($lang, $page, array $content, $idUser)
+	{
+		if (!$this->isValidTarget($lang, $page) || $this->objDatabase === null) {
+			$this->lastError = 'Неизвестная страница';
+			return false;
+		}
+		return $this->upsert($lang, $page, $content, $idUser);
+	}
+
+	// Back to the defaults from the file
+	public function resetOverride($lang, $page)
+	{
+		if (!$this->isValidTarget($lang, $page) || $this->objDatabase === null) {
+			return false;
+		}
+		return $this->objDatabase->Query(
+			"DELETE FROM {$this->tableContent} WHERE lang = :lang AND page = :page",
+			['lang' => $lang, 'page' => $page]
+		) !== false;
+	}
+
+	/**
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image.
+	 * Only valid values are stored. Returns false (see getLastError) on bad input.
+	 */
+	public function saveSettings(array $post, $idUser)
+	{
+		$settings = [];
+		$settings['noindex'] = !empty($post['noindex']);
+
+		$perPage = isset($post['blog_per_page']) ? (int) $post['blog_per_page'] : 0;
+		if ($perPage < 1 || $perPage > 50) {
+			$this->lastError = 'Постов на странице блога: от 1 до 50';
+			return false;
+		}
+		$settings['blog_per_page'] = $perPage;
+
+		$cta = [];
+		foreach (['default', 'hr', 'partners', 'integration'] as $key) {
+			$url = isset($post['cta'][$key]) ? trim($post['cta'][$key]) : '';
+			if (!preg_match('#^https?://[^\s"\'<>]+$#i', $url)) {
+				$this->lastError = 'Ссылка «' . $key . '» должна начинаться с http:// или https://';
+				return false;
+			}
+			$cta[$key] = $url;
+		}
+		$settings['cta'] = $cta;
+
+		// og image: a file under uploads/ or img/ of the site, or empty
+		$og = ltrim(trim(isset($post['og_image']) ? $post['og_image'] : ''), '/');
+		if ($og !== '' && (strpos($og, '..') !== false || !preg_match('#^(uploads|img)/#', $og))) {
+			$this->lastError = 'Картинка должна лежать в uploads/ или img/';
+			return false;
+		}
+		$settings['og_image'] = $og;
+
+		if ($this->objDatabase === null) {
+			$this->lastError = 'Нет подключения к базе';
+			return false;
+		}
+		return $this->upsert(self::SETTINGS_LANG, self::SETTINGS_PAGE, $settings, $idUser);
+	}
+
+	public function getLastError()
+	{
+		return $this->lastError;
+	}
+
+	/*****************************************************************************************************************
+											Helpers
+	 *****************************************************************************************************************/
+
+	private $lastError = '';
+	private $sanitizer;
+
+	private function upsert($lang, $page, array $content, $idUser)
+	{
+		$json = json_encode($content, JSON_UNESCAPED_UNICODE);
+		$res = $this->objDatabase->Query(
+			"INSERT INTO {$this->tableContent} (lang, page, content_json, id_user)
+			VALUES (:lang, :page, :json, :id_user)
+			ON DUPLICATE KEY UPDATE content_json = VALUES(content_json), id_user = VALUES(id_user)",
+			['lang' => $lang, 'page' => $page, 'json' => $json, 'id_user' => $idUser]
+		);
+		if ($res === false) {
+			$this->lastError = 'Ошибка сохранения: ' . htmlspecialchars($this->objDatabase->getLastError(), ENT_QUOTES, 'UTF-8');
+			if (function_exists('logEvent')) {
+				logEvent('[SiteContent] save failed', ['lang' => $lang, 'page' => $page, 'db_error' => $this->objDatabase->getLastError()], 'ERROR');
+			}
+			return false;
+		}
+		return true;
+	}
+
+	private function isValidTarget($lang, $page)
+	{
+		return in_array($lang, $this->config['site']['langs'], true) && in_array($page, self::PAGES, true);
+	}
+
+	private function isList(array $a)
+	{
+		return $a === [] || array_keys($a) === range(0, count($a) - 1);
+	}
+
+	private function getSanitizer()
+	{
+		if ($this->sanitizer === null) {
+			require_once __DIR__ . '/BlogSanitizer.php';
+			$this->sanitizer = new BlogSanitizer($this->config['site']['blog_upload_dir']);
+		}
+		return $this->sanitizer;
+	}
+}

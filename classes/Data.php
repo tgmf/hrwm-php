@@ -9,7 +9,8 @@ class Data
 
     // Конструктор
     public function __construct(
-				array $config // файл конфикурации 
+				array $config, // файл конфикурации 
+				$dieOnError = true // false: при ошибке подключения бросить PDOException вместо die() (публичный сайт)
 	) 
 	{
 		// файл конфикурации 
@@ -27,7 +28,7 @@ class Data
 			$dsn = "mysql:host=$host;dbname=$dbname;charset=utf8mb4";
 
 			// Создаём подключение
-				$this->pdo = new PDO($dsn, $user, $pass);
+				$this->pdo = new PDO($dsn, $user, $pass, $dieOnError ? [] : [PDO::ATTR_TIMEOUT => 3]);
 				$this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 				
 				// Устанавливаем кодировку соединения на utf8mb4 для поддержки emoji
@@ -37,6 +38,9 @@ class Data
 			
 		catch (PDOException $e) 
 		{
+			if (!$dieOnError) {
+				throw $e;
+			}
 			die("Ошибка подключения к базе данных: " . $e->getMessage());
 		}
 	}

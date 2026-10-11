@@ -1,6 +1,7 @@
 <?php
 // processing/blog/blogUploadProc.php
-// Image upload for the blog editor (content images and cover). Admin + CSRF only.
+// Image upload for the blog editor (content images and cover) and the site pages editor (target=site).
+// Admin + CSRF only.
 // Returns {"location": "/uploads/blog/YYYY/MM/<hex>.<ext>"} for TinyMCE. Never writes to /media/.
 header('Content-Type: application/json; charset=utf-8');
 
@@ -57,7 +58,9 @@ if (!isset($allowed[$mime]) || $info === false || $info[2] !== $allowed[$mime]['
 	uploadFail(415, 'Only jpg, png, webp and gif images are allowed');
 }
 
-$relDir = trim($config['site']['blog_upload_dir'], '/') . '/' . gmdate('Y') . '/' . gmdate('m') . '/';
+// target=site: images of the site pages (scenario pictures, og image); default: blog images
+$baseDir = (isset($_POST['target']) && $_POST['target'] === 'site') ? 'uploads/site' : trim($config['site']['blog_upload_dir'], '/');
+$relDir = $baseDir . '/' . gmdate('Y') . '/' . gmdate('m') . '/';
 $absDir = __DIR__ . '/../../' . $relDir;
 if (!is_dir($absDir) && !mkdir($absDir, 0755, true)) {
 	uploadFail(500, 'Cannot create upload directory');

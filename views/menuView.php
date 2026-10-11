@@ -3,11 +3,11 @@
 	// имя файла: menuView.php
 
  
-// Блог виден только администратору (одна дополнительная вкладка перед «Выход»)
+// «Сайт» (блог, страницы, настройки) виден только администратору: один выпадающий список перед «Выход»
 $isBlogAdmin = isset($_SESSION['rights']) && $_SESSION['rights'] === 'Admin';
-$blogMenuNames = $isBlogAdmin ? [['Блог']] : [];
-$blogMenuIds = $isBlogAdmin ? [['blog']] : [];
-$blogMenuLinks = $isBlogAdmin ? [['/controllers/blog/blogListController.php']] : [];
+$blogMenuNames = $isBlogAdmin ? [['Сайт', 'Блог', 'Страницы сайта', 'Настройки сайта']] : [];
+$blogMenuIds = $isBlogAdmin ? [['site', 'blog', 'site_pages', 'site_settings']] : [];
+$blogMenuLinks = $isBlogAdmin ? [['#', '/controllers/blog/blogListController.php', '/controllers/site/siteContentListController.php', '/controllers/site/siteSettingsController.php']] : [];
 
 $objView ->  view_universal_menu(
     'on',                         	// Бренд включен

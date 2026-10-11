@@ -25,12 +25,15 @@ class PublicSite extends Base
 	private $blogView = [];	// data of the current blog page (posts, pagination, post, tag...)
 	private $altPaths = [];	// lang => route path for the language switch, where it is not 'same page'
 	private $statusCode = 200;
+	private $siteContent;	// SiteContent: file defaults + admin overrides from the database
+	private $db;		// Data; false when the database is unreachable, null until first use
 
 	public function __construct(array $config)
 	{
 		parent::__construct($config);
 		$this->siteConfig = $config['site'];
 		$this->lang = $this->siteConfig['default_lang'];
+		$this->siteContent = new SiteContent($config);
 	}
 
 	// Entry point: resolve the URL and render the page
@@ -38,6 +41,7 @@ class PublicSite extends Base
 	{
 		$path = (string) parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
 		$this->resolve($path);
+		$this->loadSettings();
 		if (in_array($this->route, ['blog', 'blog_tag', 'blog_post'], true)) {
 			$this->prepareBlog();
 		}
@@ -101,10 +105,15 @@ class PublicSite extends Base
 	// common.php + the page content file (page keys win on conflict)
 	private function loadContent()
 	{
-		$dir = __DIR__ . '/../site/content/' . $this->lang . '/';
-		$common = $this->loadContentFile($dir . 'common.php');
+		// file defaults + the admin's overrides from the database (one query for all files of this page)
 		$pageName = $this->route === '404' ? '404' : $this->routes[$this->route][2];
-		$page = $this->loadContentFile($dir . $pageName . '.php');
+		$names = ['common', $pageName];
+		if (in_array($this->route, ['partners', 'integration'], true)) {
+			$names[] = 'plans';
+		}
+		$overrides = $this->siteContent->getOverrides($this->lang, $names);
+		$common = $this->siteContent->getEffective($this->lang, 'common', isset($overrides['common']) ? $overrides['common'] : []);
+		$page = $this->siteContent->getEffective($this->lang, $pageName, isset($overrides[$pageName]) ? $overrides[$pageName] : []);
 		// Standalone pages (/hr) must not show the shared product footer; they use their own or none
 		if ($this->route !== '404' && $this->routes[$this->route][1] === 'layout_standalone') {
 			unset($common['footer_text']);
@@ -113,17 +122,40 @@ class PublicSite extends Base
 
 		// Price list is shared by /partners and /integration
 		if (in_array($this->route, ['partners', 'integration'], true)) {
-			$this->content['plans'] = $this->loadContentFile($dir . 'plans.php');
+			$this->content['plans'] = $this->siteContent->getEffective($this->lang, 'plans', isset($overrides['plans']) ? $overrides['plans'] : []);
 		}
 	}
 
-	private function loadContentFile($file)
+	// Settings saved in the admin (CTA links, noindex, blog page size, og image) on top of config.php
+	private function loadSettings()
 	{
-		if (!is_file($file)) {
-			return [];
+		$db = $this->getDb();
+		if ($db) {
+			$this->siteContent->getObjDatabase($db);
+			$this->siteConfig = $this->siteContent->getSettings();
 		}
-		$data = include $file;
-		return is_array($data) ? $data : [];
+	}
+
+	// One connection per request, shared by the content and the blog. null when the database is
+	// unreachable: the site then runs on the file defaults. Data would die() with the raw DB error,
+	// so it is created in its throwing mode.
+	private function getDb()
+	{
+		if ($this->db === null) {
+			// after a failed connect skip the database for 30 s: every request would otherwise wait for the timeout
+			$downFlag = sys_get_temp_dir() . '/publicsite_db_down_' . md5(__DIR__);
+			if (is_file($downFlag) && time() - filemtime($downFlag) < 30) {
+				$this->db = false;
+			} else {
+				try {
+					$this->db = new Data($this->config, false);
+				} catch (Throwable $e) {
+					$this->db = false;
+					@touch($downFlag);
+				}
+			}
+		}
+		return $this->db ? $this->db : null;
 	}
 
 	private function templatePath($name)
@@ -206,14 +238,15 @@ class PublicSite extends Base
 	{
 		if ($this->blog === null) {
 			$this->blog = false;
-			try {
-				$db = $this->config['db'];
-				new PDO('mysql:host=' . $db['host'] . ';dbname=' . $db['database'] . ';charset=utf8mb4', $db['user'], $db['password'], [PDO::ATTR_TIMEOUT => 3]);
-				$blog = new Blog($this->config);
-				$blog->getObjDatabase(new Data($this->config));
-				$this->blog = $blog;
-			} catch (Throwable $e) {
-				$this->blog = false;
+			$db = $this->getDb();
+			if ($db) {
+				try {
+					$blog = new Blog($this->config);
+					$blog->getObjDatabase($db);
+					$this->blog = $blog;
+				} catch (Throwable $e) {
+					$this->blog = false;
+				}
 			}
 		}
 		return $this->blog ? $this->blog : null;
@@ -438,6 +471,9 @@ class PublicSite extends Base
 		$title = isset($this->meta['title']) ? $this->meta['title'] : $this->get('meta.title');
 		$description = isset($this->meta['description']) ? $this->meta['description'] : $this->get('meta.description');
 		$image = isset($this->meta['image']) ? $this->meta['image'] : $this->get('meta.image');
+		if (!$image && !empty($this->siteConfig['og_image']) && $this->image($this->siteConfig['og_image'])) {
+			$image = '/' . ltrim($this->siteConfig['og_image'], '/');
+		}
 		if (!$image && is_file(__DIR__ . '/../img/site/og.png')) {
 			$image = '/img/site/og.png';
 		}
