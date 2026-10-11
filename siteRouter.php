@@ -11,7 +11,7 @@ $objSession->startSession();
 
 // Проверка авторизации
 if (!isset($_SESSION['login'])) {
-    header('Location: index.php');
+    header('Location: /login');
     exit;
 }
 

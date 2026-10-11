@@ -95,6 +95,29 @@ return [
         // Analytics module tables
         'analytics_templates' => 'analytics_templates',         // Analytics report templates
         'analytics_blocks_index' => 'analytics_blocks_index',   // Analytics blocks index
+
+        // Public site blog tables
+        'blog_posts' => 'blog_posts',                           // Blog posts
+        'blog_tags' => 'blog_tags',                             // Blog tags
+        'blog_post_tags' => 'blog_post_tags',                   // Blog post <-> tag links
+    ],
+
+    // =====================================
+    // PUBLIC SITE + BLOG
+    // =====================================
+    'site' => [
+        'brand' => 'tgbottech',
+        'langs' => ['ru', 'en'],
+        'default_lang' => 'ru',              // served at root, others under /{lang}/
+        'noindex' => true,                   // robots noindex,nofollow site-wide until real domain
+        'cta' => [                           // all Telegram links, change here only
+            'default' => 'https://t.me/mikail301',
+            'hr' => 'https://t.me/mikail301',
+            'partners' => 'https://t.me/mikail301',
+            'integration' => 'https://t.me/mikail301',
+        ],
+        'blog_per_page' => 9,
+        'blog_upload_dir' => 'uploads/blog/',
     ],
 
     // =====================================
@@ -104,9 +127,9 @@ return [
     // whatever domain served the page.
     'redirects' => [
         // Authentication URLs
-        'login_redirect_url' => '/index.php',
+        'login_redirect_url' => '/login',
         'admin_redirect_url' => '/controllers/scenarios/scenariosController.php',
-        'user_redirect_url'  => '/index.php',
+        'user_redirect_url'  => '/login',
 
         // Controller URLs
         'profile_controller_redirect_url' => '/controllers/profile/profileController.php',

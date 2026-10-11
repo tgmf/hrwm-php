@@ -1,5 +1,4 @@
-# Security rules (task 05). Rollback = delete this file.
-# No rewrites here; routing is added in task 06.
+# Security rules
 
 Options -Indexes
 
@@ -41,4 +40,21 @@ RedirectMatch 403 (?i)^/(tmp|tables|specs|tasks|lib|site)(/|$)
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Routing
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Login form lives at /login
+    RewriteRule ^login/?$ login.php [L]
+
+    # Strip trailing slash (301) for non-directories
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.+)/$ /$1 [R=301,L]
+
+    # Anything that is not an existing file or directory goes to the public site
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
 </IfModule>
