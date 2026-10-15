@@ -60,8 +60,6 @@ class VariableRegistry extends Base
             // Счётчики записи: хранятся под тегом блока «Расписание» (по умолчанию 0)
             '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
             '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            // От пина 'Ошибка' модуля "Расписание"
-            '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из действий'],
             // От действия 'assessQuestionnaireWithAi'
             '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],
             '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],
@@ -74,20 +72,6 @@ class VariableRegistry extends Base
             // ==========================================================
             // От модуля 'schedule': хранятся под тегом блока «Расписание» (BookingService), без записи - пустые / none
             '{booking_status}' => ['label' => 'Статус записи (active / none)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-
-            '{booking_datetime}' => ['label' => 'Дата и время записи (ГГГГ-ММ-ДД ЧЧ:ММ:СС, часовой пояс бота)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_start_time}' => ['label' => 'Начало слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_end_time}' => ['label' => 'Конец слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_created_at}' => ['label' => 'Когда создана запись (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-
-            '{booking_time_formatted}' => [
-                'label' => 'Дата и время записи (для вывода)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание',
-                'count' => 1,
-                'group' => 'Переменные из модулей'
-            ],
-            
             '{booking_date}' => [
                 'label' => 'Дата записи (ГГГГ-ММ-ДД)',
                 'type' => 'string', // Роутер будет сравнивать как строку
@@ -95,6 +79,18 @@ class VariableRegistry extends Base
                 'count' => 1,
                 'group' => 'Переменные из модулей',
                 'is_date' => true
+            ],
+            '{booking_datetime}' => ['label' => 'Дата и время записи (ГГГГ-ММ-ДД ЧЧ:ММ:СС, часовой пояс бота)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_start_time}' => ['label' => 'Начало слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_end_time}' => ['label' => 'Конец слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_created_at}' => ['label' => 'Когда создана запись (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            // Форматированные для вывода в сообщениях пользователю (по региону бота)
+            '{booking_time_formatted}' => [
+                'label' => 'Дата и время записи (для вывода)',
+                'type' => 'string',
+                'source' => 'Модуль Расписание',
+                'count' => 1,
+                'group' => 'Переменные из модулей'
             ],
             '{booking_time_start}' => [
                 'label' => 'Время начала (ЧЧ:ММ)',
@@ -110,6 +106,8 @@ class VariableRegistry extends Base
                 'count' => 1,
                 'group' => 'Переменные из модулей'
             ],
+            // От пина 'Ошибка' модуля "Расписание"
+            '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из модулей'],
 		];
     }
 }
