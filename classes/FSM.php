@@ -14,6 +14,13 @@
 class FSM extends Base
 { 
     protected string $tableFSMsubscribers;
+    /** @var BookingService|null Supplies the booking variables a new row starts with */
+    private $objBookingService = null;
+
+    public function setBookingService($objBookingService)
+    {
+        $this->objBookingService = $objBookingService;
+    }
 
     public function __construct(array $config)
     {
@@ -54,17 +61,22 @@ class FSM extends Base
         if (empty($fsmSubscriber)) {            
             // Создаем новую запись с инициализацией счетчиков попыток
             $default_try_with_tag = json_encode(array('default' => 0), JSON_UNESCAPED_UNICODE);
- 
+
+            // Booking variables (empty / 0) for every tag that has a schedule block, so filters, analytics and
+            // aggregates see them from the start
+            $initial_variables = $this->objBookingService ? $this->objBookingService->initialVariables($id_scenario) : array();
+
             $createQuery = "
                 INSERT INTO {$this->tableFSMsubscribers}
-                    (chat_id, id_scenario, current_state, module_key, date_last_visit, current_try, current_try_with_tag)
+                    (chat_id, id_scenario, current_state, module_key, date_last_visit, current_try, current_try_with_tag, scenario_variables)
                 VALUES
-                    (:chat_id, :id_scenario, 'start', 'scenario', :date_last_visit, 0, :current_try_with_tag)";
+                    (:chat_id, :id_scenario, 'start', 'scenario', :date_last_visit, 0, :current_try_with_tag, :scenario_variables)";
             $createParams = array(
                 'chat_id' => $chat_id,
                 'id_scenario' => $id_scenario,
                 'date_last_visit' => date('Y-m-d H:i:s'),
-                'current_try_with_tag' => $default_try_with_tag
+                'current_try_with_tag' => $default_try_with_tag,
+                'scenario_variables' => !empty($initial_variables) ? json_encode($initial_variables, JSON_UNESCAPED_UNICODE) : null
             );
             $this->objDatabase->Query($createQuery, $createParams, 0, 0);
 

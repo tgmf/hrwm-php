@@ -276,8 +276,8 @@ if (empty($stuck_users)) {
                 // (stuck_on_step, sent list) is written by the move itself, so a failed send leaves
                 // the condition marked as sent (at-most-once).
                 $scenario_settings = $objScenarios->getSettings($user['id_scenario']);
-                $subscriberInfo = $objSubscribers->getSubscriberByChatAndBotId($user['chat_id'], $user['id_bot']);
 
+                // Identity only: the executor builds the user's variables the same way for every entry point
                 $exec_ctx = new ExecutionContext($user['chat_id'], $user['id_bot'], $user['id_scenario'], $user['id_user'], $token);
                 $exec_ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
                 $exec_ctx->priority = 3;
@@ -287,7 +287,6 @@ if (empty($stuck_users)) {
                     'stuck_on_step' => $user['stuck_state_key'],
                     'sent_relative_triggers' => array_merge($sent_notifications, [$next_trigger_in_queue['uuid']])
                 ];
-                $exec_ctx->vars = !empty($subscriberInfo) ? $subscriberInfo[0] : [];
 
                 // The condition target may hold variables ({next}, {= step + 1})
                 $best_notification_target = $objBlockExecutor->resolveTarget($best_notification_target, $trigger_data_array[0], $exec_ctx);
@@ -334,16 +333,18 @@ if (!empty($tasks)) {
         $chat_id = $task['chat_id'];
         $id_user = $task['id_user'];
 
-        $sql_booking = "SELECT b.id, sl.slot_time_start, sl.slot_time_end, b.booking_time, b.status 
-            FROM schedule_bookings AS b 
-            JOIN schedule_slots AS sl ON b.id_slot = sl.id 
-            JOIN schedules AS s ON sl.id_schedule = s.id 
-            WHERE b.chat_id = :chat_id 
-            AND s.id_scenario = :id_scenario 
-            AND b.status = 'active'
-            AND JSON_CONTAINS(b.block_tags, JSON_QUOTE(:tag))
-            ORDER BY sl.slot_time_start DESC LIMIT 1";
-        $booking = $objData->Query($sql_booking, ['chat_id' => $task['chat_id'], 'id_scenario' => $task['id_scenario'], 'tag' => $task['trigger_block_tag']], false, true);
+        // Booking state: the user's stored booking variables of the trigger's tag (kept by BookingService).
+        // The times are the raw DB values (server time), same as the old slot columns
+        $booking_vars = $objVariableManager->get($task['chat_id'], $task['id_scenario'], null, $task['trigger_block_tag']);
+        $booking_vars = is_array($booking_vars) ? $booking_vars : [];
+        $booking_known = array_key_exists('booking_status', $booking_vars); // false = never written (not backfilled yet)
+        $booking = (($booking_vars['booking_status'] ?? '') === 'active')
+            ? [
+                'slot_time_start' => (string)($booking_vars['booking_start_time'] ?? ''),
+                'slot_time_end'   => (string)($booking_vars['booking_end_time'] ?? ''),
+                'booking_time'    => (string)($booking_vars['booking_created_at'] ?? ''),
+            ]
+            : null;
 
         $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key']);
         if (empty($trigger_data_array)) continue;
@@ -362,6 +363,7 @@ if (!empty($tasks)) {
         }
 
         if (empty($booking) && !$has_variable_anchor) {
+            if (!$booking_known) continue; // booking variables not written yet: leave the task for a later run
             // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
             $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
             continue;
@@ -407,6 +409,9 @@ if (!empty($tasks)) {
                                 $anchor_raw = $booking['slot_time_start'];
                                 break;
                             // anything else is a user variable or an expression: {deadline}, {= date + 86400}
+                        }
+                        if ($anchor_raw === '') {
+                            continue; // the booking variable is not stored (yet): nothing to count from
                         }
 
                         if ($anchor_raw !== null) {
@@ -496,7 +501,6 @@ if (!empty($tasks)) {
                         $exec_ctx->priority = 3;
                         $exec_ctx->entry = 'trigger_absolute';
                         $exec_ctx->expected_state = $user_data['current_state'];
-                        $exec_ctx->vars = $user_data;
 
                         // The condition target may hold variables ({next}, {= step + 1})
                         $condition_target = $objBlockExecutor->resolveTarget($condition['target'], $trigger_data_array[0], $exec_ctx);

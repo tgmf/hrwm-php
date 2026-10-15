@@ -55,6 +55,7 @@ require_once 'Profile.php';
 require_once 'Scenario.php';
 require_once 'Scenarios.php';
 require_once 'ScheduleModule.php';
+require_once 'BookingService.php';
 require_once 'Schedules.php';
 require_once 'DestinationPruner.php';
 require_once 'Session.php';
@@ -97,12 +98,17 @@ $objAnalytics = new Analytics($config);
 $objAnalyticsModule = new AnalyticsModule($config);
 $objGamificationModule = new GamificationModule($config);
 
+// The only writer of booking state (schedule_bookings + trigger_queue + booking_* variables)
+$objBookingService = new BookingService($objData, $objScheduleModule, $objVariableManager);
+$objFSM->setBookingService($objBookingService);
+$objVariableManager->setBookingService($objBookingService);
+
 // FSM execution pipeline (see BlockExecutor). Plain classes, wired by constructor.
 $objBlockRenderer   = new BlockRenderer($objVariableManager, $objSubscribers, $objHistory);
 $objStepResolver    = new StepResolver($objVariableManager, $objSubscribers, $objHistory);
 $objHistoryRecorder = new HistoryRecorder($objHistory, $objFSM, $objVariableManager, $objSubscribers);
-$objActionRunner    = new ActionRunner($objData, $objHistory, $objTGbot, $objBots, $objVariableManager, $objScheduleModule, $objTelegramDispatcher);
+$objActionRunner    = new ActionRunner($objData, $objHistory, $objTGbot, $objBots, $objVariableManager, $objScheduleModule, $objTelegramDispatcher, $objBookingService);
 $objBlockExecutor   = new BlockExecutor(
 	$objFSM, $objFSMstates, $objSubscribers, $objBlockRenderer, $objActionRunner, $objStepResolver,
-	$objHistoryRecorder, $objTelegramDispatcher, $objScheduleModule, $objBots, $objVariableManager
+	$objHistoryRecorder, $objTelegramDispatcher, $objScheduleModule, $objBots, $objVariableManager, $objBookingService
 );

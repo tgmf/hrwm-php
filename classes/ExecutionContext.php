@@ -33,6 +33,8 @@ class ExecutionContext
     public $relative_trigger_progress = null;
     /** @var array Initial vars (caller extras); the executor builds the final array at entry */
     public $vars = [];
+    /** @var string[] Keys of `vars` that came from the current block's tag (VariableManager::loadBlockVars) */
+    public $loaded_tag_keys = [];
     /** @var bool Call fastcgi_finish_request() after the first successful send (webhook: Telegram needs no body) */
     public $release_connection = false;
 

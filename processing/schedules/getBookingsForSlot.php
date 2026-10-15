@@ -8,6 +8,7 @@ require_once '../../classes/requireClasses.php';
 
 // Inject database dependencies
 $objHistory->getObjDatabase($objData);
+$objVariableManager->getObjDatabase($objData);
 
 $objSession->startSession();
 if (!isset($_SESSION['login'])) {
@@ -29,7 +30,7 @@ $pdo = $objData->getPDO();
 try {
     $query_bookings = "
         SELECT 
-            b.id AS booking_id, b.booking_time, b.chat_id,
+            b.id AS booking_id, b.booking_time, b.chat_id, b.primary_tag,
             s.first_name, s.last_name, s.user_name,
             sch.id_scenario,
             sch.id AS id_schedule,
@@ -80,21 +81,10 @@ try {
         }
         $username_link = !empty($user_name) ? '<a href="https://t.me/' . htmlspecialchars($user_name) . '" target="_blank">@' . htmlspecialchars($user_name) . '</a>' : 'не указан';
         
-        // ИЗМЕНЕНИЕ: Получаем статистику по отменами и переносам
+        // Cancellation / reschedule counters of the user in the booking's tag (stored booking variables)
         $stats = null;
-        if (!empty($booking['id_schedule'])) {
-            $query_stats = "
-                SELECT cancellation_count, reschedule_count, last_updated
-                FROM user_schedule_stats
-                WHERE chat_id = :chat_id AND id_schedule = :id_schedule
-                LIMIT 1
-            ";
-            $stmt_stats = $pdo->prepare($query_stats);
-            $stmt_stats->execute([
-                ':chat_id' => $booking['chat_id'],
-                ':id_schedule' => $booking['id_schedule']
-            ]);
-            $stats = $stmt_stats->fetch(PDO::FETCH_ASSOC);
+        if (!empty($booking['id_scenario'])) {
+            $stats = $objBookingService->getVars($booking['chat_id'], $booking['id_scenario'], $booking['primary_tag'] ?: 'default');
         }
 
         echo '
@@ -113,14 +103,12 @@ try {
                     </div>
                 </div>';
 
-        // ИЗМЕНЕНИЕ: Блок вывода статистики, если она есть
         if ($stats) {
             echo '
             <div class="stats-info-block mb-3 border-bottom pb-3">
                 <div class="row">
-                    <div class="col-md-4 mb-2"><strong>Отмен:</strong> ' . htmlspecialchars($stats['cancellation_count']) . '</div>
-                    <div class="col-md-4 mb-2"><strong>Переносов:</strong> ' . htmlspecialchars($stats['reschedule_count']) . '</div>
-                    <div class="col-md-4 mb-2"><strong>Посл. действие:</strong> ' . date('d.m.Y H:i', strtotime($stats['last_updated'])) . '</div>
+                    <div class="col-md-6 mb-2"><strong>Отмен:</strong> ' . htmlspecialchars($stats['cancellation_count']) . '</div>
+                    <div class="col-md-6 mb-2"><strong>Переносов:</strong> ' . htmlspecialchars($stats['reschedule_count']) . '</div>
                 </div>
             </div>';
         }

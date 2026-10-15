@@ -21,12 +21,14 @@ class ActionRunner
     private $objVariableManager;
     private $objScheduleModule;
     private $objDispatcher;
+    private $objBookingService;
 
     /** @var ActionHandler[] cached per bot (the constructor takes the token) */
     private $handlers = [];
 
-    public function __construct($objData, $objHistory, $objTGbot, $objBots, $objVariableManager, $objScheduleModule, $objDispatcher)
+    public function __construct($objData, $objHistory, $objTGbot, $objBots, $objVariableManager, $objScheduleModule, $objDispatcher, $objBookingService)
     {
+        $this->objBookingService  = $objBookingService;
         $this->objData            = $objData;
         $this->objHistory         = $objHistory;
         $this->objTGbot           = $objTGbot;
@@ -149,7 +151,8 @@ class ActionRunner
                 $this->objBots,
                 $this->objVariableManager,
                 $this->objScheduleModule,
-                $this->objDispatcher
+                $this->objDispatcher,
+                $this->objBookingService
             );
         }
         return $this->handlers[$key];

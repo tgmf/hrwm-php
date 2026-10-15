@@ -29,14 +29,16 @@ class BlockExecutor
     private $objScheduleModule;
     private $objBots;
     private $objVariableManager;
+    private $objBookingService;
 
     /** @var float Process start (or construction, whichever is earlier) */
     private $started_at;
 
     public function __construct(
         $objFSM, $objFSMstates, $objSubscribers, $objRenderer, $objActionRunner, $objResolver,
-        $objHistoryRecorder, $objDispatcher, $objScheduleModule, $objBots, $objVariableManager
+        $objHistoryRecorder, $objDispatcher, $objScheduleModule, $objBots, $objVariableManager, $objBookingService = null
     ) {
+        $this->objBookingService  = $objBookingService;
         $this->objFSM             = $objFSM;
         $this->objFSMstates       = $objFSMstates;
         $this->objSubscribers     = $objSubscribers;
@@ -91,12 +93,28 @@ class BlockExecutor
         if (!array_key_exists('previous_state', $ctx->vars)) {
             $ctx->vars['previous_state'] = (string)$this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'previous_state', 'default');
         }
+        if (!array_key_exists('group_id', $ctx->vars)) {
+            $ctx->vars['group_id'] = $this->objVariableManager->get($ctx->chat_id, $ctx->id_scenario, 'group_id', 'default');
+        }
+
+        // Who the user is: the webhook passes it from the update, every other entry reads it from the subscriber
+        if (!array_key_exists('first_name', $ctx->vars) || !array_key_exists('last_name', $ctx->vars) || !array_key_exists('username', $ctx->vars)) {
+            $subscriber = $this->objSubscribers->getSubscriberByChatAndBotId($ctx->chat_id, $ctx->id_bot);
+            $subscriber = !empty($subscriber[0]) ? $subscriber[0] : [];
+            foreach (['first_name' => 'first_name', 'last_name' => 'last_name', 'username' => 'user_name'] as $var => $column) {
+                if (!array_key_exists($var, $ctx->vars)) {
+                    $ctx->vars[$var] = (string)($subscriber[$column] ?? '');
+                }
+            }
+        }
     }
 
     /** Resolves a target that may hold variables / expressions (see BlockRenderer::resolveTarget) */
     public function resolveTarget($target, array $block, ExecutionContext $ctx)
     {
+        $this->objVariableManager->forgetCache($ctx->chat_id, $ctx->id_scenario);
         $this->prepareContext($ctx);
+        $this->objVariableManager->loadBlockVars($ctx, $block);
         return $this->objRenderer->resolveTarget($target, $block, $ctx);
     }
 
@@ -109,6 +127,8 @@ class BlockExecutor
     {
         $result = new BlockResult();
 
+        // One DB read of the user's variables for the whole chain; set() keeps the in-memory copy current
+        $this->objVariableManager->forgetCache($ctx->chat_id, $ctx->id_scenario);
         $this->prepareContext($ctx);
 
         // Banned users: nothing is moved or sent; the caller decides whether to tell them
@@ -182,6 +202,9 @@ class BlockExecutor
                 $this->objHistoryRecorder->recordPassed($previous, $ctx);
                 $previous = null;
             }
+
+            // The block's tag variables (booking defaults included), the same for every caller
+            $this->objVariableManager->loadBlockVars($ctx, $block);
 
             $this->objActionRunner->run($block, 'process', $ctx);
 
@@ -317,7 +340,8 @@ class BlockExecutor
         $this->objScheduleModule->setBotTimezone(TimezoneHelper::getBotTimezoneFromBotId($ctx->id_bot, $this->objBots));
 
         $nav_key = 'Sc:' . $ctx->id_scenario . ':' . ($this->objRenderer->resolveTarget($block['next_state'] ?? null, $block, $ctx) ?? '');
-        $ui = $this->objScheduleModule->getScheduleInterface($schedule_id, $block['id_state'], $nav_key, null);
+        $show_back = $this->objBookingService !== null && $this->objBookingService->backButtonVisible($block, $ctx->chat_id, $ctx->id_scenario);
+        $ui = $this->objScheduleModule->getScheduleInterface($schedule_id, $block['id_state'], $nav_key, null, $show_back);
 
         if (!empty($ui['no_slots'])) {
             $pins = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];

@@ -131,10 +131,30 @@ try {
     } else {
         // >>> СЦЕНАРИЙ 2: РУЧНОЕ ОБНОВЛЕНИЕ СЛОТОВ <<<
         
-        $query_get_ids = "SELECT id FROM schedule_slots WHERE id_schedule = :id_schedule";
+        $query_get_ids = "SELECT id, slot_time_start, slot_time_end, current_bookings FROM schedule_slots WHERE id_schedule = :id_schedule";
         $existingSlotsDb = $objData->Query($query_get_ids, ['id_schedule' => $scheduleId], 1, 1);
         $existingIds = array_map(function($slot) { return $slot['id']; }, $existingSlotsDb);
-        
+
+        // The time of a slot that already has bookings can't change: the booked users' reminders and their stored
+        // booking times would no longer match. Checked before anything is written, so a rejected save changes nothing.
+        $existingById = [];
+        foreach ($existingSlotsDb as $existingSlot) {
+            $existingById[(int)$existingSlot['id']] = $existingSlot;
+        }
+        foreach ($editedSlots as $slot) {
+            $slotId = !empty($slot['id']) ? (int)$slot['id'] : null;
+            if (!$slotId || empty($existingById[$slotId]) || (int)$existingById[$slotId]['current_bookings'] === 0) continue;
+
+            $start_server = TimezoneHelper::convertToServerTimezone($slot['date'] . ' ' . $slot['time_start'] . ':00', $bot_timezone);
+            $end_server   = TimezoneHelper::convertToServerTimezone($slot['date'] . ' ' . $slot['time_end'] . ':00', $bot_timezone);
+            if (strtotime($start_server) !== strtotime($existingById[$slotId]['slot_time_start'])
+                || strtotime($end_server) !== strtotime($existingById[$slotId]['slot_time_end'])) {
+                http_response_code(409);
+                echo json_encode(['status' => 'error', 'message' => 'Нельзя изменить время слота, на который уже есть записи. Сначала отмените записи.']);
+                exit;
+            }
+        }
+
         $idsFromFrontend = [];
 
         foreach ($editedSlots as $slot) {

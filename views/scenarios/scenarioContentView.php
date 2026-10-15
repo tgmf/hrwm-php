@@ -82,7 +82,7 @@ echo '
                     
                     <optgroup label="Управление записями">
                         <option value="cancelBookingAction" data-hook="process" data-type="all">Отменить запись (счетчик)</option>
-                        <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик)</option>
+                        <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик) - устарело: перенос происходит сам при выборе нового слота</option>
                     </optgroup>
 
                     <optgroup label="Переменные">
@@ -93,7 +93,7 @@ echo '
                     <!-- ДЕЙСТВИЯ ТОЛЬКО ДЛЯ РОУТЕРОВ (ОБОГАЩЕНИЕ КОНТЕКСТА) -->
                     <!-- ======================================================= -->
                     <optgroup label="Действия для Роутера">
-                        <option value="injectBookingStatus" data-hook="process" data-type="router">Проверить статус записи</option>
+                        <option value="injectBookingStatus" data-hook="process" data-type="router">Обновить данные записи (вручную, обычно не нужно)</option>
                         <option value="injectUserCounters" data-hook="process" data-type="router">Проверить счетчики отмен</option>
                     </optgroup>
 
@@ -1744,7 +1744,8 @@ function addModuleBlock(x, y) {
         y: finalY, // Используем итоговые координаты
         target: null,
         no_slots_target: null,
-        error_target: null
+        error_target: null,
+        back_target: null
     };
     blocks.push(newBlockData);
     addBlockToDOM(newBlockData);
@@ -1792,6 +1793,8 @@ function setPortTarget(blockData, sourceId, value) {
             blockData.no_slots_target = value;
         } else if (sourceId.startsWith('error-')) {
             blockData.error_target = value;
+        } else if (sourceId.startsWith('back-')) {
+            blockData.back_target = value;
         } else {
             blockData.target = value;
         }
@@ -2037,14 +2040,15 @@ function updateBlockOutputs(blockEl, blockData) {
 
         } else if (blockData.type === 'module' && blockData.moduleType === 'schedule') {
             // ===============================================
-            // ЛОГИКА ДЛЯ МОДУЛЯ "РАСПИСАНИЕ" — 3 фиксированных пина
+            // ЛОГИКА ДЛЯ МОДУЛЯ "РАСПИСАНИЕ" — 4 фиксированных пина
             // ===============================================
             if (!portsContainer) return;
 
             const schedulePins = [
                 { id: 'source-point-' + blockData.id, label: 'Успешная запись', target: blockData.target },
                 { id: 'noslots-' + blockData.id, label: 'Нет свободных слотов', target: blockData.no_slots_target },
-                { id: 'error-' + blockData.id, label: 'Ошибка', target: blockData.error_target }
+                { id: 'error-' + blockData.id, label: 'Ошибка', target: blockData.error_target },
+                { id: 'back-' + blockData.id, label: 'Назад (кнопка)', target: blockData.back_target }
             ];
 
             schedulePins.forEach(pin => {
@@ -2219,6 +2223,9 @@ function restoreConnectionsForBlock(blockData) {
         }
         if (blockData.error_target) {
             connectionsToMake.push({ source: 'error-' + blockData.id, target: String(blockData.error_target) });
+        }
+        if (blockData.back_target) {
+            connectionsToMake.push({ source: 'back-' + blockData.id, target: String(blockData.back_target) });
         }
     } else {
         if (blockData.buttons && blockData.buttons.flat().length > 0) {
@@ -4156,12 +4163,15 @@ function deleteBlock(id) {
                 });
             }
         }
-        // Для модуля «Расписание»: выходы «Нет свободных слотов» и «Ошибка»
+        // Для модуля «Расписание»: выходы «Нет свободных слотов», «Ошибка» и «Назад»
         if (b.no_slots_target == id) {
             b.no_slots_target = null;
         }
         if (b.error_target == id) {
             b.error_target = null;
+        }
+        if (b.back_target == id) {
+            b.back_target = null;
         }
     });
 
@@ -4455,6 +4465,7 @@ function renderSidebarModuleEditor(blockData) {
         if (newType !== 'schedule') {
             blockData.no_slots_target = null;
             blockData.error_target = null;
+            blockData.back_target = null;
         }
         populateInstances(newType);
         updateModuleBlockVisuals(blockEl, blockData);
@@ -4563,7 +4574,23 @@ function renderModuleParams(blockData) {
         return;
     }
 
-    // Schedule has no additional params beyond destination
+    // --- Schedule only: «Назад» button visibility ---
+    if (blockData.moduleType === 'schedule') {
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="moduleHideBackForNew"
+                    ${blockData.params.hide_back_for_new ? 'checked' : ''}>
+                <label class="form-check-label" for="moduleHideBackForNew">Скрывать кнопку «Назад» для новых подписчиков</label>
+                <small class="form-text text-muted d-block">Кнопка появляется, когда подключён выход «Назад (кнопка)». С этой галочкой её видят только те, у кого уже есть запись.</small>
+            </div>`);
+
+        document.getElementById('moduleHideBackForNew').addEventListener('change', function() {
+            blockData.params.hide_back_for_new = this.checked;
+            saveAllBlocks();
+        });
+        return;
+    }
+
     if (blockData.moduleType !== 'analytics') return;
 
     // --- Analytics only: inline template (shown only when no template selected) ---

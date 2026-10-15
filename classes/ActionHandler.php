@@ -18,6 +18,7 @@ class ActionHandler
     private $objBots;
     private $objVariableManager;
     private $objDispatcher;
+    private $objBookingService;
     /** @var string|null Why the last validate_* action failed; shown by botIndex inside the re-rendered block */
     private $validationError = null;
     private $objGoogleSheets = null;
@@ -29,8 +30,9 @@ class ActionHandler
      * Конструктор класса.
      * Принимает все необходимые зависимости.
      */
-    public function __construct($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule, $objDispatcher)
+    public function __construct($objData, $objHistory, $objTGbot, $token, $objBots, $objVariableManager, $objScheduleModule, $objDispatcher, $objBookingService)
     {
+        $this->objBookingService = $objBookingService;
         $this->objDispatcher = $objDispatcher;
         $this->objData = $objData;
         $this->objHistory = $objHistory;
@@ -46,8 +48,9 @@ class ActionHandler
     // ===================================================================
 
     /**
-     * Проверяет статус записи для конкретного расписания.
-     * ID расписания должен быть передан в параметрах действия.
+     * Rewrites the booking variables of this block's tag from the DB (manual re-sync).
+     * Not needed in normal flows: the schedule module keeps the variables current. Useful for subscribers
+     * who predate the schedule block. ID расписания должен быть передан в параметрах действия.
     */
     public function injectBookingStatus($params_for_action)
     {
@@ -62,93 +65,13 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag = $this->objHistory->resolveTag($stepData);
 
-        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-        
-        $contextToInject = [];
-
-        if (!empty($current_booking)) {
-            $contextToInject['booking_status'] = 'active';
-        
-            // Get bot timezone for this schedule
-            $bot_timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
-
-            // Convert UTC times from DB to bot timezone for display
-            $startTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_start'], $bot_timezone);
-            $endTime_dt = TimezoneHelper::convertToBotTimezone($current_booking['slot_time_end'], $bot_timezone);
-
-            if ($startTime_dt && $endTime_dt) {
-                $contextToInject['booking_time_formatted'] = $startTime_dt->format('d.m.Y в H:i');
-                $contextToInject['booking_date'] = $startTime_dt->format('Y-m-d');
-                $contextToInject['booking_time_start'] = $startTime_dt->format('H:i');
-                $contextToInject['booking_time_end'] = $endTime_dt->format('H:i');
-            } else {
-                // Fallback if timezone conversion fails - use bot timezone if available, otherwise UTC
-                logEvent('Timezone conversion failed, using fallback', [
-                    'bot_timezone' => $bot_timezone ?? 'UTC',
-                    'startTime_dt' => $startTime_dt,
-                    'endTime_dt' => $endTime_dt
-                ], 'WARNING');
-                
-                if (!empty($bot_timezone)) {
-                    try {
-                        $tz = new DateTimeZone($bot_timezone);
-                        $start_dt = new DateTime($current_booking['slot_time_start'], new DateTimeZone('UTC'));
-                        $end_dt = new DateTime($current_booking['slot_time_end'], new DateTimeZone('UTC'));
-                        $start_dt->setTimezone($tz);
-                        $end_dt->setTimezone($tz);
-                        
-                        $contextToInject['booking_time_formatted'] = $start_dt->format('d.m.Y в H:i');
-                        $contextToInject['booking_date'] = $start_dt->format('Y-m-d');
-                        $contextToInject['booking_time_start'] = $start_dt->format('H:i');
-                        $contextToInject['booking_time_end'] = $end_dt->format('H:i');
-                    } catch (Exception $e) {
-                        // If all else fails, use UTC
-                        $startTime = strtotime($current_booking['slot_time_start']);
-                        $endTime = strtotime($current_booking['slot_time_end']);
-                        $contextToInject['booking_time_formatted'] = gmdate('d.m.Y в H:i', $startTime);
-                        $contextToInject['booking_date'] = gmdate('Y-m-d', $startTime);
-                        $contextToInject['booking_time_start'] = gmdate('H:i', $startTime);
-                        $contextToInject['booking_time_end'] = gmdate('H:i', $endTime);
-                    }
-                } else {
-                    // No timezone available, use UTC
-                    $startTime = strtotime($current_booking['slot_time_start']);
-                    $endTime = strtotime($current_booking['slot_time_end']);
-                    $contextToInject['booking_time_formatted'] = gmdate('d.m.Y в H:i', $startTime);
-                    $contextToInject['booking_date'] = gmdate('Y-m-d', $startTime);
-                    $contextToInject['booking_time_start'] = gmdate('H:i', $startTime);
-                    $contextToInject['booking_time_end'] = gmdate('H:i', $endTime);
-                }
-            }
-        
-            logEvent('Booking status injected', [
-                'schedule_id' => $schedule_id,
-                'tag' => $tag,
-                'booking_id' => $current_booking['booking_id']
-            ]);
-        } else {
-            $contextToInject['booking_status'] = 'none';
-        
-            logEvent('No booking found', [
-                'schedule_id' => $schedule_id,
-                'tag' => $tag
-            ]);
-        }
-
-        $contextToInject = $this->objVariableManager->set(
-            $chat_id,
-            $id_scenario,
-            $contextToInject,
-            $tag
-        );
-
-        return $contextToInject;
+        return $this->objBookingService->syncFromDb($chat_id, $id_scenario, $tag, $schedule_id);
     }
 
     /**
-     * Initializes booking counters in scenario_variables if not already set.
-     * Use as a process action on steps where cancellation_count / reschedule_count
-     * need to be available in context before any cancel/reschedule has occurred.
+     * Makes sure the booking variables (counters included) exist for this block's tag.
+     * Not needed in normal flows: they are created with the subscriber and kept by the schedule module.
+     * Useful for subscribers who predate the schedule block.
      *
      * Does NOT overwrite existing values — safe to call at any point in the flow.
      */
@@ -161,23 +84,7 @@ class ActionHandler
 
         if (empty($chat_id) || empty($id_scenario)) return [];
 
-        // Read current values — return 0 if not set
-        $cancellation_count = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag);
-        $reschedule_count   = (int)$this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag);
-
-        // Only write if not already present (avoid overwriting real counts with 0)
-        $vars = [];
-        if ($cancellation_count === 0) $vars['cancellation_count'] = 0;
-        if ($reschedule_count === 0)   $vars['reschedule_count']   = 0;
-
-        if (!empty($vars)) {
-            return $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag) ?: [];
-        }
-
-        return [
-            'cancellation_count' => $cancellation_count,
-            'reschedule_count'   => $reschedule_count
-        ];
+        return $this->objBookingService->ensureDefaults($chat_id, $id_scenario, $tag);
     }
 
     // ===================================================================
@@ -203,63 +110,31 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag = $this->objHistory->resolveTag($stepData);
 
-        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
+        $vars = $this->objBookingService->cancel($chat_id, $id_scenario, $tag, $schedule_id);
 
-        if (!empty($current_booking) && isset($current_booking['booking_id'])) {
-            if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-                // Increment cancellation counter in scenario variables
-                $cancellation_count = (int)($this->objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag) ?? 0);
-
-                $cleanup_vars = [
-                    'booking_status'         => 'none',
-
-                        'cancellation_count'     => $cancellation_count + 1,
-                        'booking_slot_id'        => '',
-                        'booking_datetime'      => '',
-                        'booking_start_time' => '',
-                        'booking_end_time'     => '',
-                        'booking_time_formatted' => '',
-                        'booking_date'           => '',
-                        'booking_time_start'     => '',
-                        'booking_time_end'       => ''
-                ];
-
-                // Cancel pending triggers for this user's scenario
-                $this->objData->Query(
-                    'UPDATE trigger_queue SET status = \'cancelled\'
-                    WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
-                    ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag]
-                );
-
-                $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $cleanup_vars, $tag);
-                
-                log_to_file('[cancelBookingAction] Booking cancelled successfully. Deleted: ' . 
-                    'schedule_id — ' . $schedule_id .
-                    'tag — ' . $tag .
-                    'booking_id — ' . $current_booking['booking_id']);
-                
-                return $saved_vars ?: [];
-            }
+        if ($vars === false) {
+            log_to_file('[cancelBookingAction] No active booking found to cancel');
+            return false;
         }
-    
-        log_to_file('[cancelBookingAction] No active booking found to cancel');
-        return false;
+
+        log_to_file('[cancelBookingAction] Booking cancelled successfully. schedule_id=' . $schedule_id . ' tag=' . $tag);
+        return $vars;
     }
 
     /**
-     * Cancels current booking to allow rebooking, increments reschedule counter.
-     * Counter stored in scenario_variables under resolved tag.
+     * DEPRECATED: a user who books a new slot in the schedule they already booked is rescheduled by the
+     * schedule module itself (the old booking is replaced). Kept so existing scenarios keep working.
      *
-     * Note: does not cancel trigger_queue — user is expected to rebook immediately,
-     * triggers will be reset on new booking creation.
+     * Cancels the current booking without counting a cancellation, counts a reschedule, clears the booking
+     * variables. Reminders are not touched: the next booking replaces them.
      *
      * @param array $params_for_action
-     * @return array|false Merged context vars on success, false if no active booking
+     * @return array|false The written variables, false if no active booking
      */
     public function rescheduleBookingAction($params_for_action)
     {
         $chat_id     = $params_for_action['chat_id'];
-        $id_scenario = $params_for_action['id_scenario']; // now using scenario ID
+        $id_scenario = $params_for_action['id_scenario'];
         $schedule_id = (int)($params_for_action['params']['schedule_id'] ?? null);
 
         if (empty($chat_id) || empty($id_scenario) || empty($schedule_id)) {
@@ -270,34 +145,15 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag      = $this->objHistory->resolveTag($stepData);
 
-        $current_booking = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
+        $vars = $this->objBookingService->cancel($chat_id, $id_scenario, $tag, $schedule_id, 'reschedule_count');
 
-        if (!empty($current_booking) && isset($current_booking['booking_id'])) {
-            if ($this->objScheduleModule->cancelBooking($current_booking['booking_id'])) {
-
-                // Increment reschedule counter in scenario variables
-                $reschedule_count = (int)($this->objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag) ?? 0);
-
-                $cleanup_vars = [
-                    'booking_status'  => 'none',
-                    'reschedule_count' => $reschedule_count + 1
-                    // Old booking times intentionally kept for reference — overwritten on new booking
-                ];
-
-                $saved_vars = $this->objVariableManager->set($chat_id, $id_scenario, $cleanup_vars, $tag);
-
-                log_to_file('[rescheduleBookingAction] Booking cancelled for reschedule.'
-                    . ' schedule_id=' . $schedule_id
-                    . ' tag=' . $tag
-                    . ' booking_id=' . $current_booking['booking_id']
-                );
-
-                return $saved_vars ?: [];
-            }
+        if ($vars === false) {
+            log_to_file('[rescheduleBookingAction] No active booking found');
+            return false;
         }
 
-        log_to_file('[rescheduleBookingAction] No active booking found');
-        return false;
+        log_to_file('[rescheduleBookingAction] Booking cancelled for reschedule. schedule_id=' . $schedule_id . ' tag=' . $tag);
+        return $vars;
     }
 
     // ===================================================================
@@ -587,17 +443,9 @@ class ActionHandler
             false
         );
 
-        $sql_booking = "
-            SELECT ss.slot_time_start 
-            FROM schedule_bookings as sb
-            JOIN schedule_slots as ss ON sb.id_slot = ss.id
-            JOIN schedules as sc ON ss.id_schedule = sc.id
-            WHERE sb.chat_id = ? AND sb.status = 'active'
-            AND sc.id_scenario = ?
-            ORDER BY sb.id DESC 
-            LIMIT 1
-        ";
-        $booking_data = $this->objData->Query($sql_booking, array($chat_id, $id_scenario), false);
+        // The questionnaire block and the schedule block usually have different tags: take the user's latest booking
+        // among all schedule tags of the scenario, from the stored booking variables
+        $booking_vars = $this->objBookingService->latestBookingVars($chat_id, $id_scenario);
 
         // --- СБОРКА ТЕКСТА АНКЕТЫ ---
         $questionnaire_parts = array();
@@ -610,11 +458,9 @@ class ActionHandler
 
         // ✅ Process booking data for interview datetime display
         $formatted_booking_time = '';
-        if (!empty($booking_data) && !empty($booking_data['slot_time_start'])) {
+        if ($booking_vars['booking_status'] === 'active') {
             // Has booking - show the datetime
-            $booking_dt = new DateTime($booking_data['slot_time_start'], new DateTimeZone('UTC'));
-            $booking_dt->setTimezone(new DateTimeZone($bot_timezone));
-            $formatted_booking_time = $booking_dt->format('d.m.Y в H:i');
+            $formatted_booking_time = $booking_vars['booking_time_formatted'];
         } else {
             // No booking - will indicate failure status later
         }
@@ -697,9 +543,7 @@ class ActionHandler
         if (isset($special_fields['Телефон'])) $questionnaire_parts[] = "<b>Телефон:</b> " . htmlspecialchars($special_fields['Телефон']);
         if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
         if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
-        if (!empty($booking_data) && isset($booking_data['slot_time_start'])) {
-            $booking_dt = TimezoneHelper::convertToBotTimezone($booking_data['slot_time_start'], $bot_timezone);
-            $formatted_booking_time = $booking_dt ? $booking_dt->format('d.m.Y в H:i') : date('d.m.Y в H:i', strtotime($booking_data['slot_time_start']));
+        if ($booking_vars['booking_status'] === 'active') {
             $questionnaire_parts[] = "📌 <b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
         } else {
             // ✅ Show failure status in questionnaire text too

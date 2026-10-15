@@ -24,10 +24,15 @@ if (empty($schedule_id)) {
 }
 
 $pdo = $objData->getPDO();
+$objVariableManager->getObjDatabase($objData);
 
 try {
     // Начинаем транзакцию
     $pdo->beginTransaction();
+
+    // Users holding a booking in this schedule: their booking variables and reminders are cleaned below
+    // (read before the bookings are deleted)
+    $booked_users = $objBookingService->bookedUsers($schedule_id);
 
     // Шаг 1: Найти все слоты, принадлежащие этому расписанию
     $stmt_get_slots = $pdo->prepare("SELECT id FROM schedule_slots WHERE id_schedule = :schedule_id");
@@ -56,7 +61,10 @@ try {
         // Если ничего не удалилось, значит, либо расписания нет, либо оно чужое. Откатываем транзакцию.
         throw new Exception("Расписание не найдено или у вас нет прав на его удаление.");
     }
-    
+
+    // Back to "no booking" for everyone who held one (counters kept, reminders cancelled)
+    $objBookingService->clearUsers($booked_users);
+
     // Если все прошло успешно, подтверждаем транзакцию
     $pdo->commit();
 

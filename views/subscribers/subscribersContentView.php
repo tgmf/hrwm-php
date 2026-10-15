@@ -1008,25 +1008,25 @@ echo '
 							<tr>
 								<td><code>cancellation_count_min</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td>Минимум отмен</td>
+								<td>Минимум отмен (по тегу фильтра <code>tag</code> / <code>booking_tag</code>, иначе <code>default</code>)</td>
 								<td><code>{"cancellation_count_min":2}</code></td>
 							</tr>
 							<tr>
 								<td><code>cancellation_count_max</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td>Максимум отмен</td>
+								<td>Максимум отмен (тот же тег; нет записей = 0)</td>
 								<td><code>{"cancellation_count_max":0}</code></td>
 							</tr>
 							<tr>
 								<td><code>reschedule_count_min</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td>Минимум переносов</td>
+								<td>Минимум переносов (тот же тег)</td>
 								<td><code>{"reschedule_count_min":1}</code></td>
 							</tr>
 							<tr>
 								<td><code>reschedule_count_max</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td>Максимум переносов</td>
+								<td>Максимум переносов (тот же тег; нет записей = 0)</td>
 								<td><code>{"reschedule_count_max":1}</code></td>
 							</tr>
 						</tbody>

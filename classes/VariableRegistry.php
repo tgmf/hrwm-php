@@ -57,9 +57,9 @@ class VariableRegistry extends Base
             // От действия 'generateAndShowQuestionnaire'
             '{questionnaire}' => ['label' => 'Полная анкета пользователя', 'type' => 'string', 'source' => 'Сформировать анкету', 'count' => 1, 'group' => 'Переменные из действий'],
 
-            // От действия 'injectUserCounters'
-            '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Проверить счетчики', 'count' => 1, 'group' => 'Переменные из действий'],
-            '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Проверить счетчики', 'count' => 1, 'group' => 'Переменные из действий'],
+            // Счётчики записи: хранятся под тегом блока «Расписание» (по умолчанию 0)
+            '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
             // От пина 'Ошибка' модуля "Расписание"
             '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из действий'],
             // От действия 'assessQuestionnaireWithAi'
@@ -72,9 +72,14 @@ class VariableRegistry extends Base
             // ==========================================================
             // Категория 3: Переменные от модулей
             // ==========================================================
-            // От модуля 'schedule' (через действия injectBookingStatus или getBookingInfo)
-            '{booking_status}' => ['label' => 'Статус записи', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            
+            // От модуля 'schedule': хранятся под тегом блока «Расписание» (BookingService), без записи - пустые / none
+            '{booking_status}' => ['label' => 'Статус записи (active / none)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+
+            '{booking_datetime}' => ['label' => 'Дата и время записи (ГГГГ-ММ-ДД ЧЧ:ММ:СС, часовой пояс бота)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_start_time}' => ['label' => 'Начало слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_end_time}' => ['label' => 'Конец слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_created_at}' => ['label' => 'Когда создана запись (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+
             '{booking_time_formatted}' => [
                 'label' => 'Дата и время записи (для вывода)',
                 'type' => 'string',

@@ -178,8 +178,6 @@ foreach ($ready_executions as $execution) {
             continue;
         }
 
-        $subscriber = $subscriber_data[0];
-
         // ====================================================================
         // ENTER THE CAMPAIGN BLOCK THROUGH THE BLOCK EXECUTOR
         // ====================================================================
@@ -189,13 +187,7 @@ foreach ($ready_executions as $execution) {
         $exec_ctx->priority = 5; // Low priority for bulk messaging
         $exec_ctx->entry = 'bulk';
         $exec_ctx->expected_state = null;
-        $exec_ctx->vars = [
-            'first_name' => $subscriber['first_name'] ?? '',
-            'last_name' => $subscriber['last_name'] ?? '',
-            'user_name' => $subscriber['user_name'] ?? '',
-            'chat_id' => $chat_id,
-            'id_user' => $subscriber['id_user'] ?? null
-        ];
+        // Identity only: the executor builds the user's variables the same way for every entry point
 
         $result = $objBlockExecutor->enter($exec_ctx, $target_step_key);
 

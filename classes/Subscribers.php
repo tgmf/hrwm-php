@@ -895,7 +895,8 @@ class Subscribers extends Base
 		if ($this->hasBookingAwareFilters($criteria) || $this->hasHistoryAwareFilters($criteria)) return true;
 
 		$variable_fields = [
-			'var_equal', 'var_greater', 'var_less', 'var_contains', 'var_exists'
+			'var_equal', 'var_greater', 'var_less', 'var_contains', 'var_exists',
+			'cancellation_count_min', 'cancellation_count_max', 'reschedule_count_min', 'reschedule_count_max'
 		];
 		foreach ($variable_fields as $field) {
 			if ($this->criteriaHasField($criteria, $field)) return true;
@@ -1146,26 +1147,23 @@ class Subscribers extends Base
 				$params[$key] = (int)$value;
 				return 's.date_time_created >= DATE_SUB(NOW(), INTERVAL :' . $key . ' DAY)';
 				
+			// Booking counters live in the scenario variables of the schedule's tag (a missing key counts as 0).
+			// Tag: the filter's "tag", else its "booking_tag", else "default".
 			case 'cancellation_count_min':
-				$key = 'cancel_min' . $suffix;
-				$params[$key] = (int)$value;
-				return 's.cancellation_count >= :' . $key;
-				
 			case 'cancellation_count_max':
-				$key = 'cancel_max' . $suffix;
-				$params[$key] = (int)$value;
-				return 's.cancellation_count <= :' . $key;
-				
 			case 'reschedule_count_min':
-				$key = 'reschedule_min' . $suffix;
-				$params[$key] = (int)$value;
-				return 's.reschedule_count >= :' . $key;
-				
 			case 'reschedule_count_max':
-				$key = 'reschedule_max' . $suffix;
+				$this->ensureFsmJoin($joins);
+				$counter_name = (strpos($field, 'cancellation') === 0) ? 'cancellation_count' : 'reschedule_count';
+				$counter_operator = (substr($field, -3) === 'min') ? '>=' : '<=';
+				$counter_booking_tag = is_array($context_tag['booking']) ? ($context_tag['booking'][0] ?? null) : $context_tag['booking'];
+				$counter_tag = $context_tag['variable'] ?: ($counter_booking_tag ?: 'default');
+				$path_key = 'counter_path_' . $field . $suffix;
+				$key = 'counter_val_' . $field . $suffix;
+				$params[$path_key] = '$.' . $counter_tag . '.' . $counter_name;
 				$params[$key] = (int)$value;
-				return 's.reschedule_count <= :' . $key;
-				
+				return 'COALESCE(CAST(JSON_UNQUOTE(JSON_EXTRACT(f.scenario_variables, :' . $path_key . ')) AS SIGNED), 0) ' . $counter_operator . ' :' . $key;
+
 			// ============================================
 			// FSM SUBSCRIBERS TABLE
 			// ============================================

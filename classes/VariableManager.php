@@ -21,10 +21,19 @@ class VariableManager extends Base
     // Content of a {…} group that may be resolved when nested: var, tag:var, agg.x, or = expression
     private const NESTED_PLACEHOLDER_REGEX = '/^(?:=.*|[a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)$/s';
 
+    // Variables that belong to the user, not to a block's tag: never overwritten by a tag's variables
+    private const CONTEXT_SYSTEM_KEYS = [
+        'first_name', 'last_name', 'username', 'chat_id', 'id_bot', 'id_scenario', 'group_id',
+        'current_state', 'previous_state', 'last_visit'
+    ];
+
     private $tableFsmSubscribers;
     private $objAnalyticsModule = null;
+    private $objBookingService = null;
     private $scenarioSettings = [];
-    
+    /** @var array "chat_id|id_scenario" => all of the user's scenario_variables (all tags), see readVarsFromDB */
+    private $varsCache = [];
+
     public function __construct(array $config)
     {
         // Call parent constructor
@@ -48,6 +57,64 @@ class VariableManager extends Base
         $this->objBots = $objBots;
     }
 
+    /** Supplies the booking variable defaults of schedule tags (see readTagVars) */
+    public function setBookingService($objBookingService): void
+    {
+        $this->objBookingService = $objBookingService;
+    }
+
+    /**
+     * Puts the block's tag variables into the execution context (every hop of the executor, and every
+     * standalone target resolution), the same way for every caller. Tag variables override scenario settings
+     * but never the user's system variables. The previous block's tag variables that this tag doesn't have are
+     * removed (a setting they overrode comes back), so one tag never leaks into another.
+     * Schedule tags always carry the full booking variable set, even when empty or 0.
+     */
+    public function loadBlockVars(ExecutionContext $ctx, array $block): void
+    {
+        $tag = $this->tagOf($block);
+        $tag_vars = $this->readTagVars($ctx->chat_id, $ctx->id_scenario, $tag);
+
+        foreach ($ctx->loaded_tag_keys as $key) {
+            if (array_key_exists($key, $tag_vars) || in_array($key, self::CONTEXT_SYSTEM_KEYS, true)) continue;
+            if (array_key_exists($key, $ctx->scenario_settings)) {
+                $ctx->vars[$key] = $ctx->scenario_settings[$key];
+            } else {
+                unset($ctx->vars[$key]);
+            }
+        }
+
+        $loaded = [];
+        foreach ($tag_vars as $key => $value) {
+            if (in_array($key, self::CONTEXT_SYSTEM_KEYS, true)) continue;
+            $ctx->vars[$key] = $value;
+            $loaded[] = $key;
+        }
+        $ctx->loaded_tag_keys = $loaded;
+    }
+
+    /** The block's tag: first of block_tags, 'default' without tags (same rule as History::resolveTag) */
+    private function tagOf(array $block)
+    {
+        return BookingService::tagOf($block);
+    }
+
+    /**
+     * Stored variables of a tag; for a schedule tag every booking key that was never written is filled with
+     * its "no booking" default (stored values win).
+     */
+    private function readTagVars($chat_id, $id_scenario, $tag)
+    {
+        $vars = $this->readVarsFromDB($chat_id, $id_scenario, $tag);
+
+        if ($this->objBookingService && !empty($id_scenario)
+            && in_array($tag, $this->objBookingService->scheduleTags($id_scenario), true)) {
+            $vars = array_merge(BookingService::defaults(), $vars);
+        }
+
+        return $vars;
+    }
+
     /**
      * Set variables - Persists to DB and returns for context merge
      * 
@@ -69,22 +136,42 @@ class VariableManager extends Base
             return [];
         }
         
-        // Read current scenario_variables
-        $all_vars = $this->readVarsFromDB($chat_id, $id_scenario);
-        
-        // Initialize tag if doesn't exist
-        if (!isset($all_vars[$tag])) $all_vars[$tag] = [];
-
-        $previous = $all_vars[$tag];
-
-        // Merge new variables under tag
-        foreach ($variables as $key => $value) {
-            $all_vars[$tag][$key] = $value;
+        // Read-merge-write under a row lock: concurrent set() calls for the same user (webhook, cron trigger,
+        // booking) queue up on the SELECT ... FOR UPDATE instead of overwriting each other's keys.
+        // Inside a caller's transaction the lock is simply held until that transaction ends.
+        $pdo = $this->objDatabase->getPDO();
+        $own_transaction = !$pdo->inTransaction();
+        if ($own_transaction) {
+            $pdo->beginTransaction();
         }
-        
-        // Write back to DB
-        $this->writeVarsToDB($chat_id, $id_scenario, $all_vars);
-        
+
+        try {
+            $all_vars = $this->readVarsFromDB($chat_id, $id_scenario, null, true);
+
+            // Initialize tag if doesn't exist
+            if (!isset($all_vars[$tag])) $all_vars[$tag] = [];
+
+            $previous = $all_vars[$tag];
+
+            // Merge new variables under tag
+            foreach ($variables as $key => $value) {
+                $all_vars[$tag][$key] = $value;
+            }
+
+            $this->writeVarsToDB($chat_id, $id_scenario, $all_vars);
+            $this->varsCache[$chat_id . '|' . $id_scenario] = $all_vars;
+
+            if ($own_transaction) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            unset($this->varsCache[$chat_id . '|' . $id_scenario]);
+            if ($own_transaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
             'count' => count($variables),
@@ -234,6 +321,13 @@ class VariableManager extends Base
 
                 if (!empty($all_vars) && isset($all_vars[$tag][$var_name])) {
                     $value = $all_vars[$tag][$var_name];
+                }
+
+                // A booking variable of a schedule tag that was never written is "no booking", not a setting
+                if ($value === null && $this->objBookingService && $id_scenario
+                    && array_key_exists($var_name, BookingService::defaults())
+                    && in_array($tag, $this->objBookingService->scheduleTags($id_scenario), true)) {
+                    $value = BookingService::defaults()[$var_name];
                 }
 
                 if ($value === null) {
@@ -426,35 +520,56 @@ class VariableManager extends Base
      * @param string $chat_id User's chat ID
      * @param int $id_scenario Scenario ID
      * @param string|null $tag If provided, return only this tag's variables
+     * @param bool $for_update Lock the row until the surrounding transaction ends (read-modify-write in set())
      * @return array Parsed JSON or empty array
      */
-    private function readVarsFromDB($chat_id, $id_scenario, $tag = null)
+    private function readVarsFromDB($chat_id, $id_scenario, $tag = null, $for_update = false)
     {
         if (empty($chat_id) || empty($id_scenario)) {
             return [];
         }
-        
-        $query = "SELECT scenario_variables 
-                  FROM {$this->tableFsmSubscribers} 
-                  WHERE chat_id = :chat_id AND id_scenario = :id_scenario 
-                  LIMIT 1";
-        
+
+        // Reads come from the in-memory copy (one DB read per executor entry, see forgetCache); only the
+        // read-modify-write in set() goes to the DB, under the row lock.
+        $cache_key = $chat_id . '|' . $id_scenario;
+        if (!$for_update && isset($this->varsCache[$cache_key])) {
+            $all_vars = $this->varsCache[$cache_key];
+            return ($tag !== null) ? ($all_vars[$tag] ?? []) : $all_vars;
+        }
+
+        $query = "SELECT scenario_variables
+                  FROM {$this->tableFsmSubscribers}
+                  WHERE chat_id = :chat_id AND id_scenario = :id_scenario
+                  LIMIT 1" . ($for_update ? " FOR UPDATE" : "");
+
         $result = $this->objDatabase->Query($query, [
             'chat_id' => $chat_id,
             'id_scenario' => $id_scenario
         ], false, true);
-        
+
         if (empty($result) || empty($result['scenario_variables'])) {
             if (!empty($chat_id)) {
                 logEvent('[VariableManager] readVarsFromDB: No data found for chat_id=' . $chat_id);
             }
             return [];
         }
-        
+
         $all_vars = json_decode($result['scenario_variables'], true);
         if (!is_array($all_vars)) return [];
 
+        $this->varsCache[$cache_key] = $all_vars;
+
         return ($tag !== null) ? ($all_vars[$tag] ?? []) : $all_vars;
+    }
+
+    /**
+     * Drops the in-memory copy of a user's variables so the next read goes to the DB. The executor calls it
+     * once when it starts, so a long-running cron never works with variables another process has changed.
+     * Writes through set() keep the copy current.
+     */
+    public function forgetCache($chat_id, $id_scenario): void
+    {
+        unset($this->varsCache[$chat_id . '|' . $id_scenario]);
     }
     
     /**
@@ -561,7 +676,7 @@ class VariableManager extends Base
             $tag = $objHistory->resolveTag($stepData);
             
             // Load ONLY this tag's variables (efficient for most common case)
-            $tag_vars = $this->readVarsFromDB($chat_id, $id_scenario, $tag);
+            $tag_vars = $this->readTagVars($chat_id, $id_scenario, $tag);
             
             if (!empty($tag_vars) && is_array($tag_vars)) {
                 // Merge into context

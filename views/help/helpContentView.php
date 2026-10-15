@@ -323,8 +323,8 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <tr><td><code>{q_ID}</code>, <code>{a_ID}</code></td><td>Текст вопроса и ответа блока с ID = <code>ID</code>; сохраняются при уходе с блока, где есть «Сохранить ответ пользователя» (или включено «Сохранять все шаги»)</td></tr>
 <tr><td><code>{ai_assessment}</code>, <code>{ai_overall_score}</code>, <code>{ai_verdict}</code>, <code>{ai_strengths}</code>, <code>{ai_weaknesses}</code>, <code>{ai_ID_score}</code>, <code>{ai_ID_comment}</code>, <code>{ai_probability}</code></td><td>«Оценить анкету с помощью ИИ»</td></tr>
 <tr><td><code>{ai_dialog_ID_question}</code>, <code>{ai_dialog_ID_answer}</code></td><td>ИИ-диалог</td></tr>
-<tr><td><code>{booking_status}</code> (<code>active</code> / <code>none</code>), <code>{booking_time_formatted}</code> (для текста: «30.09.2026 в 14:00»), <code>{booking_date}</code> (ГГГГ-ММ-ДД), <code>{booking_time_start}</code>, <code>{booking_time_end}</code> (ЧЧ:ММ) — всё в часовом поясе бота; доступны сразу после записи или переноса и в напоминаниях</td><td>Модуль «Расписание», «Проверить статус записи»</td></tr>
-<tr><td><code>{cancellation_count}</code>, <code>{reschedule_count}</code></td><td>Счётчики отмен и переносов записи</td></tr>
+<tr><td><code>{booking_status}</code> (<code>active</code> / <code>none</code>), <code>{booking_time_formatted}</code> (для текста: «30.09.2026 в 14:00»), <code>{booking_date}</code> (ГГГГ-ММ-ДД), <code>{booking_datetime}</code> (ГГГГ-ММ-ДД ЧЧ:ММ:СС), <code>{booking_time_start}</code>, <code>{booking_time_end}</code> (ЧЧ:ММ) — всё в часовом поясе бота. Для напоминаний: <code>{booking_start_time}</code>, <code>{booking_end_time}</code>, <code>{booking_created_at}</code> (UTC). Хранятся под тегом блока «Расписание» и есть у каждого подписчика сразу (пусто / <code>none</code> / 0, пока записи нет); в блоке с другим тегом пишите <code>{тег:booking_status}</code></td><td>Модуль «Расписание»</td></tr>
+<tr><td><code>{cancellation_count}</code>, <code>{reschedule_count}</code></td><td>Счётчики отмен и переносов записи (по тегу расписания)</td></tr>
 <tr><td><code>{booking_error}</code> (<code>exception</code> / <code>refetch_failed</code>)</td><td>Выход «Ошибка» модуля «Расписание»</td></tr>
 <tr><td>любые свои</td><td>«Установить переменные»</td></tr>
 </tbody></table></div>
@@ -526,20 +526,20 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <h3>Управление записями <small class="text-muted">(модуль «Расписание»)</small></h3>
 <p>У всех действий этой группы параметр <b>«Целевое расписание»</b>.</p>
 <div class="action-card">
-	<h4>Проверить статус записи <span class="fn">injectBookingStatus</span> — роутер/триггер</h4>
-	<p class="mb-0">Заполняет <code>{booking_status}</code> (<code>active</code> / <code>none</code>) и, если запись есть, — <code>{booking_time_formatted}</code> («27.09.2026 в 14:00»), <code>{booking_date}</code>, <code>{booking_time_start}</code>, <code>{booking_time_end}</code>. Затем роутер ветвит по <code>booking_status</code>.</p>
+	<h4>Обновить данные записи <span class="fn">injectBookingStatus</span> — роутер/триггер</h4>
+	<p class="mb-0">Ручная пересинхронизация: заново записывает <code>{booking_*}</code> из актуальной записи (или «нет записи»). В обычной работе не нужна: модуль «Расписание» сам держит переменные актуальными, роутер можно ставить прямо на <code>{booking_status}</code>. Пригодится для подписчиков, появившихся до добавления расписания в сценарий.</p>
 </div>
 <div class="action-card">
 	<h4>Проверить счетчики отмен <span class="fn">injectUserCounters</span> — роутер/триггер</h4>
-	<p class="mb-0">Гарантирует, что <code>{cancellation_count}</code> и <code>{reschedule_count}</code> существуют (0, если ещё не было). Удобно перед условием «отмен ≥ 2».</p>
+	<p class="mb-0">Добавляет недостающие переменные записи (в том числе <code>{cancellation_count}</code> и <code>{reschedule_count}</code> = 0), не трогая существующие значения. Обычно не нужно: они создаются вместе с подписчиком.</p>
 </div>
 <div class="action-card">
 	<h4>Отменить запись (счетчик) <span class="fn">cancelBookingAction</span></h4>
 	<p class="mb-0">Отменяет активную запись, увеличивает <code>{cancellation_count}</code>, очищает переменные записи и снимает запланированные напоминания.</p>
 </div>
 <div class="action-card">
-	<h4>Перенести запись (счетчик) <span class="fn">rescheduleBookingAction</span></h4>
-	<p class="mb-0">Освобождает текущий слот и увеличивает <code>{reschedule_count}</code>. Дальше ведите пользователя в модуль «Расписание» для выбора нового времени.</p>
+	<h4>Перенести запись (счетчик) <span class="fn">rescheduleBookingAction</span> <span class="badge bg-warning text-dark">устарело</span></h4>
+	<p class="mb-0">Не нужно: когда пользователь с активной записью выбирает новый слот в модуле «Расписание», запись переносится сама (новый слот занимается, старый освобождается, <code>{reschedule_count}</code> растёт). Действие оставлено для старых сценариев: освобождает слот, увеличивает <code>{reschedule_count}</code> и очищает переменные записи (старое время больше не сохраняется).</p>
 </div>
 </section>
 
@@ -668,7 +668,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 	<li><b>Все правки применяются только после «Сохранить ручные правки».</b></li>
 	<li>Клик по занятому слоту — кто записан, когда и его ответы анкеты.</li>
 </ul>
-<p><b>В сценарии</b> блок «Расписание» показывает пользователю свободные слоты и имеет три выхода: <b>«Успешная запись»</b>, <b>«Нет свободных слотов»</b>, <b>«Ошибка»</b> (код в <code>{booking_error}</code>). Повторная запись при активной считается переносом. После записи доступны переменные <code>{booking_*}</code> и планируются напоминания <a href="#triggers">«+ Напомнить»</a>. Отчёт с записями на ближайшие дни публикуется в назначенные чаты.</p>
+<p><b>В сценарии</b> блок «Расписание» показывает пользователю свободные слоты и имеет четыре выхода: <b>«Успешная запись»</b>, <b>«Нет свободных слотов»</b>, <b>«Ошибка»</b> (код в <code>{booking_error}</code>) и необязательный <b>«Назад (кнопка)»</b>. Если подключить «Назад», под слотами появится кнопка «◀️ Назад»: она уводит по этому выходу, ничего не меняя в записи, — так пользователь с записью может посмотреть другие даты и не переносить её. Галочка в панели блока «Скрывать кнопку «Назад» для новых подписчиков» показывает кнопку только тем, у кого уже есть запись. Повторная запись при активной считается переносом (новый слот занимается, старый освобождается). Время слота, на который уже есть записи, изменить нельзя. После записи доступны переменные <code>{booking_*}</code> и планируются напоминания <a href="#triggers">«+ Напомнить»</a>. Отчёт с записями на ближайшие дни публикуется в назначенные чаты.</p>
 </section>
 
 <!-- ============================================================ -->

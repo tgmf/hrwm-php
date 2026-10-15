@@ -416,10 +416,25 @@ if ($normalized_user_input_text === '/start') {
 
         switch ($action_or_slot_id) {
             // ==========================================================
+            // КЕЙС 0: «Назад» - выход из модуля по пину, запись не меняется
+            // ==========================================================
+            case 'back':
+                $pinTargets = getSchedulePinTargets($parentStepData);
+                if (!empty($pinTargets['back_target'])) {
+                    processStep($pinTargets['back_target'], 'scenario', null, $context);
+                    exit;
+                }
+                // The pin was disconnected after this message was sent: show the first day again, without the button
+                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null, false);
+                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], [], 1);
+                break;
+
+            // ==========================================================
             // КЕЙС 1: Пользователь листает дни в календаре
             // ==========================================================
             case 'show_day':
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date']);
+                $show_back = $objBookingService->backButtonVisible($parentStepData, $chat_id, $id_scenario);
+                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date'], $show_back);
                 if (!empty($response['no_slots'])) {
                     $pinTargets = getSchedulePinTargets($parentStepData);
                     if (!empty($pinTargets['no_slots_target'])) {
@@ -434,26 +449,16 @@ if ($normalized_user_input_text === '/start') {
             // КЕЙС 4 (DEFAULT): Пользователь выбирает слот для бронирования
             // ==========================================================
             default:
-                // Если у пользователя уже есть активная бронь в этом тэге — сценарий
-                // уже подтвердил намерение через роутер+сообщение до повторного входа
-                // в модуль, так что выбор нового слота здесь трактуем как неявный
-                // перенос: отменяем старую бронь и продолжаем как обычно.
-                $booking_status = $objVariableManager->get($chat_id, $id_scenario, 'booking_status', $tag);
-                $is_reschedule = false;
-
-                if ($booking_status === 'active') {
-                    $current_booking = $objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-                    if (!empty($current_booking) && isset($current_booking['booking_id'])) {
-                        $objScheduleModule->cancelBooking($current_booking['booking_id']);
-                        $is_reschedule = true;
-                    }
-                }
-
+                // A user who already holds a booking in this schedule/tag is moved to the new slot (the scenario
+                // confirmed the intent through the router + message before re-entering the module): the service
+                // creates the new booking first, then cancels the old one.
                 $slot_id = (int)$action_or_slot_id;
                 $block_tags = isset($parentStepData['block_tags']) ? $parentStepData['block_tags'] : null;
+                $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
+                $booking_outcome = ['result' => 'taken', 'vars' => []];
                 try {
-                    $booking_result = $objScheduleModule->createBooking($slot_id, $chat_id, $block_tags);
+                    $booking_outcome = $objBookingService->book($chat_id, $id_scenario, $tag, $schedule_id, $slot_id, $block_tags, $bot_timezone);
                 } catch (Exception $e) {
                     logEvent("[Schedule] createBooking выбросил исключение", ['slot_id' => $slot_id, 'error' => $e->getMessage()], 'ERROR');
                     $pinTargets = getSchedulePinTargets($parentStepData);
@@ -462,104 +467,24 @@ if ($normalized_user_input_text === '/start') {
                         processStep($pinTargets['error_target'], 'scenario', null, $context);
                         exit;
                     }
-                    $booking_result = false;
                 }
 
-                if ($booking_result === true) {
+                if ($booking_outcome['result'] === 'refetch_failed') {
+                    $pinTargets = getSchedulePinTargets($parentStepData);
+                    if (!empty($pinTargets['error_target'])) {
+                        $objVariableManager->set($chat_id, $id_scenario, ['booking_error' => 'refetch_failed'], $tag);
+                        processStep($pinTargets['error_target'], 'scenario', null, $context);
+                    }
+                    exit;
+                }
+
+                if ($booking_outcome['result'] === 'ok') {
                     // --- СЦЕНАРИЙ А: Успешное бронирование ---
-                    $slot_data_query = "SELECT slot_time_start, slot_time_end FROM schedule_slots WHERE id = :slot_id";
-                    $slot_info = $objData->Query($slot_data_query, ['slot_id' => $slot_id], false, true);
-                    if (empty($slot_info)) {
-                        logEvent("КРИТИЧЕСКАЯ ОШИБКА: Не удалось получить данные слота после успешного бронирования.", ['slot_id' => $slot_id], 'ERROR');
-                        $pinTargets = getSchedulePinTargets($parentStepData);
-                        if (!empty($pinTargets['error_target'])) {
-                            $objVariableManager->set($chat_id, $id_scenario, ['booking_error' => 'refetch_failed'], $tag);
-                            processStep($pinTargets['error_target'], 'scenario', null, $context);
-                        }
-                        exit;
-                    }
-
-                    // Get bot timezone with proper fallback
-                    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
-
-                    // Convert using TimezoneHelper
-                    $slot_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_start'], $bot_timezone);
-                    $booking_datetime_for_trigger = $slot_dt ? $slot_dt->format('Y-m-d H:i:s') : $slot_info['slot_time_start'];
-
-                    // What each absolute trigger already fired for, carried into the new tasks below
-                    $fired_memory = getFiredTriggerMemory($chat_id, $id_scenario, $tag);
-
-                    $objData->Query(
-                        'UPDATE trigger_queue SET status = \'cancelled\'
-                        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
-                        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag]
-                    );
-
-                    // Ищет только те триггеры, у которых в условиях есть rule_type: absolute
-                    $sql_find_triggers = "SELECT state_key FROM fsm_states 
-                                        WHERE id_scenario = :id_scenario 
-                                        AND type_text = 'trigger'
-                                        AND JSON_CONTAINS(conditions_json, '{\"rule_type\": \"absolute\"}')
-                                        AND JSON_CONTAINS(block_tags, JSON_QUOTE(:primary_tag))";
-
-                    $all_triggers = $objData->Query($sql_find_triggers, ['id_scenario' => $id_scenario, 'primary_tag' => $tag], true, true);
-
-                    if (!empty($all_triggers)) {
-                        $sql_insert_task = "INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime, processed_conditions) VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime, :processed_conditions)";
-
-                        foreach ($all_triggers as $trigger) {
-                            $carried = $fired_memory[$trigger['state_key']] ?? [];
-                            $objData->Query($sql_insert_task, [
-                                'chat_id'              => $chat_id,
-                                'id_scenario'          => $id_scenario,
-                                'trigger_block_key'    => $trigger['state_key'],
-                                'trigger_block_tag'    => $tag,
-                                'base_datetime'        => $booking_datetime_for_trigger,
-                                'processed_conditions' => !empty($carried) ? json_encode($carried) : null
-                            ]);
-                        }
-                    } else {
-                        logEvent("Нет абсолютных триггеров для планирования после бронирования.", ['scenario_id' => $id_scenario], 'INFO');
-                    }
-
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
-                    // Prepare booking variables to add to context
-                    $booking_context = [
-                        'booking_status' => 'active',
-                        'booking_slot_id' => $slot_id,
-                        'booking_datetime' => $booking_datetime_for_trigger,
-                        'booking_start_time' => $slot_info['slot_time_start'],
-                        'booking_end_time' => $slot_info['slot_time_end']
-                    ];
-
-                    // Display variables (bot timezone), same format as injectBookingStatus,
-                    // so they're current right after booking/rescheduling and in reminders
-                    $slot_end_dt = TimezoneHelper::convertToBotTimezone($slot_info['slot_time_end'], $bot_timezone);
-                    if ($slot_dt) {
-                        $booking_context['booking_time_formatted'] = $slot_dt->format('d.m.Y в H:i');
-                        $booking_context['booking_date'] = $slot_dt->format('Y-m-d');
-                        $booking_context['booking_time_start'] = $slot_dt->format('H:i');
-                    }
-                    if ($slot_end_dt) {
-                        $booking_context['booking_time_end'] = $slot_end_dt->format('H:i');
-                    }
-
-                    $current_cancellation_count = $objVariableManager->get($chat_id, $id_scenario, 'cancellation_count', $tag, $context);
-                    if ($current_cancellation_count === null) {
-                        $booking_context['cancellation_count'] = 0;
-                    }
-
-                    $current_reschedule_count = $objVariableManager->get($chat_id, $id_scenario, 'reschedule_count', $tag, $context);
-                    if ($is_reschedule) {
-                        $booking_context['reschedule_count'] = (int)($current_reschedule_count ?? 0) + 1;
-                    } elseif ($current_reschedule_count === null) {
-                        $booking_context['reschedule_count'] = 0;
-                    }
-
-                    $context = array_merge($context, $booking_context);
-                    $objVariableManager->set($chat_id, $id_scenario, $context, $tag);
+                    // The booking variables are already stored by the service; the context gets the same values
+                    $context = array_merge($context, $booking_outcome['vars']);
 
                     if ($next_state_key) {
                         processStep($next_state_key, 'scenario', null, $context);
@@ -575,7 +500,8 @@ if ($normalized_user_input_text === '/start') {
 
                     $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                     $schedule_id = $parentStepData['next_module_id'];
-                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null);
+                    $show_back = $objBookingService->backButtonVisible($parentStepData, $chat_id, $id_scenario);
+                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null, $show_back);
                     if (!empty($response['no_slots'])) {
                         $pinTargets = getSchedulePinTargets($parentStepData);
                         if (!empty($pinTargets['no_slots_target'])) {
@@ -673,24 +599,9 @@ logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---")
  */
 function getFiredTriggerMemory($chat_id, $id_scenario, $tag)
 {
-    global $objData;
+    global $objBookingService;
 
-    $memory = [];
-    $tasks = $objData->Query(
-        'SELECT trigger_block_key, processed_conditions FROM trigger_queue
-        WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag
-        ORDER BY id DESC',
-        ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag], true, true
-    );
-    foreach ((array)$tasks as $task) {
-        $trigger_key = $task['trigger_block_key'];
-        if (isset($memory[$trigger_key])) continue; // an older task of the same trigger
-        $entries = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
-        $memory[$trigger_key] = array_values(array_filter((array)$entries, function ($entry) {
-            return strpos($entry, '@') !== false; // bare uuids belong to the old once-per-task format
-        }));
-    }
-    return $memory;
+    return $objBookingService->getFiredTriggerMemory($chat_id, $id_scenario, $tag);
 }
 
 /**
@@ -751,7 +662,7 @@ function queueVariableAnchoredTriggers($chat_id, $id_scenario)
  */
 function getSchedulePinTargets($stepData)
 {
-    $targets = ['no_slots_target' => null, 'error_target' => null];
+    $targets = ['no_slots_target' => null, 'error_target' => null, 'back_target' => null];
     if (empty($stepData['params_json'])) {
         return $targets;
     }
@@ -763,6 +674,7 @@ function getSchedulePinTargets($stepData)
     $ctx = buildWebhookContext($context);
     $targets['no_slots_target'] = $objBlockExecutor->resolveTarget($decoded['no_slots_target'] ?? null, $stepData, $ctx);
     $targets['error_target']    = $objBlockExecutor->resolveTarget($decoded['error_target'] ?? null, $stepData, $ctx);
+    $targets['back_target']     = $objBlockExecutor->resolveTarget($decoded['back_target'] ?? null, $stepData, $ctx);
     return $targets;
 }
 

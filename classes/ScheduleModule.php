@@ -30,10 +30,11 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
      * @param int         $parent_state_id ID "родительского" шага из fsm_states, который вызвал модуль.
      * @param string      $navigation_key  Ключ для возврата в сценарий (напр., "Sc:14:slot_booked").
      * @param string|null $target_date     Дата для отображения ('Y-m-d'). Если null, покажется первый доступный день.
+     * @param bool        $show_back       Добавить кнопку «Назад» (callback Sch:{state}:back), см. BookingService::backButtonVisible().
      *
      * @return array Массив с готовым 'text' и 'keyboard_json'.
      */
-    public function getScheduleInterface($schedule_id, $parent_state_id, $navigation_key, $target_date = null)
+    public function getScheduleInterface($schedule_id, $parent_state_id, $navigation_key, $target_date = null, $show_back = false)
     {
         // 1. Найти все доступные для записи дни в этом расписании
         $all_available_days = $this->getAvailableDays($schedule_id);
@@ -41,7 +42,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         if (empty($all_available_days)) {
             return [
                 'text' => 'К сожалению, в данный момент свободных дат для записи нет. Нажмите на /start чтобы попробовать позже.',
-                'keyboard_json' => null,
+                'keyboard_json' => $show_back ? ['inline_keyboard' => [$this->backButtonRow($parent_state_id, $navigation_key)]] : null,
                 'no_slots' => true,
             ];
         }
@@ -58,6 +59,9 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
 
         // 4. Собрать клавиатуру из слотов и кнопок навигации
         $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $parent_state_id, $navigation_key);
+        if ($show_back) {
+            $keyboard[] = $this->backButtonRow($parent_state_id, $navigation_key);
+        }
 
         // 5. Сформировать текст сообщения
         $text = $this->buildBookingMessageText($current_date_str);
@@ -165,6 +169,14 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         if (!empty($timezone)) {
             $this->bot_timezone = $timezone;
         }
+    }
+
+    /**
+     * «Назад» row: leaves the module through the block's back pin without touching any booking.
+     */
+    private function backButtonRow($state_id, $nav_key)
+    {
+        return array(array('text' => '◀️ Назад', 'callback_data' => "Sch:{$state_id}:back||{$nav_key}"));
     }
 
     /**
@@ -301,7 +313,9 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
                 return false;
             }
 
-            $this->objDatabase->Query("INSERT INTO schedule_bookings (id_slot, chat_id, block_tags, status) VALUES (:id_slot, :chat_id, :block_tags, 'active')", ['id_slot' => $slot_id, 'chat_id' => $chat_id, 'block_tags' => $block_tags], false, false);
+            // booking_time is set here, not by the column default: the DB clock/timezone must not matter,
+            // it has to be in the same timezone as the slot times (the PHP default, UTC via config.php)
+            $this->objDatabase->Query("INSERT INTO schedule_bookings (id_slot, chat_id, block_tags, status, booking_time) VALUES (:id_slot, :chat_id, :block_tags, 'active', :booking_time)", ['id_slot' => $slot_id, 'chat_id' => $chat_id, 'block_tags' => $block_tags, 'booking_time' => TimezoneHelper::nowServer()], false, false);
             
             $new_bookings_count = $slot_info['current_bookings'] + 1;
             $new_status = ($new_bookings_count >= $slot_info['max_bookings']) ? 'full' : 'available';
@@ -365,12 +379,14 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     public function getUserBooking($chat_id, $schedule_id, $tag='default') {
         $query = "
             SELECT 
-                b.id AS booking_id, 
+                b.id AS booking_id,
+                b.id_slot,
+                b.booking_time,
                 b.block_tags,
                 b.primary_tag,
                 s.slot_time_start,
                 s.slot_time_end
-            FROM schedule_bookings b 
+            FROM schedule_bookings b
             JOIN schedule_slots s ON b.id_slot = s.id 
             WHERE 
                 b.chat_id = :chat_id 

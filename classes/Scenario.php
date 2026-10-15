@@ -206,6 +206,9 @@ class Scenario extends Base
                         if (isset($block['error_target']) && $block['error_target'] !== null) {
                             $module_params['error_target'] = $block['error_target'];
                         }
+                        if (isset($block['back_target']) && $block['back_target'] !== null) {
+                            $module_params['back_target'] = $block['back_target'];
+                        }
                         $params['params_json'] = !empty($module_params)
                             ? json_encode($module_params, JSON_UNESCAPED_UNICODE)
                             : null;
