@@ -1113,6 +1113,11 @@ class Subscribers extends Base
 	 * gamification module's variable field), falling back to the filter's own
 	 * top-level 'tag' context, then 'default' when neither is present.
 	 *
+	 * TODO: the date variables (is_date in VariableRegistry: last_visit, booking_start_at/_end_at/_created_at)
+	 * are stored in UTC and booking_date / booking_time_formatted are not stored at all, so a var_* filter on
+	 * them compares against raw UTC / nothing. Hide them from the var_* picker, or convert the filter input
+	 * from the bot timezone to UTC here (spec 13.4).
+	 *
 	 * @param string $var_name    Raw variable name, optionally 'tag:var_name'
 	 * @param array  $context_tag Tag context built in buildWhereConditions()
 	 * @return string JSON path, e.g. '$.default.score' or '$.quiz1.score'
@@ -1233,7 +1238,7 @@ class Subscribers extends Base
 			case 'reschedule_count_min':
 			case 'reschedule_count_max':
 				$this->ensureFsmJoin($joins);
-				$counter_name = (strpos($field, 'cancellation') === 0) ? 'cancellation_count' : 'reschedule_count';
+				$counter_name = (strpos($field, 'cancellation') === 0) ? 'booking_cancel_count' : 'booking_reschedule_count';
 				$counter_operator = (substr($field, -3) === 'min') ? '>=' : '<=';
 				$counter_booking_tag = is_array($context_tag['booking']) ? ($context_tag['booking'][0] ?? null) : $context_tag['booking'];
 				$counter_tag = $context_tag['variable'] ?: ($counter_booking_tag ?: 'default');

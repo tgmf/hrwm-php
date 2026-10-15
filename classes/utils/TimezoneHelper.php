@@ -14,6 +14,11 @@ require_once __DIR__ . '/../../logger.php';
 
 class TimezoneHelper
 {
+    /** @var array bot id => timezone read from the DB, kept for the request (see getBotTimezoneFromBotId) */
+    private static $botTimezoneCache = [];
+    /** @var array scenario id => timezone of its bot, kept for the request */
+    private static $scenarioTimezoneCache = [];
+
     /**
      * Get the server's configured timezone
      * This is set via date_default_timezone_set() in entry points
@@ -233,12 +238,20 @@ class TimezoneHelper
      */
     public static function getBotTimezoneFromBotId($bot_id, $objDataOrPDO)
     {
+        if (empty($bot_id)) {
+            return self::getServerTimezone();
+        }
+        // One query per bot and request: this is called for every variable read of a scenario
+        if (isset(self::$botTimezoneCache[$bot_id])) {
+            return self::$botTimezoneCache[$bot_id];
+        }
+
         try {
             // Try using Bots object method if available
             if (method_exists($objDataOrPDO, 'getAllAboutBot')) {
                 $botInfo = $objDataOrPDO->getAllAboutBot($bot_id);
                 if (!empty($botInfo['timezone'])) {
-                    return $botInfo['timezone'];
+                    return self::$botTimezoneCache[$bot_id] = $botInfo['timezone'];
                 }
             }
             // Otherwise try direct PDO query
@@ -249,7 +262,7 @@ class TimezoneHelper
                     $stmt->execute(['bot_id' => $bot_id]);
                     $result = $stmt->fetch(PDO::FETCH_ASSOC);
                     if (!empty($result['timezone'])) {
-                        return $result['timezone'];
+                        return self::$botTimezoneCache[$bot_id] = $result['timezone'];
                     }
                 }
             }
@@ -257,6 +270,17 @@ class TimezoneHelper
             // Fallback to server timezone
         }
         return self::getServerTimezone();
+    }
+
+    /** Forget the remembered timezones (a bot's, or all): call after changing bots.timezone or a scenario's bot */
+    public static function forgetBotTimezone($bot_id = null)
+    {
+        if ($bot_id === null) {
+            self::$botTimezoneCache = [];
+        } else {
+            unset(self::$botTimezoneCache[$bot_id]);
+        }
+        self::$scenarioTimezoneCache = []; // scenario => bot => timezone: any change can affect it
     }
 
     /**
@@ -303,10 +327,18 @@ class TimezoneHelper
      */
     public static function getBotTimezoneFromScenarioId($scenario_id, $objDataOrPDO)
     {
+        if (empty($scenario_id)) {
+            return self::getServerTimezone();
+        }
+        // One query per scenario and request (see getBotTimezoneFromBotId)
+        if (isset(self::$scenarioTimezoneCache[$scenario_id])) {
+            return self::$scenarioTimezoneCache[$scenario_id];
+        }
+
         try {
             $pdo = self::getPDOFromObject($objDataOrPDO);
             if ($pdo) {
-                $stmt = $pdo->prepare('SELECT b.timezone 
+                $stmt = $pdo->prepare('SELECT b.timezone
                                     FROM scenarios sc
                                     JOIN bots b ON sc.id_bot = b.id_bot
                                     WHERE sc.id_scenario = :scenario_id
@@ -314,7 +346,7 @@ class TimezoneHelper
                 $stmt->execute(['scenario_id' => $scenario_id]);
                 $result = $stmt->fetch(PDO::FETCH_ASSOC);
                 if (!empty($result['timezone'])) {
-                    return $result['timezone'];
+                    return self::$scenarioTimezoneCache[$scenario_id] = $result['timezone'];
                 }
             }
         } catch (Exception $e) {

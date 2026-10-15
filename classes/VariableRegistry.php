@@ -29,6 +29,9 @@ class VariableRegistry extends Base
             '{last_name}'  => ['label' => 'Фамилия пользователя', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{username}'   => ['label' => 'Никнейм (@username)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{chat_id}'    => ['label' => 'ID пользователя в Telegram', 'type' => 'number', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
+            // is_date (registry only): the value is a date. A stored one is kept in UTC (Y-m-d H:i:s) and shown in the
+            // bot's timezone (VariableManager::replaceVarsInText); {date}/{datetime} come from the clock and are never
+            // stored. The editor's own guess for scenario settings is called may_be_date (scenarioController).
             '{last_visit}' => ['label' => 'Последний визит пользователя (дата и время)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные', 'is_date' => true],
             '{previous_state}' => ['label' => 'ID предыдущего блока (откуда пришёл пользователь)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{current_state}' => ['label' => 'ID текущего блока', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
@@ -58,8 +61,8 @@ class VariableRegistry extends Base
             '{questionnaire}' => ['label' => 'Полная анкета пользователя', 'type' => 'string', 'source' => 'Сформировать анкету', 'count' => 1, 'group' => 'Переменные из действий'],
 
             // Счётчики записи: хранятся под тегом блока «Расписание» (по умолчанию 0)
-            '{cancellation_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_cancel_count}' => ['label' => 'Количество отмен', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            '{booking_reschedule_count}' => ['label' => 'Количество переносов', 'type' => 'number', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
             // От действия 'assessQuestionnaireWithAi'
             '{ai_assessment}' => ['label' => 'Полная оценка ИИ (форматированная)', 'type' => 'string', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],
             '{ai_overall_score}' => ['label' => 'ИИ: Общая оценка (число)', 'type' => 'number', 'source' => 'Оценить анкету с помощью ИИ', 'count' => 1, 'group' => 'Переменные из действий'],
@@ -72,39 +75,26 @@ class VariableRegistry extends Base
             // ==========================================================
             // От модуля 'schedule': хранятся под тегом блока «Расписание» (BookingService), без записи - пустые / none
             '{booking_status}' => ['label' => 'Статус записи (active / none)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
+            // Даты записи (is_date) хранятся в UTC, сценарий видит время бота в формате {datetime}
+            '{booking_start_at}' => ['label' => 'Начало слота (дата и время)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей', 'is_date' => true],
+            '{booking_end_at}' => ['label' => 'Конец слота (дата и время)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей', 'is_date' => true],
+            '{booking_created_at}' => ['label' => 'Когда создана запись (дата и время)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей', 'is_date' => true],
+            // Производные: не хранятся, считаются из booking_start_at при чтении
             '{booking_date}' => [
-                'label' => 'Дата записи (ГГГГ-ММ-ДД)',
-                'type' => 'string', // Роутер будет сравнивать как строку
+                'label' => 'Дата записи (формат по региону бота)',
+                'type' => 'string',
                 'source' => 'Модуль Расписание',
                 'count' => 1,
                 'group' => 'Переменные из модулей',
-                'is_date' => true
+                'is_date' => true // не хранится: считается из booking_start_at (VariableManager::replaceVarsInText), формат как у {date}
             ],
-            '{booking_datetime}' => ['label' => 'Дата и время записи (ГГГГ-ММ-ДД ЧЧ:ММ:СС, часовой пояс бота)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_start_time}' => ['label' => 'Начало слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_end_time}' => ['label' => 'Конец слота (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            '{booking_created_at}' => ['label' => 'Когда создана запись (UTC, для напоминаний)', 'type' => 'string', 'source' => 'Модуль Расписание', 'count' => 1, 'group' => 'Переменные из модулей'],
-            // Форматированные для вывода в сообщениях пользователю (по региону бота)
             '{booking_time_formatted}' => [
-                'label' => 'Дата и время записи (для вывода)',
+                'label' => 'Дата и время записи (текст вида «20.10.2026 в 14:00»)',
                 'type' => 'string',
                 'source' => 'Модуль Расписание',
                 'count' => 1,
                 'group' => 'Переменные из модулей'
-            ],
-            '{booking_time_start}' => [
-                'label' => 'Время начала (ЧЧ:ММ)',
-                'type' => 'string', // Роутер будет сравнивать как строку
-                'source' => 'Модуль Расписание',
-                'count' => 1,
-                'group' => 'Переменные из модулей'
-            ],
-            '{booking_time_end}' => [
-                'label' => 'Время окончания (ЧЧ:ММ)',
-                'type' => 'string',
-                'source' => 'Модуль Расписание',
-                'count' => 1,
-                'group' => 'Переменные из модулей'
+                // не хранится: считается из booking_start_at (VariableManager::replaceVarsInText)
             ],
             // От пина 'Ошибка' модуля "Расписание"
             '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из модулей'],

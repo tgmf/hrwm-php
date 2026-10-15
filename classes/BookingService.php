@@ -27,27 +27,21 @@ class BookingService
     }
 
     /**
-     * The booking variable set of a tag with no booking.
+     * The stored booking variable set of a tag with no booking.
      *
-     * booking_start_time / booking_end_time / booking_created_at: raw DB values (server time), the machine
-     * anchors for reminders (trigger_checker converts them to the bot timezone).
-     * booking_datetime, booking_date, booking_time_*: the same moment in the bot timezone, for texts,
-     * routers, analytics and subscriber groups.
+     * booking_start_at / booking_end_at / booking_created_at are UTC 'Y-m-d H:i:s' (copied from the DB, no
+     * conversion). Scenarios never see them raw: replaceVarsInText shows them in the bot's timezone and forms
+     * the derived booking_date / booking_time_formatted (those are not stored).
      */
     public static function defaults()
     {
         return [
-            'booking_status'         => 'none',
-            'booking_start_time'     => '',
-            'booking_end_time'       => '',
-            'booking_created_at'     => '',
-            'booking_datetime'       => '',
-            'booking_date'           => '',
-            'booking_time_formatted' => '',
-            'booking_time_start'     => '',
-            'booking_time_end'       => '',
-            'cancellation_count'     => 0,
-            'reschedule_count'       => 0,
+            'booking_status'           => 'none',
+            'booking_start_at'         => '',
+            'booking_end_at'           => '',
+            'booking_created_at'       => '',
+            'booking_cancel_count'     => 0,
+            'booking_reschedule_count' => 0,
         ];
     }
 
@@ -131,64 +125,64 @@ class BookingService
     }
 
     /**
-     * The user's latest active booking among all schedule tags of the scenario (for blocks that are not
-     * tied to one schedule tag, e.g. a questionnaire); "no booking" defaults when there is none.
+     * The schedule tag holding the user's latest active booking (for blocks that are not tied to one
+     * schedule tag, e.g. a questionnaire, which reads it as {tag:booking_...}); null when there is none.
      */
-    public function latestBookingVars($chat_id, $id_scenario)
+    public function latestBookingTag($chat_id, $id_scenario)
     {
-        $latest = self::defaults();
+        $latest_tag = null;
+        $latest_created = '';
 
         foreach ($this->scheduleTags($id_scenario) as $tag) {
             $vars = $this->getVars($chat_id, $id_scenario, $tag);
-            if ($vars['booking_status'] === 'active'
-                && ($latest['booking_status'] !== 'active' || $vars['booking_created_at'] > $latest['booking_created_at'])) {
-                $latest = $vars;
+            if ($vars['booking_status'] === 'active' && ($latest_tag === null || $vars['booking_created_at'] > $latest_created)) {
+                $latest_tag = $tag;
+                $latest_created = $vars['booking_created_at'];
             }
         }
 
-        return $latest;
+        return $latest_tag;
     }
 
     /**
      * The full booking variable set for a booking row (as returned by ScheduleModule::getUserBooking) or,
      * with null, for "no booking". Counters are carried over, never reset.
      */
-    public function buildVars($booking, $bot_timezone, array $counters = [])
+    public function buildVars($booking, array $counters = [])
     {
         $vars = self::defaults();
-        $vars['cancellation_count'] = (int)($counters['cancellation_count'] ?? 0);
-        $vars['reschedule_count']   = (int)($counters['reschedule_count'] ?? 0);
+        $vars['booking_cancel_count']     = (int)($counters['booking_cancel_count'] ?? 0);
+        $vars['booking_reschedule_count'] = (int)($counters['booking_reschedule_count'] ?? 0);
 
         if (empty($booking)) {
             return $vars;
         }
 
+        // The DB columns are in the server timezone; make the stored copy explicitly UTC whatever the server
+        // timezone is (config.php sets UTC, so this is the identity there)
         $vars['booking_status']     = 'active';
-        $vars['booking_start_time'] = (string)$booking['slot_time_start'];
-        $vars['booking_end_time']   = (string)$booking['slot_time_end'];
-        $vars['booking_created_at'] = (string)($booking['booking_time'] ?? '');
-
-        $start = TimezoneHelper::convertToBotTimezone($booking['slot_time_start'], $bot_timezone);
-        $end   = TimezoneHelper::convertToBotTimezone($booking['slot_time_end'], $bot_timezone);
-
-        if ($start && $end) {
-            $vars['booking_datetime']       = $start->format('Y-m-d H:i:s');
-            $vars['booking_date']           = $start->format('Y-m-d');
-            $vars['booking_time_formatted'] = $start->format('d.m.Y в H:i');
-            $vars['booking_time_start']     = $start->format('H:i');
-            $vars['booking_time_end']       = $end->format('H:i');
-        } else {
-            // Conversion failed (logged by TimezoneHelper): show the stored server time as it is
-            $start_ts = strtotime($booking['slot_time_start']);
-            $end_ts   = strtotime($booking['slot_time_end']);
-            $vars['booking_datetime']       = date('Y-m-d H:i:s', $start_ts);
-            $vars['booking_date']           = date('Y-m-d', $start_ts);
-            $vars['booking_time_formatted'] = date('d.m.Y в H:i', $start_ts);
-            $vars['booking_time_start']     = date('H:i', $start_ts);
-            $vars['booking_time_end']       = date('H:i', $end_ts);
-        }
+        $vars['booking_start_at']   = self::toUtc($booking['slot_time_start']);
+        $vars['booking_end_at']     = self::toUtc($booking['slot_time_end']);
+        $vars['booking_created_at'] = self::toUtc($booking['booking_time'] ?? '');
 
         return $vars;
+    }
+
+    /**
+     * A DB datetime (server timezone) as UTC 'Y-m-d H:i:s'; '' for an empty or unparseable value.
+     */
+    private static function toUtc($server_datetime)
+    {
+        if (empty($server_datetime)) {
+            return '';
+        }
+        try {
+            $dt = new DateTime($server_datetime, new DateTimeZone(TimezoneHelper::getServerTimezone()));
+            return $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            logEvent('BookingService: unparseable booking datetime', ['value' => $server_datetime], 'ERROR');
+            return '';
+        }
     }
 
     /**
@@ -200,12 +194,9 @@ class BookingService
     public function syncFromDb($chat_id, $id_scenario, $tag, $schedule_id)
     {
         $booking  = $this->objScheduleModule->getUserBooking($chat_id, $schedule_id, $tag);
-        $timezone = TimezoneHelper::getBotTimezoneFromScheduleId($schedule_id, $this->objData);
-        $vars     = $this->buildVars($booking, $timezone, $this->getVars($chat_id, $id_scenario, $tag));
+        $vars     = $this->buildVars($booking, $this->getVars($chat_id, $id_scenario, $tag));
 
-        $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
-
-        return $vars;
+        return $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
     }
 
     /**
@@ -232,7 +223,7 @@ class BookingService
      * @return array ['result' => 'ok'|'taken'|'refetch_failed', 'vars' => written variables, 'reschedule' => bool]
      * @throws Exception when the booking transaction itself fails (nothing was changed)
      */
-    public function book($chat_id, $id_scenario, $tag, $schedule_id, $slot_id, $block_tags, $bot_timezone)
+    public function book($chat_id, $id_scenario, $tag, $schedule_id, $slot_id, $block_tags)
     {
         $lock = $this->lock($chat_id, $id_scenario);
         try {
@@ -241,8 +232,7 @@ class BookingService
 
             // Picking the slot the user already holds changes nothing (a full slot would reject their own seat)
             if ($current && (int)$current['id_slot'] === (int)$slot_id) {
-                $vars = $this->buildVars($current, $bot_timezone, $stored);
-                $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
+                $vars = $this->objVariableManager->set($chat_id, $id_scenario, $this->buildVars($current, $stored), $tag);
                 return ['result' => 'ok', 'vars' => $vars, 'reschedule' => false];
             }
 
@@ -263,18 +253,16 @@ class BookingService
             }
 
             if ($is_reschedule) {
-                $stored['reschedule_count']++;
+                $stored['booking_reschedule_count']++;
             }
-            $vars = $this->buildVars($booking, $bot_timezone, $stored);
-
-            $this->requeueAbsoluteTriggers($chat_id, $id_scenario, $tag, $vars['booking_datetime']);
+            $vars = $this->buildVars($booking, $stored);
 
             // A failure code from an earlier attempt must not outlive a successful booking
             $to_write = $vars;
             if (!empty($this->objVariableManager->get($chat_id, $id_scenario, 'booking_error', $tag))) {
                 $to_write['booking_error'] = '';
             }
-            $this->objVariableManager->set($chat_id, $id_scenario, $to_write, $tag);
+            $vars = $this->objVariableManager->set($chat_id, $id_scenario, $to_write, $tag);
 
             return ['result' => 'ok', 'vars' => $vars, 'reschedule' => $is_reschedule];
         } finally {
@@ -283,12 +271,13 @@ class BookingService
     }
 
     /**
-     * Cancels the user's booking, clears the booking variables, counts the cancellation and drops the
-     * pending reminders.
+     * Cancels the user's booking, clears the booking variables and counts the cancellation. The reminders
+     * need no action: writing the variables marks the user's queue rows, and with no booking nothing is due.
      *
+     * @param string $count_as Counter to increase: 'booking_cancel_count' or 'booking_reschedule_count'
      * @return array|false The written variables, or false when there was no booking
      */
-    public function cancel($chat_id, $id_scenario, $tag, $schedule_id, $count_as = 'cancellation_count')
+    public function cancel($chat_id, $id_scenario, $tag, $schedule_id, $count_as = 'booking_cancel_count')
     {
         $lock = $this->lock($chat_id, $id_scenario);
         try {
@@ -302,15 +291,7 @@ class BookingService
 
             $counters = $this->getVars($chat_id, $id_scenario, $tag);
             $counters[$count_as]++;
-            $vars = $this->buildVars(null, null, $counters);
-
-            if ($count_as === 'cancellation_count') {
-                // A reschedule keeps the reminders: the new booking replaces them
-                $this->cancelPendingTriggers($chat_id, $id_scenario, $tag);
-            }
-            $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
-
-            return $vars;
+            return $this->objVariableManager->set($chat_id, $id_scenario, $this->buildVars(null, $counters), $tag);
         } finally {
             $this->unlock($lock);
         }
@@ -340,7 +321,8 @@ class BookingService
     }
 
     /**
-     * Admin clean-up (schedule deleted): back to "no booking" for the given users, counters kept, reminders dropped.
+     * Admin clean-up (schedule deleted): back to "no booking" for the given users, counters kept.
+     * The writes mark the users' queue rows, so their reminders stop by themselves.
      */
     public function clearUsers(array $users)
     {
@@ -348,84 +330,7 @@ class BookingService
             if (empty($user['id_scenario'])) continue;
 
             $counters = $this->getVars($user['chat_id'], $user['id_scenario'], $user['tag']);
-            $this->cancelPendingTriggers($user['chat_id'], $user['id_scenario'], $user['tag']);
-            $this->objVariableManager->set($user['chat_id'], $user['id_scenario'], $this->buildVars(null, null, $counters), $user['tag']);
-        }
-    }
-
-    /**
-     * What the absolute triggers of a user already fired for: trigger_block_key => ["uuid@anchor_timestamp", ...].
-     * The newest task of every trigger holds the whole history (it is carried into each new task), so a
-     * condition never fires twice for the same datetime, however many times the tasks are replaced.
-     */
-    public function getFiredTriggerMemory($chat_id, $id_scenario, $tag)
-    {
-        $memory = [];
-        $tasks = $this->objData->Query(
-            'SELECT trigger_block_key, processed_conditions FROM trigger_queue
-            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag
-            ORDER BY id DESC',
-            ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag], true, true
-        );
-        foreach ((array)$tasks as $task) {
-            $trigger_key = $task['trigger_block_key'];
-            if (isset($memory[$trigger_key])) continue; // an older task of the same trigger
-            $entries = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
-            $memory[$trigger_key] = array_values(array_filter((array)$entries, function ($entry) {
-                return strpos($entry, '@') !== false; // bare uuids belong to the old once-per-task format
-            }));
-        }
-        return $memory;
-    }
-
-    public function cancelPendingTriggers($chat_id, $id_scenario, $tag)
-    {
-        $this->objData->Query(
-            'UPDATE trigger_queue SET status = \'cancelled\'
-            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_tag = :tag AND status = \'pending\'',
-            ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'tag' => $tag]
-        );
-    }
-
-    /**
-     * Replaces the pending reminders of the tag by one task per absolute trigger of that tag, anchored on the
-     * new booking, carrying what each trigger already fired for.
-     */
-    private function requeueAbsoluteTriggers($chat_id, $id_scenario, $tag, $base_datetime)
-    {
-        $fired_memory = $this->getFiredTriggerMemory($chat_id, $id_scenario, $tag);
-
-        $this->cancelPendingTriggers($chat_id, $id_scenario, $tag);
-
-        // Only triggers that have an absolute rule
-        $triggers = $this->objData->Query(
-            "SELECT state_key FROM fsm_states
-            WHERE id_scenario = :id_scenario
-            AND type_text = 'trigger'
-            AND JSON_CONTAINS(conditions_json, '{\"rule_type\": \"absolute\"}')
-            AND JSON_CONTAINS(block_tags, JSON_QUOTE(:primary_tag))",
-            ['id_scenario' => $id_scenario, 'primary_tag' => $tag], true, true
-        );
-
-        if (empty($triggers)) {
-            logEvent('Нет абсолютных триггеров для планирования после бронирования.', ['scenario_id' => $id_scenario], 'INFO');
-            return;
-        }
-
-        foreach ($triggers as $trigger) {
-            $carried = $fired_memory[$trigger['state_key']] ?? [];
-            $this->objData->Query(
-                'INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime, processed_conditions)
-                VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime, :processed_conditions)',
-                [
-                    'chat_id'              => $chat_id,
-                    'id_scenario'          => $id_scenario,
-                    'trigger_block_key'    => $trigger['state_key'],
-                    'trigger_block_tag'    => $tag,
-                    'base_datetime'        => $base_datetime,
-                    'processed_conditions' => !empty($carried) ? json_encode($carried) : null
-                ]
-            );
+            $this->objVariableManager->set($user['chat_id'], $user['id_scenario'], $this->buildVars(null, $counters), $user['tag']);
         }
     }
 

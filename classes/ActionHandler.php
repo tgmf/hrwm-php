@@ -145,7 +145,7 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
         $tag      = $this->objHistory->resolveTag($stepData);
 
-        $vars = $this->objBookingService->cancel($chat_id, $id_scenario, $tag, $schedule_id, 'reschedule_count');
+        $vars = $this->objBookingService->cancel($chat_id, $id_scenario, $tag, $schedule_id, 'booking_reschedule_count');
 
         if ($vars === false) {
             log_to_file('[rescheduleBookingAction] No active booking found');
@@ -444,8 +444,8 @@ class ActionHandler
         );
 
         // The questionnaire block and the schedule block usually have different tags: take the user's latest booking
-        // among all schedule tags of the scenario, from the stored booking variables
-        $booking_vars = $this->objBookingService->latestBookingVars($chat_id, $id_scenario);
+        // among all schedule tags of the scenario, read like any other {tag:variable}
+        $booking_tag = $this->objBookingService->latestBookingTag($chat_id, $id_scenario);
 
         // --- СБОРКА ТЕКСТА АНКЕТЫ ---
         $questionnaire_parts = array();
@@ -458,9 +458,15 @@ class ActionHandler
 
         // ✅ Process booking data for interview datetime display
         $formatted_booking_time = '';
-        if ($booking_vars['booking_status'] === 'active') {
+        if ($booking_tag !== null) {
             // Has booking - show the datetime
-            $formatted_booking_time = $booking_vars['booking_time_formatted'];
+            $formatted_booking_time = $this->objVariableManager->replaceVarsInText(
+                ['message_text' => '{' . $booking_tag . ':booking_time_formatted}'],
+                $chat_id,
+                $context,
+                null,
+                $this->objHistory
+            );
         } else {
             // No booking - will indicate failure status later
         }

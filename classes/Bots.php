@@ -12,6 +12,13 @@ class Bots extends Base
 	public $tableBots; // таблица ботов из конфига
 	public $URLbots; // URL для редиректа на контроллер ботов
 	protected $objScenarios;
+	/** @var TriggerQueue|null Wakes the scenario's absolute-trigger rows when the bot is started, marks them dirty on a timezone change */
+	protected $objTriggerQueue = null;
+
+	public function setTriggerQueue($objTriggerQueue)
+	{
+		$this->objTriggerQueue = $objTriggerQueue;
+	}
 
 	public function __construct(array $config)
 	{
@@ -599,9 +606,16 @@ class Bots extends Base
 				// Выполняем
 				$this->objDatabase->Query($query, $params, 0, 0);
 
-				// фиксируем состояние 	
+				// the bot runs again: reminders cancelled when it was stopped wake up (fired memory is kept)
+				if ($this->objTriggerQueue && $this->objScenarios) {
+					foreach ((array)$this->objScenarios->getIdsScenarioByIdBot($id_bot) as $id_scenario) {
+						$this->objTriggerQueue->reactivate((int)$id_scenario);
+					}
+				}
+
+				// фиксируем состояние
 				$this->objToasts->insertToast(
-					$id_user,		// id пользователя на сайте 
+					$id_user,		// id пользователя на сайте
 					"Бот $bot_name_tg успешно подключен!",			// текст самого сообщение
 					'warning'		// 	тип (предупреждение, объявление и т.п.)	
 				);
@@ -658,6 +672,12 @@ class Bots extends Base
 
 			// Выполняем
 			$this->objDatabase->Query($query, $params, 0, 0);
+
+			// absolute-trigger anchors are shown in the bot's timezone: recalculate the bot's reminders
+			TimezoneHelper::forgetBotTimezone($id_bot);
+			if ($this->objTriggerQueue) {
+				$this->objTriggerQueue->markBotDirty($id_bot);
+			}
 		}
 	}
 

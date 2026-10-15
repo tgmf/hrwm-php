@@ -47,6 +47,10 @@ try {
     $objGamificationModule->rebuildIndexForScenario((int)$id_scenario);
     $objSchedules->syncDestinations((int)$id_scenario);
 
+    // Absolute triggers: rows for every subscriber and trigger block, dirty so the cron recalculates them;
+    // rows of deleted trigger blocks go away
+    $objTriggerQueue->syncScenarioTriggers((int)$id_scenario);
+
     // Extract block count for metrics
     $json_data = json_decode($DataScenario[0]['json_scenario'], true);
     $block_count = isset($json_data['blocks']) ? count($json_data['blocks']) : 0;

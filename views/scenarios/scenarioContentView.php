@@ -31,8 +31,8 @@ $modules_data_json = json_encode($modules_data_for_js, JSON_UNESCAPED_UNICODE);
 // В будущем это можно будет брать из настроек, а пока просто для примера
 $date_variables_for_trigger = array(
     'Записи' => array(
-        '{booking_start_time}'     => 'Начало слота',
-        '{booking_end_time}'     => 'Конец слота',
+        '{booking_start_at}'     => 'Начало слота',
+        '{booking_end_at}'       => 'Конец слота',
         '{booking_created_at}'   => 'Дата создания брони',
     )
 );
@@ -2350,7 +2350,7 @@ function openSidebar(blockId) {
                     offset_value: 1,
                     offset_unit: 'hours',
                     offset_direction: 'before',
-                    date_variable: '{booking_start_time}',
+                    date_variable: '{booking_start_at}',
                     target: null
                 });
 
@@ -3016,9 +3016,14 @@ function renderSidebarTrigger() {
                     saveAllBlocks();
                 },
                 datePresets,
-                // Hide what is known not to be a date: aggregates, registry variables and scenario settings
-                // without is_date. Variables set by actions (no `source`) stay: their values are unknown here
-                (varData, varKey) => !(varKey in aggVariables) && !((varData.source || varData.group === 'Настройки сценария') && !varData.is_date)
+                // Hide what is known not to be a date: aggregates, registry variables without is_date and scenario
+                // settings whose text may not be a date (may_be_date, see scenarioController).
+                // Variables set by actions (no `source`) stay: their values are unknown here.
+                // Also hidden: anything based on "now" ({date} etc.), which would never be in the future
+                (varData, varKey) => !(varKey in aggVariables)
+                    && !['{date}', '{datetime}', '{time}', '{weekday}'].includes(varKey)
+                    && !(varData.source && !varData.is_date)
+                    && !(varData.group === 'Настройки сценария' && !varData.may_be_date)
             ));
         } else {
             group.querySelector('.time-value').oninput = function() {

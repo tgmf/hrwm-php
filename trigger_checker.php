@@ -316,253 +316,151 @@ if (empty($stuck_users)) {
 // БЛОК 3: АБСОЛЮТНЫЕ ТРИГГЕРЫ ("УМНЫЙ БУДИЛЬНИК")
 // ===================================================================
 
-// TODO: Properly archive older triggers (same in bookings) 
+// One queue row per (subscriber, scenario, trigger block). A row is due when next_fire_at <= now (UTC): either its
+// earliest condition is due, or a change marked it dirty (next_fire_at = the moment of the change). The row is
+// always re-evaluated before anything is sent (AbsoluteTriggerEvaluator), so a dirty row costs one evaluation.
 $chat_id = 'CRON_ABSOLUTE';
 $id_user = 'SYSTEM';
-$sql_tasks = "SELECT tq.*, sc.id_bot, b.id_user
-            FROM trigger_queue AS tq
-            JOIN scenarios AS sc ON sc.id_scenario = tq.id_scenario
-            JOIN bots AS b ON b.id_bot = sc.id_bot
-            WHERE tq.status = 'pending' AND sc.id_bot != 'disconnect'";
-$tasks = $objData->Query($sql_tasks, [], true, true);
+$absolute_deadline = time() + 40; // time budget of this block, not a row limit
+$scenario_settings_cache = [];
 
-if (!empty($tasks)) {
-    $now = time();
+while (time() < $absolute_deadline) {
+    $due_rows = $objData->Query(
+        "SELECT tq.*, sc.id_bot, b.id_user
+        FROM trigger_queue AS tq
+        JOIN scenarios AS sc ON sc.id_scenario = tq.id_scenario
+        JOIN bots AS b ON b.id_bot = sc.id_bot
+        WHERE tq.status = 'pending' AND tq.next_fire_at <= UTC_TIMESTAMP() AND sc.id_bot != 'disconnect'
+        ORDER BY tq.next_fire_at ASC LIMIT 50",
+        [], true, true
+    );
+    if (empty($due_rows)) break;
 
-    foreach ($tasks as $task) {
+    $claimed_any = false;
+    foreach ($due_rows as $task) {
+        if (time() >= $absolute_deadline) break 2;
+
+        // Lease: push next_fire_at 5 minutes ahead; 0 affected rows = another run took this row
+        $claimed = $objData->Query(
+            'UPDATE trigger_queue SET next_fire_at = UTC_TIMESTAMP() + INTERVAL 5 MINUTE WHERE id = :id AND next_fire_at = :seen',
+            ['id' => $task['id'], 'seen' => $task['next_fire_at']], 0, 0
+        );
+        if (empty($claimed)) continue;
+        $claimed_any = true;
+
         $chat_id = $task['chat_id'];
         $id_user = $task['id_user'];
 
-        // Booking state: the user's stored booking variables of the trigger's tag (kept by BookingService).
-        // The times are the raw DB values (server time), same as the old slot columns
-        $booking_vars = $objVariableManager->get($task['chat_id'], $task['id_scenario'], null, $task['trigger_block_tag']);
-        $booking_vars = is_array($booking_vars) ? $booking_vars : [];
-        $booking_known = array_key_exists('booking_status', $booking_vars); // false = never written (not backfilled yet)
-        $booking = (($booking_vars['booking_status'] ?? '') === 'active')
-            ? [
-                'slot_time_start' => (string)($booking_vars['booking_start_time'] ?? ''),
-                'slot_time_end'   => (string)($booking_vars['booking_end_time'] ?? ''),
-                'booking_time'    => (string)($booking_vars['booking_created_at'] ?? ''),
-            ]
-            : null;
-
         $trigger_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $task['trigger_block_key']);
-        if (empty($trigger_data_array)) continue;
-
-        $conditions = json_decode($trigger_data_array[0]['conditions_json'], true);
-
-        // Booking dates need an active booking. Conditions anchored on a variable ({last_visit}, {deadline}) don't:
-        // such a task lives without a booking and is only cancelled when the booking-less trigger is gone
-        $booking_presets = ['{booking_start_time}', '{booking_end_time}', '{booking_created_at}', '{booking_datetime}'];
-        $has_variable_anchor = false;
-        foreach ((array)$conditions as $anchor_check) {
-            if (is_array($anchor_check) && ($anchor_check['rule_type'] ?? null) === 'absolute'
-                && !in_array($anchor_check['date_variable'] ?? '{booking_datetime}', $booking_presets, true)) {
-                $has_variable_anchor = true;
-            }
-        }
-
-        if (empty($booking) && !$has_variable_anchor) {
-            if (!$booking_known) continue; // booking variables not written yet: leave the task for a later run
-            // logEvent("Активная бронь для задачи не найдена. Задача отменяется.", ['task_id' => $task['id'], 'chat_id' => $task['chat_id']], 'WARNING');
-            $objData->Query("UPDATE trigger_queue SET status = 'cancelled' WHERE id = :id", ['id' => $task['id']]);
+        if (empty($trigger_data_array)) {
+            // the trigger block was deleted
+            $objData->Query('DELETE FROM trigger_queue WHERE id = :id', ['id' => $task['id']], 0, 0);
             continue;
         }
-        $processed_conditions = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
-        $original_processed_json = json_encode($processed_conditions);
+        $trigger_block = $trigger_data_array[0];
+        $conditions = json_decode($trigger_block['conditions_json'] ?? '[]', true);
+        $conditions = is_array($conditions) ? $conditions : [];
+        $memory = !empty($task['processed_conditions']) ? json_decode($task['processed_conditions'], true) : [];
+        $memory = is_array($memory) ? $memory : [];
 
-        if (is_array($conditions)) {
-            $all_condition_uuids = array();
-            if (is_array($conditions)) {
-                foreach ($conditions as $condition) {
-                    if (isset($condition['uuid'])) $all_condition_uuids[] = $condition['uuid'];
+        if (!isset($scenario_settings_cache[$task['id_scenario']])) {
+            $loaded_settings = $objScenarios->getSettings($task['id_scenario']);
+            $scenario_settings_cache[$task['id_scenario']] = is_array($loaded_settings) ? $loaded_settings : [];
+        }
+        $scenario_settings = $scenario_settings_cache[$task['id_scenario']];
+        $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($task['id_bot'], $objBots);
+
+        // The anchor is resolved like everything a scenario reads: the executor's context (tag variables of the
+        // trigger block, shown in the bot's timezone by replaceVarsInText, settings as fallbacks)
+        $anchor_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], null);
+        $anchor_ctx->scenario_settings = $scenario_settings;
+        $resolve_anchor = function ($date_variable) use ($objBlockExecutor, $trigger_block, $anchor_ctx) {
+            return $objBlockExecutor->resolveTarget($date_variable, $trigger_block, $anchor_ctx);
+        };
+
+        $evaluation = AbsoluteTriggerEvaluator::evaluate($conditions, $memory, $resolve_anchor, $bot_timezone, time());
+        $memory = $evaluation['memory'];
+        $retry_soon = false;
+
+        foreach ($evaluation['due'] as $due) {
+            $condition = $due['condition'];
+
+            $sql_user = 'SELECT fsm.*, s.last_bot_message_id, s.last_message_has_media
+                        FROM fsm_subscribers AS fsm
+                        LEFT JOIN subscribers AS s ON s.chat_id = fsm.chat_id AND s.id_bot = :id_bot
+                        WHERE fsm.chat_id = :chat_id AND fsm.id_scenario = :id_scenario';
+            $user_data = $objData->Query($sql_user, [
+                'chat_id'     => $task['chat_id'],
+                'id_scenario' => $task['id_scenario'],
+                'id_bot'      => $task['id_bot']  // from sc.id_bot in the rows query
+            ], false, true);
+            if (empty($user_data)) { $retry_soon = true; continue; }
+
+            $token = $objBots->getTokenByIdBot($task['id_bot'], 0);
+
+            // Delivery goes through the BlockExecutor (replaces the previous bot message,
+            // moves the user, resolves routers, runs actions, sends).
+            $exec_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], $token);
+            $exec_ctx->scenario_settings = $scenario_settings;
+            $exec_ctx->priority = 3;
+            $exec_ctx->entry = 'trigger_absolute';
+            $exec_ctx->expected_state = $user_data['current_state'];
+
+            // The condition target may hold variables ({next}, {= step + 1})
+            $condition_target = $objBlockExecutor->resolveTarget($condition['target'], $trigger_block, $exec_ctx);
+            if (empty($condition_target)) { $retry_soon = true; continue; }
+            $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition_target);
+            if (empty($notification_step_data_array)) { $retry_soon = true; continue; }
+
+            $exec_result = $objBlockExecutor->enter($exec_ctx, $condition_target);
+            $last_send = $exec_result->last_send;
+
+            if ($exec_result->status === BlockResult::STOPPED_EXTERNALLY) {
+                // the user moved after we looked: leave the condition for the next run
+                $retry_soon = true;
+            } elseif (($last_send !== null && $last_send->ok) || ($last_send === null && $exec_result->hops > 0 && $exec_result->status !== BlockResult::BANNED)) {
+                if ($last_send !== null) {
+                    $objHistoryRecorder->recordTriggerFired($trigger_block, $condition, 'absolute', $exec_ctx);
                 }
+                $memory[] = $due['key'];
+            } elseif ($exec_result->status === BlockResult::BANNED || ($last_send !== null && $last_send->isPermanent())) {
+                logEvent('Не удалось отправить напоминание!', [
+                    'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
+                    'error' => $last_send !== null ? $last_send->description : 'banned'
+                ], 'WARNING');
+                $memory[] = $due['key']; // never retried
+            } else {
+                logEvent('Не удалось отправить напоминание!', [
+                    'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
+                    'error' => $last_send !== null ? $last_send->description : $exec_result->status
+                ], 'ERROR');
+                $retry_soon = true; // transient: tried again until the condition is too old (AbsoluteTriggerEvaluator::TOLERANCE_SECONDS)
             }
+        }
 
-            // Conditions that are done for good: a legacy bare uuid, or a booking-date condition fired for the task's
-            // booking. Conditions anchored on a variable are never "done": the variable can change again
-            $resolved_uuids = array_values(array_intersect($all_condition_uuids, $processed_conditions));
+        // The actions that just ran may have changed variables: evaluate again for the next fire time
+        if (!empty($evaluation['due'])) {
+            $evaluation = AbsoluteTriggerEvaluator::evaluate($conditions, $memory, $resolve_anchor, $bot_timezone, time());
+            $memory = $evaluation['memory'];
+        }
+        $next_fire_at = $evaluation['next_fire_at'];
+        if ($retry_soon || !empty($evaluation['due'])) {
+            $next_fire_at = ($next_fire_at === null) ? time() + 60 : min($next_fire_at, time() + 60);
+        }
 
-            foreach ($conditions as $condition) {
-                if (isset($condition['rule_type']) && $condition['rule_type'] === 'absolute') {
-                    if (in_array($condition['uuid'], $processed_conditions)) continue;
+        // This also overwrites the dirty marks the actions' own variable writes set on the row (intended)
+        $objData->Query(
+            'UPDATE trigger_queue SET processed_conditions = :processed, next_fire_at = :next WHERE id = :id',
+            [
+                'processed' => !empty($memory) ? json_encode(array_values($memory)) : null,
+                'next'      => $next_fire_at === null ? null : gmdate('Y-m-d H:i:s', $next_fire_at),
+                'id'        => $task['id']
+            ], 0, 0
+        );
+    }
 
-                    // Get bot timezone with proper fallback
-                    $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($task['id_bot'], $objBots);
-
-                    try {
-                        // Select anchor datetime based on condition's date_variable
-                        $date_variable = $condition['date_variable'] ?? '{booking_datetime}';
-                        if (empty($booking) && in_array($date_variable, $booking_presets, true)) {
-                            continue; // a booking date without a booking: nothing to count from
-                        }
-                        $anchor_raw = null;
-                        switch ($date_variable) {
-                            case '{booking_end_time}':
-                                $anchor_raw = $booking['slot_time_end'];
-                                break;
-                            case '{booking_created_at}':
-                                $anchor_raw = $booking['booking_time'];
-                                break;
-                            case '{booking_start_time}':
-                            case '{booking_datetime}':
-                                $anchor_raw = $booking['slot_time_start'];
-                                break;
-                            // anything else is a user variable or an expression: {deadline}, {= date + 86400}
-                        }
-                        if ($anchor_raw === '') {
-                            continue; // the booking variable is not stored (yet): nothing to count from
-                        }
-
-                        if ($anchor_raw !== null) {
-                            $booking_dt = TimezoneHelper::convertToBotTimezone($anchor_raw, $bot_timezone);
-                            $base_time_in_bot_tz = $booking_dt ? $booking_dt->getTimestamp() : strtotime($anchor_raw);
-                        } else {
-                            // Resolved from the user's variables at every run; the value is a date in the bot's timezone.
-                            // The executor gives it the same context as everything else (see prepareContext)
-                            $anchor_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], null);
-                            $anchor_settings = $objScenarios->getSettings($task['id_scenario']);
-                            $anchor_ctx->scenario_settings = is_array($anchor_settings) ? $anchor_settings : [];
-
-                            $anchor_text = $objBlockExecutor->resolveTarget($date_variable, $trigger_data_array[0], $anchor_ctx);
-                            $anchor_date = DateValue::parse($anchor_text, TimezoneHelper::getDateFormat($bot_timezone));
-                            if ($anchor_date === null) {
-                                continue; // not a date (yet): the condition stays pending
-                            }
-                            $anchor_dt = new DateTime(gmdate('Y-m-d H:i:s', $anchor_date->timestamp), new DateTimeZone($bot_timezone ?: 'UTC'));
-                            $base_time_in_bot_tz = $anchor_dt->getTimestamp();
-                        }
-                    } catch (Exception $e) {
-                        logEvent('Неверный часовой пояс', ['bot' => $task['id_bot'], 'tz' => $bot_timezone], 'ERROR');
-                        continue;
-                    }
-
-                    // A condition fires at most once per anchor datetime: it is remembered as "uuid@anchor_timestamp".
-                    // A new booking datetime or a new variable value ({last_visit}, {deadline}) is a new anchor, so
-                    // the condition fires again; the same datetime never fires twice (the memory is carried over to
-                    // the new task when the user rebooks, see botIndex)
-                    $is_dynamic = ($anchor_raw === null);
-                    $condition_key = $condition['uuid'] . '@' . $base_time_in_bot_tz;
-                    if (in_array($condition_key, $processed_conditions)) {
-                        if (!$is_dynamic) $resolved_uuids[] = $condition['uuid'];
-                        continue;
-                    }
-                    $mark_processed = function () use (&$processed_conditions, &$resolved_uuids, $condition, $condition_key, $is_dynamic) {
-                        $processed_conditions[] = $condition_key;
-                        if (!$is_dynamic) $resolved_uuids[] = $condition['uuid'];
-                    };
-
-                    $offset_value = (int)$condition['offset_value'];
-                    $offset_unit = isset($condition['offset_unit']) ? $condition['offset_unit'] : 'minutes';
-                    $offset_direction = $condition['offset_direction'];
-
-                    $offset_seconds = 0;
-                    switch ($offset_unit) {
-                        case 'minutes':
-                            $offset_seconds = $offset_value * 60;
-                            break;
-                        case 'hours':
-                            $offset_seconds = $offset_value * 3600;
-                            break;
-                        case 'days':
-                            $offset_seconds = $offset_value * 86400;
-                            break;
-                    }
-
-                    $trigger_time = ($offset_direction === 'before')
-                        ? $base_time_in_bot_tz - $offset_seconds
-                        : $base_time_in_bot_tz + $offset_seconds;
-
-                    $tolerance_seconds = 600;
-
-                    if ($now >= $trigger_time && ($now - $trigger_time) <= $tolerance_seconds) {
-
-                        $sql_user = 'SELECT fsm.*, s.last_bot_message_id, s.last_message_has_media
-                                    FROM fsm_subscribers AS fsm
-                                    LEFT JOIN subscribers AS s ON s.chat_id = fsm.chat_id AND s.id_bot = :id_bot
-                                    WHERE fsm.chat_id = :chat_id AND fsm.id_scenario = :id_scenario';
-                        $user_data = $objData->Query($sql_user, [
-                            'chat_id'     => $task['chat_id'],
-                            'id_scenario' => $task['id_scenario'],
-                            'id_bot'      => $task['id_bot']  // from sc.id_bot in tasks query
-                        ], false, true);
-                        if (empty($user_data)) continue;
-
-                        $token = $objBots->getTokenByIdBot($task['id_bot'], 0);
-
-                        // Delivery goes through the BlockExecutor (replaces the previous bot message,
-                        // moves the user, resolves routers, runs actions, sends).
-                        // Booking display variables ({booking_time_formatted} etc.) come from the user's
-                        // stored variables, written at booking time — stored values would override vars anyway
-                        $scenario_settings = $objScenarios->getSettings($task['id_scenario']);
-
-                        $exec_ctx = new ExecutionContext($task['chat_id'], $task['id_bot'], $task['id_scenario'], $task['id_user'], $token);
-                        $exec_ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
-                        $exec_ctx->priority = 3;
-                        $exec_ctx->entry = 'trigger_absolute';
-                        $exec_ctx->expected_state = $user_data['current_state'];
-
-                        // The condition target may hold variables ({next}, {= step + 1})
-                        $condition_target = $objBlockExecutor->resolveTarget($condition['target'], $trigger_data_array[0], $exec_ctx);
-                        if (empty($condition_target)) continue;
-                        $notification_step_data_array = $objFSMstates->getCurrentStep($task['id_scenario'], $condition_target);
-                        if (empty($notification_step_data_array)) continue;
-
-                        $exec_result = $objBlockExecutor->enter($exec_ctx, $condition_target);
-                        $last_send = $exec_result->last_send;
-
-                        if ($exec_result->status === BlockResult::STOPPED_EXTERNALLY) {
-                            // the user moved after we looked: leave the condition for the next run
-                        } elseif (($last_send !== null && $last_send->ok) || ($last_send === null && $exec_result->hops > 0 && $exec_result->status !== BlockResult::BANNED)) {
-                            if ($last_send !== null) {
-                                $objHistoryRecorder->recordTriggerFired($trigger_data_array[0], $condition, 'absolute', $exec_ctx);
-                            }
-
-                            $mark_processed();
-                            $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
-                            $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
-                        } elseif ($exec_result->status === BlockResult::BANNED || ($last_send !== null && $last_send->isPermanent())) {
-                            logEvent('Не удалось отправить напоминание!', [
-                                'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
-                                'error' => $last_send !== null ? $last_send->description : 'banned'
-                            ], 'WARNING');
-                            $mark_processed();
-                            $objData->Query(
-                                'UPDATE trigger_queue SET processed_conditions = :processed, status = :status WHERE id = :id',
-                                ['processed' => json_encode($processed_conditions), 'status' => 'cancelled', 'id' => $task['id']]
-                            );
-                        } else {
-                            logEvent('Не удалось отправить напоминание!', [
-                                'chat_id' => $task['chat_id'], 'task_id' => $task['id'],
-                                'error' => $last_send !== null ? $last_send->description : $exec_result->status
-                            ], 'ERROR');
-                        }
-                    } else if ($now >= $trigger_time && ($now - $trigger_time) > $tolerance_seconds) {
-                        // logEvent("Пропускаем устаревшее уведомление.", ['task_id' => $task['id'], 'condition_uuid' => $condition['uuid']]);
-                        $mark_processed();
-                    }
-                }
-            }
-
-            // Forget anchors older than 90 days: their trigger time is long past the window, so they can never fire
-            $processed_conditions = array_values(array_filter($processed_conditions, function ($entry) use ($now) {
-                $at = strrpos((string)$entry, '@');
-                return $at === false || (int)substr($entry, $at + 1) >= $now - 90 * 86400;
-            }));
-
-            if (json_encode($processed_conditions) !== $original_processed_json) {
-                $sql_update_task = 'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id';
-                $objData->Query($sql_update_task, ['processed' => json_encode($processed_conditions), 'id' => $task['id']]);
-            }
-
-            if (count(array_diff($all_condition_uuids, $resolved_uuids)) === 0) {
-                $sql_complete_task = 'UPDATE trigger_queue SET status = \'processed\' WHERE id = :id';
-                $objData->Query($sql_complete_task, ['id' => $task['id']]);
-                // logEvent("Все условия по задаче выполнены. Задача закрыта.", ['task_id' => $task['id'], 'status' => 'processed']);
-            }
-        } 
-    } // End foreach ($tasks as $task)
-}// End else block
+    if (!$claimed_any) break; // every row was taken by another run
+}
 
 $chat_id = 'CRON_SCRIPT';
 $id_user = 'SYSTEM';

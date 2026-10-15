@@ -139,11 +139,9 @@ $group_id = (!empty($source_chat['type']) && in_array($source_chat['type'], ['gr
 $context['group_id'] = $group_id;
 
 // {last_visit}: last user action, kept in the default tag (state changes by triggers/bulk don't touch it).
+// Stored in UTC; scenarios see it in the bot's timezone (VariableManager::replaceVarsInText).
 // The processing below sees the activity BEFORE this update; this update is stamped now.
-$bot_tz = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
-$now_in_bot_tz = (new DateTime('now', new DateTimeZone($bot_tz ?: 'UTC')))->format(TimezoneHelper::getDateFormat($bot_tz) . ' H:i'); // same as {datetime}
-
-$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id, 'last_visit' => $now_in_bot_tz], 'default', $overwritten);
+$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id, 'last_visit' => gmdate('Y-m-d H:i:s')], 'default', $overwritten);
 $previous_last_visit = (string)($overwritten['last_visit'] ?? '');
 // {previous_state} at rest: the block before the one the user is on (written by the executor at chain end)
 $previous_state_at_rest = (string)($overwritten['previous_state'] ?? '');
@@ -162,7 +160,6 @@ $objVariableManager->setScenarioSettings($scenario_settings);
 // stuck_on_step, sent_relative_triggers and date_last_visit restart together (the reminder
 // clock); the reconnect immunity stays until a real state change (FSM::moveTo)
 $objFSM->resetActivity($chat_id, $id_scenario);
-queueVariableAnchoredTriggers($chat_id, $id_scenario);
 
 // =========================================================
 // ADMIN COMMANDS (GROUP ONLY)
@@ -454,11 +451,10 @@ if ($normalized_user_input_text === '/start') {
                 // creates the new booking first, then cancels the old one.
                 $slot_id = (int)$action_or_slot_id;
                 $block_tags = isset($parentStepData['block_tags']) ? $parentStepData['block_tags'] : null;
-                $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
                 $booking_outcome = ['result' => 'taken', 'vars' => []];
                 try {
-                    $booking_outcome = $objBookingService->book($chat_id, $id_scenario, $tag, $schedule_id, $slot_id, $block_tags, $bot_timezone);
+                    $booking_outcome = $objBookingService->book($chat_id, $id_scenario, $tag, $schedule_id, $slot_id, $block_tags);
                 } catch (Exception $e) {
                     logEvent("[Schedule] createBooking выбросил исключение", ['slot_id' => $slot_id, 'error' => $e->getMessage()], 'ERROR');
                     $pinTargets = getSchedulePinTargets($parentStepData);
@@ -483,8 +479,8 @@ if ($normalized_user_input_text === '/start') {
                     $nav_parts = explode(':', $nav_str);
                     $next_state_key = end($nav_parts);
 
-                    // The booking variables are already stored by the service; the context gets the same values
-                    $context = array_merge($context, $booking_outcome['vars']);
+                    // The booking variables are stored by the service; the next block loads its own tag's variables
+                    // from there (BlockExecutor), the same way as for every other entry point
 
                     if ($next_state_key) {
                         processStep($next_state_key, 'scenario', null, $context);
@@ -593,70 +589,6 @@ processStep($target_state_key, $target_module_key, $target_module_id, $context);
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
 
 /**
- * What the absolute triggers of a user already fired for: trigger_block_key => ["uuid@anchor_timestamp", ...].
- * The newest task of every trigger holds the whole history (it is carried into each new task), so a
- * condition never fires twice for the same datetime, however many times the tasks are replaced.
- */
-function getFiredTriggerMemory($chat_id, $id_scenario, $tag)
-{
-    global $objBookingService;
-
-    return $objBookingService->getFiredTriggerMemory($chat_id, $id_scenario, $tag);
-}
-
-/**
- * Absolute triggers anchored on a variable ({last_visit}, {deadline}) have no booking to queue them, so every
- * update makes sure the user has a pending task for each of them (the cron evaluates the condition).
- */
-function queueVariableAnchoredTriggers($chat_id, $id_scenario)
-{
-    global $objData, $objHistory;
-
-    $booking_presets = ['{booking_start_time}', '{booking_end_time}', '{booking_created_at}', '{booking_datetime}'];
-
-    $triggers = $objData->Query(
-        "SELECT state_key, conditions_json, block_tags FROM fsm_states
-        WHERE id_scenario = :id_scenario AND type_text = 'trigger'
-        AND JSON_CONTAINS(conditions_json, '{\"rule_type\": \"absolute\"}')",
-        ['id_scenario' => $id_scenario], true, true
-    );
-
-    foreach ((array)$triggers as $trigger) {
-        $conditions = json_decode($trigger['conditions_json'] ?? '[]', true);
-        $anchored_on_variable = false;
-        foreach ((array)$conditions as $condition) {
-            if (is_array($condition) && ($condition['rule_type'] ?? null) === 'absolute'
-                && !in_array($condition['date_variable'] ?? '{booking_datetime}', $booking_presets, true)) {
-                $anchored_on_variable = true;
-            }
-        }
-        if (!$anchored_on_variable) continue;
-
-        $pending = $objData->Query(
-            "SELECT id FROM trigger_queue
-            WHERE chat_id = :chat_id AND id_scenario = :id_scenario AND trigger_block_key = :key AND status = 'pending' LIMIT 1",
-            ['chat_id' => $chat_id, 'id_scenario' => $id_scenario, 'key' => $trigger['state_key']], false, true
-        );
-        if (!empty($pending)) continue;
-
-        $tag = $objHistory->resolveTag($trigger);
-        $carried = getFiredTriggerMemory($chat_id, $id_scenario, $tag)[$trigger['state_key']] ?? [];
-        $objData->Query(
-            'INSERT INTO trigger_queue (chat_id, id_scenario, trigger_block_key, trigger_block_tag, base_datetime, processed_conditions)
-            VALUES (:chat_id, :id_scenario, :trigger_block_key, :trigger_block_tag, :base_datetime, :processed_conditions)',
-            [
-                'chat_id'              => $chat_id,
-                'id_scenario'          => $id_scenario,
-                'trigger_block_key'    => $trigger['state_key'],
-                'trigger_block_tag'    => $tag,
-                'base_datetime'        => date('Y-m-d H:i:s'),
-                'processed_conditions' => !empty($carried) ? json_encode($carried) : null
-            ]
-        );
-    }
-}
-
-/**
  * Читает пины Schedule-модуля (no_slots_target / error_target), сохранённые
  * в fsm_states.params_json. Безопасна к отсутствию/битому JSON.
  */
@@ -709,7 +641,8 @@ function buildWebhookContext($context = [])
     $fsm_row = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
     $vars['current_state'] = $fsm_row['current_state'] ?? null;
     $vars['previous_state'] = $previous_state_at_rest; // before the first hop; the executor sets it per hop
-    $vars['last_visit'] = $previous_last_visit; // the stored value is already this update's
+    // the value from before this update (the stored one is already this update's)
+    $vars['last_visit'] = $previous_last_visit;
     $ctx->vars = $vars;
 
     return $ctx;

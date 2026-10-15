@@ -56,6 +56,8 @@ require_once 'Scenario.php';
 require_once 'Scenarios.php';
 require_once 'ScheduleModule.php';
 require_once 'BookingService.php';
+require_once 'TriggerQueue.php';
+require_once 'AbsoluteTriggerEvaluator.php';
 require_once 'Schedules.php';
 require_once 'DestinationPruner.php';
 require_once 'Session.php';
@@ -102,6 +104,12 @@ $objGamificationModule = new GamificationModule($config);
 $objBookingService = new BookingService($objData, $objScheduleModule, $objVariableManager);
 $objFSM->setBookingService($objBookingService);
 $objVariableManager->setBookingService($objBookingService);
+
+// Queue of absolute triggers: change events only mark rows dirty, trigger_checker.php computes
+$objTriggerQueue = new TriggerQueue($objData);
+$objVariableManager->setTriggerQueue($objTriggerQueue);
+$objScenarios->setTriggerQueue($objTriggerQueue);
+$objBots->setTriggerQueue($objTriggerQueue);
 
 // FSM execution pipeline (see BlockExecutor). Plain classes, wired by constructor.
 $objBlockRenderer   = new BlockRenderer($objVariableManager, $objSubscribers, $objHistory);

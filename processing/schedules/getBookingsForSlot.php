@@ -107,8 +107,8 @@ try {
             echo '
             <div class="stats-info-block mb-3 border-bottom pb-3">
                 <div class="row">
-                    <div class="col-md-6 mb-2"><strong>Отмен:</strong> ' . htmlspecialchars($stats['cancellation_count']) . '</div>
-                    <div class="col-md-6 mb-2"><strong>Переносов:</strong> ' . htmlspecialchars($stats['reschedule_count']) . '</div>
+                    <div class="col-md-6 mb-2"><strong>Отмен:</strong> ' . htmlspecialchars($stats['booking_cancel_count']) . '</div>
+                    <div class="col-md-6 mb-2"><strong>Переносов:</strong> ' . htmlspecialchars($stats['booking_reschedule_count']) . '</div>
                 </div>
             </div>';
         }

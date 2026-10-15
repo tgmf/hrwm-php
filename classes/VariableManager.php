@@ -21,6 +21,9 @@ class VariableManager extends Base
     // Content of a {…} group that may be resolved when nested: var, tag:var, agg.x, or = expression
     private const NESTED_PLACEHOLDER_REGEX = '/^(?:=.*|[a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)$/s';
 
+    // Date variables that are never stored: formed from booking_start_at when shown (see toDisplay)
+    private const DERIVED_DATE_KEYS = ['booking_date', 'booking_time_formatted'];
+
     // Variables that belong to the user, not to a block's tag: never overwritten by a tag's variables
     private const CONTEXT_SYSTEM_KEYS = [
         'first_name', 'last_name', 'username', 'chat_id', 'id_bot', 'id_scenario', 'group_id',
@@ -30,9 +33,12 @@ class VariableManager extends Base
     private $tableFsmSubscribers;
     private $objAnalyticsModule = null;
     private $objBookingService = null;
+    private $objTriggerQueue = null;
     private $scenarioSettings = [];
     /** @var array "chat_id|id_scenario" => all of the user's scenario_variables (all tags), see readVarsFromDB */
     private $varsCache = [];
+    /** @var string[]|null Keys of the registry's date variables, see getDateKeys */
+    private $dateKeys = null;
 
     public function __construct(array $config)
     {
@@ -55,6 +61,12 @@ class VariableManager extends Base
     public function getObjBots(Bots $objBots): void
     {
         $this->objBots = $objBots;
+    }
+
+    /** Every write of a user's variables marks the user's absolute-trigger rows dirty (see set) */
+    public function setTriggerQueue($objTriggerQueue): void
+    {
+        $this->objTriggerQueue = $objTriggerQueue;
     }
 
     /** Supplies the booking variable defaults of schedule tags (see readTagVars) */
@@ -116,6 +128,66 @@ class VariableManager extends Base
     }
 
     /**
+     * The one place a stored date becomes text (replaceVarsInText calls it for every {var} and {tag:var}, so texts,
+     * routers, expressions and trigger anchors all get it). Date variables (is_date in VariableRegistry) are kept in
+     * UTC 'Y-m-d H:i:s' everywhere else; here they become the bot's local time in the {datetime} format (region
+     * date format + ' H:i'). booking_date and booking_time_formatted are not stored: they are formed from the
+     * local booking_start_at of the same scope. Any other variable is returned as it is.
+     *
+     * @param string $key   Variable name
+     * @param mixed  $value The stored value
+     * @param array  $scope The variables the value comes from (the context, or one tag's variables)
+     * @param int    $id_bot The bot (its timezone is looked up only for a date variable)
+     */
+    private function toDisplay($key, $value, array $scope, $id_bot)
+    {
+        $derived = in_array($key, self::DERIVED_DATE_KEYS, true);
+        if (!$derived && !in_array($key, $this->getDateKeys(), true)) {
+            return $value;
+        }
+
+        $source = $derived ? ($scope['booking_start_at'] ?? '') : $value;
+        if ($source === '' || $source === null) {
+            return '';
+        }
+
+        $tz = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase) ?: TimezoneHelper::getServerTimezone();
+        try {
+            $local = DateTime::createFromFormat('Y-m-d H:i:s', (string)$source, new DateTimeZone('UTC'));
+            if ($local === false) {
+                logEvent('[VariableManager] toDisplay: value is not a UTC datetime', ['key' => $key, 'value' => $source], 'WARNING');
+                return $derived ? '' : $value;
+            }
+            $local->setTimezone(new DateTimeZone($tz));
+        } catch (Exception $e) {
+            logEvent('[VariableManager] toDisplay: bad timezone', ['tz' => $tz], 'WARNING');
+            return $derived ? '' : $value;
+        }
+
+        $date_format = TimezoneHelper::getDateFormat($tz);
+        if ($key === 'booking_date') return $local->format($date_format);
+        if ($key === 'booking_time_formatted') return $local->format('d.m.Y в H:i');
+        return $local->format($date_format . ' H:i');
+    }
+
+    /**
+     * The date variables of the registry (is_date), without braces. {date} and {datetime} are in the list too but
+     * are computed from the clock and never stored, so they never reach toDisplay().
+     */
+    private function getDateKeys(): array
+    {
+        if ($this->dateKeys === null) {
+            $this->dateKeys = [];
+            foreach (VariableRegistry::getAvailableVariables() as $name => $meta) {
+                if (!empty($meta['is_date'])) {
+                    $this->dateKeys[] = trim($name, '{}');
+                }
+            }
+        }
+        return $this->dateKeys;
+    }
+
+    /**
      * Set variables - Persists to DB and returns for context merge
      * 
      * Actions should call this and RETURN the result
@@ -172,13 +244,19 @@ class VariableManager extends Base
             throw $e;
         }
 
+        // The user's variables changed: their absolute-trigger rows must be looked at again by the cron. Writes
+        // of bookkeeping keys that can never be a trigger anchor don't count.
+        if ($this->objTriggerQueue !== null
+            && array_diff(array_keys($variables), ['current_state', 'previous_state', 'group_id'])) {
+            $this->objTriggerQueue->touch($chat_id, $id_scenario);
+        }
+
         logEvent('VariableManager: Variables set', [
             'tag' => $tag,
             'count' => count($variables),
             'keys' => array_keys($variables)
         ]);
         
-        // Return for botIndex to merge into runtime_context
         return $variables;
     }
     
@@ -288,7 +366,7 @@ class VariableManager extends Base
                 if ($key === 'username' && isset($context[$key])) {
                     $replacements[$var] = $this->tgUsername($context[$key]);
                 } else {
-                    $replacements[$var] = isset($context[$key]) ? $context[$key] : '';
+                    $replacements[$var] = $this->toDisplay($key, $context[$key] ?? '', $context, $id_bot);
                 }
             }
         }
@@ -317,17 +395,20 @@ class VariableManager extends Base
                     continue;
                 }
 
-                $value = null;
-
-                if (!empty($all_vars) && isset($all_vars[$tag][$var_name])) {
-                    $value = $all_vars[$tag][$var_name];
-                }
+                $tag_vars = is_array($all_vars[$tag] ?? null) ? $all_vars[$tag] : [];
 
                 // A booking variable of a schedule tag that was never written is "no booking", not a setting
-                if ($value === null && $this->objBookingService && $id_scenario
-                    && array_key_exists($var_name, BookingService::defaults())
+                if ($this->objBookingService && $id_scenario
                     && in_array($tag, $this->objBookingService->scheduleTags($id_scenario), true)) {
-                    $value = BookingService::defaults()[$var_name];
+                    $tag_vars = array_merge(BookingService::defaults(), $tag_vars);
+                }
+
+                $value = $tag_vars[$var_name] ?? null;
+                if ($value === null && in_array($var_name, self::DERIVED_DATE_KEYS, true)) {
+                    $value = '';
+                }
+                if ($value !== null) {
+                    $value = $this->toDisplay($var_name, $value, $tag_vars, $id_bot);
                 }
 
                 if ($value === null) {

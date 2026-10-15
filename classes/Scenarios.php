@@ -22,8 +22,18 @@ class Scenarios extends Base
 	// Иммунитет к относительным триггерам после отвязки/отключения/удаления бота
 	const TRIGGER_IMMUNITY_UNTIL = '2099-12-31 23:59:59';
 
+	// Settings that are not variables of the scenario (the same list as scenarioController / botIndex /set)
+	const SYSTEM_SETTING_KEYS = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+
 	protected $tableScenarios;
 	protected $URLScenarios;
+	/** @var TriggerQueue|null Marks absolute-trigger rows dirty when settings change, wakes them on reconnect */
+	protected $objTriggerQueue = null;
+
+	public function setTriggerQueue($objTriggerQueue)
+	{
+		$this->objTriggerQueue = $objTriggerQueue;
+	}
 	// Публичный геттер для URLScenarios
 	public function getURLScenarios() {
 		return $this->URLScenarios;
@@ -357,11 +367,14 @@ public function getAllScenariosForUser($id_user)
 			$params = 	[    
 							'id_scenario' => $id_scenario 
 						];
-			$this -> objDatabase -> Query($query, $params, 0, 0);			
+			$this -> objDatabase -> Query($query, $params, 0, 0);
+
+			// the scenario's absolute-trigger queue goes with it
+			if( $this->objTriggerQueue ) $this->objTriggerQueue->deleteForScenario((int)$id_scenario);
 		}
 	}
-	
-	// получим список всех сценариев у пользователя 
+
+	// получим список всех сценариев у пользователя
 	public function getAllScenarios(
 			$id_user	// пользователя сайта (админ бота) 
 	)
@@ -428,12 +441,22 @@ public function getAllScenariosForUser($id_user)
 							id_scenario  = :id_scenario  	
 					";
 											
-			$params = 	[   
+			$params = 	[
 							'id_bot' => $id_bot,
 							'status' => 'Подключен',
-							'id_scenario' => $id_scenario 
+							'id_scenario' => $id_scenario
 						];
-			$this -> objDatabase -> Query($query, $params, 0, 0);			
+			$this -> objDatabase -> Query($query, $params, 0, 0);
+
+			// connected to a running bot again: the reminders cancelled when it left wake up (fired memory is kept)
+			if( $this->objTriggerQueue && $id_bot !== 'disconnect' )
+			{
+				$bot = $this -> objDatabase -> Query("SELECT status FROM bots WHERE id_bot = :id_bot", ['id_bot' => $id_bot], 0, 1);
+				if( !empty($bot['status']) && $bot['status'] === 'Подключен' )
+				{
+					$this->objTriggerQueue->reactivate((int)$id_scenario);
+				}
+			}
 		}
 
 		// проверка 
@@ -579,15 +602,29 @@ public function getAllScenariosForUser($id_user)
 		}
 		
 		$settings_json = json_encode($settings_array, JSON_UNESCAPED_UNICODE);
-		
-		$query = 'UPDATE ' . $this->tableScenarios . ' 
-				SET settings = :settings 
+
+		// Settings are the scenario's variables: when one that is not a system setting changes, reminders that
+		// are anchored on it must be recalculated
+		$old_settings = $this->objTriggerQueue ? $this->getSettings($id_scenario) : [];
+
+		$query = 'UPDATE ' . $this->tableScenarios . '
+				SET settings = :settings
 				WHERE id_scenario = :id_scenario';
-		
+
 		$this->objDatabase->Query($query, [
 			'settings' => $settings_json,
 			'id_scenario' => $id_scenario
 		], 0, 0);
+
+		if ($this->objTriggerQueue) {
+			foreach (array_unique(array_merge(array_keys($old_settings), array_keys($settings_array))) as $key) {
+				if (in_array($key, self::SYSTEM_SETTING_KEYS, true)) continue;
+				if (json_encode($old_settings[$key] ?? null) !== json_encode($settings_array[$key] ?? null)) {
+					$this->objTriggerQueue->markScenarioDirty((int)$id_scenario);
+					break;
+				}
+			}
+		}
 
 		return true;
 	}

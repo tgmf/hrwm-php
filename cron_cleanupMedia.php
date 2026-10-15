@@ -35,6 +35,7 @@ $stats = [
     'unused_entries_deleted' => 0,
     'files_deleted' => 0,
     'orphaned_files_deleted' => 0,
+    'orphan_triggers_deleted' => 0,
     'errors' => []
 ];
 
@@ -161,13 +162,37 @@ if (!is_dir($media_dir)) {
 }
 
 // ============================================================================
-// STEP 3: Summary and logging
+// STEP 3: Orphaned absolute-trigger queue rows (safety net)
+// ============================================================================
+// Rows are normally removed where their owner is deleted (publish, deleteScenario, /deleteme). This catches the
+// rest: a scenario, an absolute trigger block or a subscriber that no longer exists. Disconnected scenarios still
+// exist, so their (cancelled) rows are kept.
+
+echo "Step 3: Deleting orphaned trigger_queue rows...\n";
+
+$orphan_triggers = $objData->Query(
+    "DELETE tq FROM trigger_queue tq
+    WHERE NOT EXISTS (SELECT 1 FROM scenarios sc WHERE sc.id_scenario = tq.id_scenario)
+       OR NOT EXISTS (SELECT 1 FROM fsm_subscribers f WHERE f.chat_id = tq.chat_id AND f.id_scenario = tq.id_scenario)
+       OR NOT EXISTS (
+            SELECT 1 FROM fsm_states fs
+            WHERE fs.id_scenario = tq.id_scenario AND fs.state_key = tq.trigger_block_key AND fs.type_text = 'trigger'
+            AND JSON_CONTAINS(fs.conditions_json, '{\"rule_type\": \"absolute\"}')
+       )",
+    [], 0, 0
+);
+$stats['orphan_triggers_deleted'] = (int)$orphan_triggers;
+echo "  Deleted {$stats['orphan_triggers_deleted']} orphaned rows.\n\n";
+
+// ============================================================================
+// STEP 4: Summary and logging
 // ============================================================================
 
 echo "=== Cleanup Summary ===\n";
 echo "Unused DB entries deleted: {$stats['unused_entries_deleted']}\n";
 echo "Associated files deleted: {$stats['files_deleted']}\n";
 echo "Orphaned files deleted: {$stats['orphaned_files_deleted']}\n";
+echo "Orphaned trigger_queue rows deleted: {$stats['orphan_triggers_deleted']}\n";
 echo "Errors encountered: " . count($stats['errors']) . "\n";
 
 if (!empty($stats['errors'])) {
@@ -185,6 +210,7 @@ logEvent('[CLEANUP] Media cleanup completed', [
     'unused_entries_deleted' => $stats['unused_entries_deleted'],
     'files_deleted' => $stats['files_deleted'],
     'orphaned_files_deleted' => $stats['orphaned_files_deleted'],
+    'orphan_triggers_deleted' => $stats['orphan_triggers_deleted'],
     'errors_count' => count($stats['errors']),
     'errors' => $stats['errors']
 ]);
