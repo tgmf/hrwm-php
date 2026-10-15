@@ -340,10 +340,12 @@ while (time() < $absolute_deadline) {
     foreach ($due_rows as $task) {
         if (time() >= $absolute_deadline) break 2;
 
-        // Lease: push next_fire_at 5 minutes ahead; 0 affected rows = another run took this row
+        // Lease: push next_fire_at 5 minutes ahead; 0 affected rows = another run took this row. The lease value is
+        // kept: the final write below only goes through while nobody marked the row dirty in the meantime.
+        $lease = gmdate('Y-m-d H:i:s', time() + 300);
         $claimed = $objData->Query(
-            'UPDATE trigger_queue SET next_fire_at = UTC_TIMESTAMP() + INTERVAL 5 MINUTE WHERE id = :id AND next_fire_at = :seen',
-            ['id' => $task['id'], 'seen' => $task['next_fire_at']], 0, 0
+            'UPDATE trigger_queue SET next_fire_at = :lease WHERE id = :id AND next_fire_at = :seen',
+            ['lease' => $lease, 'id' => $task['id'], 'seen' => $task['next_fire_at']], 0, 0
         );
         if (empty($claimed)) continue;
         $claimed_any = true;
@@ -368,6 +370,8 @@ while (time() < $absolute_deadline) {
             $scenario_settings_cache[$task['id_scenario']] = is_array($loaded_settings) ? $loaded_settings : [];
         }
         $scenario_settings = $scenario_settings_cache[$task['id_scenario']];
+        // The zone is cached for one unit of work, here one row: read it fresh, a zone change may have landed during the run
+        TimezoneHelper::forgetBotTimezone($task['id_bot']);
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($task['id_bot'], $objBots);
 
         // The anchor is resolved like everything a scenario reads: the executor's context (tag variables of the
@@ -448,15 +452,25 @@ while (time() < $absolute_deadline) {
             $next_fire_at = ($next_fire_at === null) ? time() + 60 : min($next_fire_at, time() + 60);
         }
 
-        // This also overwrites the dirty marks the actions' own variable writes set on the row (intended)
-        $objData->Query(
-            'UPDATE trigger_queue SET processed_conditions = :processed, next_fire_at = :next WHERE id = :id',
+        // next_fire_at is written only while it still holds our lease. Anything that marked the row dirty meanwhile
+        // (a webhook write, a settings save, a zone change, the actions' own variable writes) replaced it, and that
+        // mark stays: the next run evaluates the row again. The fired memory is saved either way.
+        $processed = !empty($memory) ? json_encode(array_values($memory)) : null;
+        $saved = $objData->Query(
+            'UPDATE trigger_queue SET processed_conditions = :processed, next_fire_at = :next WHERE id = :id AND next_fire_at = :lease',
             [
-                'processed' => !empty($memory) ? json_encode(array_values($memory)) : null,
+                'processed' => $processed,
                 'next'      => $next_fire_at === null ? null : gmdate('Y-m-d H:i:s', $next_fire_at),
-                'id'        => $task['id']
+                'id'        => $task['id'],
+                'lease'     => $lease
             ], 0, 0
         );
+        if (empty($saved)) {
+            $objData->Query(
+                'UPDATE trigger_queue SET processed_conditions = :processed WHERE id = :id',
+                ['processed' => $processed, 'id' => $task['id']], 0, 0
+            );
+        }
     }
 
     if (!$claimed_any) break; // every row was taken by another run
