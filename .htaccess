@@ -14,7 +14,8 @@ RedirectMatch 403 (?i)/\.git(/|$)
 </FilesMatch>
 
 # Include-only / internal directories
-RedirectMatch 403 (?i)^/(tmp|tables|specs|tasks|lib|site)(/|$)
+# (/tmp is open on purpose: every script in it starts with processing/cronWebGuard.php, CLI or Admin session only)
+RedirectMatch 403 (?i)^/(tables|specs|tasks|lib|site)(/|$)
 
 # Internal PHP files, not meant to be requested over HTTP
 <FilesMatch "^(config|config\.example|default|error_monitor|logger|log_rotation)\.php$">
