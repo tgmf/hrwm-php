@@ -84,32 +84,38 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         
         // Шаг 1: Получаем все доступные даты и настройки из одной таблицы.
         // Убираем из SQL-запроса прямое ограничение по booking_window_days.
+        // Slot times are stored in UTC; the days a user sees are the bot's local days, so the slots are selected
+        // here and grouped by local date in PHP (a DATE() in SQL would group by the UTC day).
         $query = "
-            SELECT DISTINCT 
-                DATE(sl.slot_time_start) as slot_date,
+            SELECT
+                sl.slot_time_start,
                 s.booking_window_days
             FROM schedule_slots sl
             JOIN schedules s ON sl.id_schedule = s.id
-            WHERE 
+            WHERE
                 sl.id_schedule = :id
                 -- TODO: remove available
-                AND sl.status = 'available' 
+                AND sl.status = 'available'
                 AND sl.is_visible = 1
                 AND sl.current_bookings < sl.max_bookings
                 AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
-            ORDER BY slot_date ASC;
+            ORDER BY sl.slot_time_start ASC;
         ";
-        
+
         $result = $this->objDatabase->Query($query, ['id' => $schedule_id, 'current_datetime' => $current_datetime], true, true);
-        
+
         if (empty($result)) {
             return [];
         }
 
-        // Шаг 2: Извлекаем из результата только даты и получаем настройку окна бронирования.
+        // Шаг 2: Извлекаем из результата только (локальные) даты и получаем настройку окна бронирования.
         $all_available_dates = array();
         foreach ($result as $row) {
-            $all_available_dates[] = $row['slot_date'];
+            $local = TimezoneHelper::convertToBotTimezone($row['slot_time_start'], $this->bot_timezone);
+            $local_date = $local ? $local->format('Y-m-d') : substr($row['slot_time_start'], 0, 10);
+            if (!in_array($local_date, $all_available_dates, true)) {
+                $all_available_dates[] = $local_date; // slots are ordered, so the dates come out ordered
+            }
         }
         
         // Получаем значение booking_window_days из первой строки результата (оно везде одинаковое).
@@ -131,14 +137,15 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     private function getAvailableSlotsForDay($schedule_id, $date_str)
     {
         $current_datetime = date('Y-m-d H:i:s');
-        
+        list($day_from, $day_to) = $this->localDayBounds($date_str);
+
         $query = "
-            SELECT sl.id, sl.slot_time_start, sl.slot_time_end, sl.max_bookings, sl.current_bookings 
+            SELECT sl.id, sl.slot_time_start, sl.slot_time_end, sl.max_bookings, sl.current_bookings
             FROM schedule_slots sl
             JOIN schedules s ON sl.id_schedule = s.id
-            WHERE 
-                sl.id_schedule = :id 
-                AND DATE(sl.slot_time_start) = :date 
+            WHERE
+                sl.id_schedule = :id
+                AND sl.slot_time_start >= :day_from AND sl.slot_time_start < :day_to
                 -- TODO: remove available
                 AND sl.status = 'available' 
                 AND sl.is_visible = 1 
@@ -150,12 +157,38 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         ";
         
         $params = [
-            'id' => $schedule_id, 
-            'date' => $date_str,
+            'id' => $schedule_id,
+            'day_from' => $day_from,
+            'day_to' => $day_to,
             'current_datetime' => $current_datetime
         ];
-        
+
         return $this->objDatabase->Query($query, $params, true, true);
+    }
+
+    /**
+     * The bot's local day as a [from, to) range of server-time (UTC) datetimes, for comparing with slot_time_start.
+     * The end is the next local midnight, so a day with a DST change is 23 or 25 hours long, never wrong.
+     *
+     * @param string $date_str Local date, 'Y-m-d'
+     * @return array [from, to] as 'Y-m-d H:i:s'
+     */
+    private function localDayBounds($date_str)
+    {
+        try {
+            $start = new DateTime($date_str . ' 00:00:00', new DateTimeZone($this->bot_timezone));
+            $end = clone $start;
+            $end->modify('+1 day');
+        } catch (Exception $e) {
+            // Unknown timezone: treat the date as a server-time day, as it was before
+            return [$date_str . ' 00:00:00', date('Y-m-d H:i:s', strtotime($date_str . ' 00:00:00 +1 day'))];
+        }
+
+        $server = new DateTimeZone(TimezoneHelper::getServerTimezone());
+        return [
+            $start->setTimezone($server)->format('Y-m-d H:i:s'),
+            $end->setTimezone($server)->format('Y-m-d H:i:s'),
+        ];
     }
 
     /**

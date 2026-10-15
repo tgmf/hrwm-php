@@ -111,10 +111,21 @@ class ScheduleReporter
             'd.m.Y H:i'
         );
 
-        // Reporting window boundaries in server time; slot rendering below uses bot timezone.
-        $date_from = date('Y-m-d');
+        // Reporting window: whole local days of the bot (today .. today + window), as UTC bounds for the slot
+        // times, which are stored in UTC. Slot rendering below uses the bot timezone as well.
         $period = $period ?? 'day';
-        $date_to = ($period === 'day') ? date('Y-m-d') : date('Y-m-d', strtotime('+' . $report_window . ' days'));
+        try {
+            $zone = new DateTimeZone($bot_timezone);
+            $server_zone = new DateTimeZone(TimezoneHelper::getServerTimezone());
+            $window_start = new DateTime('today', $zone);
+            $window_end = new DateTime('today', $zone);
+            $window_end->modify('+' . (($period === 'day') ? 1 : $report_window + 1) . ' days');
+            $date_from = $window_start->setTimezone($server_zone)->format('Y-m-d H:i:s');
+            $date_to = $window_end->setTimezone($server_zone)->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            $date_from = date('Y-m-d') . ' 00:00:00';
+            $date_to = date('Y-m-d', strtotime('+' . (($period === 'day') ? 1 : $report_window + 1) . ' days')) . ' 00:00:00';
+        }
         
         $sql = '
             SELECT 
@@ -142,7 +153,7 @@ class ScheduleReporter
             LEFT JOIN 
                 subscribers sub ON b.chat_id = sub.chat_id
             WHERE 
-                DATE(s.slot_time_start) BETWEEN :date_from AND :date_to
+                s.slot_time_start >= :date_from AND s.slot_time_start < :date_to
                 AND s.id_schedule = :schedule_id
             GROUP BY 
                 s.id

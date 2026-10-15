@@ -17,6 +17,8 @@ class Subscribers extends Base
 	protected $urlSubscribers;
 
     private $paramCounter = 0;
+    /** @var array id_user => [timezone => [id_bot, ...]], see getBotTimezoneGroups */
+    private $botTimezoneGroups = [];
 	
 	public function __construct(array $config)
     {
@@ -890,6 +892,83 @@ class Subscribers extends Base
 	 * @param array $criteria Filter criteria
 	 * @return bool True if tag-aware filters present
 	 */
+	/**
+	 * The user's bots grouped by timezone: timezone => [id_bot, ...]. Cached for the instance.
+	 * A bot without a timezone counts as the server timezone.
+	 *
+	 * @param int|string|null $id_user
+	 * @return array
+	 */
+	private function getBotTimezoneGroups($id_user): array
+	{
+		if (isset($this->botTimezoneGroups[$id_user])) {
+			return $this->botTimezoneGroups[$id_user];
+		}
+
+		$groups = [];
+		if (!empty($id_user)) {
+			$bots = $this->objDatabase->Query('SELECT id_bot, timezone FROM bots WHERE id_user = :id_user', ['id_user' => $id_user], true, true);
+			foreach ((array)$bots as $bot) {
+				$timezone = !empty($bot['timezone']) ? $bot['timezone'] : TimezoneHelper::getServerTimezone();
+				$groups[$timezone][] = (int)$bot['id_bot'];
+			}
+		}
+
+		return $this->botTimezoneGroups[$id_user] = $groups;
+	}
+
+	/**
+	 * SQL condition on b.slot_time_start for the local days from $from_date to $to_date (both inclusive,
+	 * 'Y-m-d', null = open end). Slot times are UTC and "local" is the timezone of the bot of each subscriber,
+	 * so the condition is built per timezone of the user's bots (no CONVERT_TZ: the tz tables may not be loaded).
+	 *
+	 * @param string|null $from_date
+	 * @param string|null $to_date
+	 * @param array       $params Named parameters, extended
+	 * @param string      $suffix Unique suffix of the calling condition
+	 * @return string SQL fragment; '1 = 0' when a date is not a valid 'Y-m-d'
+	 */
+	private function bookingLocalDateCondition($from_date, $to_date, array &$params, $suffix): string
+	{
+		foreach ([$from_date, $to_date] as $date) {
+			if ($date !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$date)) {
+				return '1 = 0';
+			}
+		}
+
+		$server = new DateTimeZone(TimezoneHelper::getServerTimezone());
+		$groups = $this->getBotTimezoneGroups($params['id_user'] ?? null);
+		if (empty($groups)) {
+			$groups = [TimezoneHelper::getServerTimezone() => []]; // no bots known: server-time days, as before
+		}
+
+		$clauses = [];
+		foreach ($groups as $timezone => $bot_ids) {
+			$parts = [];
+			if (!empty($bot_ids)) {
+				$parts[] = 'sc.id_bot IN (' . implode(',', array_map('intval', $bot_ids)) . ')';
+			}
+			try {
+				$zone = new DateTimeZone($timezone);
+				if ($from_date !== null) {
+					$key = 'bk_from_' . count($params) . $suffix;
+					$params[$key] = (new DateTime($from_date . ' 00:00:00', $zone))->setTimezone($server)->format('Y-m-d H:i:s');
+					$parts[] = 'b.slot_time_start >= :' . $key;
+				}
+				if ($to_date !== null) {
+					$key = 'bk_to_' . count($params) . $suffix;
+					$params[$key] = (new DateTime($to_date . ' 00:00:00', $zone))->modify('+1 day')->setTimezone($server)->format('Y-m-d H:i:s');
+					$parts[] = 'b.slot_time_start < :' . $key;
+				}
+			} catch (Exception $e) {
+				continue; // unknown timezone name: this group matches nothing
+			}
+			$clauses[] = '(' . (empty($parts) ? '1 = 1' : implode(' AND ', $parts)) . ')';
+		}
+
+		return empty($clauses) ? '1 = 0' : '(' . implode(' OR ', $clauses) . ')';
+	}
+
 	private function hasTagAwareFilters(array $criteria): bool
 	{
 		if ($this->hasBookingAwareFilters($criteria) || $this->hasHistoryAwareFilters($criteria)) return true;
@@ -1424,14 +1503,11 @@ class Subscribers extends Base
 			case 'booking_date_to':
 				$this->ensureBookingJoin($joins);
 				
+				// The dates are the bot's local days; slot times are stored in UTC
 				if ($field == 'booking_date_from') {
-					$key = 'booking_date_from' . $suffix;
-					$params[$key] = $value;
-					$date_condition = 'b.slot_time_start >= :' . $key;
+					$date_condition = $this->bookingLocalDateCondition($value, null, $params, $suffix);
 				} else {
-					$key = 'booking_date_to' . $suffix;
-					$params[$key] = $value . ' 23:59:59';
-					$date_condition = 'b.slot_time_start <= :' . $key;
+					$date_condition = $this->bookingLocalDateCondition(null, $value, $params, $suffix);
 				}
 				
 				if (!empty($context_tag['booking'])) {
@@ -1444,18 +1520,15 @@ class Subscribers extends Base
 
 			case 'booking_date':
 				$this->ensureBookingJoin($joins);
+				// One or several local days (bot timezone); slot times are stored in UTC
 				if (is_array($value)) {
 					$date_clauses = [];
-					foreach ($value as $idx => $val) {
-						$key = 'booking_date_' . $idx . $suffix;
-						$date_clauses[] = 'DATE(b.slot_time_start) = :' . $key;
-						$params[$key] = $val;
+					foreach ($value as $val) {
+						$date_clauses[] = $this->bookingLocalDateCondition($val, $val, $params, $suffix);
 					}
 					$date_condition = '(' . implode(' OR ', $date_clauses) . ')';
 				} else {
-					$key = 'booking_date' . $suffix;
-					$params[$key] = $value;
-					$date_condition = 'DATE(b.slot_time_start) = :' . $key;
+					$date_condition = $this->bookingLocalDateCondition($value, $value, $params, $suffix);
 				}
 				if (!empty($context_tag['booking'])) {
 					$tag_key = 'tag_date' . $suffix;

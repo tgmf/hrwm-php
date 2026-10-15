@@ -45,9 +45,15 @@ try {
             exit;
         }
         
-        $query_existing_dates = "SELECT DISTINCT DATE(slot_time_start) as slot_date FROM schedule_slots WHERE id_schedule = :id_schedule";
+        // Slot times are stored in UTC; the dates compared with the period below are the bot's local days
+        $query_existing_dates = "SELECT slot_time_start FROM schedule_slots WHERE id_schedule = :id_schedule";
         $results = $objData->Query($query_existing_dates, ['id_schedule' => $scheduleId], 1, 1);
-        $existingDates = array_map(function($row) { return $row['slot_date']; }, $results);
+        $existingDates = [];
+        foreach ((array)$results as $row) {
+            $local = TimezoneHelper::convertToBotTimezone($row['slot_time_start'], $bot_timezone);
+            $existingDates[] = $local ? $local->format('Y-m-d') : substr($row['slot_time_start'], 0, 10);
+        }
+        $existingDates = array_values(array_unique($existingDates));
 
         $requiredDates = [];
         $startDate = new DateTime($settings['period_start']);
