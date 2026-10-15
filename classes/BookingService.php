@@ -300,17 +300,25 @@ class BookingService
     /**
      * Users holding an active booking in a schedule. Call before the bookings are deleted.
      *
+     * @param bool $future_only Only bookings whose slot has not started yet
      * @return array[] [['chat_id', 'id_scenario', 'tag'], ...]
      */
-    public function bookedUsers($schedule_id)
+    public function bookedUsers($schedule_id, $future_only = false)
     {
+        $params = ['schedule_id' => $schedule_id];
+        $future = '';
+        if ($future_only) {
+            $future = ' AND sl.slot_time_start >= :now'; // slot columns are in the server timezone
+            $params['now'] = date('Y-m-d H:i:s');
+        }
+
         $rows = $this->objData->Query(
             "SELECT DISTINCT b.chat_id, sch.id_scenario, b.primary_tag
             FROM schedule_bookings AS b
             JOIN schedule_slots AS sl ON sl.id = b.id_slot
             JOIN schedules AS sch ON sch.id = sl.id_schedule
-            WHERE sl.id_schedule = :schedule_id AND b.status = 'active'",
-            ['schedule_id' => $schedule_id], true, true
+            WHERE sl.id_schedule = :schedule_id AND b.status = 'active'" . $future,
+            $params, true, true
         );
 
         $users = [];

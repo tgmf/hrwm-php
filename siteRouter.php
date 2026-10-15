@@ -104,7 +104,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $token = $_POST['token'];
         // получаем timezones_bot
         $timezones_bot = $_POST['timezones_bot'];
-        // echo 'timezones_bot '.$timezones_bot.'<br>';	 
+        // echo 'timezones_bot '.$timezones_bot.'<br>';
+        // смена часового пояса бота с расписаниями/напоминаниями: fix | move
+        $tz_change_mode = isset($_POST['tz_change_mode']) ? $_POST['tz_change_mode'] : '';
 
         // Подключаем обработчик подключения бота
         require_once 'processing/bots/botsProc.php';

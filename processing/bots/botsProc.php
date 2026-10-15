@@ -78,11 +78,33 @@ header('Content-Type: text/html; charset=utf-8');
 				$play_bot_name_tg_hidden,	// bot_name_tg  
 		);
 
-		$objBots->setTimeZoneIntoBotsTable(
+		// Смена часового пояса: с расписаниями/напоминаниями нужен режим fix | move (см. TimezoneChangeService)
+		$objVariableManager->getObjDatabase($objData);
+		$objScheduleModule->getObjDatabase($objData);
+		$tz_report = $objTimezoneChangeService->change(
 			$id_user,
 			$id_bot_play,
-			$timezones_bot
+			$timezones_bot,
+			$tz_change_mode
 		);
+
+		if ($tz_report['result'] === 'mode_required') {
+			$objToasts->insertToast(
+				$id_user,
+				'Часовой пояс не изменён: у бота есть расписания или напоминания, выберите «Исправить» или «Бот переезжает».',
+				'warning'
+			);
+		} elseif ($tz_report['result'] === 'invalid') {
+			$objToasts->insertToast($id_user, 'Часовой пояс не изменён: неизвестный часовой пояс.', 'warning');
+		} elseif ($tz_report['result'] === 'changed' && $tz_report['mode'] !== '') {
+			$summary = $tz_report['mode'] === TimezoneChangeService::MODE_FIX
+				? 'Часовой пояс исправлен: слотов сдвинуто ' . $tz_report['slots_shifted'] . ', записей обновлено ' . $tz_report['users_synced'] . '.'
+				: 'Бот переехал: расписаний с обновлённым рабочим временем ' . $tz_report['worktime_converted'] . '.';
+			$objToasts->insertToast($id_user, $summary, 'success');
+		}
+		foreach ($tz_report['warnings'] as $tz_warning) {
+			$objToasts->insertToast($id_user, $tz_warning, 'warning');
+		}
 
 		// ОБНОВИТЬ Bot пользователя на сайте 
 		$objBots->refreshBot(

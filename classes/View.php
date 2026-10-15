@@ -1004,13 +1004,46 @@ class View extends Base
 					'UTC'
 				);
 
-				//if( $status === 'Подключен' ){$play_bot_disabled = 'disabled';} 
+				// Смена часового пояса: что она означает, решает редактор (TimezoneChangeService). Блок виден,
+				// только когда выбранный пояс отличается от текущего; нужен ли режим, проверяет сервер
+				// (расписания или напоминания у бота)
+				$tz_form = 'play_bot' . $id_bot;
+				$tz_change_block = '
+					<div id="tz_change_block' . $id_bot . '" class="d-none border rounded p-3 mb-3">
+						<div class="fw-bold mb-1">Вы меняете часовой пояс бота</div>
+						<div class="form-text mb-2">Если у бота есть расписания или напоминания, выберите, что это значит:</div>
+						<div class="form-check">
+							<input class="form-check-input" type="radio" name="tz_change_mode" id="tz_fix' . $id_bot . '" value="fix" form="' . $tz_form . '">
+							<label class="form-check-label" for="tz_fix' . $id_bot . '"><b>Исправить часовой пояс</b> — он был указан неверно: время слотов остаётся прежним на часах пользователей</label>
+						</div>
+						<div class="form-check">
+							<input class="form-check-input" type="radio" name="tz_change_mode" id="tz_move' . $id_bot . '" value="move" form="' . $tz_form . '">
+							<label class="form-check-label" for="tz_move' . $id_bot . '"><b>Бот переезжает</b> — сохранить реальные моменты времени (например, колл-центр остаётся в Москве); рабочее время расписаний пересчитывается</label>
+						</div>
+					</div>
+					<script>
+					(function () {
+						var form = "' . $tz_form . '";
+						var select = document.querySelector("select[name=timezones_bot][form=" + form + "]");
+						var block = document.getElementById("tz_change_block' . $id_bot . '");
+						if (!select || !block) { return; }
+						var current = "";
+						for (var i = 0; i < select.options.length; i++) {
+							if (select.options[i].defaultSelected) { current = select.options[i].value; }
+						}
+						select.addEventListener("change", function () {
+							block.classList.toggle("d-none", !(current !== "" && select.value !== current));
+						});
+					})();
+					</script>';
+
+				//if( $status === 'Подключен' ){$play_bot_disabled = 'disabled';}
 				$this->view_modal_icon_button(
 					'bi bi-play-fill',           // Иконка
 					'success',                // Цвет
 					'play_bot_.' . $id_bot,           // ID модалки
 					'Подключить бота',          // Заголовок
-					$token_ınp_play_bot . $timezones_bot,  // Содержимое
+					$token_ınp_play_bot . $timezones_bot . $tz_change_block,  // Содержимое
 
 					'<form method="POST" action="../../siteRouter.php?page=play_bot" id = "play_bot' . $id_bot . '">
 							<input type="hidden" name="play_bot_hidden" value="' . $id_bot . '">

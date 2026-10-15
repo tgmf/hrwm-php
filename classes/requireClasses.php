@@ -56,6 +56,7 @@ require_once 'Scenario.php';
 require_once 'Scenarios.php';
 require_once 'ScheduleModule.php';
 require_once 'BookingService.php';
+require_once 'TimezoneChangeService.php';
 require_once 'TriggerQueue.php';
 require_once 'AbsoluteTriggerEvaluator.php';
 require_once 'Schedules.php';
@@ -104,6 +105,9 @@ $objGamificationModule = new GamificationModule($config);
 $objBookingService = new BookingService($objData, $objScheduleModule, $objVariableManager);
 $objFSM->setBookingService($objBookingService);
 $objVariableManager->setBookingService($objBookingService);
+
+// Fix / Move of a bot's timezone (botsProc.php)
+$objTimezoneChangeService = new TimezoneChangeService($objData, $objBots, $objBookingService);
 
 // Queue of absolute triggers: change events only mark rows dirty, trigger_checker.php computes
 $objTriggerQueue = new TriggerQueue($objData);
