@@ -148,7 +148,7 @@ class BookingService
      * The full booking variable set for a booking row (as returned by ScheduleModule::getUserBooking) or,
      * with null, for "no booking". Counters are carried over, never reset.
      */
-    public function buildVars($booking, array $counters = [])
+    public static function buildVars($booking, array $counters = [])
     {
         $vars = self::defaults();
         $vars['booking_cancel_count']     = (int)($counters['booking_cancel_count'] ?? 0);
