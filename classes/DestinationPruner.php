@@ -6,8 +6,8 @@
 //   scenarios.settings         $.destinations                       (scenario-wide default)
 //   scenarios.json_scenario    module blocks' params.destinations   (editor draft)
 //   fsm_states.params_json     $.destinations                       (published copy)
-// then re-syncs the copies derived from fsm_states (schedules.destinations and the
-// analytics/gamification block indexes).
+// plus the schedules' own destinations setting (schedules.destinations), then re-syncs the
+// analytics/gamification block indexes derived from fsm_states.
 
 class DestinationPruner extends Base
 {
@@ -98,11 +98,11 @@ class DestinationPruner extends Base
             }
         }
 
-        // 4. Copies derived from fsm_states
+        // 4. The schedules' own destinations setting, and the copies derived from fsm_states
         $this->objSchedules->getObjDatabase($this->objDatabase);
         $this->objAnalyticsModule->getObjDatabase($this->objDatabase);
         $this->objGamificationModule->getObjDatabase($this->objDatabase);
-        $this->objSchedules->syncDestinations($id_scenario);
+        $this->objSchedules->removeDestinationChat($id_scenario, $chat_id);
         $this->objAnalyticsModule->rebuildIndexForScenario($id_scenario);
         $this->objGamificationModule->rebuildIndexForScenario($id_scenario);
 

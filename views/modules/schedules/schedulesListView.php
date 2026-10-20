@@ -114,10 +114,9 @@
             <hr>
             <div class="mb-3">
                 <label for="modal_destinations" class="form-label">ID групп для авто-отчетов</label>
-                <input type="text" class="form-control" id="modal_destinations" name="destinations" 
-                    placeholder="Например: -100123456789 или -100123456789:42,-100987654321"
-                    readonly>
-                <div class="form-text">Настраивается в сайдбаре блока расписания в редакторе сценария.</div>
+                <input type="text" class="form-control" id="modal_destinations" name="destinations"
+                    placeholder="Например: -100123456789 или -100123456789:42,-100987654321">
+                <div class="form-text">Для блоков расписания в редакторе сценария, у которых не указано своё назначение. Если пусто — настройки сценария.</div>
             </div>
         </form>
       </div>
@@ -197,6 +196,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             settingsBtn.dataset.leadTime = payload.booking_lead_time_minutes;
                             settingsBtn.dataset.windowDays = payload.booking_window_days;
                             settingsBtn.dataset.reportWindowDays = payload.report_window_days;
+                            settingsBtn.dataset.destinations = payload.destinations;
                         }
                     }
                     settingsModal.hide();

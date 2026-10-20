@@ -41,20 +41,25 @@ class ScheduleReporter
                 $schedule_name = $schedule['name'];
                 $message_type  = 'schedule_report_' . $schedule_id;
 
-                // Resolve destinations: schedule setting takes priority, fall back to scenario settings
+                // Every module block of the schedule reports its own tag to its own destinations
+                // (block field > schedule setting > scenario setting); see composeTargets
                 $settings = $this->objScenarios->getSettings($id_scenario);
-                $destinations = ReportingHelper::parseDestinations($schedule['destinations'] ?: $settings['destinations'] ?? '', $settings);
+                $targets = self::composeTargets($this->getScheduleBlocks($id_scenario, $schedule_id), $schedule['destinations'], $settings);
 
-                if (empty($destinations)) {
+                if (empty($targets)) {
                     logEvent('[ScheduleReporter] No destinations for schedule', ['schedule_id' => $schedule_id]);
                     continue;
                 }
 
                 try {
-                    $report_text = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario);
-
-                    foreach ($destinations as $dest) {
-                        $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $dest['chat_id'], $message_type, $report_text, $dest['thread_id'], (int)$id_scenario);
+                    // One text per distinct composition of tags, shared by the destinations that have it
+                    $texts = [];
+                    foreach ($targets as $target) {
+                        $signature = json_encode($target['tag_map']);
+                        if (!isset($texts[$signature])) {
+                            $texts[$signature] = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $target['tag_map']);
+                        }
+                        $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $target['chat_id'], $message_type, $texts[$signature], $target['thread_id'], (int)$id_scenario);
                     }
                 } catch (Exception $e) {
                     logEvent('[ScheduleReporter] Error generating report', ['schedule_id' => $schedule_id, 'error' => $e->getMessage()], 'ERROR');
@@ -64,6 +69,60 @@ class ScheduleReporter
             logEvent('[ScheduleReporter] Fatal error in generateReportForGroup', ['error' => $e->getMessage()], 'ERROR');
             throw $e;
         }
+    }
+
+    /** The published module blocks that point at the schedule (their tags, destinations and report settings) */
+    private function getScheduleBlocks($id_scenario, $schedule_id)
+    {
+        return (array)$this->objData->Query(
+            "SELECT block_tags, params_json FROM fsm_states
+            WHERE id_scenario = :id_scenario AND module_key = 'schedule' AND next_module_id = :schedule_id",
+            ['id_scenario' => $id_scenario, 'schedule_id' => $schedule_id], true, true
+        );
+    }
+
+    /**
+     * Who gets which report. Each module block of the schedule sends its own tag's subscribers to ITS destinations:
+     * block field > schedule setting > scenario setting (each may hold ids, id:thread, {var} and {var}:thread).
+     * Blocks that resolve to the same destination are merged: that destination's report shows every one of their tags.
+     * A schedule without blocks reports everybody to the schedule / scenario destinations.
+     *
+     * @param array       $blocks               Rows with block_tags and params_json
+     * @param string|null $schedule_destinations schedules.destinations
+     * @param array       $settings             Scenario settings (destination variables, fallback)
+     * @return array[] [['chat_id', 'thread_id', 'tag_map']], tag_map = tag => show the tag in the report, null = everybody
+     */
+    public static function composeTargets(array $blocks, $schedule_destinations, array $settings)
+    {
+        $fallback = $schedule_destinations ?: ($settings['destinations'] ?? '');
+
+        if (empty($blocks)) {
+            $targets = [];
+            foreach (ReportingHelper::parseDestinations($fallback, $settings) as $dest) {
+                $targets[$dest['chat_id'] . '|' . $dest['thread_id']] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => null];
+            }
+            return array_values($targets);
+        }
+
+        $targets = [];
+        foreach ($blocks as $block) {
+            $params = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
+            $params = is_array($params) ? $params : [];
+
+            $own = $params['destinations'] ?? '';
+            $own = is_array($own) ? implode(',', $own) : trim((string)$own);
+            $tag = BookingService::tagOf($block);
+            $show = !empty($params['show_tag_in_report']);
+
+            foreach (ReportingHelper::parseDestinations($own !== '' ? $own : $fallback, $settings) as $dest) {
+                $key = $dest['chat_id'] . '|' . $dest['thread_id'];
+                if (!isset($targets[$key])) {
+                    $targets[$key] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => []];
+                }
+                $targets[$key]['tag_map'][$tag] = !empty($targets[$key]['tag_map'][$tag]) || $show;
+            }
+        }
+        return array_values($targets);
     }
 
     /**
@@ -81,10 +140,12 @@ class ScheduleReporter
      * @param int|string $schedule_id ID расписания.
      * @param string $schedule_name Название расписания для заголовка отчета.
      * @param int|string|null $id_scenario ID сценария (может быть null и тогда будет найден из БД).
+     * @param array|null $tag_map Теги, чьи записи попадают в отчет: тег => показывать ли тег перед именем
+     *                            (null = все записи, без тегов); см. composeTargets().
      *
      * @return string Готовый HTML-текст отчета для отправки в Telegram.
      */
-    private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario)
+    private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $tag_map = null)
     {
         // Single lookup: resolve id_scenario fallback + window settings in one query
         $schedule_meta = $this->objData->Query(
@@ -137,11 +198,12 @@ class ScheduleReporter
                 s.status as slot_status,
                 sch.booking_lead_time_minutes,
                 GROUP_CONCAT(DISTINCT
-                    CONCAT_WS(";", 
-                        b.chat_id, 
-                        sub.user_name, 
-                        sub.first_name
-                    )
+                    IF(b.chat_id IS NULL, NULL, CONCAT_WS(";",
+                        b.chat_id,
+                        IFNULL(sub.user_name, ""),
+                        IFNULL(sub.first_name, ""),
+                        IFNULL(HEX(b.primary_tag), "")
+                    ))
                     SEPARATOR "|"
                 ) as bookings_info
             FROM 
@@ -258,6 +320,13 @@ class ScheduleReporter
                     $user_name    = (isset($parts[1]) && !empty($parts[1]) && $parts[1] !== 'no_username') ? trim($parts[1]) : null;
                     $first_name   = (isset($parts[2]) && !empty($parts[2])) ? trim($parts[2]) : 'Имя не указано';
 
+                    // The tag of the block the booking was made through (hex); no tag = the default tag
+                    $booking_tag = (isset($parts[3]) && $parts[3] !== '') ? (string)hex2bin($parts[3]) : '';
+                    $booking_tag_key = $booking_tag !== '' ? $booking_tag : 'default';
+                    if ($tag_map !== null && !array_key_exists($booking_tag_key, $tag_map)) {
+                        continue; // not a tag of this report
+                    }
+
                     if ($chat_id_user) {
                         // Безопасная очистка имени для HTML
                         $clean_name = htmlspecialchars(trim($first_name), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -305,7 +374,10 @@ class ScheduleReporter
                         // }
 
                         // Выводим ТОЛЬКО номер и Имя-ссылку (без юзернейма рядом)
-                        $line .= "\n  {$booking_number}. {$name_link}{$user_info_extra}";
+                        $tag_prefix = ($tag_map !== null && $booking_tag !== '' && !empty($tag_map[$booking_tag_key]))
+                            ? htmlspecialchars($booking_tag, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . ' · '
+                            : '';
+                        $line .= "\n  {$booking_number}. {$tag_prefix}{$name_link}{$user_info_extra}";
                         $booking_number++;
                     }
                 }

@@ -41,11 +41,9 @@ try {
     // Rebuild analytics index for the scenario
     $objAnalyticsModule->getObjDatabase($objData);
     $objGamificationModule->getObjDatabase($objData);
-    $objSchedules->getObjDatabase($objData);
     $id_scenario = $DataScenario[0]['id_scenario'];
     $objAnalyticsModule->rebuildIndexForScenario((int)$id_scenario);
     $objGamificationModule->rebuildIndexForScenario((int)$id_scenario);
-    $objSchedules->syncDestinations((int)$id_scenario);
 
     // Absolute triggers: rows for every subscriber and trigger block, dirty so the cron recalculates them;
     // rows of deleted trigger blocks go away

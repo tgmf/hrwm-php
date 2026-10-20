@@ -4506,7 +4506,10 @@ function renderModuleParams(blockData) {
 
     // --- Shared: destination override ---
     // Both analytics and schedule support a per-block destination override.
-    // If empty, falls back to scenario settings destinations.
+    // If empty, falls back to scenario settings destinations (schedule: to the schedule's own setting first).
+    const destinationFallback = blockData.moduleType === 'schedule'
+        ? 'настройки расписания, затем настройки сценария'
+        : 'настройки сценария';
     paramsSection.innerHTML = `
         <hr>
         <div class="mb-3">
@@ -4514,7 +4517,7 @@ function renderModuleParams(blockData) {
             <input type="text" class="form-control" id="moduleDestination"
                 value="${blockData.params.destinations || ''}"
                 placeholder="-100123456 или -100123456:42">
-            <small class="form-text text-muted">Один или несколько получателей через запятую. Формат: chat_id или chat_id:thread_id. Если пусто — используются настройки сценария.</small>
+            <small class="form-text text-muted">Один или несколько получателей через запятую. Формат: chat_id или chat_id:thread_id. Если пусто — используются ${destinationFallback}.</small>
         </div>`;
 
     document.getElementById('moduleDestination').addEventListener('input', function() {
@@ -4591,6 +4594,20 @@ function renderModuleParams(blockData) {
 
         document.getElementById('moduleHideBackForNew').addEventListener('change', function() {
             blockData.params.hide_back_for_new = this.checked;
+            saveAllBlocks();
+        });
+
+        // --- Schedule only: this block's tag in the auto-report ---
+        paramsSection.insertAdjacentHTML('beforeend', `
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="moduleShowTagInReport"
+                    ${blockData.params.show_tag_in_report ? 'checked' : ''}>
+                <label class="form-check-label" for="moduleShowTagInReport">Показать тег блока в отчете</label>
+                <small class="form-text text-muted d-block">В авто-отчёте перед именем подписчика выводится первый тег этого блока. В отчёт, который уходит на назначение этого блока, попадают только подписчики с его тегом; блоки с одним назначением объединяют свои теги.</small>
+            </div>`);
+
+        document.getElementById('moduleShowTagInReport').addEventListener('change', function() {
+            blockData.params.show_tag_in_report = this.checked;
             saveAllBlocks();
         });
         return;

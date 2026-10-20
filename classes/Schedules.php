@@ -9,7 +9,6 @@ class Schedules extends Base
     private $schedules;
     private $schedule_bookings; 
     private $schedule_slots;
-    private $fsmStates;
 	
     public function __construct(array $config)
     {
@@ -20,7 +19,6 @@ class Schedules extends Base
 		$this->schedules = $this->getFromConfig('tables.schedules');
 		$this->schedule_bookings = $this->getFromConfig('tables.schedule_bookings');
 		$this->schedule_slots = $this->getFromConfig('tables.schedule_slots');
-        $this->fsmStates = $this->getFromConfig('tables.fsm_states'); 
 		 
     } 
 	
@@ -124,26 +122,29 @@ class Schedules extends Base
     }
 
     /**
-     * Syncs destinations field from scenario block params_json to schedules table.
-     * Called on scenario publish and bot link/unlink.
-     * Reads $.destinations from params_json of schedule module blocks
-     * and writes it to schedules.destinations.
+     * Removes a dead report destination (any thread of the chat) from the destinations setting of every
+     * schedule of the scenario. {placeholders} are left alone; an emptied setting becomes NULL, so the
+     * scenario-wide default applies again (see ScheduleReporter::composeTargets).
      *
-     * @param int $id_scenario
+     * @param int        $id_scenario
+     * @param string|int $chat_id
      */
-    public function syncDestinations(int $id_scenario): void
+    public function removeDestinationChat(int $id_scenario, $chat_id): void
     {
-        // JOIN on next_module_id = s.id links the fsm block to its schedule row.
-        // Double NULLIF normalises both JSON null ('null') and empty string ('')
-        // to SQL NULL — ensures ?: fallback in ScheduleReporter works correctly.
-        $this->objDatabase->Query(
-            'UPDATE ' . $this->schedules . ' s
-            JOIN ' . $this->fsmStates . ' fs ON fs.next_module_id = s.id
-            SET s.destinations = NULLIF(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(fs.params_json, \'$.destinations\')), \'null\'), \'\')
-            WHERE fs.id_scenario = :id_scenario
-            AND fs.module_key = :module_key',
-            [':id_scenario' => $id_scenario, ':module_key' => 'schedule'],
-            false, false
+        $rows = $this->objDatabase->Query(
+            'SELECT id, destinations FROM ' . $this->schedules . ' WHERE id_scenario = :id_scenario AND destinations IS NOT NULL',
+            [':id_scenario' => $id_scenario], true, true
         );
+
+        foreach ((array)$rows as $row) {
+            $clean = ReportingHelper::removeChat($row['destinations'], $chat_id);
+            if ($clean === $row['destinations']) {
+                continue;
+            }
+            $this->objDatabase->Query(
+                'UPDATE ' . $this->schedules . ' SET destinations = :destinations WHERE id = :id',
+                [':destinations' => $clean !== '' ? $clean : null, ':id' => $row['id']], false, false
+            );
+        }
     }
 }

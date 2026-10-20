@@ -56,8 +56,6 @@ if( $choice_bot != '' and $id_scenario != '' )
 		$objAnalyticsModule->rebuildIndexForScenario((int)$id_scenario);
 		$objGamificationModule->getObjDatabase($objData);
 		$objGamificationModule->rebuildIndexForScenario((int)$id_scenario);
-		$objSchedules->getObjDatabase($objData);
-		$objSchedules->syncDestinations((int)$id_scenario);
 	}
 }	
 
