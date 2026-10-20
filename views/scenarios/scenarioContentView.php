@@ -1055,8 +1055,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const newAction = {
             hook: selectedOption.dataset.hook,
             function: selectedOption.value,
-            // «Проверить свободные места»: результат по умолчанию пишется под тегом default
-            params: selectedOption.value === 'checkScheduleSlots' ? { tags: 'default' } : {}
+            params: {}
         };
         blocks[blockIndex].actions.push(newAction);
         renderActionStack();
@@ -3582,13 +3581,7 @@ function renderActionStack() {
                         <select class="form-select form-select-sm" data-param-name="schedule_id">
                             ${scheduleOptions}
                         </select>
-                        <small class="form-text text-muted">Только расписания, привязанные к этому сценарию. Результат — число свободных мест в переменной <code>{booking_places_available}</code>.</small>
-                    </div>
-                    <div class="mt-2">
-                        <label class="form-label form-label-sm">Теги для результата</label>
-                        <input type="text" class="form-control form-control-sm" data-param-name="tags"
-                            value="${action.params.tags !== undefined ? action.params.tags : 'default'}" placeholder="default">
-                        <small class="form-text text-muted">Один или несколько тегов через запятую: число записывается под каждым. Так в одном роутере можно сравнить <code>{booking_places_available}</code> (тег default) и <code>{тег:booking_places_available}</code> другого расписания. Пусто — тег блока с действием.</small>
+                        <small class="form-text text-muted">Только расписания, привязанные к этому сценарию. Число свободных мест записывается в <code>{booking_places_available}</code> под тегами всех блоков «Расписание» этого расписания и в <code>{booking_places_available_ID}</code> (ID расписания; в списке переменных — «Свободных мест: название») — по нему расписания можно сравнивать между собой независимо от тегов.</small>
                     </div>
                 `;
             }

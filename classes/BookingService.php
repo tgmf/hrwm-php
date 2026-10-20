@@ -70,6 +70,28 @@ class BookingService
         return $this->scheduleTagsCache[$id_scenario] = array_values(array_unique($tags));
     }
 
+    /**
+     * Tags of the schedule blocks that point at one schedule: the tags its bookings are kept under.
+     * 'default' when no block of the scenario points at it.
+     *
+     * @return string[]
+     */
+    public function tagsOfSchedule($id_scenario, $schedule_id)
+    {
+        $rows = $this->objData->Query(
+            "SELECT block_tags FROM fsm_states
+            WHERE id_scenario = :id_scenario AND module_key = 'schedule' AND next_module_id = :schedule_id",
+            ['id_scenario' => $id_scenario, 'schedule_id' => $schedule_id], true, true
+        );
+
+        $tags = [];
+        foreach ((array)$rows as $row) {
+            $tags[] = self::tagOf($row);
+        }
+
+        return $tags ? array_values(array_unique($tags)) : ['default'];
+    }
+
     /** The block's tag: first of block_tags, 'default' without tags (same rule as History::resolveTag) */
     public static function tagOf(array $block)
     {

@@ -116,6 +116,19 @@ if (!empty($scenario_settings) && is_array($scenario_settings)) {
     }
 }
 
+// Расписания этого сценария. «Проверить свободные места» пишет число свободных мест ещё и в переменную
+// с ID расписания - по ней расписания сравнивают между собой независимо от тегов блоков.
+$scenario_schedules = !empty($id_scenario_to_edit) ? $objSchedules->getSchedulesForScenario($id_scenario_to_edit) : [];
+foreach ((array)$scenario_schedules as $schedule_item) {
+    $all_variables['{booking_places_available_' . $schedule_item['id'] . '}'] = [
+        'label' => 'Свободных мест: ' . $schedule_item['name'],
+        'type' => 'number',
+        'source' => 'Проверить свободные места',
+        'count' => 1,
+        'group' => 'Переменные из модулей'
+    ];
+}
+
 // Кодируем упрощенную структуру в JSON
 $variables_json = json_encode($all_variables, JSON_UNESCAPED_UNICODE);
 $agg_variables_json = json_encode($agg_variables, JSON_UNESCAPED_UNICODE);
@@ -138,9 +151,9 @@ if (!empty($schedules_for_actions_from_db)) {
 
 // Если есть активный сценарий, загружаем для него расписания
 if (!empty($id_scenario_to_edit)) {
-    // Вызываем ваш готовый метод
-    $schedules_from_db = $objSchedules->getSchedulesForScenario($id_scenario_to_edit);
-    
+    // Уже загружены выше (для списка переменных)
+    $schedules_from_db = $scenario_schedules;
+
     // Ручная замена для array_column
     if (!empty($schedules_from_db)) {
         foreach ($schedules_from_db as $schedule_item) {

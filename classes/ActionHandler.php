@@ -158,13 +158,15 @@ class ActionHandler
 
     /**
      * Counts the places a user can still book in a schedule of this scenario, by the rule of the booking screen,
-     * and stores the number as {booking_places_available} under every tag of params.tags (comma separated; the
-     * editor presets "default", and so does a missing value; an emptied field = this block's own tag). Several
-     * checks that write different tags let one
-     * router compare {booking_places_available} with {tag:booking_places_available}.
+     * and stores the number twice:
+     *  - {booking_places_available} under every tag of the schedule's module blocks (the tags its bookings live
+     *    under; 'default' without tags). Mutually exclusive schedules that share a tag share this variable: the
+     *    last check wins, which is what a common notice wants.
+     *  - {booking_places_available_<schedule id>} under the same tags and always under 'default': an address that
+     *    names the schedule, so one router can compare two schedules whatever their tags are.
      * Run it right before the router that tests the number: the stored value is only as fresh as this call.
      *
-     * @return array|false The variable as the running chain sees it (only when the block's own tag was written,
+     * @return array|false The variables as the running chain sees them (only when the block's own tag was written,
      *                     that is the tag whose variables the chain reads), false when the schedule is missing
      *                     or not bound to this scenario
      */
@@ -194,20 +196,16 @@ class ActionHandler
         $places = $this->objScheduleModule->countAvailablePlaces($schedule_id);
 
         $block_tag = $this->objHistory->resolveTag($params_for_action['stepData'] ?? null);
-
-        // A missing value is what the editor shows (the preset); only an emptied field means the block's own tag
-        $raw_tags = $params_for_action['params']['tags'] ?? 'default';
-        $tags = array_values(array_unique(array_filter(
-            array_map('trim', is_array($raw_tags) ? $raw_tags : explode(',', (string)$raw_tags)),
-            'strlen'
-        )));
-        if (empty($tags)) {
-            $tags = [$block_tag];
-        }
+        $schedule_tags = $this->objBookingService->tagsOfSchedule($id_scenario, $schedule_id);
 
         $for_chain = [];
-        foreach ($tags as $tag) {
-            $written = $this->objVariableManager->set($chat_id, $id_scenario, ['booking_places_available' => $places], $tag);
+        foreach (array_unique(array_merge($schedule_tags, ['default'])) as $tag) {
+            $vars = ['booking_places_available_' . $schedule_id => $places];
+            if (in_array($tag, $schedule_tags, true)) {
+                $vars = ['booking_places_available' => $places] + $vars;
+            }
+
+            $written = $this->objVariableManager->set($chat_id, $id_scenario, $vars, $tag);
             if ($tag === $block_tag) {
                 $for_chain = $written;
             }
