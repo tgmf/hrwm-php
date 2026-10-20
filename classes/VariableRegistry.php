@@ -96,6 +96,8 @@ class VariableRegistry extends Base
                 'group' => 'Переменные из модулей'
                 // не хранится: считается из booking_start_at (VariableManager::replaceVarsInText)
             ],
+            // От действия 'checkScheduleSlots': хранится под тегами из параметра действия (по умолчанию default), пока действие не выполнялось - пусто
+            '{booking_places_available}' => ['label' => 'Свободных мест в расписании (число)', 'type' => 'number', 'source' => 'Проверить свободные места', 'count' => 1, 'group' => 'Переменные из модулей'],
             // От пина 'Ошибка' модуля "Расписание"
             '{booking_error}' => ['label' => 'Код ошибки бронирования (exception / refetch_failed)', 'type' => 'string', 'source' => 'Модуль "Расписание" — пин "Ошибка"', 'count' => 1, 'group' => 'Переменные из модулей'],
 		];

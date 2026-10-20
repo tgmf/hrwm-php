@@ -83,6 +83,7 @@ echo '
                     <optgroup label="Управление записями">
                         <option value="cancelBookingAction" data-hook="process" data-type="all">Отменить запись (счетчик)</option>
                         <option value="rescheduleBookingAction" data-hook="process" data-type="all">Перенести запись (счетчик) - устарело: перенос происходит сам при выборе нового слота</option>
+                        <option value="checkScheduleSlots" data-hook="process" data-type="all">Проверить свободные места</option>
                     </optgroup>
 
                     <optgroup label="Переменные">
@@ -322,6 +323,8 @@ let uploadInProgress = false; // Flag to prevent scenario save during upload
 const availableModules = <?php echo $modules_data_json; ?>;
 // Кодируем PHP-массив с расписаниями в безопасный JSON и передаем его в JS-переменную
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
+// Только расписания, привязанные к редактируемому сценарию (для действий, которые работают с расписанием сценария)
+const availableSchedulesForScenario = <?php echo json_encode(isset($available_schedules_for_module) ? $available_schedules_for_module : [], JSON_UNESCAPED_UNICODE); ?>;
 const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>;
 // Block context menu handling
 let blockContextMenuTarget = null;
@@ -1052,7 +1055,8 @@ document.addEventListener("DOMContentLoaded", () => {
         const newAction = {
             hook: selectedOption.dataset.hook,
             function: selectedOption.value,
-            params: {}
+            // «Проверить свободные места»: результат по умолчанию пишется под тегом default
+            params: selectedOption.value === 'checkScheduleSlots' ? { tags: 'default' } : {}
         };
         blocks[blockIndex].actions.push(newAction);
         renderActionStack();
@@ -3558,6 +3562,33 @@ function renderActionStack() {
                             ${scheduleOptions}
                         </select>
                         <small class="form-text text-muted">Укажите, к какому расписанию применяется действие.</small>
+                    </div>
+                `;
+            }
+            break;
+
+            case 'checkScheduleSlots': {
+                let scheduleOptions = '<option value="">Выберите расписание...</option>';
+                for (const scheduleId in availableSchedulesForScenario) {
+                    if (availableSchedulesForScenario.hasOwnProperty(scheduleId) && scheduleId !== '0') {
+                        const isSelected = (String(action.params.schedule_id) === String(scheduleId)) ? 'selected' : '';
+                        scheduleOptions += `<option value="${scheduleId}" ${isSelected}>${availableSchedulesForScenario[scheduleId]}</option>`;
+                    }
+                }
+
+                paramsHtml = `
+                    <div>
+                        <label class="form-label form-label-sm">Расписание</label>
+                        <select class="form-select form-select-sm" data-param-name="schedule_id">
+                            ${scheduleOptions}
+                        </select>
+                        <small class="form-text text-muted">Только расписания, привязанные к этому сценарию. Результат — число свободных мест в переменной <code>{booking_places_available}</code>.</small>
+                    </div>
+                    <div class="mt-2">
+                        <label class="form-label form-label-sm">Теги для результата</label>
+                        <input type="text" class="form-control form-control-sm" data-param-name="tags"
+                            value="${action.params.tags !== undefined ? action.params.tags : 'default'}" placeholder="default">
+                        <small class="form-text text-muted">Один или несколько тегов через запятую: число записывается под каждым. Так в одном роутере можно сравнить <code>{booking_places_available}</code> (тег default) и <code>{тег:booking_places_available}</code> другого расписания. Пусто — тег блока с действием.</small>
                     </div>
                 `;
             }

@@ -80,15 +80,55 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
      */
     private function getAvailableDays($schedule_id)
     {
+        $result = $this->fetchAvailableSlotRows($schedule_id);
+
+        if (empty($result)) {
+            return [];
+        }
+
+        return $this->limitedLocalDates($result);
+    }
+
+    /**
+     * Number of places a user can still book in the schedule, by the same rule as the booking screen: the free
+     * places (max_bookings - current_bookings) of the offered slots, within the first booking_window_days local
+     * days that have any.
+     */
+    public function countAvailablePlaces($schedule_id)
+    {
+        $rows = $this->fetchAvailableSlotRows($schedule_id);
+        if (empty($rows)) {
+            return 0;
+        }
+
+        $row_dates = [];
+        $shown_dates = $this->limitedLocalDates($rows, $row_dates);
+
+        $places = 0;
+        foreach ($rows as $i => $row) {
+            if (in_array($row_dates[$i], $shown_dates, true)) {
+                $places += max(0, (int)$row['max_bookings'] - (int)$row['current_bookings']);
+            }
+        }
+        return $places;
+    }
+
+    /**
+     * The slots the booking screen offers (visible, free places, starting after the lead time), oldest first.
+     * Slot times are stored in UTC; the days a user sees are the bot's local days, so the slots are selected
+     * here and grouped by local date in PHP (a DATE() in SQL would group by the UTC day).
+     */
+    private function fetchAvailableSlotRows($schedule_id)
+    {
         $current_datetime = date('Y-m-d H:i:s');
-        
-        // Шаг 1: Получаем все доступные даты и настройки из одной таблицы.
-        // Убираем из SQL-запроса прямое ограничение по booking_window_days.
-        // Slot times are stored in UTC; the days a user sees are the bot's local days, so the slots are selected
-        // here and grouped by local date in PHP (a DATE() in SQL would group by the UTC day).
+
+        // The booking window (booking_window_days) is not limited in SQL: it counts days that HAVE free slots,
+        // so it is applied in PHP, see limitedLocalDates().
         $query = "
             SELECT
                 sl.slot_time_start,
+                sl.max_bookings,
+                sl.current_bookings,
                 s.booking_window_days
             FROM schedule_slots sl
             JOIN schedules s ON sl.id_schedule = s.id
@@ -104,30 +144,37 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
 
         $result = $this->objDatabase->Query($query, ['id' => $schedule_id, 'current_datetime' => $current_datetime], true, true);
 
-        if (empty($result)) {
-            return [];
-        }
+        return empty($result) ? [] : $result;
+    }
 
-        // Шаг 2: Извлекаем из результата только (локальные) даты и получаем настройку окна бронирования.
+    /**
+     * The bot's local dates of the offered slots, cut to the booking window.
+     *
+     * @param array $rows      Rows of fetchAvailableSlotRows() (at least one)
+     * @param array $row_dates Filled with the local date of every row, same keys as $rows
+     * @return string[] The dates ('Y-m-d') a user can pick from, oldest first
+     */
+    private function limitedLocalDates(array $rows, array &$row_dates = [])
+    {
+        // Шаг 2: Извлекаем из результата только (локальные) даты.
         $all_available_dates = array();
-        foreach ($result as $row) {
+        foreach ($rows as $i => $row) {
             $local = TimezoneHelper::convertToBotTimezone($row['slot_time_start'], $this->bot_timezone);
             $local_date = $local ? $local->format('Y-m-d') : substr($row['slot_time_start'], 0, 10);
+            $row_dates[$i] = $local_date;
             if (!in_array($local_date, $all_available_dates, true)) {
                 $all_available_dates[] = $local_date; // slots are ordered, so the dates come out ordered
             }
         }
-        
+
         // Получаем значение booking_window_days из первой строки результата (оно везде одинаковое).
         // Если значение не установлено (NULL), по умолчанию ставим 7.
-        $booking_window_days = isset($result[0]['booking_window_days']) ? (int)$result[0]['booking_window_days'] : 7;
+        $booking_window_days = isset($rows[0]['booking_window_days']) ? (int)$rows[0]['booking_window_days'] : 7;
 
         // Шаг 3: Теперь, когда у нас есть ПОЛНЫЙ список доступных дней,
         // мы обрезаем его до нужного количества с помощью PHP.
         // Это и есть ключевое исправление.
-        $limited_dates = array_slice($all_available_dates, 0, $booking_window_days);
-
-        return $limited_dates;
+        return array_slice($all_available_dates, 0, $booking_window_days);
     }
 
 

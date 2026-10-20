@@ -156,6 +156,66 @@ class ActionHandler
         return $vars;
     }
 
+    /**
+     * Counts the places a user can still book in a schedule of this scenario, by the rule of the booking screen,
+     * and stores the number as {booking_places_available} under every tag of params.tags (comma separated; the
+     * editor presets "default", and so does a missing value; an emptied field = this block's own tag). Several
+     * checks that write different tags let one
+     * router compare {booking_places_available} with {tag:booking_places_available}.
+     * Run it right before the router that tests the number: the stored value is only as fresh as this call.
+     *
+     * @return array|false The variable as the running chain sees it (only when the block's own tag was written,
+     *                     that is the tag whose variables the chain reads), false when the schedule is missing
+     *                     or not bound to this scenario
+     */
+    public function checkScheduleSlots($params_for_action)
+    {
+        $chat_id     = $params_for_action['chat_id'];
+        $id_scenario = $params_for_action['id_scenario'];
+        $id_bot      = $params_for_action['id_bot'] ?? null;
+        $schedule_id = (int)($params_for_action['params']['schedule_id'] ?? null);
+
+        if (empty($chat_id) || empty($id_scenario) || empty($schedule_id)) {
+            log_to_file('[checkScheduleSlots] EXITING: Missing required IDs.');
+            return false;
+        }
+
+        $bound = $this->objData->Query(
+            'SELECT id FROM schedules WHERE id = :id AND id_scenario = :id_scenario',
+            ['id' => $schedule_id, 'id_scenario' => $id_scenario], false, true
+        );
+        if (empty($bound)) {
+            log_to_file('[checkScheduleSlots] EXITING: schedule ' . $schedule_id . ' is not bound to scenario ' . $id_scenario);
+            return false;
+        }
+
+        // The booking screen offers the bot's local days; the count must group them the same way
+        $this->objScheduleModule->setBotTimezone(TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots));
+        $places = $this->objScheduleModule->countAvailablePlaces($schedule_id);
+
+        $block_tag = $this->objHistory->resolveTag($params_for_action['stepData'] ?? null);
+
+        // A missing value is what the editor shows (the preset); only an emptied field means the block's own tag
+        $raw_tags = $params_for_action['params']['tags'] ?? 'default';
+        $tags = array_values(array_unique(array_filter(
+            array_map('trim', is_array($raw_tags) ? $raw_tags : explode(',', (string)$raw_tags)),
+            'strlen'
+        )));
+        if (empty($tags)) {
+            $tags = [$block_tag];
+        }
+
+        $for_chain = [];
+        foreach ($tags as $tag) {
+            $written = $this->objVariableManager->set($chat_id, $id_scenario, ['booking_places_available' => $places], $tag);
+            if ($tag === $block_tag) {
+                $for_chain = $written;
+            }
+        }
+
+        return $for_chain;
+    }
+
     // ===================================================================
     // --- УПРАВЛЯЮЩИЕ ДЕЙСТВИЯ (Управляют состоянием попытки) ---
     // ===================================================================
