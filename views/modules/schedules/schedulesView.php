@@ -112,7 +112,8 @@ print'
     }
 
     /* Стили для редактируемого слота */
-    .slot-card input[type="time"] {
+    .slot-card .slot-start-time,
+    .slot-card .slot-end-time {
         border: 1px solid transparent;
         border-radius: 0.25rem;
         padding: 0.1rem 0.3rem;
@@ -121,8 +122,23 @@ print'
         width: 80px; /* Чтобы поле не растягивалось */
         transition: border-color 0.2s, background-color 0.2s;
     }
-    .slot-card input[type="time"]:focus,
-    .slot-card input[type="time"]:hover {
+    .slot-card .slot-time-picker-btn {
+        color: inherit;
+        border: 0;
+    }
+    .slot-card .slot-time-picker {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+    }
+    .slot-card .slot-start-time:focus,
+    .slot-card .slot-start-time:hover,
+    .slot-card .slot-end-time:focus,
+    .slot-card .slot-end-time:hover {
         border-color: #86b7fe;
         background-color: #fff;
     }

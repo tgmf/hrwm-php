@@ -149,6 +149,42 @@ document.addEventListener("DOMContentLoaded", () => {
     const slotDurationInput = document.getElementById('slot-duration');
     const breakDurationInput = document.getElementById('break-duration');
     const defaultMaxBookingsInput = document.getElementById('default-max-bookings');
+
+    // Slot times are shown as 24h text: a native type="time" follows the browser locale and may show AM/PM.
+    // The clock button still opens the native picker (a hidden time input), whose value is always HH:MM.
+    const TIME_24H_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+    function timeFieldHtml(cssClass, value) {
+        return `<span class="slot-time-field position-relative d-inline-flex align-items-center">
+            <input type="text" inputmode="numeric" maxlength="5" placeholder="ЧЧ:ММ" autocomplete="off" class="form-control form-control-sm ${cssClass}" value="${value}">
+            <button type="button" class="btn btn-sm p-0 ms-1 slot-time-picker-btn" tabindex="-1" title="Выбрать время"><i class="fa-regular fa-clock"></i></button>
+            <input type="time" class="slot-time-picker" tabindex="-1" aria-hidden="true">
+        </span>`;
+    }
+    document.addEventListener('click', function(e) {
+        const btn = e.target.closest('.slot-time-picker-btn');
+        if (!btn) return;
+        const field = btn.closest('.slot-time-field');
+        const picker = field.querySelector('.slot-time-picker');
+        const text = field.querySelector('input[type="text"]');
+        picker.value = TIME_24H_RE.test(text.value) ? text.value : '';
+        if (picker.showPicker) picker.showPicker(); else picker.focus();
+    });
+    document.addEventListener('change', function(e) {
+        if (!e.target.matches('.slot-time-picker')) return;
+        const text = e.target.closest('.slot-time-field').querySelector('input[type="text"]');
+        text.value = e.target.value;
+        text.classList.remove('is-invalid');
+    });
+    document.addEventListener('input', function(e) {
+        if (!e.target.matches('.slot-start-time, .slot-end-time')) return;
+        const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+        e.target.value = digits.length > 2 ? digits.slice(0, 2) + ':' + digits.slice(2) : digits;
+        e.target.classList.remove('is-invalid');
+    });
+    document.addEventListener('focusout', function(e) {
+        if (!e.target.matches('.slot-start-time, .slot-end-time')) return;
+        e.target.classList.toggle('is-invalid', !TIME_24H_RE.test(e.target.value));
+    });
     const slotsContainer = document.getElementById('slots-container');
     const saveButton = document.getElementById('save-all-btn');
     const generateButton = document.getElementById('generate-btn');
@@ -312,9 +348,9 @@ function renderSlots(slotsByDate) {
                 <div class="slot-card border rounded p-2 d-flex justify-content-between align-items-center ${blockedClass}" data-slot-id="${slot.id || ''}">
                     <div class="d-flex align-items-center flex-grow-1">
                         <i class="fa-regular fa-clock me-2"></i>
-                        <input type="time" class="form-control form-control-sm slot-start-time" value="${slot.time_start}">
+                        ${timeFieldHtml('slot-start-time', slot.time_start)}
                         <span class="mx-1">-</span>
-                        <input type="time" class="form-control form-control-sm slot-end-time" value="${slot.time_end}">
+                        ${timeFieldHtml('slot-end-time', slot.time_end)}
                         <div class="input-group input-group-sm ms-2" style="width: 100px;" title="Лимит записей">
                             <span class="input-group-text"><i class="fa-solid fa-users"></i></span>
                             <input type="number" class="form-control slot-max-bookings" value="${maxBookings}" min="1">
@@ -466,6 +502,13 @@ function renderSlots(slotsByDate) {
     });
 
     saveButton.addEventListener('click', function() {
+        const badTime = Array.from(document.querySelectorAll('#slots-container .slot-start-time, #slots-container .slot-end-time'))
+            .filter(input => !TIME_24H_RE.test(input.value));
+        if (badTime.length > 0) {
+            badTime.forEach(input => input.classList.add('is-invalid'));
+            alert('Укажите время слотов в формате ЧЧ:ММ (24 часа).');
+            return;
+        }
         const settings = collectSettings();
         const editedSlots = [];
         
@@ -564,9 +607,9 @@ function renderSlots(slotsByDate) {
             newSlotCard.innerHTML = `
                 <div class="d-flex align-items-center flex-grow-1">
                     <i class="fa-regular fa-clock me-2"></i>
-                    <input type="time" class="form-control form-control-sm slot-start-time" value="14:00">
+                    ${timeFieldHtml('slot-start-time', '14:00')}
                     <span class="mx-1">-</span>
-                    <input type="time" class="form-control form-control-sm slot-end-time" value="14:30">
+                    ${timeFieldHtml('slot-end-time', '14:30')}
                     <div class="input-group input-group-sm ms-2" style="width: 100px;" title="Лимит записей">
                         <span class="input-group-text"><i class="fa-solid fa-users"></i></span>
                         <input type="number" class="form-control slot-max-bookings" value="1" min="1">
