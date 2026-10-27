@@ -1,4 +1,4 @@
-<?
+<?php
 // /views/scenarios/scenarioContentView.php
 // Формируем структуру данных для JavaScript.
 $modules_data_for_js = array( // Используем синтаксис array()

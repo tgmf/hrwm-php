@@ -1,4 +1,4 @@
-<?
+<?php
 /*
 User.php
 
@@ -6,6 +6,9 @@ User.php
  
 class User extends Base
 {
+    protected $tableUsers;
+    public $URLuser;
+
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса

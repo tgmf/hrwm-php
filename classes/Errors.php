@@ -1,4 +1,4 @@
-<?
+<?php
 
 class Errors extends Base
 {

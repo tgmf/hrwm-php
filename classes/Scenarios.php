@@ -1,4 +1,4 @@
-<?
+<?php
 /*
 Scenarios.php
 Note: This class requires Base.php, which is loaded via requireClasses.php

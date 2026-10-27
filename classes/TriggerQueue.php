@@ -78,7 +78,7 @@ class TriggerQueue
      *
      * @param string[]|null $only_keys Only these trigger blocks
      */
-    public function markScenarioDirty($id_scenario, array $only_keys = null)
+    public function markScenarioDirty($id_scenario, ?array $only_keys = null)
     {
         $params = ['id_scenario' => $id_scenario];
         $sql = 'UPDATE trigger_queue SET next_fire_at = UTC_TIMESTAMP() WHERE id_scenario = :id_scenario AND status = \'pending\'';

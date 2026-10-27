@@ -1,4 +1,4 @@
-<?
+<?php
 
 //	profileContentView.php
 //	вид профайла 

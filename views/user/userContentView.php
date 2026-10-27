@@ -1,4 +1,4 @@
-<?
+<?php
 
 //	userContentView.php
 //	вид настроек входа 

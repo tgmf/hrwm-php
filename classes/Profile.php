@@ -1,4 +1,4 @@
-<?
+<?php
 /*
 Profile.php
 
@@ -6,6 +6,9 @@ Profile.php
  
 class Profile extends Base
 {
+    protected $tableprofiles;
+    public $URLprofile;
+
     public function __construct(array $config)
     {
 		// Вызов конструктора родительского класса

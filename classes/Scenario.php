@@ -1,4 +1,4 @@
-<?
+<?php
 /*
 /classes/Scenario.php
 

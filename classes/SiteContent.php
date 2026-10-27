@@ -75,7 +75,7 @@ class SiteContent extends Base
 	}
 
 	// What the site shows: defaults with the admin's overrides on top
-	public function getEffective($lang, $page, array $overrides = null)
+	public function getEffective($lang, $page, ?array $overrides = null)
 	{
 		if ($overrides === null) {
 			$all = $this->getOverrides($lang, [$page]);

@@ -1,4 +1,4 @@
-<?
+<?php
 
 // botsButtonView.php
 // футер 

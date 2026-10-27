@@ -1,4 +1,4 @@
-<?
+<?php
 /*
 Toasts.php
 класс для вывода уведомлений пользоватеелю на экран по завершению какого-то действия об его результате
@@ -8,6 +8,7 @@ Toasts.php
  
 class Toasts extends Base
 {
+    protected $tableToasts;
 	
     public function __construct(array $config)
     {

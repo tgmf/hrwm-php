@@ -1,4 +1,4 @@
-<?
+<?php
 //	historyContentView.php
 //	вид истории
 //

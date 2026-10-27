@@ -1,4 +1,4 @@
-<?
+<?php
     // описание сценария: вид страницы schedulesView 
     // имя файла: schedulesView.php
 

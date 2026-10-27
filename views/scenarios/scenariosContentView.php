@@ -1,4 +1,4 @@
-<?
+<?php
 // scenariosContentView.php
 
 /* echo '<pre>';

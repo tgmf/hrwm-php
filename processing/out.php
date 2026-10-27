@@ -1,4 +1,4 @@
-<?
+<?php
 header('Content-Type: text/html; charset=utf-8');
 // Подключение конфигурации и классов
 $config = require(__DIR__ . '/../config.php');

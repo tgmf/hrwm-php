@@ -1,4 +1,4 @@
-<?
+<?php
 class Block extends Base
 {
 	protected $tableTry;

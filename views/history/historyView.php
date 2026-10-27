@@ -1,4 +1,4 @@
-<?
+<?php
     // описание сценария: вид страницы historyView 
     // имя файла: historyView.php
 
