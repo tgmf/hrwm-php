@@ -50,10 +50,8 @@ class TGbot extends Base
                 'method' => $method
             ], 'ERROR');
 
-            curl_close($ch);
             return null;
         }
-        curl_close($ch);
 
         return json_decode($response_body, true);
     }
