@@ -104,7 +104,7 @@ class BlogSanitizer
 
 		// HTML5 elements that HTMLPurifier does not know
 		$config->set('HTML.DefinitionID', $isPage ? 'site-page' : 'blog-html5');
-		$config->set('HTML.DefinitionRev', $isPage ? 1 : 3);
+		$config->set('HTML.DefinitionRev', $isPage ? 1 : 4);
 		$def = $config->maybeGetRawHTMLDefinition();
 		if ($def) {
 			$def->addElement('figure', 'Block', 'Optional: (figcaption, Flow) | (Flow, figcaption) | Flow', 'Common');

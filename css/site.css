@@ -89,6 +89,8 @@ h2 { font-size: 1.5rem; }
 .btn-small { padding: 6px 14px; font-size: .9rem; }
 .post-card img { border-radius: 6px; margin-bottom: 8px; }
 .post-date { font-size: .85rem; }
+.post-cover { display: block; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; margin: 0 0 24px; }
+@media (max-width: 600px) { .post-cover { aspect-ratio: 3 / 2; margin-bottom: 16px; } }
 
 /* Features: in-page nav and scenarios */
 .page-nav { border-bottom: 1px solid var(--border); background: var(--bg); }
