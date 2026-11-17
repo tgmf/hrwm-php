@@ -4,6 +4,7 @@
 $meta = $s->meta();
 $flags = $s->pageFlags();
 $navItems = $s->navItems();
+$logo = $s->logo();
 ?>
 <!DOCTYPE html>
 <html lang="<?= $s->e($s->lang()) ?>">
@@ -29,15 +30,20 @@ $navItems = $s->navItems();
 <?php if ($meta['image']): ?>
 	<meta property="og:image" content="<?= $s->e($meta['image']) ?>">
 <?php endif; ?>
+<?php if ($logo): ?>
+	<link rel="icon" href="<?= $s->e($logo) ?>">
+	<link rel="apple-touch-icon" href="<?= $s->e($logo) ?>">
+<?php else: ?>
 	<link rel="icon" type="image/png" sizes="32x32" href="/img/site/favicon-32.png">
 	<link rel="icon" type="image/png" sizes="256x256" href="/img/site/favicon-256.png">
 	<link rel="apple-touch-icon" href="/img/site/favicon-180.png">
+<?php endif; ?>
 	<link rel="stylesheet" href="/css/site.css">
 </head>
 <body>
 <header class="site-header">
 	<div class="container header-inner">
-		<a class="brand" href="<?= $s->e($s->url('')) ?>"><?= $s->t('brand') ?></a>
+		<a class="brand" href="<?= $s->e($s->url('')) ?>"><?php if ($logo): ?><img class="brand-logo" src="<?= $s->e($logo) ?>" alt=""><?php endif; ?><?= $s->t('brand') ?></a>
 <?php if ($flags['show_menu'] && !empty($navItems)): ?>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">&#9776;</button>
 <?php endif; ?>

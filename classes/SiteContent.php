@@ -229,7 +229,7 @@ class SiteContent extends Base
 	}
 
 	/**
-	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image.
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo.
 	 * Only valid values are stored. Returns false (see getLastError) on bad input.
 	 */
 	public function saveSettings(array $post, $idUser)
@@ -255,13 +255,15 @@ class SiteContent extends Base
 		}
 		$settings['cta'] = $cta;
 
-		// og image: a file under uploads/ or img/ of the site, or empty
-		$og = ltrim(trim(isset($post['og_image']) ? $post['og_image'] : ''), '/');
-		if ($og !== '' && (strpos($og, '..') !== false || !preg_match('#^(uploads|img)/#', $og))) {
-			$this->lastError = 'Картинка должна лежать в uploads/ или img/';
-			return false;
+		// og image and logo: a file under uploads/ or img/ of the site, or empty
+		foreach (['og_image', 'logo'] as $key) {
+			$path = ltrim(trim(isset($post[$key]) ? $post[$key] : ''), '/');
+			if ($path !== '' && (strpos($path, '..') !== false || !preg_match('#^(uploads|img)/#', $path))) {
+				$this->lastError = 'Картинка должна лежать в uploads/ или img/';
+				return false;
+			}
+			$settings[$key] = $path;
 		}
-		$settings['og_image'] = $og;
 
 		if ($this->objDatabase === null) {
 			$this->lastError = 'Нет подключения к базе';

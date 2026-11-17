@@ -5,6 +5,7 @@ $e = function ($v) {
 	return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 };
 $ogImage = isset($settings['og_image']) ? (string) $settings['og_image'] : '';
+$logo = isset($settings['logo']) ? (string) $settings['logo'] : '';
 $ctaLabels = [
 	'default' => 'Главная, «Возможности» и по умолчанию',
 	'partners' => 'Страница «Партнёрам»',
@@ -58,12 +59,21 @@ $ctaLabels = [
 			<input type="number" class="form-control w-auto" name="blog_per_page" id="blog_per_page" min="1" max="50" required value="<?= $e(isset($settings['blog_per_page']) ? $settings['blog_per_page'] : 9) ?>">
 		</div>
 
+		<h5 class="mt-4">Логотип</h5>
+		<input type="hidden" name="logo" id="logo" value="<?= $e($logo) ?>">
+		<div class="d-flex align-items-center gap-3 mb-3" data-image-picker="logo">
+			<img data-preview src="<?= $logo !== '' ? '/' . $e(ltrim($logo, '/')) : '' ?>" alt="" style="max-height:60px;max-width:200px;<?= $logo === '' ? 'display:none;' : '' ?>" class="border rounded">
+			<input type="file" class="form-control w-auto" data-file accept="image/jpeg,image/png,image/webp,image/gif">
+			<button type="button" class="btn btn-outline-danger btn-sm" data-remove<?= $logo === '' ? ' style="display:none"' : '' ?>>Убрать</button>
+		</div>
+		<div class="form-text mb-4">Показывается в шапке рядом с названием и используется как иконка сайта (favicon). Лучше квадратный PNG от 256×256 с прозрачным фоном.</div>
+
 		<h5 class="mt-4">Картинка для соцсетей (og:image)</h5>
 		<input type="hidden" name="og_image" id="og_image" value="<?= $e($ogImage) ?>">
-		<div class="d-flex align-items-center gap-3 mb-3">
-			<img id="ogPreview" src="<?= $ogImage !== '' ? '/' . $e(ltrim($ogImage, '/')) : '' ?>" alt="" style="max-height:100px;max-width:200px;<?= $ogImage === '' ? 'display:none;' : '' ?>" class="border rounded">
-			<input type="file" class="form-control w-auto" id="ogFile" accept="image/jpeg,image/png,image/webp,image/gif">
-			<button type="button" class="btn btn-outline-danger btn-sm" id="ogRemove"<?= $ogImage === '' ? ' style="display:none"' : '' ?>>Убрать</button>
+		<div class="d-flex align-items-center gap-3 mb-3" data-image-picker="og_image">
+			<img data-preview src="<?= $ogImage !== '' ? '/' . $e(ltrim($ogImage, '/')) : '' ?>" alt="" style="max-height:100px;max-width:200px;<?= $ogImage === '' ? 'display:none;' : '' ?>" class="border rounded">
+			<input type="file" class="form-control w-auto" data-file accept="image/jpeg,image/png,image/webp,image/gif">
+			<button type="button" class="btn btn-outline-danger btn-sm" data-remove<?= $ogImage === '' ? ' style="display:none"' : '' ?>>Убрать</button>
 		</div>
 		<div class="form-text mb-4">Показывается при публикации ссылки на сайт. Рекомендуется 1200×630.</div>
 
@@ -74,33 +84,36 @@ $ctaLabels = [
 <script>
 (function () {
 	var csrf = document.getElementById('csrf_token').value;
-	var input = document.getElementById('og_image');
-	var preview = document.getElementById('ogPreview');
-	var remove = document.getElementById('ogRemove');
 
-	function setImage(location) {
-		input.value = location ? location.replace(/^\/+/, '') : '';
-		preview.src = location || '';
-		preview.style.display = location ? '' : 'none';
-		remove.style.display = location ? '' : 'none';
-	}
+	document.querySelectorAll('[data-image-picker]').forEach(function (picker) {
+		var input = document.getElementById(picker.getAttribute('data-image-picker'));
+		var preview = picker.querySelector('[data-preview]');
+		var remove = picker.querySelector('[data-remove]');
 
-	document.getElementById('ogFile').addEventListener('change', function () {
-		if (!this.files.length) { return; }
-		var field = this;
-		var fd = new FormData();
-		fd.append('file', field.files[0], field.files[0].name);
-		fd.append('target', 'site');
-		fetch('/processing/blog/blogUploadProc.php', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}})
-			.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, json: j}; }); })
-			.then(function (res) {
-				if (!res.ok || !res.json.location) { throw new Error(res.json.error || 'Upload failed'); }
-				setImage(res.json.location);
-			})
-			.catch(function (err) { alert(err.message); })
-			.then(function () { field.value = ''; });
+		function setImage(location) {
+			input.value = location ? location.replace(/^\/+/, '') : '';
+			preview.src = location || '';
+			preview.style.display = location ? '' : 'none';
+			remove.style.display = location ? '' : 'none';
+		}
+
+		picker.querySelector('[data-file]').addEventListener('change', function () {
+			if (!this.files.length) { return; }
+			var field = this;
+			var fd = new FormData();
+			fd.append('file', field.files[0], field.files[0].name);
+			fd.append('target', 'site');
+			fetch('/processing/blog/blogUploadProc.php', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}})
+				.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, json: j}; }); })
+				.then(function (res) {
+					if (!res.ok || !res.json.location) { throw new Error(res.json.error || 'Upload failed'); }
+					setImage(res.json.location);
+				})
+				.catch(function (err) { alert(err.message); })
+				.then(function () { field.value = ''; });
+		});
+		remove.addEventListener('click', function () { setImage(''); });
 	});
-	remove.addEventListener('click', function () { setImage(''); });
 })();
 </script>
 <script src="../../js/toasts.js"></script>

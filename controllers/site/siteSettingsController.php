@@ -1,6 +1,6 @@
 <?php
 // controllers/site/siteSettingsController.php
-// Public site editor: settings (CTA links, noindex, blog page size, og image). Admin only.
+// Public site editor: settings (CTA links, noindex, blog page size, og image, logo). Admin only.
 header('Content-Type: text/html; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');

@@ -257,6 +257,12 @@ class PublicSite extends Base
 		return '/' . $path;
 	}
 
+	// Site logo from the settings ('/uploads/...'), null when not set or the file is gone
+	public function logo()
+	{
+		return empty($this->siteConfig['logo']) ? null : $this->image($this->siteConfig['logo']);
+	}
+
 	// Latest published posts for the home page; empty when the blog is unavailable
 	public function latestPosts($limit)
 	{
