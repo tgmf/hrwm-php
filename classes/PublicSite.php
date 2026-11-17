@@ -408,7 +408,8 @@ class PublicSite extends Base
 
 		$this->meta['title'] = !empty($post['meta_title']) ? $post['meta_title'] : $post['title'];
 		$this->meta['description'] = !empty($post['meta_description']) ? $post['meta_description'] : (string) $post['excerpt'];
-		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : null;
+		// no cover: the site logo; no logo either: the site-wide og image (see meta())
+		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : $this->logo();
 		$this->meta['alternates'] = $alternates;
 		if (!empty($post['published_at'])) {
 			$this->meta['published_time'] = gmdate('c', strtotime($post['published_at'] . ' UTC'));

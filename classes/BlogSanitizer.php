@@ -63,11 +63,9 @@ class BlogSanitizer
 	{
 		$html = (string) $html;
 
-		// TEMPORARY: blog posts are stored exactly as written (scripts, styles, classes, any tag).
+		// TEMPORARY: blog posts and site pages are stored exactly as written (scripts, styles, classes, any tag).
 		// Safe only while the admin is the single author: restore the purifier (below) before that changes.
-		if ($this->profile === 'post') {
-			return $html;
-		}
+		return $html;
 
 		return $this->getPurifier()->purify($html);
 	}

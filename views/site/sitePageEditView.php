@@ -183,8 +183,11 @@ $publicUrl = ($urlPrefix . ($form['slug'] === '' ? '' : '/' . $form['slug'])) ?:
 			{title: 'Нумерованные шаги', selector: 'ol', classes: 'steps'},
 			{title: 'Секция: серый фон', selector: 'section', classes: 'section-alt'}
 		],
-		// the server sanitizes on save, so the editor itself may keep every element and attribute
+		// TEMPORARY: the editor keeps any markup (matches the unfiltered save in BlogSanitizer)
+		verify_html: false,
 		valid_elements: '*[*]',
+		valid_children: '+body[style|script]',
+		protect: [/<script[\s\S]*?<\/script>/g],
 		content_css: '/css/site.css',
 		content_style: 'body { margin: 0; }',
 		relative_urls: false,
