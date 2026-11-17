@@ -61,7 +61,15 @@ class BlogSanitizer
 
 	public function sanitize($html)
 	{
-		return $this->getPurifier()->purify((string) $html);
+		$html = (string) $html;
+
+		// TEMPORARY: blog posts are stored exactly as written (scripts, styles, classes, any tag).
+		// Safe only while the admin is the single author: restore the purifier (below) before that changes.
+		if ($this->profile === 'post') {
+			return $html;
+		}
+
+		return $this->getPurifier()->purify($html);
 	}
 
 	private function getPurifier()
@@ -81,6 +89,9 @@ class BlogSanitizer
 		if ($isPage) {
 			// layout elements, h1 for the hero, class/id on everything
 			$allowed .= ',h1,section,div,span,nav,details[open],summary,*[class|id]';
+		} else {
+			// font size from the editor: span with style, limited to font-size below
+			$allowed .= ',span,*[style|class]';
 		}
 
 		$config = HTMLPurifier_Config::createDefault();
@@ -94,6 +105,8 @@ class BlogSanitizer
 		if ($isPage) {
 			$config->set('Attr.AllowedClasses', self::PAGE_CLASSES);
 			$config->set('Attr.EnableID', true);
+		} else {
+			$config->set('CSS.AllowedProperties', ['font-size', 'color']);
 		}
 		// Definition cache lives inside lib/ (denied by .htaccess); no cache if it is not writable
 		if (is_writable($cacheDir)) {
@@ -104,7 +117,7 @@ class BlogSanitizer
 
 		// HTML5 elements that HTMLPurifier does not know
 		$config->set('HTML.DefinitionID', $isPage ? 'site-page' : 'blog-html5');
-		$config->set('HTML.DefinitionRev', $isPage ? 1 : 4);
+		$config->set('HTML.DefinitionRev', $isPage ? 1 : 7);
 		$def = $config->maybeGetRawHTMLDefinition();
 		if ($def) {
 			$def->addElement('figure', 'Block', 'Optional: (figcaption, Flow) | (Flow, figcaption) | Flow', 'Common');
