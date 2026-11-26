@@ -56,10 +56,24 @@ class TGbot extends Base
         return json_decode($response_body, true);
     }
 
-    // Установить Webhook
-    public function setWebhook($token, $idBot)
+    /**
+     * Set the webhook. $secretToken is required on purpose (Bots::getWebhookSecret()): Telegram sends it back
+     * in X-Telegram-Bot-Api-Secret-Token and botIndex.php checks it. '' (key not configured) registers without it.
+     *
+     * @param string $token
+     * @param int    $idBot
+     * @param string $secretToken
+     * @return bool
+     */
+    public function setWebhook($token, $idBot, $secretToken)
     {
-        $response = $this->apiRequest('setWebhook', $token, ['url' => $this->indexUrl . '?id=' . $idBot]);
+        $data = ['url' => $this->indexUrl . '?id=' . $idBot];
+        if ($secretToken !== '') {
+            $data['secret_token'] = $secretToken;
+        } else {
+            logEvent('setWebhook without secret_token: tokens.webhookSecretKey is not set', ['bot_id' => $idBot], 'WARNING');
+        }
+        $response = $this->apiRequest('setWebhook', $token, $data);
         return (isset($response['ok']) && $response['ok']);
     }
 

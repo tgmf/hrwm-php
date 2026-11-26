@@ -10,6 +10,31 @@ ini_set('error_log', __DIR__ . '/php_error.log');
 error_reporting(E_ALL);
 logEvent('[НАЧАЛО] Запуск вебхука');
 
+// Telegram webhook secret (setWebhook secret_token, see Bots::getWebhookSecret()): checked before the update
+// is read or anything touches the DB. tokens.webhookSecretEnforce = false only logs a mismatch (rollout).
+$secret_bot_id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$expected_secret = $objBots->getWebhookSecret($secret_bot_id);
+$received_secret = (string)($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '');
+if ($expected_secret === '' || !hash_equals($expected_secret, $received_secret)) {
+    $enforce_secret = !empty($config['tokens']['webhookSecretEnforce']);
+    // never log the expected secret or the received value (it may be a real, older secret)
+    logEvent(
+        $expected_secret === '' ? 'Webhook secret: tokens.webhookSecretKey is not set' : 'Webhook secret mismatch',
+        [
+            'bot_id' => $secret_bot_id,
+            'ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+            'header_present' => isset($_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN']),
+            'received_length' => strlen($received_secret),
+            'enforced' => $enforce_secret
+        ],
+        $expected_secret === '' ? 'ERROR' : 'WARNING'
+    );
+    if ($enforce_secret) {
+        http_response_code(403);
+        exit('Forbidden');
+    }
+}
+
 // Parse webhook data
 $raw_data = file_get_contents('php://input');
 $update = json_decode($raw_data, true);

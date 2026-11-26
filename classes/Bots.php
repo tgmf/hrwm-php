@@ -350,7 +350,7 @@ class Bots extends Base
 			return;
 		}
 
-		$response = $this->objTGbot->setWebhook($token, $id_bot);
+		$response = $this->objTGbot->setWebhook($token, $id_bot, $this->getWebhookSecret($id_bot));
 
 		if ($response === true) {
 			$webhook_Info = $this->objTGbot->getWebhookInfo($token);
@@ -571,8 +571,9 @@ class Bots extends Base
 		if (!empty($token)) {
 			// подключаем бот 
 			$response = $this->objTGbot->setWebhook(
-				$token, 	// токен 
-				$id_bot 		// id_bot в БД 
+				$token, 	// токен
+				$id_bot, 		// id_bot в БД
+				$this->getWebhookSecret($id_bot)	// secret_token, checked by botIndex.php
 			);
 			echo '<pre>';
 			print_r($response);
@@ -679,6 +680,22 @@ class Bots extends Base
 				$this->objTriggerQueue->markBotDirty($id_bot);
 			}
 		}
+	}
+
+	/**
+	 * Per-bot webhook secret, derived (not stored): HMAC-SHA256 of id_bot with tokens.webhookSecretKey.
+	 * 64 hex chars, within Telegram's secret_token limits (1-256, A-Z a-z 0-9 _ -).
+	 * Returns '' when the key is not configured (read without getFromConfig(), which would throw).
+	 *
+	 * @param int $id_bot
+	 * @return string
+	 */
+	public function getWebhookSecret($id_bot)
+	{
+		$key = (string)($this->config['tokens']['webhookSecretKey'] ?? '');
+		if ($key === '') return '';
+
+		return hash_hmac('sha256', (string)(int)$id_bot, $key);
 	}
 
 	// получить токен по id_bot

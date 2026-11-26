@@ -42,7 +42,14 @@ return [
     // API TOKENS AND KEYS
     // =====================================
     'tokens' => [
-        'botTokenEncryptionKey' => 'YOUR_64_CHAR_HEX_KEY_HERE',  
+        'botTokenEncryptionKey' => 'YOUR_64_CHAR_HEX_KEY_HERE',
+        // HMAC key for the per-bot webhook secret (setWebhook secret_token, checked by botIndex.php).
+        // Generate: php -r "echo bin2hex(random_bytes(32));"
+        // Changing it invalidates every bot's webhook: re-run tmp/set_webhook_secrets.php right after.
+        'webhookSecretKey' => 'YOUR_64_CHAR_HEX_KEY_HERE',
+        // false: a request with a missing/wrong secret is only logged (WARNING) and processed.
+        // true: it is rejected with HTTP 403. Turn on only after re-registering all bots and a clean log.
+        'webhookSecretEnforce' => false,
         // Get reCAPTCHA keys from https://www.google.com/recaptcha/admin
         'RecaphaSiteKey' => 'YOUR_RECAPTCHA_SITE_KEY_HERE',
         'RecaphaSecretKey' => 'YOUR_RECAPTCHA_SECRET_KEY_HERE'
