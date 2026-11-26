@@ -365,8 +365,7 @@ class Subscribers extends Base
 			UPDATE {$this->tableScheduleSlots} sl
 			JOIN {$this->tableScheduleBookings} b ON b.id_slot = sl.id
 			JOIN {$this->tableSchedules} sch ON sl.id_schedule = sch.id
-			SET sl.current_bookings = GREATEST(0, sl.current_bookings - 1),
-				sl.status = 'available'
+			SET sl.current_bookings = GREATEST(0, sl.current_bookings - 1)
 			WHERE b.chat_id = :chat_id AND sch.id_scenario = :id_scenario",
 			['chat_id' => $chat_id, 'id_scenario' => $id_scenario], 0, 0
 		);

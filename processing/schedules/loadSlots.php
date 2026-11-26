@@ -43,8 +43,7 @@ try {
         SELECT 
             ss.id, 
             ss.slot_time_start, 
-            ss.slot_time_end, 
-            ss.status,
+            ss.slot_time_end,
             ss.is_visible,
             ss.max_bookings,
             ss.current_bookings
@@ -90,7 +89,6 @@ try {
                 'id' => $slot['id'],
                 'time_start' => $dateTimeStart->format('H:i'),  // Time in bot timezone
                 'time_end' => $dateTimeEnd->format('H:i'),      // Time in bot timezone
-                'status' => $slot['status'],
                 'is_visible' => (int)$slot['is_visible'],
                 'max_bookings' => (int)$slot['max_bookings'],
                 'current_bookings' => (int)$slot['current_bookings']

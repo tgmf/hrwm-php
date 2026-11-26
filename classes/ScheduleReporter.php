@@ -195,7 +195,6 @@ class ScheduleReporter
                 s.slot_time_end, 
                 s.current_bookings, 
                 s.is_visible,
-                s.status as slot_status,
                 sch.booking_lead_time_minutes,
                 GROUP_CONCAT(DISTINCT
                     IF(b.chat_id IS NULL, NULL, CONCAT_WS(";",

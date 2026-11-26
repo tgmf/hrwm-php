@@ -117,7 +117,7 @@ try {
         }
         
         if (!empty($slotsToSave)) {
-            $query_insert = "INSERT INTO schedule_slots (id_schedule, slot_time_start, slot_time_end, is_visible, status, max_bookings, current_bookings) VALUES (:id_schedule, :start, :end, :is_visible, 'available', :max_bookings, 0)";
+            $query_insert = "INSERT INTO schedule_slots (id_schedule, slot_time_start, slot_time_end, is_visible, max_bookings, current_bookings) VALUES (:id_schedule, :start, :end, :is_visible, :max_bookings, 0)";
             foreach ($slotsToSave as $slot) {
                 $params_insert = [ 
                     'id_schedule' => $scheduleId, 
@@ -188,10 +188,10 @@ try {
 
             if ($slotId && in_array($slotId, $existingIds)) {
                 $query_update = "
-                    UPDATE schedule_slots SET 
-                        slot_time_start = :start, 
-                        slot_time_end = :end, 
-                        is_visible = :is_visible, 
+                    UPDATE schedule_slots SET
+                        slot_time_start = :start,
+                        slot_time_end = :end,
+                        is_visible = :is_visible,
                         max_bookings = :max_bookings
                     WHERE id = :id AND id_schedule = :id_schedule
                 ";
@@ -200,9 +200,9 @@ try {
             } else {
                 $query_insert = "
                     INSERT INTO schedule_slots 
-                        (id_schedule, slot_time_start, slot_time_end, is_visible, status, max_bookings, current_bookings) 
-                    VALUES 
-                        (:id_schedule, :start, :end, :is_visible, 'available', :max_bookings, 0)
+                        (id_schedule, slot_time_start, slot_time_end, is_visible, max_bookings, current_bookings)
+                    VALUES
+                        (:id_schedule, :start, :end, :is_visible, :max_bookings, 0)
                 ";
                 $objData->Query($query_insert, $params, 0, 0);
             }
@@ -212,7 +212,7 @@ try {
         $keptWithBookings = 0;
         if (!empty($idsToDelete)) {
             $placeholders = implode(',', array_fill(0, count($idsToDelete), '?'));
-            // Slots with bookings are never deleted (status is 'available'/'full', so check the counter)
+            // Slots with bookings are never deleted
             $query_delete = "
                 DELETE FROM schedule_slots
                 WHERE id IN ($placeholders) AND id_schedule = ? AND current_bookings = 0

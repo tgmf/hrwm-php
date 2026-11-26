@@ -134,8 +134,6 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
             JOIN schedules s ON sl.id_schedule = s.id
             WHERE
                 sl.id_schedule = :id
-                -- TODO: remove available
-                AND sl.status = 'available'
                 AND sl.is_visible = 1
                 AND sl.current_bookings < sl.max_bookings
                 AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
@@ -193,9 +191,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
             WHERE
                 sl.id_schedule = :id
                 AND sl.slot_time_start >= :day_from AND sl.slot_time_start < :day_to
-                -- TODO: remove available
-                AND sl.status = 'available' 
-                AND sl.is_visible = 1 
+                AND sl.is_visible = 1
                 AND sl.current_bookings < sl.max_bookings
                 -- Новое условие: Слот должен начаться не раньше, чем сейчас + X минут.
                 AND sl.slot_time_start >= DATE_ADD(:current_datetime, INTERVAL IFNULL(s.booking_lead_time_minutes, 0) MINUTE)
@@ -398,9 +394,8 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
             $this->objDatabase->Query("INSERT INTO schedule_bookings (id_slot, chat_id, block_tags, status, booking_time) VALUES (:id_slot, :chat_id, :block_tags, 'active', :booking_time)", ['id_slot' => $slot_id, 'chat_id' => $chat_id, 'block_tags' => $block_tags, 'booking_time' => TimezoneHelper::nowServer()], false, false);
             
             $new_bookings_count = $slot_info['current_bookings'] + 1;
-            $new_status = ($new_bookings_count >= $slot_info['max_bookings']) ? 'full' : 'available';
-            
-            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = :new_count, status = :new_status WHERE id = :id_slot", [':new_count' => $new_bookings_count, ':new_status' => $new_status, ':id_slot' => $slot_id], false, false);
+
+            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = :new_count WHERE id = :id_slot", [':new_count' => $new_bookings_count, ':id_slot' => $slot_id], false, false);
             
             $this->objDatabase->commit();
         
@@ -436,8 +431,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
             $slot_id = $booking_info['id_slot'];
 
             $this->objDatabase->Query("DELETE FROM schedule_bookings WHERE id = :booking_id", ['booking_id' => $booking_id], false, false);
-            // TODO: remove available
-            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = GREATEST(0, current_bookings - 1), status = 'available' WHERE id = :slot_id", ['slot_id' => $slot_id], false, false);
+            $this->objDatabase->Query("UPDATE schedule_slots SET current_bookings = GREATEST(0, current_bookings - 1) WHERE id = :slot_id", ['slot_id' => $slot_id], false, false);
             
             $this->objDatabase->commit();
             return true;
