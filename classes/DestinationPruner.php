@@ -4,6 +4,7 @@
 // Removes a dead report destination (bot blocked / chat gone) from everywhere a scenario
 // stores it, so the reporters stop trying it and a later publish does not bring it back:
 //   scenarios.settings         $.destinations                       (scenario-wide default)
+//                              $.forward_user_messages_destinations (user messages no block accepted)
 //   scenarios.json_scenario    module blocks' params.destinations   (editor draft)
 //   fsm_states.params_json     $.destinations                       (published copy)
 // plus the schedules' own destinations setting (schedules.destinations), then re-syncs the
@@ -41,10 +42,18 @@ class DestinationPruner extends Base
 
         // 1. Scenario settings
         $settings = json_decode((string)$row['settings'], true);
-        if (is_array($settings) && isset($settings['destinations']) && is_string($settings['destinations'])) {
-            $clean = ReportingHelper::removeChat($settings['destinations'], $chat_id);
-            if ($clean !== $settings['destinations']) {
-                $settings['destinations'] = $clean;
+        if (is_array($settings)) {
+            $changed = false;
+            foreach (['destinations', 'forward_user_messages_destinations'] as $key) {
+                if (isset($settings[$key]) && is_string($settings[$key])) {
+                    $clean = ReportingHelper::removeChat($settings[$key], $chat_id);
+                    if ($clean !== $settings[$key]) {
+                        $settings[$key] = $clean;
+                        $changed = true;
+                    }
+                }
+            }
+            if ($changed) {
                 $this->objDatabase->Query(
                     "UPDATE {$scenarios} SET settings = :s WHERE id_scenario = :id",
                     ['s' => json_encode($settings, JSON_UNESCAPED_UNICODE), 'id' => $id_scenario], 0, 0

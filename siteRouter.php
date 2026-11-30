@@ -193,6 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $google_credentials = $_POST['google_credentials'];
         $google_location = $_POST['google_location'];
         $save_all_steps_to_history = isset($_POST['save_all_steps_to_history']) ? 1 : 0;
+        $forward_user_messages = isset($_POST['forward_user_messages']) ? 1 : 0;
+        $forward_user_messages_destinations = trim($_POST['forward_user_messages_destinations'] ?? '');
 
         if (isset($_POST['custom_var_keys']) && is_array($_POST['custom_var_keys'])) {
             $custom_scenario_keys = $_POST['custom_var_keys'];

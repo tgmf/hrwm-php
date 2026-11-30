@@ -70,6 +70,8 @@ if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
     $settings['google_credentials'] = $google_credentials;
     $settings['google_location'] = $google_location;
     $settings['save_all_steps_to_history'] = $save_all_steps_to_history;
+    $settings['forward_user_messages'] = $forward_user_messages;
+    $settings['forward_user_messages_destinations'] = $forward_user_messages_destinations;
 
 	// Custom variable settings (dynamic fields)
 	$var_meta = [];

@@ -1826,7 +1826,7 @@ class View extends Base
 				$all_settings = [];
 			}
 
-			$known_system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+			$known_system_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
 
 			// Extract system settings from JSON
 			$value_administrators = htmlspecialchars($all_settings['administrators'] ?? '');
@@ -1834,6 +1834,8 @@ class View extends Base
 			$value_google_credentials = $all_settings['google_credentials'] ?? '';
 			$value_google_location = htmlspecialchars($all_settings['google_location'] ?? '');
 			$value_save_all_steps_to_history = (int)($all_settings['save_all_steps_to_history'] ?? 0);
+			$value_forward_user_messages = (int)($all_settings['forward_user_messages'] ?? 0);
+			$value_forward_user_messages_destinations = htmlspecialchars($all_settings['forward_user_messages_destinations'] ?? '');
 
 			// reset per row: otherwise a scenario whose bot is not in the list shows the previous row's bot
 			$t = '';
@@ -2090,6 +2092,46 @@ class View extends Base
 				$save_all_steps_to_history_checkbox
 			);
 
+			// Checkbox + destinations for forward_user_messages
+			$checked_forward_user_messages = ($value_forward_user_messages == 1) ? 'checked' : '';
+			$forward_user_messages_checkbox = $this->viewCheckbox(
+				12,                                          // $col - ширина колонки
+				0,                                           // $offset - смещение
+				'forward_user_messages',                     // $name - имя чекбокса
+				'settings_scenario' . $id_scenario,            // $form - ID формы
+				'Пересылать все сообщения пользователей в группу', // $label - текст рядом с чекбоксом
+				'forward_user_messages' . $id_scenario,        // $id - ID чекбокса
+				'1',                                         // $value - значение
+				'',                                          // $class - дополнительные классы
+				$checked_forward_user_messages,              // $checked - 'checked' если выбран
+				'return'                                     // $viewOrReturn - вернуть строку
+			);
+			$forward_user_messages_checkbox = str_replace(
+				'</div></div>',
+				'<small class="form-text text-muted d-block mt-1">Сообщения в личке боту, которые не принял ни один блок (блок с кнопками, расписание, последний блок), пересылаются администраторам.</small></div></div>',
+				$forward_user_messages_checkbox
+			);
+			$forward_user_messages_destinations = $this->viewInput(
+				'forward_user_messages_destinations',      	// ID элемента
+				true,			// row включен
+				12,           			// Сколько колонок Bootstrap будет занимать контейнер
+				0,        				// Сколько колонок пропустить слева (отступ)
+				false,      		// Атрибут required (обязательно к заполнению или нет)
+				'Куда пересылать сообщения пользователей',     	// Название над полем (Label)
+				'Формат: -100123,-100456:42. Пусто — «Группы для уведомлений»',         // Маленький текст под полем (описание)
+				'',   					// Подсказка внутри поля
+				'',      		// Позиционирование (например, text-center)
+				'',        			// Дополнительные классы для input
+				false,      		// Атрибут disabled (отключено или нет)
+				$value_forward_user_messages_destinations,         			// Значение input
+				'text',          		// Тип поля (text, password, email и т.д.)
+				'text-muted',           // Класс для описания (например, text-muted)
+				'return',				// Режим работы: 'view' (показать) или 'return' (вернуть строку)
+				'settings_scenario' . $id_scenario,           // Название формы (атрибут form)
+				'forward_user_messages_destinations',    	// Название поля (атрибут name)
+				100      				// Максимальная длина ввода
+			);
+
 			// Build custom variables section
 			$custom_vars_html = '<div class="mb-4">';
 			$custom_vars_html .= '<hr class="my-4">';
@@ -2325,7 +2367,7 @@ class View extends Base
 				'success',                // Цвет
 				'settings_scenario.' . $id_scenario,           // ID модалки
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
-				$administrators . $destinations . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $custom_vars_html, // Содержимое
+				$administrators . $destinations . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $forward_user_messages_checkbox . $forward_user_messages_destinations . $custom_vars_html, // Содержимое
 
 				'<form method="POST" action="/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">

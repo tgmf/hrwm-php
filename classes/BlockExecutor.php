@@ -385,7 +385,7 @@ class BlockExecutor
 
     /**
      * A message block waits for the user when it has buttons, a validate action, or a
-     * saveUserAnswer / saveDialogQuestion action.
+     * saveUserAnswer / saveDialogQuestion / forwardUserMessage action.
      */
     private function isWaitingBlock(array $block)
     {
@@ -400,7 +400,7 @@ class BlockExecutor
         if (is_array($actions)) {
             foreach ($actions as $action) {
                 $function = $action['function'] ?? '';
-                if (($action['hook'] ?? '') === 'validate' || $function === 'saveUserAnswer' || $function === 'saveDialogQuestion') {
+                if (($action['hook'] ?? '') === 'validate' || $function === 'saveUserAnswer' || $function === 'saveDialogQuestion' || $function === 'forwardUserMessage') {
                     return true;
                 }
             }

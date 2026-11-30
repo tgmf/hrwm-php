@@ -23,7 +23,7 @@ class Scenarios extends Base
 	const TRIGGER_IMMUNITY_UNTIL = '2099-12-31 23:59:59';
 
 	// Settings that are not variables of the scenario (the same list as scenarioController / botIndex /set)
-	const SYSTEM_SETTING_KEYS = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+	const SYSTEM_SETTING_KEYS = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
 
 	protected $tableScenarios;
 	protected $URLScenarios;

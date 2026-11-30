@@ -1017,6 +1017,15 @@ class ActionHandler
     }
 
     /**
+     * Marker: the user's message on this block is forwarded to the admins by botIndex (forwardUserMessage()),
+     * whatever the forward_user_messages setting. Nothing to do when the block is entered.
+     */
+    public function forwardUserMessage($params_for_action)
+    {
+        return true;
+    }
+
+    /**
      * Ask AI a question using configured knowledge prompt, maintain Q&A history per block.
      */
     public function askAiDialog($params_for_action)

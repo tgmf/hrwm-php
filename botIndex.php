@@ -289,7 +289,7 @@ if ($is_command_input) {
             $new_value = isset($set_parts[1]) ? trim($set_parts[1]) : '';
 
             // Reserved keys carry special meaning (e.g. 'administrators' gates this very command) — block edits via chat
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
 
             if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $variable_name)) {
                 $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null, [], 1);
@@ -316,7 +316,7 @@ if ($is_command_input) {
         if ($command === '/list_settings') {
             logEvent('Admin command /list_settings', ['admin' => $chat_id]);
 
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
             $custom_settings = array_diff_key($scenario_settings, array_flip($reserved_setting_keys));
             $var_meta = $scenario_settings['_var_meta'] ?? [];
 
@@ -580,6 +580,17 @@ if ($normalized_user_input_text === '/start') {
     }
     $currentStepData = $currentStepDataArray[0];
 
+    // A schedule block is answered with its buttons only: its next_state is the after-booking block, so text
+    // must never move the user (that would skip the booking). Private chat: the calendar is shown again with a hint.
+    if (($currentStepData['module_key'] ?? null) === 'schedule') {
+        logEvent("Текст на блоке расписания: переход не выполняется", ['state_key' => $currentStepData['state_key'] ?? null], 'INFO');
+        if ($is_private_message) {
+            reshowSchedule($currentStepData, $context);
+            forwardUserMessage($currentStepData, $scenario_settings, false);
+        }
+        exit();
+    }
+
     $validation_passed = true;
 
     $val_ctx = buildWebhookContext($context);
@@ -607,10 +618,18 @@ if ($normalized_user_input_text === '/start') {
 // Если не удалось определить следующий шаг, логируем и завершаем
 if (!$target_state_key) {
     logEvent("Не удалось определить следующий шаг. Работа остановлена.", ['last_known_state' => isset($fsmSubscriber) ? $fsmSubscriber['current_state'] : null], 'WARNING');
+    // Text no block accepted (a block with buttons, a dead end); failed validation already got its answer
+    if (!empty($validation_passed) && $is_private_message) {
+        forwardUserMessage($currentStepData, $scenario_settings, false);
+    }
     exit('No target state found.');
 }
 
 processStep($target_state_key, $target_module_key, $target_module_id, $context);
+// Text the block accepted: forwarded only by the block's own action (after the reply went out)
+if (!empty($validation_passed) && $is_private_message) {
+    forwardUserMessage($currentStepData, $scenario_settings, true);
+}
 logEvent("--- [КОНЕЦ] Работа вебхука завершена. ---");
 
 /**
@@ -633,6 +652,124 @@ function getSchedulePinTargets($stepData)
     $targets['error_target']    = $objBlockExecutor->resolveTarget($decoded['error_target'] ?? null, $stepData, $ctx);
     $targets['back_target']     = $objBlockExecutor->resolveTarget($decoded['back_target'] ?? null, $stepData, $ctx);
     return $targets;
+}
+
+/**
+ * Sends the schedule block's calendar again (first day) with a hint, replacing the previous bot message.
+ * Used when the user types text instead of picking a slot.
+ */
+function reshowSchedule($block, $context)
+{
+    global $chat_id, $id_scenario, $id_bot_from_webhook, $token,
+        $objBots, $objScheduleModule, $objBookingService, $objBlockExecutor, $objTelegramDispatcher;
+
+    $ctx = buildWebhookContext($context);
+    $objScheduleModule->setBotTimezone(TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots));
+    // Same navigation key as BlockExecutor::showSchedule(): the after-booking target
+    $nav_key = 'Sc:' . $id_scenario . ':' . ($objBlockExecutor->resolveTarget($block['next_state'] ?? null, $block, $ctx) ?? '');
+    $show_back = $objBookingService->backButtonVisible($block, $chat_id, $id_scenario);
+    $ui = $objScheduleModule->getScheduleInterface($block['next_module_id'] ?? null, $block['id_state'], $nav_key, null, $show_back);
+
+    $text = empty($ui['no_slots']) ? "⚠️ Пожалуйста, выберите время кнопкой ниже.\n\n" . $ui['text'] : $ui['text'];
+    $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $chat_id, $text, $ui['keyboard_json'], [], 1, true);
+}
+
+/**
+ * Copies the user's private message, sent on $block, to the admins. Two independent sources, each with its own
+ * destinations; a message goes to all of them (a chat/thread they share gets it once):
+ * - forward_user_messages setting: a message no block accepted ($accepted = false);
+ *   forward_user_messages_destinations -> "Группы для уведомлений";
+ * - the block's forwardUserMessage action: every message on the block, whatever the setting;
+ *   the action's field -> forward_user_messages_destinations -> "Группы для уведомлений".
+ * Banned users are not forwarded.
+ */
+function forwardUserMessage($block, $settings, $accepted)
+{
+    global $update, $chat_id, $id_bot_from_webhook, $token, $objSubscribers, $objTelegramDispatcher;
+
+    $raw_sources = [];
+    if (!$accepted && !empty($settings['forward_user_messages'])) {
+        $raw_sources[] = [$settings['forward_user_messages_destinations'] ?? '', $settings['destinations'] ?? ''];
+    }
+    $actions = json_decode((string)($block['actions_json'] ?? ''), true);
+    foreach (is_array($actions) ? $actions : [] as $action) {
+        if (($action['function'] ?? '') === 'forwardUserMessage') {
+            $raw_sources[] = [$action['params']['destinations'] ?? '', $settings['forward_user_messages_destinations'] ?? '', $settings['destinations'] ?? ''];
+            break;
+        }
+    }
+    if (empty($raw_sources)) {
+        return;
+    }
+
+    // Each source: its first non-empty field
+    $destinations = [];
+    foreach ($raw_sources as $candidates) {
+        foreach ($candidates as $candidate) {
+            $candidate = trim(is_array($candidate) ? implode(',', $candidate) : (string)$candidate);
+            if ($candidate !== '') {
+                foreach (ReportingHelper::parseDestinations($candidate, $settings) as $dest) {
+                    $destinations[$dest['chat_id'] . ':' . $dest['thread_id']] = $dest;
+                }
+                break;
+            }
+        }
+    }
+    if (empty($destinations)) {
+        logEvent('forwardUserMessage: no destinations configured', ['chat_id' => $chat_id], 'WARNING');
+        return;
+    }
+
+    $subscriber = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
+    if (!empty($subscriber[0]['is_banned'])) {
+        return;
+    }
+
+    $message = $update['message'] ?? [];
+    $from = $message['from'] ?? [];
+    $name = trim(($from['first_name'] ?? '') . ' ' . ($from['last_name'] ?? ''));
+    $username = !empty($from['username']) ? '@' . $from['username'] : 'нет username';
+
+    if (isset($message['text'])) {
+        $body = $message['text'];
+    } else {
+        // animation before document: Telegram sends both for a GIF
+        $types = [
+            'photo' => 'фото', 'video' => 'видео', 'voice' => 'голосовое', 'video_note' => 'видеосообщение',
+            'audio' => 'аудио', 'animation' => 'GIF', 'document' => 'файл', 'sticker' => 'стикер',
+            'contact' => 'контакт', 'location' => 'геолокация',
+        ];
+        $label = 'сообщение';
+        foreach ($types as $key => $type_label) {
+            if (isset($message[$key])) {
+                $label = $type_label;
+                break;
+            }
+        }
+        $body = '[' . $label . ']' . (isset($message['caption']) ? ' ' . $message['caption'] : '');
+    }
+    // Telegram's limit is 4096 characters including the header
+    if (mb_strlen($body) > 3500) {
+        $body = mb_substr($body, 0, 3500) . '…';
+    }
+
+    $text = "💬 Сообщение от пользователя\n\n"
+        . ($name !== '' ? 'Имя: ' . htmlspecialchars($name) . "\n" : '')
+        . 'Username: ' . htmlspecialchars($username) . "\n"
+        . 'Chat ID: <code>' . htmlspecialchars((string)$chat_id) . "</code>\n"
+        . 'Блок: <code>' . htmlspecialchars((string)($block['state_key'] ?? '')) . "</code>\n\n"
+        . htmlspecialchars($body);
+
+    foreach ($destinations as $dest) {
+        $options = ['parse_mode' => 'HTML'];
+        if (!empty($dest['thread_id'])) {
+            $options['message_thread_id'] = (int)$dest['thread_id'];
+        }
+        $send = $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $dest['chat_id'], $text, null, $options, 1);
+        if (!$send->ok) {
+            logEvent('forwardUserMessage: send failed', ['dest' => $dest, 'description' => $send->description], 'WARNING');
+        }
+    }
 }
 
 /**

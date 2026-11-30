@@ -124,9 +124,11 @@
 <tr><td>Google Service Account Credentials (JSON)</td><td>полный JSON-ключ сервисного аккаунта</td><td>Для Google Sheets и ИИ (<a href="#google-ai">см. ниже</a>).</td></tr>
 <tr><td>Google API Location</td><td><code>global</code> (по умолчанию), <code>europe-west3</code>…</td><td>Регион Vertex AI. Gemini 3.5 Flash доступна в <code>global</code>, <code>europe-west3</code>, <code>europe-west2</code>.</td></tr>
 <tr><td>Сохранять все шаги в историю</td><td>флажок</td><td>Вкл — в историю пишется каждый шаг. Выкл — только блоки с действием «Сохранить ответ пользователя».</td></tr>
+<tr><td>Пересылать все сообщения пользователей в группу</td><td>флажок</td><td>Вкл — сообщения в личке боту, которые не принял ни один блок (блок с кнопками, расписание, последний блок), пересылаются с именем, username, chat_id и блоком пользователя. Неверные ответы на проверку ввода и сообщения из групп не пересылаются. Для отдельных блоков — действие «Переслать сообщение пользователя в группу».</td></tr>
+<tr><td>Куда пересылать сообщения пользователей</td><td>тот же формат, что у «Групп для уведомлений»</td><td>Пусто — пересылается в «Группы для уведомлений». Используется и действием «Переслать сообщение пользователя в группу», если у него не задано «Кому».</td></tr>
 <tr><td>Пользовательские переменные</td><td><code>имя_переменной</code> = значение; «Комментарий»; «Скрыть из /list_settings»</td><td>Константы сценария, доступные везде как <code>{имя_переменной}</code> (группа «Настройки сценария» в списке переменных). Меняются в боте командой <code>/set</code>. Много переменных сразу можно загрузить кнопками <b>«Импорт из CSV»</b> и <b>«Импорт из Google Sheets»</b> (<a href="#settings-import">см. ниже</a>).</td></tr>
 </tbody></table></div>
-<div class="alert alert-info small mb-0">Зарезервированные имена нельзя использовать для своих переменных: <code>administrators</code>, <code>destinations</code>, <code>google_credentials</code>, <code>google_location</code>, <code>save_all_steps_to_history</code>, <code>_var_meta</code>.</div>
+<div class="alert alert-info small mb-0">Зарезервированные имена нельзя использовать для своих переменных: <code>administrators</code>, <code>destinations</code>, <code>google_credentials</code>, <code>google_location</code>, <code>save_all_steps_to_history</code>, <code>forward_user_messages</code>, <code>forward_user_messages_destinations</code>, <code>_var_meta</code>.</div>
 
 <h3 id="settings-import">Массовая загрузка переменных (CSV / Google Sheets)</h3>
 <p>В блоке «Пользовательские переменные» кнопки <b>«Импорт из CSV»</b> (выберите файл) и <b>«Импорт из Google Sheets»</b> (ID или ссылка на таблицу и название листа) добавляют строки в список. Данные <b>не сохраняются сразу</b>: проверьте строки и нажмите «Выполнить».</p>
@@ -489,6 +491,13 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <div class="action-card">
 	<h4>Сохранить вопрос для ИИ диалога <span class="fn">saveDialogQuestion</span></h4>
 	<p class="mb-0">Блок ждёт вопроса пользователя и сохраняет его в <code>{ai_dialog_ID_question}</code>, где ID — ID этого блока. Команды (текст с <code>/</code>) не сохраняются.</p>
+</div>
+<div class="action-card">
+	<h4>Переслать сообщение пользователя в группу <span class="fn">forwardUserMessage</span></h4>
+	<p class="mb-1">Блок ждёт сообщения пользователя. Сообщение, отправленное в личку боту на этом блоке, пересылается с именем, username, chat_id и ID блока — даже если флажок «Пересылать все сообщения пользователей в группу» выключен. Если флажок включён, действие добавляет своих получателей, а не заменяет их (в один и тот же чат сообщение приходит один раз). Неверные ответы на проверку ввода и сообщения из групп не пересылаются.</p>
+	<ul class="mb-0">
+		<li><b>Кому</b> — <code>-100123</code> или <code>-100123:42</code>, через запятую. Пусто — «Куда пересылать сообщения пользователей» из настроек сценария, если и там пусто — «Группы для уведомлений».</li>
+	</ul>
 </div>
 <div class="action-card">
 	<h4>ИИ диалог: ответить на вопрос <span class="fn">askAiDialog</span></h4>

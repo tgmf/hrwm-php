@@ -7,7 +7,7 @@
  */
 class SettingsVarsImport
 {
-    public const RESERVED_KEYS = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', '_var_meta'];
+    public const RESERVED_KEYS = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
     private const NAME_REGEX = '/^[a-zA-Z_][a-zA-Z0-9_]*$/';
     private const MAX_NAME_LENGTH = 100;
     private const MAX_COMMENT_LENGTH = 255;

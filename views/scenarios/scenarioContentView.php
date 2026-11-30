@@ -110,6 +110,7 @@ echo '
                     <optgroup label="Обработка ответа">
                         <option value="saveUserAnswer" data-hook="process" data-type="scenario">Сохранить ответ пользователя</option>
                         <option value="saveDialogQuestion" data-hook="process" data-type="scenario">Сохранить вопрос для ИИ диалога</option>
+                        <option value="forwardUserMessage" data-hook="process" data-type="scenario">Переслать сообщение пользователя в группу</option>
                         <option value="askAiDialog" data-hook="after_send" data-type="scenario">ИИ диалог: ответить на вопрос</option>
                     </optgroup>
                     
@@ -3744,6 +3745,16 @@ function renderActionStack() {
 
             case 'saveDialogQuestion':
                 paramsHtml = `<small class="form-text text-muted">Сохраняет ввод пользователя как переменную <code>ai_dialog_{block_id}_question</code>. Не влияет на историю и баллы.</small>`;
+                break;
+
+            case 'forwardUserMessage':
+                paramsHtml = `
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Кому</label>
+                    <input type="text" class="form-control form-control-sm" data-param-name="destinations" value="${action.params.destinations || ''}">
+                    <small class="form-text text-muted">Группы: -100123 или -100123:42 (с thread), через запятую. Пусто — «Куда пересылать сообщения пользователей» из настроек сценария, если и там пусто — «Группы для уведомлений».</small>
+                </div>
+                `;
                 break;
 
             case 'applicationPassed':
