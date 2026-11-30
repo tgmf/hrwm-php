@@ -275,7 +275,7 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <h3>Порядок поиска значения <code>{имя}</code></h3>
 <ol>
 	<li><code>agg.*</code> — сводные показатели.</li>
-	<li>Дата и время: <code>date</code>, <code>datetime</code>, <code>time</code>, <code>weekday</code>, <code>timezone</code>.</li>
+	<li>Дата и время: <code>date</code>, <code>datetime</code>, <code>time</code>, <code>weekday</code>, <code>timezone</code>, <code>seconds</code>.</li>
 	<li>Системные: <code>first_name</code>, <code>last_name</code>, <code>username</code>, <code>chat_id</code>, <code>current_state</code>, <code>previous_state</code>, <code>last_visit</code> — их нельзя переопределить.</li>
 	<li>Переменные пользователя в теге блока.</li>
 	<li>Пользовательские переменные из настроек сценария.</li>
@@ -311,6 +311,7 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <tr><td><code>{datetime}</code></td><td>Дата и время вместе в формате региона бота: <code>27.09.2026 14:05</code>. В отличие от <code>{date}</code> (она на 00:00) содержит текущее время, поэтому подходит для сравнения с датой со временем: <code>datetime</code> меньше <code>31.12.2026 18:00</code></td></tr>
 <tr><td><code>{weekday}</code></td><td>Пн, Вт, Ср, Чт, Пт, Сб, Вс</td></tr>
 <tr><td><code>{timezone}</code></td><td>Часовой пояс бота, например <code>Europe/Moscow</code></td></tr>
+<tr><td><code>{seconds}</code></td><td>Сейчас в секундах с 01.01.1970 UTC (Unix-время), например <code>1796025900</code>. Не зависит от часового пояса. Это число, а не дата: подходит для замеров времени — сохраните <code>start = {seconds}</code>, а потом <code>{= seconds - start}</code> — сколько секунд прошло</td></tr>
 <tr><td><code>{administrators}</code>, <code>{destinations}</code></td><td>Значения из настроек сценария</td></tr>
 </tbody></table></div>
 

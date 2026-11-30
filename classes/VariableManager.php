@@ -342,7 +342,7 @@ class VariableManager extends Base
         $this->extractVariableKeys($text, $needed_simple_keys, $tag_matches);
 
         // Capture datetime keys before filtering — checked later in the datetime block
-        $datetime_keys = ['date', 'datetime', 'time', 'weekday', 'timezone'];
+        $datetime_keys = ['date', 'datetime', 'time', 'weekday', 'timezone', 'seconds'];
         $needed_datetime_keys = array_values(array_filter($needed_simple_keys, fn($k) => in_array($k, $datetime_keys)));
 
         // Separate agg vars before context loading — they resolve via AnalyticsModule, not DB/context
@@ -427,7 +427,7 @@ class VariableManager extends Base
             }
         }
 
-        // Handle {date}, {datetime} and {time} — resolved to current datetime in bot timezone
+        // Handle {date}, {datetime} and {time} — resolved to current datetime in bot timezone; {seconds} is the Unix timestamp
         if (!empty($needed_datetime_keys)) {
             $tz_string = $id_bot
                 ? TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objDatabase)
@@ -438,6 +438,7 @@ class VariableManager extends Base
             if (in_array('time',     $needed_datetime_keys)) $replacements['{time}']     = $now->format('H:i');
             if (in_array('weekday',  $needed_datetime_keys)) $replacements['{weekday}']  = self::RUSSIAN_WEEKDAYS_SHORT[$now->format('N')];
             if (in_array('timezone', $needed_datetime_keys)) $replacements['{timezone}'] = $tz_string ?: 'UTC';
+            if (in_array('seconds',  $needed_datetime_keys)) $replacements['{seconds}']  = (string)$now->getTimestamp();
         }
 
         // Replace all variables in one pass
