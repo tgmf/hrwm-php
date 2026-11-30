@@ -405,7 +405,7 @@ counter = {= counter + 1}</pre>
 <h3>По любой переменной</h3>
 <pre>{agg.avg.total_score}      средний балл (1 знак после запятой)
 {quiz_1:agg.max.total_score} максимум в теге quiz_1
-{agg.sum.x}  {agg.min.x}  {agg.count.x}</pre>
+{agg.sum.x}  {agg.min.x}  {agg.count.x}  {agg.median.x}</pre>
 <p><code>count</code> считает подписчиков, у которых значение не пустое, не 0 и не false. Нет данных → пустая строка.</p>
 </section>
 

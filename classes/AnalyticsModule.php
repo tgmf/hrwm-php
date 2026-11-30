@@ -98,7 +98,7 @@ class AnalyticsModule extends Base
             default:
                 // Dynamic agg vars: agg.{func}.{var_name}
                 $parts = explode('.', $var_key, 3); // ['agg', 'avg', 'total_score']
-                if (count($parts) === 3 && in_array($parts[1], ['avg', 'sum', 'count', 'min', 'max'])) {
+                if (count($parts) === 3 && in_array($parts[1], ['avg', 'sum', 'count', 'min', 'max', 'median'])) {
                     return (string)$this->objAnalytics->getDynamicAgg($parts[1], $parts[2], $id_scenario, $tag);
                 }
                 logEvent('[AnalyticsModule] Unknown agg var', ['var_key' => $var_key, 'id_scenario' => $id_scenario, 'tag' => $tag], 'WARNING');

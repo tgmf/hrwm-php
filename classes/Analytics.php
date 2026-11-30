@@ -217,8 +217,9 @@ class Analytics extends Base
      *   sum   — sum of numeric values, NULLs excluded
      *   min   — minimum numeric value, NULLs excluded
      *   max   — maximum numeric value, NULLs excluded
+     *   median — median numeric value (1 decimal), NULLs excluded
      *
-     * @param string $func     Aggregation function: avg|sum|count|min|max
+     * @param string $func     Aggregation function: avg|sum|count|min|max|median
      * @param string $var_name Variable name as stored under the tag key, e.g. 'total_score'
      * @param int    $id_scenario   Scenario ID — aggregation is scenario-wide across all users
      * @param string $tag      Tag scope, e.g. 'default', 'interview'
@@ -241,6 +242,24 @@ class Analytics extends Base
                 false, true
             );
             return (string)(int)($r['result'] ?? 0);
+        }
+
+        if ($func === 'median') {
+            // No portable SQL aggregate for median — fetch sorted values and pick the middle in PHP
+            $rows = $this->objDatabase->Query(
+                'SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(10,2)) as val
+                FROM ' . $this->tableFsmSubscribers . '
+                WHERE id_scenario = :id_scenario
+                AND JSON_EXTRACT(scenario_variables, :path2) IS NOT NULL
+                ORDER BY val',
+                [':id_scenario' => $id_scenario, ':path' => $path, ':path2' => $path]
+            );
+            $vals = array_map(fn($row) => (float)$row['val'], $rows ?: []);
+            $n = count($vals);
+            if ($n === 0) return '';
+            $mid = intdiv($n, 2);
+            $median = $n % 2 ? $vals[$mid] : ($vals[$mid - 1] + $vals[$mid]) / 2;
+            return (string)round($median, 1);
         }
 
         // Map func name to SQL aggregate — null means unsupported

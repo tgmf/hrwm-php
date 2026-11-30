@@ -169,6 +169,7 @@
                                             <tr><td><code>agg.sum</code></td><td><code>{promo:agg.sum.bonus_points}</code></td><td>Сумма значений</td></tr>
                                             <tr><td><code>agg.min</code></td><td><code>{quiz2:agg.min.total_score}</code></td><td>Минимальное значение</td></tr>
                                             <tr><td><code>agg.max</code></td><td><code>{quiz2:agg.max.total_score}</code></td><td>Максимальное значение</td></tr>
+                                            <tr><td><code>agg.median</code></td><td><code>{agg.median.total_score}</code></td><td>Медиана (1 знак после запятой)</td></tr>
                                         </tbody>
                                     </table>
                                     <p class="text-muted mb-0">Тег скоупит на конкретный сценарий. Пример: <code>{interview:agg.avg.total_score}</code></p>
