@@ -38,6 +38,9 @@ RedirectMatch 403 (?i)^/(tables|specs|tasks|lib|site)(/|$)
     # Login form lives at /login
     RewriteRule ^login/?$ login.php [L]
 
+    # Crawler files are built per request by the public site (PublicSite::renderRobots/renderSitemap)
+    RewriteRule ^(robots\.txt|sitemap\.xml)$ index.php [L]
+
     # Strip trailing slash (301) for non-directories
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteRule ^(.+)/$ /$1 [R=301,L]

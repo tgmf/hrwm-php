@@ -48,6 +48,17 @@ class PublicSite extends Base
 	{
 		$path = (string) parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/', PHP_URL_PATH);
 		$this->loadSettings();
+
+		// crawler files: built live, so new posts and pages, due scheduled posts and the noindex switch show up at once
+		if ($path === '/robots.txt') {
+			$this->renderRobots();
+			return;
+		}
+		if ($path === '/sitemap.xml') {
+			$this->renderSitemap();
+			return;
+		}
+
 		$this->resolve($path);
 		if (in_array($this->route, ['blog', 'blog_tag', 'blog_post'], true)) {
 			$this->prepareBlog();
@@ -77,6 +88,98 @@ class PublicSite extends Base
 		include $this->templatePath('pages/' . $page);
 		$body = ob_get_clean();
 		include $this->templatePath($layout);
+	}
+
+	// robots.txt: an allow-list of the public site and the files its pages load; the app is closed.
+	// With the site-wide noindex switch on, everything is closed.
+	private function renderRobots()
+	{
+		header('Content-Type: text/plain; charset=utf-8');
+		$lines = ['User-agent: *'];
+		if (!empty($this->siteConfig['noindex'])) {
+			$lines[] = 'Disallow: /';
+			echo implode("\n", $lines) . "\n";
+			return;
+		}
+
+		$default = $this->siteConfig['default_lang'];
+		$pages = $this->landingPages();
+		// landing pages of the default language live at the root next to the app: exact paths only ('/$' = home)
+		foreach (array_keys($pages[$default]) as $slug) {
+			$lines[] = 'Allow: /' . $slug . '$';
+		}
+		// everything under another language's prefix is the public site
+		foreach ($this->siteConfig['langs'] as $lang) {
+			if ($lang !== $default) {
+				$lines[] = 'Allow: /' . $lang . '$';
+				$lines[] = 'Allow: /' . $lang . '/';
+			}
+		}
+		$lines[] = 'Allow: /blog';	// list, ?page=n, tags, posts
+		foreach (['css/', 'js/', 'img/', trim($this->siteConfig['blog_upload_dir'], '/') . '/', 'uploads/site/', 'favicon.ico'] as $asset) {
+			$lines[] = 'Allow: /' . $asset;
+		}
+		$lines[] = 'Disallow: /';
+		$lines[] = '';
+		$lines[] = 'Sitemap: ' . $this->origin() . '/sitemap.xml';
+		echo implode("\n", $lines) . "\n";
+	}
+
+	// sitemap.xml: landing pages, blog lists and published posts of every language. Empty while noindex is on.
+	private function renderSitemap()
+	{
+		// without the database the list would be partial: ask the crawler to come back instead
+		if (!$this->getDb()) {
+			http_response_code(503);
+			header('Retry-After: 300');
+			return;
+		}
+
+		$urls = [];	// [path, lastmod or null]
+		if (empty($this->siteConfig['noindex'])) {
+			foreach ($this->landingPages() as $lang => $pages) {
+				foreach ($pages as $slug => $updatedAt) {
+					$urls[] = [$this->url((string) $slug, $lang), $updatedAt];
+				}
+			}
+			$blog = $this->getBlog();
+			if ($blog) {
+				foreach ($this->siteConfig['langs'] as $lang) {
+					$urls[] = [$this->url('blog', $lang), null];
+				}
+				foreach ($blog->getSitemapPosts() as $post) {
+					// a post scheduled ahead was last edited before it went out: the later of the two
+					$urls[] = [$this->url('blog/' . $post['slug'], $post['lang']), max((string) $post['published_at'], (string) $post['updated_at'])];
+				}
+			}
+		}
+
+		header('Content-Type: application/xml; charset=utf-8');
+		$origin = $this->origin();
+		echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
+		echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
+		foreach ($urls as $u) {
+			// date only: updated_at and published_at are not in the same time zone
+			$lastmod = $u[1] ? '<lastmod>' . substr($u[1], 0, 10) . '</lastmod>' : '';
+			echo "\t<url><loc>" . htmlspecialchars($origin . $u[0], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>' . $lastmod . "</url>\n";
+		}
+		echo "</urlset>\n";
+	}
+
+	// Landing pages that answer 200, per language: lang => [slug => updated_at or null]. The database rows,
+	// plus the file-based pages a language has no row for (resolve() still serves those).
+	private function landingPages()
+	{
+		$pages = [];
+		foreach ($this->siteConfig['langs'] as $lang) {
+			$pages[$lang] = array_fill_keys(array_map('strval', array_keys(SitePages::LEGACY)), null);
+		}
+		foreach ($this->dbPages as $row) {
+			if (isset($pages[$row['lang']])) {
+				$pages[$row['lang']][(string) $row['slug']] = $row['updated_at'];
+			}
+		}
+		return $pages;
 	}
 
 	// Parse the URL path into lang, route and params

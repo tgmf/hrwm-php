@@ -97,6 +97,25 @@ class Blog extends Base
 		return $res ? (int) $res['cnt'] : 0;
 	}
 
+	// Every published and due post of all languages (sitemap)
+	public function getSitemapPosts()
+	{
+		$query = "
+			SELECT
+				lang, slug, published_at, updated_at
+			FROM
+				{$this->tablePosts}
+			WHERE
+				status = 'published'
+			AND
+				published_at <= UTC_TIMESTAMP()
+			ORDER BY
+				lang, published_at DESC, id DESC";
+
+		$res = $this->objDatabase->Query($query);
+		return is_array($res) ? $res : [];
+	}
+
 	// One published (and already due) post with its tags; false when none
 	public function getPublishedPostBySlug($lang, $slug)
 	{
