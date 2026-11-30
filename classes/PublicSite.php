@@ -116,6 +116,7 @@ class PublicSite extends Base
 			}
 		}
 		$lines[] = 'Allow: /blog';	// list, ?page=n, tags, posts
+		$lines[] = 'Allow: /sitemap.xml$';	// crawlers obey robots.txt when fetching the sitemap too
 		foreach (['css/', 'js/', 'img/', trim($this->siteConfig['blog_upload_dir'], '/') . '/', 'uploads/site/', 'favicon.ico'] as $asset) {
 			$lines[] = 'Allow: /' . $asset;
 		}
