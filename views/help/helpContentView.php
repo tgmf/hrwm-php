@@ -439,11 +439,10 @@ counter = {= counter + 1}</pre>
 </div>
 <div class="action-card">
 	<h4>Записать в Google Spreadsheet <span class="fn">logToSpreadsheet</span></h4>
-	<p class="mb-1">Добавляет строку в таблицу. Столбцы строки: дата и время, chat_id, имя, @username, ярлык, затем ваши колонки по порядку.</p>
+	<p class="mb-1">Добавляет строку в таблицу. Столбцы строки: дата и время, затем ваши колонки по порядку.</p>
 	<ul class="mb-0">
 		<li><b>Spreadsheet ID или URL</b> — ID или ссылка вида <code>…/spreadsheets/d/ID/edit</code>.</li>
 		<li><b>Sheet ID или Название листа</b> — например <code>Лист1</code> (по умолчанию <code>Sheet1</code>).</li>
-		<li><b>Ярлык записи</b> — необязательно, например <code>abandoned</code>.</li>
 		<li><b>Колонки</b> — «+ Добавить колонку»; в каждой значение, например <code>{quiz_1:total_score}</code>.</li>
 	</ul>
 </div>

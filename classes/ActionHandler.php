@@ -1149,15 +1149,12 @@ class ActionHandler
     /**
      * Action: append a log entry to a Google Sheets spreadsheet.
      *
-     * Resolves variables in entry_label and columns params, fetches basic
-     * subscriber info, builds a row with standard fields (timestamp, chat_id,
-     * name, username) plus the resolved label and columns, and appends it to
-     * the configured sheet.
+     * Resolves variables in the columns param, builds a row of the timestamp
+     * followed by the resolved columns, and appends it to the configured sheet.
      *
      * Params (from action config, after variable resolution):
      *   - sheets_spreadsheet_id (string): Spreadsheet ID or URL
      *   - sheets_sheet_id (string): Sheet name
-     *   - entry_label (string, optional): Short label/tag for the entry
      *   - columns (array of string, optional): Ordered values appended as
      *     additional columns in the same row; each supports {variables}
      *
@@ -1168,7 +1165,6 @@ class ActionHandler
      */
     public function logToSpreadsheet($params_for_action)
     {
-        $chat_id    = $params_for_action['chat_id'];
         $id_bot     = $params_for_action['id_bot'];
         $params     = $params_for_action['params'] ?? [];
         $context    = $params_for_action['context'] ?? [];
@@ -1185,31 +1181,17 @@ class ActionHandler
             return false;
         }
 
-        $subscriber_data = $this->objData->Query(
-            'SELECT first_name, user_name FROM subscribers WHERE chat_id = ? AND id_bot = ? LIMIT 1',
-            [$chat_id, $id_bot],
-            false
-        );
-
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot, $this->objBots);
         $now = new DateTime('now', new DateTimeZone($bot_timezone));
-
-        $fields = [
-            'submission_date'     => $now->format('d.m.Y H:i:s'),
-            'telegram_first_name' => $subscriber_data['first_name'] ?? '',
-            'telegram_username'   => !empty($subscriber_data['user_name']) ? '@' . $subscriber_data['user_name'] : '',
-            'label'               => $processed_params['entry_label'] ?? '',
-        ];
 
         $columns = is_array($processed_params['columns'] ?? null) ? $processed_params['columns'] : [];
         if (empty($columns) && !empty($processed_params['entry_text'])) {
             // Backward compat: pre-columns configs stored their text in entry_text
             $columns = [$processed_params['entry_text']];
         }
-        $fields = array_merge($fields, $columns);
+        $row = array_merge([$now->format('d.m.Y H:i:s')], array_values($columns));
 
         try {
-            $row = $this->buildSheetRow($fields, $chat_id);
             $this->appendSheetRow($google_credentials, $spreadsheet_id, $sheet_id, $row);
         } catch (Exception $e) {
             log_to_file('[logToSpreadsheet] ERROR: ' . $e->getMessage());

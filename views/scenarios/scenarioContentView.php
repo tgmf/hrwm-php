@@ -3628,15 +3628,6 @@ function renderActionStack() {
                     <small class="form-text text-muted">Название листа</small>
                 </div>
                 <div class="mb-2">
-                    <label class="form-label form-label-sm">Ярлык записи (опционально)</label>
-                    <input type="text" 
-                        class="form-control form-control-sm" 
-                        data-param-name="entry_label" 
-                        value="${action.params.entry_label || ''}"
-                        placeholder="Например: pipeline_return или abandoned">
-                    <small class="form-text text-muted">Короткий тип/категория записи для фильтрации в таблице</small>
-                </div>
-                <div class="mb-2">
                     <label class="form-label form-label-sm">Колонки</label>
                     <div class="columns-container" data-action-index="${index}">
                         ${(action.params.columns || []).map((val, colIndex) => `
