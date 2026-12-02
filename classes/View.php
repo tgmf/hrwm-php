@@ -968,31 +968,28 @@ class View extends Base
 
 				// Готовим массив для функции viewSelectFromArray
 				$cities_for_select = array();
+				$offsets = array();
 
 				foreach ($timezones as $timezone) {
-					// Фильтруем "служебные" и устаревшие идентификаторы
-					if (preg_match('/^(America|Asia|Atlantic|Europe|Indian|Pacific)\//', $timezone)) {
+					// Создаем объекты DateTimeZone и DateTime для получения смещения
+					$tz = new DateTimeZone($timezone);
+					$dt = new DateTime("now", $tz);
 
-						// Создаем объекты DateTimeZone и DateTime для получения смещения
-						$tz = new DateTimeZone($timezone);
-						$dt = new DateTime("now", $tz);
+					// Получаем смещение в формате +HH:MM или -HH:MM
+					$offset = $dt->format('P'); //
 
-						// Получаем смещение в формате +HH:MM или -HH:MM
-						$offset = $dt->format('P'); //
+					// Формируем новую строку для значения (label) в селекте
+					$label = $timezone . ' (GMT' . $offset . ')';
 
-						// Формируем новую строку для значения (label) в селекте
-						$label = $timezone . ' (GMT' . $offset . ')';
-
-						// Ключ - сам идентификатор, значение - идентификатор + смещение
-						$cities_for_select[$timezone] = $label;
-					}
+					// Ключ - сам идентификатор, значение - идентификатор + смещение
+					$cities_for_select[$timezone] = $label;
+					$offsets[$timezone] = $tz->getOffset($dt);
 				}
 
-				// Сортируем массив по ключам (идентификаторы часовых поясов)
-				ksort($cities_for_select);
-
-				// Теперь в $cities_for_select находится полный и отсортированный список
-				// с указанием смещения GMT для каждого часового пояса.
+				// Сортируем по смещению (от GMT-12 к GMT+14), внутри одного смещения - по названию
+				uksort($cities_for_select, function ($a, $b) use ($offsets) {
+					return [$offsets[$a], $a] <=> [$offsets[$b], $b];
+				});
 
 				// селект часовых зон 	
 				$timezones_bot = $this->viewSelectFromArray(
@@ -1001,7 +998,7 @@ class View extends Base
 					$cities_for_select, //$options = ['Asia/Almaty' => 'Asia/Almaty Алма-Ата, Казахстан +06:00'],   // ['value' => 'label']
 					$zone,
 					'Часовой пояс (обязательно для триггеров)',
-					'UTC'
+					'Выберите часовой пояс'
 				);
 
 				// Смена часового пояса: что она означает, решает редактор (TimezoneChangeService). Блок виден,
