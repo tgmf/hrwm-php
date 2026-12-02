@@ -2,12 +2,13 @@
 // The layout of every page. Vars: $s (PublicSite), $body (rendered page).
 // The header follows the page's flags: main navigation shown or not, optional button.
 $meta = $s->meta();
+$analytics = $s->analytics();
 $flags = $s->pageFlags();
 $navItems = $s->navItems();
 $logo = $s->logo();
 ?>
 <!DOCTYPE html>
-<html lang="<?= $s->e($s->lang()) ?>">
+<html lang="<?= $s->e($s->lang()) ?>"<?= $analytics['ym'] !== '' ? ' data-ym="' . (int) $analytics['ym'] . '"' : '' ?>>
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,8 +40,32 @@ $logo = $s->logo();
 	<link rel="apple-touch-icon" href="/img/site/favicon-180.png">
 <?php endif; ?>
 	<link rel="stylesheet" href="/css/site.css">
+<?php if ($analytics['ym'] !== ''): ?>
+	<!-- Yandex Metrica (current tag.js code) -->
+	<script>
+		(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+		m[i].l=1*new Date();
+		for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+		k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})
+		(window, document, 'script', 'https://mc.yandex.ru/metrika/tag.js?id=<?= (int) $analytics['ym'] ?>', 'ym');
+		ym(<?= (int) $analytics['ym'] ?>, 'init', {ssr: true, webvisor: true, clickmap: true, accurateTrackBounce: true, trackLinks: true});
+	</script>
+<?php endif; ?>
+<?php if ($analytics['ga'] !== ''): ?>
+	<!-- Google Analytics 4 -->
+	<script async src="https://www.googletagmanager.com/gtag/js?id=<?= $s->e($analytics['ga']) ?>"></script>
+	<script>
+		window.dataLayer = window.dataLayer || [];
+		function gtag(){dataLayer.push(arguments);}
+		gtag('js', new Date());
+		gtag('config', <?= json_encode($analytics['ga']) ?>);
+	</script>
+<?php endif; ?>
 </head>
 <body>
+<?php if ($analytics['ym'] !== ''): ?>
+<noscript><div><img src="https://mc.yandex.ru/watch/<?= (int) $analytics['ym'] ?>" style="position:absolute; left:-9999px;" alt=""></div></noscript>
+<?php endif; ?>
 <header class="site-header">
 	<div class="container header-inner">
 		<a class="brand" href="<?= $s->e($s->url('')) ?>"><?php if ($logo): ?><img class="brand-logo" src="<?= $s->e($logo) ?>" alt=""><?php endif; ?><?= $s->t('brand') ?></a>

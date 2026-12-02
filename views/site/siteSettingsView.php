@@ -53,6 +53,17 @@ $ctaLabels = [
 			<div class="form-text">Снимите галочку, когда сайт переедет на боевой домен.</div>
 		</div>
 
+		<h5 class="mt-4">Аналитика</h5>
+		<div class="mb-3">
+			<label class="form-label" for="ga_id">Google Analytics 4 (Measurement ID)</label>
+			<input type="text" class="form-control w-auto" name="ga_id" id="ga_id" placeholder="G-XXXXXXXXXX" pattern="[Gg]-[A-Za-z0-9]{4,20}" value="<?= $e(isset($settings['ga_id']) ? $settings['ga_id'] : '') ?>">
+		</div>
+		<div class="mb-3">
+			<label class="form-label" for="ym_id">Яндекс Метрика (номер счётчика)</label>
+			<input type="text" class="form-control w-auto" name="ym_id" id="ym_id" inputmode="numeric" pattern="\d{5,12}" placeholder="12345678" value="<?= $e(isset($settings['ym_id']) ? $settings['ym_id'] : '') ?>">
+			<div class="form-text">Пусто — счётчик не подключается. Пока включён noindex, счётчики на сайт не выводятся.</div>
+		</div>
+
 		<h5 class="mt-4">Блог</h5>
 		<div class="mb-3">
 			<label class="form-label" for="blog_per_page">Постов на странице (1–50)</label>

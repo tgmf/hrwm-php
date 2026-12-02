@@ -236,7 +236,7 @@ class SiteContent extends Base
 	}
 
 	/**
-	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo.
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, ga_id, ym_id.
 	 * Only valid values are stored. Returns false (see getLastError) on bad input.
 	 */
 	public function saveSettings(array $post, $idUser)
@@ -271,6 +271,21 @@ class SiteContent extends Base
 			}
 			$settings[$key] = $path;
 		}
+
+		// analytics counters: GA4 Measurement ID and Yandex Metrica counter number, empty = not connected
+		$gaId = strtoupper(trim(isset($post['ga_id']) ? $post['ga_id'] : ''));
+		if ($gaId !== '' && !preg_match('/^G-[A-Z0-9]{4,20}$/', $gaId)) {
+			$this->lastError = 'Google Analytics: ID вида G-XXXXXXXXXX';
+			return false;
+		}
+		$settings['ga_id'] = $gaId;
+
+		$ymId = trim(isset($post['ym_id']) ? $post['ym_id'] : '');
+		if ($ymId !== '' && !preg_match('/^\d{5,12}$/', $ymId)) {
+			$this->lastError = 'Яндекс Метрика: номер счётчика — только цифры';
+			return false;
+		}
+		$settings['ym_id'] = $ymId;
 
 		if ($this->objDatabase === null) {
 			$this->lastError = 'Нет подключения к базе';

@@ -35,6 +35,10 @@ RedirectMatch 403 (?i)^/(tables|specs|tasks|lib|site)(/|$)
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Main host is 8rook.com: www -> bare host, path and query kept (301)
+    RewriteCond %{HTTP_HOST} ^www\.8rook\.com$ [NC]
+    RewriteRule ^ https://8rook.com%{REQUEST_URI} [R=301,L]
+
     # Login form lives at /login
     RewriteRule ^login/?$ login.php [L]
 

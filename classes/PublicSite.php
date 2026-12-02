@@ -690,6 +690,19 @@ class PublicSite extends Base
 		return $meta;
 	}
 
+	// Analytics counters from the settings. Empty while the site is closed by noindex: a staging copy is not tracked.
+	// IDs are validated on save (SiteContent::saveSettings), so they are safe to print.
+	public function analytics()
+	{
+		if (!empty($this->siteConfig['noindex'])) {
+			return ['ga' => '', 'ym' => ''];
+		}
+		return [
+			'ga' => isset($this->siteConfig['ga_id']) ? (string) $this->siteConfig['ga_id'] : '',
+			'ym' => isset($this->siteConfig['ym_id']) ? (string) $this->siteConfig['ym_id'] : '',
+		];
+	}
+
 	// Translation links of a database page: the page of the same translation group in another language
 	// (whatever its address), else that language's home page
 	private function preparePage()
