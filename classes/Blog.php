@@ -8,6 +8,7 @@ class Blog extends Base
 	private $tablePosts;
 	private $tableTags;
 	private $tablePostTags;
+	private $tableVariants;
 	private $sanitizer;
 	private $lastError = '';
 
@@ -22,6 +23,7 @@ class Blog extends Base
 		$this->tablePosts = $this->getFromConfig('tables.blog_posts');
 		$this->tableTags = $this->getFromConfig('tables.blog_tags');
 		$this->tablePostTags = $this->getFromConfig('tables.blog_post_tags');
+		$this->tableVariants = $this->getFromConfig('tables.blog_post_variants');
 	}
 
 	// Human readable reason of the last failed save/delete
@@ -211,6 +213,240 @@ class Blog extends Base
 	}
 
 	/*****************************************************************************************************************
+											A/B variants
+	 *****************************************************************************************************************/
+
+	// Fields a variant may override; NULL in the variant row = keep the post's (A) value
+	const VARIANT_FIELDS = ['title', 'excerpt', 'content_html', 'cover_image'];
+
+	/**
+	 * Active variants of the given posts, grouped: [id_post => [row, ...]] ordered by variant_key.
+	 * $withContent = false skips content_html (post cards need only title/excerpt/cover).
+	 */
+	public function getActiveVariants(array $postIds, $withContent = true)
+	{
+		$ids = array_filter(array_map('intval', $postIds));
+		if (empty($ids)) {
+			return [];
+		}
+
+		$content = $withContent ? ', content_html' : '';
+		// ids are cast to int above, safe to inline
+		$query = "
+			SELECT
+				id, id_post, variant_key, weight, title, excerpt, cover_image{$content}
+			FROM
+				{$this->tableVariants}
+			WHERE
+				id_post IN (" . implode(',', $ids) . ")
+			AND
+				is_active = 1
+			ORDER BY
+				id_post, variant_key";
+
+		$rows = $this->objDatabase->Query($query);
+		$byPost = [];
+		if (is_array($rows)) {
+			foreach ($rows as $row) {
+				$byPost[(int) $row['id_post']][] = $row;
+			}
+		}
+		return $byPost;
+	}
+
+	// Every variant of a post, active or not (admin preview and editor)
+	public function getVariantsForPost($idPost)
+	{
+		$query = "
+			SELECT
+				*
+			FROM
+				{$this->tableVariants}
+			WHERE
+				id_post = :id_post
+			ORDER BY
+				variant_key";
+
+		$res = $this->objDatabase->Query($query, ['id_post' => (int) $idPost]);
+		return is_array($res) ? $res : [];
+	}
+
+	/**
+	 * Variant for a visitor bucket 0..99. Each variant's weight is its % of visitors, taken in
+	 * variant_key order; A (the post itself) gets the rest. Returns the variant row, or null for A.
+	 */
+	public function pickVariant(array $variants, $bucket)
+	{
+		$edge = 0;
+		foreach ($variants as $variant) {
+			$edge += max(0, (int) $variant['weight']);
+			if ($bucket < $edge) {
+				return $variant;
+			}
+		}
+		return null;
+	}
+
+	// The post with the variant's non-NULL fields on top. Only keys the post already has are replaced,
+	// so a card (no content_html) stays a card. 'ab_variant' tells the templates which version this is.
+	public function applyVariant(array $post, array $variant)
+	{
+		foreach (self::VARIANT_FIELDS as $field) {
+			if (array_key_exists($field, $post) && isset($variant[$field])) {
+				$post[$field] = $variant[$field];
+			}
+		}
+		$post['ab_variant'] = $variant['variant_key'];
+		return $post;
+	}
+
+	// One variant for the admin editor; false when none
+	public function getVariantById($id)
+	{
+		$query = "
+			SELECT
+				*
+			FROM
+				{$this->tableVariants}
+			WHERE
+				id = :id
+			LIMIT 1";
+
+		return $this->objDatabase->Query($query, ['id' => (int) $id], false);
+	}
+
+	/**
+	 * Insert or update a variant. Returns the variant id, or false (see getLastError()).
+	 * $data: id (0 = new), id_post, title, excerpt, content_html, cover_image, weight, is_active.
+	 * Empty fields are stored as NULL = the post's (A) value. A new variant gets the next free key b..z.
+	 */
+	public function saveVariant(array $data)
+	{
+		$id = !empty($data['id']) ? (int) $data['id'] : 0;
+		$existing = false;
+		if ($id > 0) {
+			$existing = $this->getVariantById($id);
+			if (!$existing) {
+				$this->lastError = 'Вариант не найден';
+				return false;
+			}
+			$idPost = (int) $existing['id_post'];
+		} else {
+			$idPost = isset($data['id_post']) ? (int) $data['id_post'] : 0;
+			if (!$this->getPostById($idPost)) {
+				$this->lastError = 'Пост не найден';
+				return false;
+			}
+		}
+
+		$weight = isset($data['weight']) ? trim((string) $data['weight']) : '';
+		if (!ctype_digit($weight) || (int) $weight < 1 || (int) $weight > 100) {
+			$this->lastError = 'Доля — целое число от 1 до 100';
+			return false;
+		}
+		$weight = (int) $weight;
+		$isActive = !empty($data['is_active']) ? 1 : 0;
+
+		$fields = [
+			'title' => $this->nullIfEmpty(isset($data['title']) ? mb_substr(trim($data['title']), 0, 255) : ''),
+			'excerpt' => $this->nullIfEmpty(isset($data['excerpt']) ? trim($data['excerpt']) : ''),
+			'content_html' => $this->nullIfEmpty(trim($this->getSanitizer()->sanitize(isset($data['content_html']) ? $data['content_html'] : ''))),
+			'cover_image' => $this->normalizeCover(isset($data['cover_image']) ? $data['cover_image'] : ''),
+		];
+		if (count(array_filter($fields, 'is_string')) === 0) {
+			$this->lastError = 'Вариант ничем не отличается от A: заполните хотя бы одно поле';
+			return false;
+		}
+		if ($isActive && !$this->checkActiveWeights($idPost, $weight, $id)) {
+			return false;
+		}
+
+		$fields['weight'] = $weight;
+		$fields['is_active'] = $isActive;
+
+		if ($existing) {
+			// Data::Query() detects DML by the first space-separated word: keep "UPDATE <table>" on one line
+			$query = "UPDATE {$this->tableVariants}
+				SET
+					title = :title, excerpt = :excerpt, content_html = :content_html, cover_image = :cover_image,
+					weight = :weight, is_active = :is_active
+				WHERE
+					id = :id";
+			$fields['id'] = $id;
+			if ($this->objDatabase->Query($query, $fields) === false) {
+				$this->lastError = $this->logDbError('Ошибка сохранения варианта');
+				return false;
+			}
+			return $id;
+		}
+
+		$taken = array_column($this->getVariantsForPost($idPost), 'variant_key');
+		$free = array_values(array_diff(range('b', 'z'), $taken));
+		if (empty($free)) {
+			$this->lastError = 'Больше вариантов добавить нельзя';
+			return false;
+		}
+		$fields['id_post'] = $idPost;
+		$fields['variant_key'] = $free[0];
+		$query = "
+			INSERT INTO {$this->tableVariants}
+				(id_post, variant_key, title, excerpt, content_html, cover_image, weight, is_active)
+			VALUES
+				(:id_post, :variant_key, :title, :excerpt, :content_html, :cover_image, :weight, :is_active)";
+		if ($this->objDatabase->Query($query, $fields) === false) {
+			$this->lastError = $this->logDbError('Ошибка сохранения варианта');
+			return false;
+		}
+		return $this->objDatabase->lastInsertId();
+	}
+
+	// Active <-> inactive. Returns the new is_active (0|1), or false (see getLastError()).
+	public function toggleVariant($id)
+	{
+		$variant = $this->getVariantById($id);
+		if (!$variant) {
+			$this->lastError = 'Вариант не найден';
+			return false;
+		}
+
+		$new = (int) $variant['is_active'] ? 0 : 1;
+		if ($new && !$this->checkActiveWeights($variant['id_post'], $variant['weight'], $variant['id'])) {
+			return false;
+		}
+		$res = $this->objDatabase->Query(
+			"UPDATE {$this->tableVariants} SET is_active = :is_active WHERE id = :id",
+			['is_active' => $new, 'id' => (int) $id]
+		);
+		if ($res === false) {
+			$this->lastError = $this->logDbError('Ошибка сохранения варианта');
+			return false;
+		}
+		return $new;
+	}
+
+	public function deleteVariant($id)
+	{
+		$res = $this->objDatabase->Query("DELETE FROM {$this->tableVariants} WHERE id = :id", ['id' => (int) $id]);
+		return $res !== false && $res > 0;
+	}
+
+	// The active variants of a post, with this one ($weight, $excludeId = itself) added, may not take over 100%
+	private function checkActiveWeights($idPost, $weight, $excludeId)
+	{
+		$row = $this->objDatabase->Query(
+			"SELECT COALESCE(SUM(weight), 0) AS total FROM {$this->tableVariants} WHERE id_post = :id_post AND is_active = 1 AND id <> :id",
+			['id_post' => (int) $idPost, 'id' => (int) $excludeId],
+			false
+		);
+		$others = $row ? (int) $row['total'] : 0;
+		if ($others + (int) $weight > 100) {
+			$this->lastError = 'Активные варианты заняли бы больше 100% посетителей: другим уже отдано ' . $others . '%, свободно ' . (100 - $others) . '%';
+			return false;
+		}
+		return true;
+	}
+
+	/*****************************************************************************************************************
 											Admin
 	 *****************************************************************************************************************/
 
@@ -232,7 +468,8 @@ class Blog extends Base
 		$query = "
 			SELECT
 				p.id, p.lang, p.translation_group, p.slug, p.title, p.status, p.published_at, p.updated_at,
-				(SELECT COUNT(*) FROM {$this->tablePosts} p2 WHERE p2.translation_group = p.translation_group AND p2.id <> p.id) AS translations_count
+				(SELECT COUNT(*) FROM {$this->tablePosts} p2 WHERE p2.translation_group = p.translation_group AND p2.id <> p.id) AS translations_count,
+				(SELECT COUNT(*) FROM {$this->tableVariants} v WHERE v.id_post = p.id AND v.is_active = 1) AS ab_active
 			FROM
 				{$this->tablePosts} p
 			{$whereSql}

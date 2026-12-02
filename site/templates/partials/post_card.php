@@ -1,8 +1,8 @@
 <?php
-// Blog post card. Vars: $s, $post {slug, title, excerpt, cover_image, published_at (UTC), tags[]}
+// Blog post card. Vars: $s, $post {id, slug, title, excerpt, cover_image, published_at (UTC), tags[], ab_variant (post under an A/B test)}
 $postUrl = $s->url('blog/' . $post['slug']);
 ?>
-<article class="card post-card">
+<article class="card post-card"<?= isset($post['ab_variant']) ? ' data-ab-test="post-' . (int) $post['id'] . '" data-ab-variant="' . $s->e($post['ab_variant']) . '"' : '' ?>>
 <?php if (!empty($post['cover_image'])): ?>
 	<a href="<?= $s->e($postUrl) ?>"><img src="/<?= $s->e(ltrim($post['cover_image'], '/')) ?>" alt="" loading="lazy"></a>
 <?php endif; ?>

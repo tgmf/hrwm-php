@@ -48,6 +48,7 @@ $form = [
 ];
 $post = false;
 $translations = [];
+$variants = [];	// A/B variants of the post being edited
 
 if (isset($_GET['id'])) {
 	// edit
@@ -67,6 +68,7 @@ if (isset($_GET['id'])) {
 	if ($translation) {
 		$translations[] = $translation;
 	}
+	$variants = $objBlog->getVariantsForPost($post['id']);
 } elseif (isset($_GET['translate_from'])) {
 	// translation of an existing post: the first language of the group that is still free
 	$source = $objBlog->getPostById((int) $_GET['translate_from']);

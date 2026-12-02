@@ -107,6 +107,7 @@ return [
         'blog_posts' => 'blog_posts',                           // Blog posts
         'blog_tags' => 'blog_tags',                             // Blog tags
         'blog_post_tags' => 'blog_post_tags',                   // Blog post <-> tag links
+        'blog_post_variants' => 'blog_post_variants',           // A/B variants of blog posts
         'site_content' => 'site_content',                           // Editable public site copy and settings
         'site_pages' => 'site_pages',                               // Landing pages of the public site (editor)
     ],

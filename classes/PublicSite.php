@@ -33,6 +33,8 @@ class PublicSite extends Base
 	private $sitePages;	// SitePages: the landing pages stored in the database
 	private $dbPages = [];	// all pages of all languages without bodies (routing, navigation)
 	private $dbPage = null;	// the SitePages row served by this request
+	private $abUid;		// visitor id for A/B tests (cookie ab_uid), null until a page has an active test
+	private $abExposure;	// ['test' => 'post-12', 'variant' => 'a'|'b'...] of the post page, for the counters
 
 	public function __construct(array $config)
 	{
@@ -387,7 +389,7 @@ class PublicSite extends Base
 	public function latestPosts($limit)
 	{
 		$blog = $this->getBlog();
-		return $blog ? $blog->getPublishedPosts($this->lang, $limit, 0) : [];
+		return $blog ? $this->abPosts($blog, $blog->getPublishedPosts($this->lang, $limit, 0)) : [];
 	}
 
 	// Date of a post (UTC datetime) in the language's format
@@ -484,7 +486,7 @@ class PublicSite extends Base
 		}
 
 		$this->blogView = [
-			'posts' => $blog->getPublishedPosts($this->lang, $perPage, ($page - 1) * $perPage, $tagSlug),
+			'posts' => $this->abPosts($blog, $blog->getPublishedPosts($this->lang, $perPage, ($page - 1) * $perPage, $tagSlug)),
 			'page' => $page,
 			'pages' => $pages,
 			'base' => $this->url($this->currentRoutePath()),
@@ -537,6 +539,115 @@ class PublicSite extends Base
 		if ($preview) {
 			$this->meta['noindex'] = true;
 		}
+
+		// A/B: the meta above always come from A (search engines and link previews get one stable version);
+		// only what the visitor sees on the page follows the variant
+		$this->blogView['post'] = $this->abPost($blog, $post, $preview);
+	}
+
+	/*****************************************************************************************************************
+											A/B tests of blog posts
+	 *****************************************************************************************************************/
+
+	// The post page in the visitor's variant. Admin preview: ?variant=b shows that variant even while
+	// inactive, with no cookie and no exposure for the counters.
+	private function abPost(Blog $blog, array $post, $preview)
+	{
+		if ($preview) {
+			$key = isset($_GET['variant']) && is_string($_GET['variant']) ? $_GET['variant'] : '';
+			if ($key !== '' && $key !== 'a') {
+				foreach ($blog->getVariantsForPost($post['id']) as $variant) {
+					if ($variant['variant_key'] === $key) {
+						return $blog->applyVariant($post, $variant);
+					}
+				}
+			}
+			return $post;
+		}
+
+		$variants = $blog->getActiveVariants([$post['id']]);
+		if (empty($variants[(int) $post['id']])) {
+			return $post;
+		}
+		if ($this->abIsBot()) {
+			return $post;
+		}
+
+		$variant = $blog->pickVariant($variants[(int) $post['id']], $this->abBucket($post['id']));
+		$this->abExposure = ['test' => 'post-' . (int) $post['id'], 'variant' => $variant ? $variant['variant_key'] : 'a'];
+		return $variant ? $blog->applyVariant($post, $variant) : $post;
+	}
+
+	// Post cards (blog list, home page) in the visitor's variants, so a card and its post page match.
+	// Every card under a test gets 'ab_variant' ('a' too): post_card.php marks it for the card counters.
+	private function abPosts(Blog $blog, array $posts)
+	{
+		if (empty($posts)) {
+			return $posts;
+		}
+
+		$variants = $blog->getActiveVariants(array_column($posts, 'id'), false);
+		if (empty($variants) || $this->abIsBot()) {
+			return $posts;
+		}
+
+		foreach ($posts as $i => $post) {
+			$id = (int) $post['id'];
+			if (!empty($variants[$id])) {
+				$variant = $blog->pickVariant($variants[$id], $this->abBucket($id));
+				$posts[$i] = $variant ? $blog->applyVariant($post, $variant) : $post + ['ab_variant' => 'a'];
+			}
+		}
+		return $posts;
+	}
+
+	/**
+	 * Crawlers, link previews, audit tools and requests without a user agent always get A, with no cookie:
+	 * they keep no cookies, so they would land in a random variant on every request. The page still varies
+	 * for real visitors, so it must not land in a shared cache either.
+	 */
+	private function abIsBot()
+	{
+		$ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+		if ($ua !== '' && !preg_match('/bot|crawl|spider|slurp|google-|facebookexternalhit|preview|lighthouse|headless/i', $ua)) {
+			return false;
+		}
+		header('Cache-Control: private, no-cache');
+		header('Vary: Cookie');
+		return true;
+	}
+
+	/**
+	 * Visitor's bucket 0..99 for a post. The visitor id is kept in the first-party cookie ab_uid, set only
+	 * on the first page that has an active test, so the visitor keeps the same variant of a post.
+	 * Hashing id + post spreads the visitor independently over each test.
+	 */
+	private function abBucket($idPost)
+	{
+		if ($this->abUid === null) {
+			$uid = isset($_COOKIE['ab_uid']) && is_string($_COOKIE['ab_uid']) ? $_COOKIE['ab_uid'] : '';
+			if (!preg_match('/^[a-f0-9]{16}$/', $uid)) {
+				$uid = bin2hex(random_bytes(8));
+				setcookie('ab_uid', $uid, [
+					'expires' => time() + 365 * 86400,
+					'path' => '/',
+					'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+					'httponly' => true,	// JS gets the variant from data attributes, not from the cookie
+					'samesite' => 'Lax',
+				]);
+			}
+			$this->abUid = $uid;
+			// the page now depends on the cookie: a shared cache must never store it
+			header('Cache-Control: private, no-cache');
+			header('Vary: Cookie');
+		}
+		return hexdec(substr(md5($this->abUid . ':' . (int) $idPost), 0, 7)) % 100;
+	}
+
+	// Test and variant of the post page for the counters (layout <html data-ab-*>); null when no test
+	public function abExposure()
+	{
+		return $this->abExposure;
 	}
 
 	// ?preview=1 is honoured only for an Admin session. The session is started only when a session

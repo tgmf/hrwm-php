@@ -87,6 +87,9 @@ $postUrl = function ($post) use ($config) {
 <?php else: ?>
 						<span class="badge bg-warning text-dark">Черновик</span>
 <?php endif; ?>
+<?php if ((int) $post['ab_active'] > 0): ?>
+						<a class="badge bg-primary text-decoration-none" href="/controllers/blog/blogEditController.php?id=<?= (int) $post['id'] ?>#ab" title="Идёт A/B тест">A/B</a>
+<?php endif; ?>
 					</td>
 					<td><?= $e($post['published_at']) ?></td>
 					<td>

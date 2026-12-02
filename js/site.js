@@ -12,19 +12,84 @@
 	});
 })();
 
-// CTA clicks (any link to Telegram): goal 'cta_click' in Metrica, event 'cta_click' in GA4
+// CTA clicks (any link to Telegram): goal 'cta_click' in Metrica, event 'cta_click' in GA4.
+// On a post under an A/B test (<html data-ab-test data-ab-variant>) the variant is sent too:
+// Metrica visit params {ab: {'post-12': 'b'}} + GA4 event 'ab_exposure', and the same pair on every cta_click.
+// Post cards under a test (<article data-ab-test data-ab-variant>, blog list and home page), for the card CTR:
+// a card at least half on screen = the same visit params + GA4 'ab_card_view' (once per card);
+// a click on the card's post links = goal / event 'ab_card_click'.
 (function () {
-	var ymId = +document.documentElement.getAttribute('data-ym') || 0;
+	var root = document.documentElement;
+	var ymId = +root.getAttribute('data-ym') || 0;
+	var abTest = root.getAttribute('data-ab-test') || '';
+	var abVariant = root.getAttribute('data-ab-variant') || '';
+	var abParams = abTest ? {ab_test: abTest, ab_variant: abVariant} : {};
+
+	// Test and variant of a post page or a card; the visitor is now in the test
+	function abExposed(test, variant, gaEvent) {
+		if (window.ym && ymId) {
+			var visitParams = {ab: {}};
+			visitParams.ab[test] = variant;
+			window.ym(ymId, 'params', visitParams);
+		}
+		if (window.gtag) {
+			window.gtag('event', gaEvent, {ab_test: test, ab_variant: variant});
+		}
+	}
+
+	if (abTest) {
+		abExposed(abTest, abVariant, 'ab_exposure');
+	}
+
+	var cards = document.querySelectorAll('[data-ab-test]:not(html)');
+	function cardSeen(card) {
+		abExposed(card.getAttribute('data-ab-test'), card.getAttribute('data-ab-variant'), 'ab_card_view');
+	}
+	if (cards.length && 'IntersectionObserver' in window) {
+		var observer = new IntersectionObserver(function (entries) {
+			entries.forEach(function (entry) {
+				if (entry.isIntersecting) {
+					observer.unobserve(entry.target);
+					cardSeen(entry.target);
+				}
+			});
+		}, {threshold: 0.5});
+		cards.forEach(function (card) { observer.observe(card); });
+	} else {
+		Array.prototype.forEach.call(cards, cardSeen);
+	}
+
+	// 'click' covers the left button (Ctrl/Cmd/Shift too); middle-click opens a tab and fires only 'auxclick'
+	function cardClick(ev) {
+		if (ev.type === 'auxclick' && ev.button !== 1) {
+			return;
+		}
+		var link = ev.target.closest ? ev.target.closest('a[href]') : null;
+		var card = link ? link.closest('[data-ab-test]:not(html)') : null;
+		if (!card || link.closest('.post-tags')) {
+			return;
+		}
+		var params = {ab_test: card.getAttribute('data-ab-test'), ab_variant: card.getAttribute('data-ab-variant')};
+		if (window.ym && ymId) {
+			window.ym(ymId, 'reachGoal', 'ab_card_click', params);
+		}
+		if (window.gtag) {
+			window.gtag('event', 'ab_card_click', params);
+		}
+	}
+	document.addEventListener('click', cardClick);
+	document.addEventListener('auxclick', cardClick);
+
 	document.addEventListener('click', function (ev) {
 		var link = ev.target.closest ? ev.target.closest('a[href*="t.me/"]') : null;
 		if (!link) {
 			return;
 		}
 		if (window.ym && ymId) {
-			window.ym(ymId, 'reachGoal', 'cta_click');
+			window.ym(ymId, 'reachGoal', 'cta_click', abParams);
 		}
 		if (window.gtag) {
-			window.gtag('event', 'cta_click', {link_url: link.href});
+			window.gtag('event', 'cta_click', Object.assign({link_url: link.href}, abParams));
 		}
 	});
 })();

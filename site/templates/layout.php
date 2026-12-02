@@ -6,9 +6,10 @@ $analytics = $s->analytics();
 $flags = $s->pageFlags();
 $navItems = $s->navItems();
 $logo = $s->logo();
+$ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the counters
 ?>
 <!DOCTYPE html>
-<html lang="<?= $s->e($s->lang()) ?>"<?= $analytics['ym'] !== '' ? ' data-ym="' . (int) $analytics['ym'] . '"' : '' ?>>
+<html lang="<?= $s->e($s->lang()) ?>"<?= $analytics['ym'] !== '' ? ' data-ym="' . (int) $analytics['ym'] . '"' : '' ?><?= $ab ? ' data-ab-test="' . $s->e($ab['test']) . '" data-ab-variant="' . $s->e($ab['variant']) . '"' : '' ?>>
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">

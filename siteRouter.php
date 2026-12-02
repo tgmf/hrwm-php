@@ -283,8 +283,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // BLOG ADMIN ROUTES (Admin only, checked again in blogProc.php)
     // ============================================================================
 
-    // save_post / delete_post / toggle_post_status
-    if (isset($_POST['save_post']) || isset($_POST['delete_post']) || isset($_POST['toggle_post_status'])) {
+    // save_post / delete_post / toggle_post_status, A/B variants: save_variant / toggle_variant / delete_variant
+    if (isset($_POST['save_post']) || isset($_POST['delete_post']) || isset($_POST['toggle_post_status'])
+        || isset($_POST['save_variant']) || isset($_POST['toggle_variant']) || isset($_POST['delete_variant'])) {
         require_once 'processing/blog/blogProc.php';
         exit;
     }

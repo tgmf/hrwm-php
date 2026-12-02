@@ -1,6 +1,7 @@
 <?php
 // processing/blog/blogProc.php
-// Blog admin actions: save_post, delete_post, toggle_post_status. Routed through siteRouter.php (POST).
+// Blog admin actions: save_post, delete_post, toggle_post_status; A/B variants: save_variant, toggle_variant,
+// delete_variant. Routed through siteRouter.php (POST).
 // Admin only + CSRF token on every action.
 header('Content-Type: text/html; charset=utf-8');
 
@@ -25,6 +26,7 @@ $objBlog->getObjDatabase($objData);
 
 $listUrl = '/controllers/blog/blogListController.php';
 $editUrl = '/controllers/blog/blogEditController.php';
+$variantUrl = '/controllers/blog/blogVariantController.php';
 
 // list filters survive the round trip
 $listQuery = [];
@@ -110,6 +112,59 @@ if (isset($_POST['toggle_post_status'])) {
 		$objToasts->insertToast($id_user, 'Не удалось изменить статус', 'error');
 	}
 	header('Location: ' . $listUrlWithFilters);
+	exit;
+}
+
+// SAVE VARIANT (A/B)
+if (isset($_POST['save_variant'])) {
+	$data = [
+		'id' => isset($_POST['id']) ? (int) $_POST['id'] : 0,
+		'id_post' => isset($_POST['id_post']) ? (int) $_POST['id_post'] : 0,
+		'title' => isset($_POST['title']) ? $_POST['title'] : '',
+		'excerpt' => isset($_POST['excerpt']) ? $_POST['excerpt'] : '',
+		'content_html' => isset($_POST['content_html']) ? $_POST['content_html'] : '',
+		'cover_image' => isset($_POST['cover_image']) ? $_POST['cover_image'] : '',
+		'weight' => isset($_POST['weight']) ? $_POST['weight'] : '',
+		'is_active' => !empty($_POST['is_active']),
+	];
+
+	$savedId = $objBlog->saveVariant($data);
+
+	if ($savedId === false) {
+		// keep what was typed so the form can be refilled
+		$_SESSION['blog_variant_old'] = $_POST;
+		$objToasts->insertToast($id_user, $objBlog->getLastError(), 'error');
+		header('Location: ' . $variantUrl . ($data['id'] > 0 ? '?id=' . $data['id'] : '?post=' . $data['id_post']));
+		exit;
+	}
+
+	$objToasts->insertToast($id_user, 'Вариант сохранён', 'success');
+	header('Location: ' . $variantUrl . '?id=' . $savedId);
+	exit;
+}
+
+// TOGGLE VARIANT (active <-> inactive) / DELETE VARIANT: back to the post's A/B section
+if (isset($_POST['toggle_variant']) || isset($_POST['delete_variant'])) {
+	$variant = $objBlog->getVariantById(isset($_POST['id']) ? (int) $_POST['id'] : 0);
+	if (!$variant) {
+		$objToasts->insertToast($id_user, 'Вариант не найден', 'error');
+		header('Location: ' . $listUrl);
+		exit;
+	}
+
+	if (isset($_POST['toggle_variant'])) {
+		$active = $objBlog->toggleVariant($variant['id']);
+		if ($active === false) {
+			$objToasts->insertToast($id_user, $objBlog->getLastError(), 'error');
+		} else {
+			$objToasts->insertToast($id_user, $active ? 'Вариант запущен' : 'Вариант остановлен', 'success');
+		}
+	} elseif ($objBlog->deleteVariant($variant['id'])) {
+		$objToasts->insertToast($id_user, 'Вариант удалён', 'success');
+	} else {
+		$objToasts->insertToast($id_user, 'Не удалось удалить вариант', 'error');
+	}
+	header('Location: ' . $editUrl . '?id=' . (int) $variant['id_post'] . '#ab');
 	exit;
 }
 

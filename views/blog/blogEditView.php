@@ -1,6 +1,6 @@
 <?php
 // views/blog/blogEditView.php
-// Blog admin: post form. Vars: $form, $post, $translations, $langs, $csrfToken, $toast, $type_toast, $config
+// Blog admin: post form. Vars: $form, $post, $translations, $variants, $langs, $csrfToken, $toast, $type_toast, $config
 $e = function ($v) {
 	return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 };
@@ -8,6 +8,15 @@ $e = function ($v) {
 $isEdit = (int) $form['id'] > 0;
 $prefix = $form['lang'] === $config['site']['default_lang'] ? '' : '/' . $form['lang'];
 $previewUrl = $isEdit ? $prefix . '/blog/' . $form['slug'] . '?preview=1' : '';
+
+// A/B: A (the post itself) gets what the active variants leave
+$abActiveWeight = 0;
+foreach ($variants as $variant) {
+	if ((int) $variant['is_active']) {
+		$abActiveWeight += (int) $variant['weight'];
+	}
+}
+$abRunning = $abActiveWeight > 0;
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -124,6 +133,88 @@ $previewUrl = $isEdit ? $prefix . '/blog/' . $form['slug'] . '?preview=1' : '';
 			<button type="submit" class="btn btn-success"><i class="bi bi-save"></i> Сохранить</button>
 		</div>
 	</form>
+
+<?php if ($isEdit): ?>
+	<hr class="my-5">
+	<div id="ab">
+		<div class="d-flex justify-content-between align-items-center mb-2">
+			<h4 class="mb-0"><i class="bi bi-signpost-split"></i> A/B тест</h4>
+			<a class="btn btn-outline-primary" href="/controllers/blog/blogVariantController.php?post=<?= (int) $form['id'] ?>"><i class="bi bi-plus-circle"></i> Добавить вариант</a>
+		</div>
+		<p class="text-muted small">
+			Вариант заменяет у поста заголовок, описание, текст и/или обложку; пустое поле — как в A. Доля — процент посетителей,
+			A получает остаток. Посетитель всегда видит один и тот же вариант. Meta title, description и картинка для соцсетей всегда от A.
+			Роботы поисковиков всегда видят A.
+			Результаты — в Метрике (параметр визита <code>ab</code>, цели <code>ab_card_click</code> и <code>cta_click</code>) и GA4 (с <code>ab_test</code>/<code>ab_variant</code>):
+			кликабельность карточки — <code>ab_card_click</code> / <code>ab_card_view</code>, переходы в Telegram со страницы поста — <code>cta_click</code> / <code>ab_exposure</code>.
+		</p>
+<?php if (empty($variants)): ?>
+		<div class="alert alert-light border">Вариантов нет — все видят пост как есть.</div>
+<?php else: ?>
+		<div class="table-responsive">
+			<table class="table align-middle">
+				<thead class="table-light">
+					<tr>
+						<th>Вариант</th>
+						<th>Заголовок</th>
+						<th>Отличия от A</th>
+						<th>Доля</th>
+						<th>Статус</th>
+						<th class="text-end">Действия</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td><span class="badge bg-secondary">A</span></td>
+						<td><?= $e($form['title']) ?></td>
+						<td class="text-muted small">сам пост</td>
+						<td><?= $abRunning ? (100 - $abActiveWeight) . '%' : '100%' ?></td>
+						<td><?= $abRunning ? '<span class="badge bg-success">Идёт тест</span>' : '<span class="badge bg-light text-dark border">Тест не запущен</span>' ?></td>
+						<td class="text-end text-nowrap">
+							<a class="btn btn-sm btn-outline-secondary" href="<?= $e($previewUrl) ?>" target="_blank" rel="noopener" title="Просмотр"><i class="bi bi-eye"></i></a>
+						</td>
+					</tr>
+<?php foreach ($variants as $variant): ?>
+<?php
+	$isActive = (int) $variant['is_active'] === 1;
+	$diff = [];
+	foreach (['title' => 'заголовок', 'excerpt' => 'описание', 'content_html' => 'текст', 'cover_image' => 'обложка'] as $field => $label) {
+		if ($variant[$field] !== null) {
+			$diff[] = $label;
+		}
+	}
+	$editVariantUrl = '/controllers/blog/blogVariantController.php?id=' . (int) $variant['id'];
+?>
+					<tr>
+						<td><span class="badge bg-primary"><?= $e(strtoupper($variant['variant_key'])) ?></span></td>
+						<td><a href="<?= $e($editVariantUrl) ?>"><?= $variant['title'] !== null ? $e($variant['title']) : '<span class="text-muted">как в A</span>' ?></a></td>
+						<td class="small"><?= $e(implode(', ', $diff)) ?></td>
+						<td><?= (int) $variant['weight'] ?>%</td>
+						<td><?= $isActive ? '<span class="badge bg-success">Активен</span>' : '<span class="badge bg-warning text-dark">Остановлен</span>' ?></td>
+						<td class="text-end text-nowrap">
+							<a class="btn btn-sm btn-outline-primary" href="<?= $e($editVariantUrl) ?>" title="Редактировать"><i class="bi bi-pencil"></i></a>
+							<a class="btn btn-sm btn-outline-secondary" href="<?= $e($previewUrl . '&variant=' . rawurlencode($variant['variant_key'])) ?>" target="_blank" rel="noopener" title="Просмотр"><i class="bi bi-eye"></i></a>
+							<form method="post" action="/siteRouter.php" class="d-inline">
+								<input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+								<input type="hidden" name="id" value="<?= (int) $variant['id'] ?>">
+								<button type="submit" name="toggle_variant" value="1" class="btn btn-sm btn-outline-success" title="<?= $isActive ? 'Остановить' : 'Запустить' ?>">
+									<i class="bi <?= $isActive ? 'bi-pause-fill' : 'bi-play-fill' ?>"></i>
+								</button>
+							</form>
+							<form method="post" action="/siteRouter.php" class="d-inline" onsubmit="return confirm('Удалить вариант <?= $e(strtoupper($variant['variant_key'])) ?>? Это действие необратимо.');">
+								<input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
+								<input type="hidden" name="id" value="<?= (int) $variant['id'] ?>">
+								<button type="submit" name="delete_variant" value="1" class="btn btn-sm btn-outline-danger" title="Удалить"><i class="bi bi-trash"></i></button>
+							</form>
+						</td>
+					</tr>
+<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+<?php endif; ?>
+	</div>
+<?php endif; ?>
 </div>
 
 <script>
