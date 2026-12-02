@@ -1,6 +1,7 @@
 <?php
 // controllers/site/sitePageEditController.php
-// Public site editor: create or edit a landing page (?id=N, or ?lang=ru for a new one). Admin only.
+// Public site editor: create or edit a landing page (?id=N, or ?lang=ru for a new one,
+// or ?translate_from=N for a new page in a free language of N's translation group, title prefilled). Admin only.
 header('Content-Type: text/html; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');
@@ -37,7 +38,9 @@ $form = [
 	'id' => 0, 'lang' => $config['site']['default_lang'], 'slug' => '', 'title' => '', 'meta_title' => '', 'meta_description' => '',
 	'body_html' => $starter, 'show_menu' => 1, 'in_menu' => 0, 'menu_order' => 0,
 	'header_button_label' => '', 'header_button_link' => '/cta/default',
+	'translation_group' => 0, 'translate_from' => 0,
 ];
+$translations = [];	// the other language versions of this page
 
 if (isset($_GET['id'])) {
 	// edit
@@ -55,6 +58,34 @@ if (isset($_GET['id'])) {
 	if ($form['header_button_link'] === '') {
 		$form['header_button_link'] = '/cta/default';
 	}
+	foreach ($objSitePages->getGroupPages($row['translation_group']) as $other) {
+		if ((int) $other['id'] !== (int) $row['id']) {
+			$translations[] = $other;
+		}
+	}
+} elseif (isset($_GET['translate_from'])) {
+	// translation of an existing page: the first language of its group that is still free
+	$source = $objSitePages->getById((int) $_GET['translate_from']);
+	if (!$source) {
+		$objToasts->insertToast($id_user, 'Исходная страница не найдена', 'error');
+		header('Location: ' . $listUrl);
+		exit;
+	}
+	if (empty($source['translation_group'])) {
+		$objToasts->insertToast($id_user, 'У страницы нет группы переводов (translation_group)', 'error');
+		header('Location: ' . $listUrl);
+		exit;
+	}
+	$free = array_values(array_diff($langs, array_column($objSitePages->getGroupPages($source['translation_group']), 'lang')));
+	if (empty($free)) {
+		$objToasts->insertToast($id_user, 'Переводы на все языки уже есть', 'warning');
+		header('Location: ' . $listUrl);
+		exit;
+	}
+	$form['lang'] = $free[0];
+	$form['title'] = (string) $source['title'];
+	$form['translation_group'] = (int) $source['translation_group'];
+	$form['translate_from'] = (int) $source['id'];
 } else {
 	// new page in the chosen language
 	$lang = isset($_GET['lang']) ? (string) $_GET['lang'] : '';

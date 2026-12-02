@@ -19,14 +19,14 @@ $translation = $s->blogView('translation');
 <?= $post['content_html'] ?>
 		</div>
 <?php if (!empty($post['tags'])): ?>
-		<p class="post-tags"><?= $s->t('tags') ?>:
+		<p class="post-tags"><?= $s->html('tags') ?>:
 <?php foreach ($post['tags'] as $tag): ?>
 			<a href="<?= $s->e($s->url('blog/tag/' . $tag['slug'])) ?>"><?= $s->e($tag['name']) ?></a>
 <?php endforeach; ?>
 		</p>
 <?php endif; ?>
 <?php if ($translation): ?>
-		<p class="post-translation"><a href="<?= $s->e($s->url('blog/' . $translation['slug'], $translation['lang'])) ?>" hreflang="<?= $s->e($translation['lang']) ?>"><?= $s->t('translation_link') ?></a></p>
+		<p class="post-translation"><a href="<?= $s->e($s->url('blog/' . $translation['slug'], $translation['lang'])) ?>" hreflang="<?= $s->e($translation['lang']) ?>"><?= $s->html('translation_link') ?></a></p>
 <?php endif; ?>
 	</div>
 </article>

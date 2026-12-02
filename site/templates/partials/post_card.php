@@ -20,5 +20,5 @@ $postUrl = $s->url('blog/' . $post['slug']);
 <?php endforeach; ?>
 	</p>
 <?php endif; ?>
-	<a href="<?= $s->e($postUrl) ?>"><?= $s->t('read_more') ?></a>
+	<a href="<?= $s->e($postUrl) ?>"><?= $s->html('read_more') ?></a>
 </article>

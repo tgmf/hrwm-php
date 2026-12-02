@@ -17,6 +17,10 @@ class SiteContent extends Base
 	// (and while the database is down); they are also the source of the import into SitePages
 	const HTML_PAGES = ['home', 'features', 'partners', 'integration', 'hr'];
 
+	// keys of the shared copy that stay plain text: they go into attributes, <title>/meta, URLs or formats.
+	// Every other text of the form pages may hold HTML and is output raw by the templates (PublicSite::html/fh).
+	const PLAIN_KEYS = ['meta', 'brand', 'nav', 'lang_switch_label', 'date_format'];
+
 	// lang value of the row that holds the global settings
 	const SETTINGS_LANG = '';
 	const SETTINGS_PAGE = 'settings';
@@ -153,7 +157,7 @@ class SiteContent extends Base
 			$this->lastError = 'Пустая форма';
 			return false;
 		}
-		$result = $this->normalizeNode($posted, 0);
+		$result = $this->normalizeNode($posted, 0, false);
 		if ($result === false) {
 			return false;
 		}
@@ -164,7 +168,8 @@ class SiteContent extends Base
 		return $result;
 	}
 
-	private function normalizeNode($node, $depth)
+	// $plain: the node lies under a PLAIN_KEYS key (its texts are not HTML)
+	private function normalizeNode($node, $depth, $plain)
 	{
 		if ($depth > 8) {
 			$this->lastError = 'Слишком глубокая структура';
@@ -176,8 +181,10 @@ class SiteContent extends Base
 
 		$out = [];
 		foreach ($node as $key => $value) {
+			// list items inherit the list's kind; a named key may be a plain one
+			$plainHere = $plain || (!$isList && in_array((string) $key, self::PLAIN_KEYS, true));
 			if (is_array($value)) {
-				$value = $this->normalizeNode($value, $depth + 1);
+				$value = $this->normalizeNode($value, $depth + 1, $plainHere);
 				if ($value === false) {
 					return false;
 				}
@@ -187,8 +194,8 @@ class SiteContent extends Base
 					$this->lastError = 'Слишком длинный текст в поле «' . $key . '»';
 					return false;
 				}
-				// _html fields are written raw to the page: same sanitizing as blog posts
-				if (substr((string) $key, -5) === '_html') {
+				// texts that may hold HTML are written raw to the page: same sanitizing as blog posts
+				if (!$plainHere) {
 					$value = $this->getSanitizer()->sanitize($value);
 				}
 			}

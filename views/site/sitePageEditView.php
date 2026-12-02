@@ -1,7 +1,7 @@
 <?php
 // views/site/sitePageEditView.php
 // Public site editor: a landing page - settings (address, menu flags, header button), SEO meta and the body (TinyMCE).
-// Vars: $form, $langs, $csrfToken, $config, $toast, $type_toast
+// Vars: $form, $translations, $langs, $csrfToken, $config, $toast, $type_toast
 $e = function ($v) {
 	return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 };
@@ -30,6 +30,12 @@ $publicUrl = ($urlPrefix . ($form['slug'] === '' ? '' : '/' . $form['slug'])) ?:
 	<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
 		<h2 class="mb-0"><?= $isEdit ? $e($form['title']) : 'Новая страница' ?> <span class="badge bg-secondary"><?= $e(strtoupper($lang)) ?></span></h2>
 		<div class="d-flex gap-2">
+<?php foreach ($translations as $translation): ?>
+			<a class="btn btn-outline-secondary" href="/controllers/site/sitePageEditController.php?id=<?= (int) $translation['id'] ?>" title="<?= $e($translation['title']) ?>"><i class="bi bi-translate"></i> <?= $e(strtoupper($translation['lang'])) ?></a>
+<?php endforeach; ?>
+<?php if ($isEdit && count($translations) < count($langs) - 1): ?>
+			<a class="btn btn-outline-secondary" href="/controllers/site/sitePageEditController.php?translate_from=<?= (int) $form['id'] ?>"><i class="bi bi-plus-circle"></i> Создать перевод</a>
+<?php endif; ?>
 <?php if ($isEdit): ?>
 			<a class="btn btn-outline-secondary" href="<?= $e($publicUrl) ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Открыть на сайте</a>
 <?php endif; ?>
@@ -42,6 +48,8 @@ $publicUrl = ($urlPrefix . ($form['slug'] === '' ? '' : '/' . $form['slug'])) ?:
 		<input type="hidden" name="csrf_token" id="csrf_token" value="<?= $e($csrfToken) ?>">
 		<input type="hidden" name="id" value="<?= (int) $form['id'] ?>">
 		<input type="hidden" name="lang" value="<?= $e($lang) ?>">
+		<input type="hidden" name="translation_group" value="<?= (int) $form['translation_group'] ?>">
+		<input type="hidden" name="translate_from" value="<?= (int) $form['translate_from'] ?>">
 
 		<div class="row g-3 mb-3">
 			<div class="col-md-6">

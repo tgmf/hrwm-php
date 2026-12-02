@@ -5,6 +5,8 @@
 //   show_menu - the header of the page shows the main navigation
 //   in_menu   - the page is listed in the main navigation (of the pages that show it)
 // plus an optional button in the header. Used by PublicSite (read) and the admin (write).
+// Versions of one page in different languages share translation_group (= id of the first one), as blog posts do:
+// they are linked whatever their addresses are.
 
 class SitePages extends Base
 {
@@ -48,8 +50,21 @@ class SitePages extends Base
 			return [];
 		}
 		$rows = $this->objDatabase->Query(
-			"SELECT id, lang, slug, title, show_menu, in_menu, menu_order, header_button_label, header_button_link, updated_at
+			"SELECT id, lang, translation_group, slug, title, show_menu, in_menu, menu_order, header_button_label, header_button_link, updated_at
 			FROM {$this->tablePages} ORDER BY lang, menu_order, id"
+		);
+		return is_array($rows) ? $rows : [];
+	}
+
+	// The versions of one page in all languages (to link them and to offer "create translation")
+	public function getGroupPages($translationGroup)
+	{
+		if ($this->objDatabase === null || empty($translationGroup)) {
+			return [];
+		}
+		$rows = $this->objDatabase->Query(
+			"SELECT id, lang, slug, title FROM {$this->tablePages} WHERE translation_group = :grp ORDER BY lang",
+			['grp' => (int) $translationGroup]
 		);
 		return is_array($rows) ? $rows : [];
 	}
@@ -91,8 +106,8 @@ class SitePages extends Base
 
 	/**
 	 * Create or update a page. $data: id, lang, slug, title, meta_title, meta_description, body_html,
-	 * show_menu, in_menu, menu_order, header_button_label, header_button_link.
-	 * Returns the id, or false (see getLastError()).
+	 * show_menu, in_menu, menu_order, header_button_label, header_button_link, translation_group (new page only:
+	 * the group of the page it translates). Returns the id, or false (see getLastError()).
 	 */
 	public function save(array $data, $idUser)
 	{
@@ -137,6 +152,13 @@ class SitePages extends Base
 		);
 		if ($same) {
 			$this->lastError = 'Страница с таким адресом уже есть на этом языке';
+			return false;
+		}
+
+		// translation group: a new page joins the group of the page it translates; an existing page keeps its own
+		$group = !$existing && !empty($data['translation_group']) ? (int) $data['translation_group'] : null;
+		if ($group !== null && in_array($lang, array_column($this->getGroupPages($group), 'lang'), true)) {
+			$this->lastError = 'Перевод на этот язык уже существует';
 			return false;
 		}
 
@@ -191,13 +213,20 @@ class SitePages extends Base
 
 		$fields['lang'] = $lang;
 		$fields['id_user'] = $idUser;
+		$fields['translation_group'] = $group;
 		$res = $this->objDatabase->Query("INSERT INTO {$this->tablePages}
-			(lang, slug, title, meta_title, meta_description, body_html, show_menu, in_menu, menu_order, header_button_label, header_button_link, id_user)
-			VALUES (:lang, :slug, :title, :meta_title, :meta_description, :body_html, :show_menu, :in_menu, :menu_order, :header_button_label, :header_button_link, :id_user)", $fields);
+			(lang, slug, title, meta_title, meta_description, body_html, show_menu, in_menu, menu_order, header_button_label, header_button_link, id_user, translation_group)
+			VALUES (:lang, :slug, :title, :meta_title, :meta_description, :body_html, :show_menu, :in_menu, :menu_order, :header_button_label, :header_button_link, :id_user, :translation_group)", $fields);
 		if ($res === false) {
 			return $this->dbFailure('Ошибка сохранения');
 		}
-		return $this->objDatabase->lastInsertId();
+		$newId = $this->objDatabase->lastInsertId();
+
+		// a page without a group starts its own: group id = id of the first page
+		if ($group === null) {
+			$this->objDatabase->Query("UPDATE {$this->tablePages} SET translation_group = :id WHERE id = :id2", ['id' => $newId, 'id2' => $newId]);
+		}
+		return $newId;
 	}
 
 	public function delete($id)
@@ -266,8 +295,16 @@ class SitePages extends Base
 				$buttonLink = '/cta/' . $def['button_cta'];
 			}
 
+			// the same built-in page in another language is its translation
+			$group = 0;
+			foreach ($this->getAllLight() as $row) {
+				if ((string) $row['slug'] === $m['slug'] && $row['lang'] !== $lang && !empty($row['translation_group'])) {
+					$group = (int) $row['translation_group'];
+				}
+			}
+
 			$id = $this->save([
-				'lang' => $lang, 'slug' => $m['slug'], 'title' => $title,
+				'lang' => $lang, 'slug' => $m['slug'], 'title' => $title, 'translation_group' => $group,
 				'meta_title' => isset($meta['title']) ? $meta['title'] : '', 'meta_description' => isset($meta['description']) ? $meta['description'] : '',
 				'body_html' => $body, 'show_menu' => $def['show_menu'], 'in_menu' => $def['in_menu'], 'menu_order' => $def['menu_order'],
 				'header_button_label' => $buttonLabel, 'header_button_link' => $buttonLink,

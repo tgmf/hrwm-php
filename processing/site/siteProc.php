@@ -69,7 +69,15 @@ if (isset($_POST['save_site_page'])) {
 		$_SESSION['site_page_old'] = $_POST;
 		$objToasts->insertToast($id_user, $objSitePages->getLastError(), 'error');
 		$sameId = isset($_POST['id']) ? (int) $_POST['id'] : 0;
-		header('Location: /controllers/site/sitePageEditController.php?' . ($sameId > 0 ? 'id=' . $sameId : 'lang=' . urlencode($lang)));
+		$translateFrom = isset($_POST['translate_from']) ? (int) $_POST['translate_from'] : 0;
+		if ($sameId > 0) {
+			$back = 'id=' . $sameId;
+		} elseif ($translateFrom > 0) {
+			$back = 'translate_from=' . $translateFrom;
+		} else {
+			$back = 'lang=' . urlencode($lang);
+		}
+		header('Location: /controllers/site/sitePageEditController.php?' . $back);
 	}
 	exit;
 }

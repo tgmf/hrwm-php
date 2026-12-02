@@ -194,6 +194,12 @@ function siteRenderItem($item, $name, $index, $listDepth)
 		<input type="hidden" name="lang" value="<?= $e($lang) ?>">
 		<input type="hidden" name="page" value="<?= $e($page) ?>">
 
+		<div class="alert alert-light border small">
+			В текстах можно использовать HTML: <code>&lt;a href="…"&gt;</code>, <code>&lt;strong&gt;</code>, <code>&lt;em&gt;</code>, <code>&lt;br&gt;</code> и т. п.
+			Только простой текст: SEO (title / description), название, меню, подпись переключателя языка, формат даты.
+			Символы <code>&lt;</code> и <code>&amp;</code> как обычный текст пишите как <code>&amp;lt;</code> и <code>&amp;amp;</code>.
+		</div>
+
 <?php foreach ($content as $key => $value): ?>
 		<details class="mb-3 border rounded"<?= in_array($key, ['meta', 'hero'], true) ? ' open' : '' ?>>
 			<summary class="p-3 fw-semibold bg-light"><?= $e(siteLabel($key)) ?></summary>

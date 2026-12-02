@@ -9,7 +9,7 @@ $pageUrl = function ($n) use ($base) {
 ?>
 <nav class="pagination" aria-label="Pagination">
 <?php if ($page > 1): ?>
-	<a href="<?= $s->e($pageUrl($page - 1)) ?>" rel="prev"><?= $s->t('prev') ?></a>
+	<a href="<?= $s->e($pageUrl($page - 1)) ?>" rel="prev"><?= $s->html('prev') ?></a>
 <?php endif; ?>
 <?php for ($n = 1; $n <= $pages; $n++): ?>
 <?php if ($n === $page): ?>
@@ -21,6 +21,6 @@ $pageUrl = function ($n) use ($base) {
 <?php endif; ?>
 <?php endfor; ?>
 <?php if ($page < $pages): ?>
-	<a href="<?= $s->e($pageUrl($page + 1)) ?>" rel="next"><?= $s->t('next') ?></a>
+	<a href="<?= $s->e($pageUrl($page + 1)) ?>" rel="next"><?= $s->html('next') ?></a>
 <?php endif; ?>
 </nav>

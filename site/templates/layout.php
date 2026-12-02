@@ -65,7 +65,7 @@ $logo = $s->logo();
 </main>
 <footer class="site-footer">
 	<div class="container">
-		<p><?= $s->t('footer_text') ?></p>
+		<p><?= $s->html('footer_text') ?></p>
 	</div>
 </footer>
 <script src="/js/site.js"></script>

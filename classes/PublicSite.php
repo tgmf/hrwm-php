@@ -335,6 +335,22 @@ class PublicSite extends Base
 		return substr($path, -5) === '_html' ? $value : $this->e($value);
 	}
 
+	// String of the shared copy that may hold HTML, output raw (sanitized on save, see SiteContent); missing -> [TODO key]
+	public function html($path)
+	{
+		$value = $this->get($path);
+		return is_string($value) ? $value : $this->e('[TODO ' . $path . ']');
+	}
+
+	// Field of a content item that may hold HTML, output raw; missing -> [TODO key]
+	public function fh($item, $key)
+	{
+		if (is_array($item) && isset($item[$key]) && is_string($item[$key])) {
+			return $item[$key];
+		}
+		return $this->e('[TODO ' . $key . ']');
+	}
+
 	// Array for loops; empty when missing
 	public function items($path)
 	{
@@ -674,24 +690,25 @@ class PublicSite extends Base
 		return $meta;
 	}
 
-	// Translation links of a database page: the same slug in another language, else that language's home page
+	// Translation links of a database page: the page of the same translation group in another language
+	// (whatever its address), else that language's home page
 	private function preparePage()
 	{
-		$slug = (string) $this->dbPage['slug'];
+		$group = (int) $this->dbPage['translation_group'];
 		$alternates = [];
 		$origin = $this->origin();
 		foreach ($this->siteConfig['langs'] as $lang) {
-			$found = false;
+			$found = null;
 			foreach ($this->dbPages as $row) {
-				if ($row['lang'] === $lang && (string) $row['slug'] === $slug) {
-					$found = true;
+				if ($row['lang'] === $lang && $group > 0 && (int) $row['translation_group'] === $group) {
+					$found = (string) $row['slug'];
 				}
 			}
 			if ($lang !== $this->lang) {
-				$this->altPaths[$lang] = $found ? $slug : '';
+				$this->altPaths[$lang] = $found !== null ? $found : '';
 			}
-			if ($found) {
-				$alternates[$lang] = $origin . $this->url($slug, $lang);
+			if ($found !== null) {
+				$alternates[$lang] = $origin . $this->url($found, $lang);
 			}
 		}
 		// hreflang only when there is a translation

@@ -19,6 +19,8 @@ $publicUrl = function ($lang, $slug) use ($config) {
 	$url = $prefix . ($slug === '' ? '' : '/' . $slug);
 	return $url === '' ? '/' : $url;
 };
+// pages per translation group: more than one = the page has a translation
+$groupSizes = array_count_values(array_map('intval', array_column($pages, 'translation_group')));
 ?>
 <!DOCTYPE html>
 <html lang="ru">
@@ -70,23 +72,29 @@ $publicUrl = function ($lang, $slug) use ($config) {
 					<th>Адрес</th>
 					<th>Меню на странице</th>
 					<th>В главном меню</th>
+					<th>Перевод</th>
 					<th class="text-end">Действия</th>
 				</tr>
 			</thead>
 			<tbody>
 <?php if (empty($pages)): ?>
-				<tr><td colspan="6" class="text-muted">Страниц в базе пока нет.</td></tr>
+				<tr><td colspan="7" class="text-muted">Страниц в базе пока нет.</td></tr>
 <?php endif; ?>
 <?php foreach ($pages as $p): ?>
+<?php $groupSize = !empty($p['translation_group']) ? $groupSizes[(int) $p['translation_group']] : 1; ?>
 				<tr>
 					<td><span class="badge bg-secondary"><?= $e(strtoupper($p['lang'])) ?></span></td>
 					<td><a href="/controllers/site/sitePageEditController.php?id=<?= (int) $p['id'] ?>"><strong><?= $e($p['title']) ?></strong></a></td>
 					<td><code><?= $e($publicUrl($p['lang'], (string) $p['slug'])) ?></code></td>
 					<td><?= !empty($p['show_menu']) ? '<i class="bi bi-check-circle text-success"></i> показано' : '<span class="text-muted">скрыто</span>' ?></td>
 					<td><?= !empty($p['in_menu']) ? '<i class="bi bi-check-circle text-success"></i> №' . (int) $p['menu_order'] : '<span class="text-muted">—</span>' ?></td>
+					<td><?= $groupSize > 1 ? '<i class="bi bi-check-circle text-success"></i>' : '<i class="bi bi-dash-circle text-muted"></i>' ?></td>
 					<td class="text-end text-nowrap">
 						<a class="btn btn-sm btn-outline-primary" href="/controllers/site/sitePageEditController.php?id=<?= (int) $p['id'] ?>" title="Редактировать"><i class="bi bi-pencil"></i></a>
 						<a class="btn btn-sm btn-outline-secondary" href="<?= $e($publicUrl($p['lang'], (string) $p['slug'])) ?>" target="_blank" rel="noopener" title="Открыть на сайте"><i class="bi bi-box-arrow-up-right"></i></a>
+<?php if (!empty($p['translation_group']) && $groupSize < count($langs)): ?>
+						<a class="btn btn-sm btn-outline-secondary" href="/controllers/site/sitePageEditController.php?translate_from=<?= (int) $p['id'] ?>" title="Создать перевод"><i class="bi bi-translate"></i></a>
+<?php endif; ?>
 						<form method="post" action="/siteRouter.php" class="d-inline" onsubmit="return confirm('Удалить страницу «<?= $e(addslashes($p['title'])) ?>»? Это действие необратимо.');">
 							<input type="hidden" name="csrf_token" value="<?= $e($csrfToken) ?>">
 							<input type="hidden" name="id" value="<?= (int) $p['id'] ?>">

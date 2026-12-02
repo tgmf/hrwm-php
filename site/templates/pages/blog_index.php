@@ -5,13 +5,13 @@ $posts = $s->blogView('posts');
 ?>
 <section class="hero hero-compact">
 	<div class="container">
-		<h1><?= $tag ? $s->e($tag['name']) : $s->t('hero.title') ?></h1>
+		<h1><?= $tag ? $s->e($tag['name']) : $s->html('hero.title') ?></h1>
 	</div>
 </section>
 <section class="section">
 	<div class="container">
 <?php if (empty($posts)): ?>
-		<p class="intro"><?= $s->t('no_posts') ?></p>
+		<p class="intro"><?= $s->html('no_posts') ?></p>
 <?php else: ?>
 		<div class="grid grid-3">
 <?php foreach ($posts as $post): ?>
