@@ -535,6 +535,27 @@ let canvas;
 let canvasContainer;
 let jsp;
 
+/**
+ * Скрывает линии, точки и подписи за пределами экрана (с запасом), чтобы браузер
+ * рисовал только видимую часть холста. Блоки не скрываем: иначе их не найти по Ctrl+F.
+ */
+function initOffscreenCulling() {
+    const visibility = new IntersectionObserver(entries => {
+        entries.forEach(({ target, isIntersecting }) => {
+            target.toggleAttribute('data-offscreen', !isIntersecting);
+        });
+    }, { root: canvasContainer, rootMargin: '600px' });
+
+    // Все элементы холста — прямые дети #canvas
+    const isCullable = node => node instanceof Element && !node.classList.contains('block');
+    new MutationObserver(mutations => {
+        mutations.forEach(m => {
+            m.removedNodes.forEach(node => { if (isCullable(node)) visibility.unobserve(node); });
+            m.addedNodes.forEach(node => { if (isCullable(node)) visibility.observe(node); });
+        });
+    }).observe(canvas, { childList: true });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     // --- Инициализация jsPlumb (без изменений) ---
     canvas = document.getElementById('canvas');
@@ -571,6 +592,7 @@ document.addEventListener("DOMContentLoaded", () => {
         Container: "canvas"
     });
     window.jsp = jsp;
+    initOffscreenCulling();
     renderEmojiPanel();
 
     // =================================================================================
@@ -773,31 +795,6 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             blockCount = numericIds.length > 0 ? Math.max(0, ...numericIds) : 0;
-
-            jsp.batch(() => {
-                blocks.forEach(block => {
-                    if (block.target && (!block.buttons || block.buttons.flat().length === 0)) {
-                        const sourceElId = 'source-point-' + block.id;
-                        if (document.getElementById(sourceElId) && document.getElementById(String(block.target))) {
-                            jsp.connect({
-                                source: sourceElId,
-                                target: String(block.target),
-                                anchors: ["Right", "Left"]
-                            });
-                        }
-                    }
-                    if (block.buttons) {
-                        block.buttons.flat().forEach(btn => {
-                            if (btn.target && document.getElementById(btn.uuid) && document.getElementById(String(btn.target))) {
-                                jsp.connect({
-                                    source: btn.uuid,
-                                    target: String(btn.target)
-                                });
-                            }
-                        });
-                    }
-                });
-            });
 
             populateTextEditorVariables();
             document.getElementById('insertVariableButton').addEventListener('click', () => insertVariableIntoText('insertVariableSelect'));
@@ -2150,10 +2147,36 @@ function updateBlockOutputs(blockEl, blockData) {
                 });
             }
         }
-    });
+    }, true); // true — не перерисовывать весь холст ради одного блока
 
     // 3. Восстановление связей
-    setTimeout(() => restoreConnectionsForBlock(blockData), 0);
+    scheduleConnectionRestore(blockData);
+}
+
+// Блоки, чьи связи нужно нарисовать: id → данные блока
+const pendingRestores = new Map();
+
+/**
+ * Откладывает восстановление связей блока, чтобы нарисовать связи всех
+ * изменённых блоков одним проходом.
+ */
+function scheduleConnectionRestore(blockData) {
+    if (pendingRestores.size === 0) {
+        setTimeout(() => {
+            const pending = [...pendingRestores.values()];
+            pendingRestores.clear();
+
+            if (pending.length === 1) {
+                restoreConnectionsForBlock(pending[0]);
+                // Высота блока могла измениться — поправляем и входящие линии
+                const blockEl = document.getElementById(String(pending[0].id));
+                if (blockEl) jsp.revalidate(blockEl);
+            } else {
+                jsp.batch(() => pending.forEach(restoreConnectionsForBlock));
+            }
+        }, 0);
+    }
+    pendingRestores.set(String(blockData.id), blockData);
 }
 
 /**
@@ -2246,7 +2269,9 @@ function restoreConnectionsForBlock(blockData) {
     // Восстанавливаем связи
     connectionsToMake.forEach(conn => {
         // Проверяем, что оба конца существуют в DOM перед соединением
-        if (document.getElementById(conn.source) && document.getElementById(conn.target)) {
+        // и что связь ещё не нарисована (connect не проверяет maxConnections)
+        if (document.getElementById(conn.source) && document.getElementById(conn.target) &&
+            jsp.getConnections({ source: conn.source }).length === 0) {
             jsp.connect(conn);
         }
     });
@@ -3486,7 +3511,8 @@ function rebuildButtonLayout(blockData) {
     saveAllBlocks();
     
     setTimeout(() => {
-        jsp.repaintEverything();
+        const blockEl = document.getElementById(String(blockData.id));
+        if (blockEl) jsp.revalidate(blockEl);
     }, 100);
 }
 
@@ -4095,14 +4121,11 @@ async function pasteBlocks(x, y) {
         }
     });
 
-    // Add new blocks to canvas
+    // Add new blocks to canvas (each block restores its own connections)
     newBlocks.forEach(block => {
         blocks.push(block);
         addBlockToDOM(block);
     });
-
-    // Redraw connections
-    redrawEntireCanvas();
 
     // Select the newly pasted blocks
     clearSelection();
@@ -4150,9 +4173,9 @@ function deleteSelectedBlocks() {
     // Convert to array to avoid Set modification during iteration
     const blocksToDelete = Array.from(selectedBlocks);
 
-    blocksToDelete.forEach(id => {
-        deleteBlock(id);
-    });
+    blocksToDelete.forEach(id => removeBlockData(id));
+    redrawEntireCanvas();
+    saveAllBlocks();
 
     clearSelection();
     showToast(`Удалено блоков: ${count}`, 'success');
@@ -4164,6 +4187,19 @@ function deleteBlock(id) {
         return;
     }
 
+    removeBlockData(id);
+
+    // Теперь, когда данные в порядке, полностью перерисовываем весь холст
+    redrawEntireCanvas();
+
+    // И сохраняем изменения
+    saveAllBlocks();
+}
+
+/**
+ * Удаляет блок и все ссылки на него из данных (без перерисовки).
+ */
+function removeBlockData(id) {
     // Удаляем сам блок из нашего массива данных
     blocks = blocks.filter(b => b.id != id);
 
@@ -4205,12 +4241,6 @@ function deleteBlock(id) {
             b.back_target = null;
         }
     });
-
-    // Теперь, когда данные в порядке, полностью перерисовываем весь холст
-    redrawEntireCanvas();
-
-    // И сохраняем изменения
-    saveAllBlocks();
 }
 
 /**
@@ -4222,6 +4252,7 @@ function redrawEntireCanvas() {
     jsp.setSuspendDrawing(true);
 
     // Удаляем все конечные точки и связи
+    jsp.deleteEveryConnection();
     jsp.deleteEveryEndpoint();
 
     // Удаляем все DOM-элементы блоков с холста

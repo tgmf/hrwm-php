@@ -261,6 +261,14 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     /* остальные стили для textarea остаются */
 }
 
+/* Прокручиваемый textarea получает в Chrome отдельный GPU-слой, и все линии поверх него — тоже.
+   На больших сценариях это съедало видеопамять, поэтому прокрутка включается только под курсором. */
+.block textarea { overflow: hidden; }
+.block:not(.comment-block):hover textarea { overflow: auto; }
+
+/* Элементы холста вне экрана не рисуем. Не display:none — jsPlumb нужны их размеры. */
+#canvas > [data-offscreen] { visibility: hidden; }
+
 /* Стили для иконки-подсказки в сайдбаре */
 .form-label .fa-regular.fa-circle-question {
     cursor: help;
