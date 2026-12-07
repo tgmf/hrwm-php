@@ -72,12 +72,13 @@ $ctaLabels = [
 
 		<h5 class="mt-4">Логотип</h5>
 		<input type="hidden" name="logo" id="logo" value="<?= $e($logo) ?>">
-		<div class="d-flex align-items-center gap-3 mb-3" data-image-picker="logo">
+		<input type="hidden" name="logo_png" id="logo_png" value="<?= $e(isset($settings['logo_png']) ? $settings['logo_png'] : '') ?>">
+		<div class="d-flex align-items-center gap-3 mb-3" data-image-picker="logo" data-target="logo">
 			<img data-preview src="<?= $logo !== '' ? '/' . $e(ltrim($logo, '/')) : '' ?>" alt="" style="max-height:60px;max-width:200px;<?= $logo === '' ? 'display:none;' : '' ?>" class="border rounded">
-			<input type="file" class="form-control w-auto" data-file accept="image/jpeg,image/png,image/webp,image/gif">
+			<input type="file" class="form-control w-auto" data-file accept="image/svg+xml,image/jpeg,image/png,image/webp,image/gif">
 			<button type="button" class="btn btn-outline-danger btn-sm" data-remove<?= $logo === '' ? ' style="display:none"' : '' ?>>Убрать</button>
 		</div>
-		<div class="form-text mb-4">Показывается в шапке рядом с названием и используется как иконка сайта (favicon). Лучше квадратный PNG от 256×256 с прозрачным фоном.</div>
+		<div class="form-text mb-4">Показывается в шапке рядом с названием и используется как иконка сайта (favicon). Лучше SVG: он встраивается в страницу целиком, id и классы его элементов сохраняются, их можно анимировать; PNG для iOS и соцсетей сделается из него сам. Или квадратный PNG от 256×256 с прозрачным фоном.</div>
 
 		<h5 class="mt-4">Картинка для соцсетей (og:image)</h5>
 		<input type="hidden" name="og_image" id="og_image" value="<?= $e($ogImage) ?>">
@@ -95,30 +96,68 @@ $ctaLabels = [
 <script>
 (function () {
 	var csrf = document.getElementById('csrf_token').value;
+	var logoPng = document.getElementById('logo_png');
+
+	function upload(file, name, target) {
+		var fd = new FormData();
+		fd.append('file', file, name);
+		fd.append('target', target);
+		return fetch('/processing/blog/blogUploadProc.php', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}})
+			.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, json: j}; }); })
+			.then(function (res) {
+				if (!res.ok || !res.json.location) { throw new Error(res.json.error || 'Upload failed'); }
+				return res.json.location;
+			});
+	}
+
+	// Square PNG of an SVG (the stored, cleaned one), the drawing centred: for apple-touch-icon and og image
+	function svgToPng(location, size) {
+		return fetch(location, {credentials: 'same-origin'}).then(function (r) { return r.text(); }).then(function (text) {
+			var svg = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
+			var w = parseFloat(svg.getAttribute('width')), h = parseFloat(svg.getAttribute('height'));
+			if (!svg.getAttribute('viewBox') && w && h) { svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h); }
+			svg.setAttribute('width', size);
+			svg.setAttribute('height', size);
+			svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+			var url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], {type: 'image/svg+xml'}));
+			return new Promise(function (resolve, reject) {
+				var img = new Image();
+				img.onload = function () {
+					var canvas = document.createElement('canvas');
+					canvas.width = canvas.height = size;
+					canvas.getContext('2d').drawImage(img, 0, 0, size, size);
+					URL.revokeObjectURL(url);
+					canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error('PNG failed')); }, 'image/png');
+				};
+				img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Cannot draw the SVG')); };
+				img.src = url;
+			});
+		});
+	}
 
 	document.querySelectorAll('[data-image-picker]').forEach(function (picker) {
 		var input = document.getElementById(picker.getAttribute('data-image-picker'));
+		var target = picker.getAttribute('data-target') || 'site';
 		var preview = picker.querySelector('[data-preview]');
 		var remove = picker.querySelector('[data-remove]');
 
-		function setImage(location) {
+		function setImage(location, png) {
 			input.value = location ? location.replace(/^\/+/, '') : '';
 			preview.src = location || '';
 			preview.style.display = location ? '' : 'none';
 			remove.style.display = location ? '' : 'none';
+			if (target === 'logo') { logoPng.value = png ? png.replace(/^\/+/, '') : ''; }
 		}
 
 		picker.querySelector('[data-file]').addEventListener('change', function () {
 			if (!this.files.length) { return; }
 			var field = this;
-			var fd = new FormData();
-			fd.append('file', field.files[0], field.files[0].name);
-			fd.append('target', 'site');
-			fetch('/processing/blog/blogUploadProc.php', {method: 'POST', body: fd, credentials: 'same-origin', headers: {'X-CSRF-Token': csrf}})
-				.then(function (r) { return r.json().then(function (j) { return {ok: r.ok, json: j}; }); })
-				.then(function (res) {
-					if (!res.ok || !res.json.location) { throw new Error(res.json.error || 'Upload failed'); }
-					setImage(res.json.location);
+			upload(field.files[0], field.files[0].name, target)
+				.then(function (location) {
+					if (!/\.svg$/i.test(location)) { return setImage(location); }
+					return svgToPng(location, 180)
+						.then(function (blob) { return upload(blob, 'logo.png', 'site'); })
+						.then(function (png) { setImage(location, png); });
 				})
 				.catch(function (err) { alert(err.message); })
 				.then(function () { field.value = ''; });

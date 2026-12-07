@@ -385,6 +385,23 @@ class PublicSite extends Base
 		return empty($this->siteConfig['logo']) ? null : $this->image($this->siteConfig['logo']);
 	}
 
+	// Markup of an SVG logo to inline in the page, so its ids and classes can be animated; null for a raster logo
+	public function logoSvg()
+	{
+		$logo = $this->logo();
+		if (!$logo || !preg_match('/\.svg$/i', $logo)) {
+			return null;
+		}
+		require_once __DIR__ . '/SvgSanitizer.php';
+		return SvgSanitizer::clean(file_get_contents(__DIR__ . '/..' . $logo));
+	}
+
+	// PNG drawn from an SVG logo at upload (apple-touch-icon, og image), null when there is none
+	public function logoPng()
+	{
+		return empty($this->siteConfig['logo_png']) ? null : $this->image($this->siteConfig['logo_png']);
+	}
+
 	// Latest published posts for the home page; empty when the blog is unavailable
 	public function latestPosts($limit)
 	{
@@ -530,8 +547,10 @@ class PublicSite extends Base
 
 		$this->meta['title'] = !empty($post['meta_title']) ? $post['meta_title'] : $post['title'];
 		$this->meta['description'] = !empty($post['meta_description']) ? $post['meta_description'] : (string) $post['excerpt'];
-		// no cover: the site logo; no logo either: the site-wide og image (see meta())
-		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : $this->logo();
+		// no cover: the site logo (its PNG when it is an SVG, social networks take no SVG); no logo either: the site-wide og image (see meta())
+		$logo = $this->logo();
+		$logo = $logo && preg_match('/\.svg$/i', $logo) ? $this->logoPng() : $logo;
+		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : $logo;
 		$this->meta['alternates'] = $alternates;
 		if (!empty($post['published_at'])) {
 			$this->meta['published_time'] = gmdate('c', strtotime($post['published_at'] . ' UTC'));

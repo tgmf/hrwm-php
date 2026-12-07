@@ -236,7 +236,7 @@ class SiteContent extends Base
 	}
 
 	/**
-	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, ga_id, ym_id.
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, logo_png, ga_id, ym_id.
 	 * Only valid values are stored. Returns false (see getLastError) on bad input.
 	 */
 	public function saveSettings(array $post, $idUser)
@@ -271,6 +271,14 @@ class SiteContent extends Base
 			}
 			$settings[$key] = $path;
 		}
+
+		// SVG logo: the PNG drawn from it in the browser (apple-touch-icon, og image); none for raster logos
+		$png = preg_match('/\.svg$/i', $settings['logo']) ? ltrim(trim(isset($post['logo_png']) ? $post['logo_png'] : ''), '/') : '';
+		if ($png !== '' && (strpos($png, '..') !== false || !preg_match('#^(uploads|img)/#', $png))) {
+			$this->lastError = 'Картинка должна лежать в uploads/ или img/';
+			return false;
+		}
+		$settings['logo_png'] = $png;
 
 		// analytics counters: GA4 Measurement ID and Yandex Metrica counter number, empty = not connected
 		$gaId = strtoupper(trim(isset($post['ga_id']) ? $post['ga_id'] : ''));

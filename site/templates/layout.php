@@ -6,6 +6,8 @@ $analytics = $s->analytics();
 $flags = $s->pageFlags();
 $navItems = $s->navItems();
 $logo = $s->logo();
+$logoSvg = $s->logoSvg();	// inlined in the brand so its parts can be animated
+$logoPng = $s->logoPng();
 $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the counters
 ?>
 <!DOCTYPE html>
@@ -32,7 +34,12 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 <?php if ($meta['image']): ?>
 	<meta property="og:image" content="<?= $s->e($meta['image']) ?>">
 <?php endif; ?>
-<?php if ($logo): ?>
+<?php if ($logoSvg !== null): ?>
+	<link rel="icon" type="image/svg+xml" href="<?= $s->e($logo) ?>">
+<?php if ($logoPng): ?>
+	<link rel="apple-touch-icon" href="<?= $s->e($logoPng) ?>">
+<?php endif; ?>
+<?php elseif ($logo): ?>
 	<link rel="icon" href="<?= $s->e($logo) ?>">
 	<link rel="apple-touch-icon" href="<?= $s->e($logo) ?>">
 <?php else: ?>
@@ -69,7 +76,7 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 <?php endif; ?>
 <header class="site-header">
 	<div class="container header-inner">
-		<?php $s->partial('brand', ['logo' => $logo]); ?>
+		<?php $s->partial('brand', ['logo' => $logo, 'logoSvg' => $logoSvg]); ?>
 <?php if ($flags['show_menu'] && !empty($navItems)): ?>
 		<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
 <?php endif; ?>
@@ -98,7 +105,7 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 <footer class="site-footer">
 	<div class="container footer-inner">
 		<div class="footer-brand">
-			<?php $s->partial('brand', ['logo' => $logo]); ?>
+			<?php $s->partial('brand', ['logo' => $logo, 'logoSvg' => $logoSvg]); ?>
 			<p class="footer-text"><?= $s->html('footer_text') ?></p>
 		</div>
 		<div class="footer-meta">

@@ -51,23 +51,32 @@ $allowed = [
 	'image/webp' => ['ext' => 'webp', 'type' => IMAGETYPE_WEBP],
 	'image/gif' => ['ext' => 'gif', 'type' => IMAGETYPE_GIF],
 ];
+$target = isset($_POST['target']) ? $_POST['target'] : '';
 $finfo = new finfo(FILEINFO_MIME_TYPE);
 $mime = $finfo->file($tmp);
 $info = @getimagesize($tmp);
+$svg = null;
 if (!isset($allowed[$mime]) || $info === false || $info[2] !== $allowed[$mime]['type']) {
-	uploadFail(415, 'Only jpg, png, webp and gif images are allowed');
+	// target=logo also takes SVG: stored cleaned, with its ids and classes, so the site can inline and animate it
+	if ($target === 'logo') {
+		require_once(__DIR__ . '/../../classes/SvgSanitizer.php');
+		$svg = SvgSanitizer::clean(file_get_contents($tmp));
+	}
+	if ($svg === null) {
+		uploadFail(415, $target === 'logo' ? 'Only svg, jpg, png, webp and gif images are allowed' : 'Only jpg, png, webp and gif images are allowed');
+	}
 }
 
-// target=site: images of the site pages (scenario pictures, og image); default: blog images
-$baseDir = (isset($_POST['target']) && $_POST['target'] === 'site') ? 'uploads/site' : trim($config['site']['blog_upload_dir'], '/');
+// target=site|logo: images of the site pages (scenario pictures, og image, logo); default: blog images
+$baseDir = in_array($target, ['site', 'logo'], true) ? 'uploads/site' : trim($config['site']['blog_upload_dir'], '/');
 $relDir = $baseDir . '/' . gmdate('Y') . '/' . gmdate('m') . '/';
 $absDir = __DIR__ . '/../../' . $relDir;
 if (!is_dir($absDir) && !mkdir($absDir, 0755, true)) {
 	uploadFail(500, 'Cannot create upload directory');
 }
 
-$name = bin2hex(random_bytes(8)) . '.' . $allowed[$mime]['ext'];
-if (!move_uploaded_file($tmp, $absDir . $name)) {
+$name = bin2hex(random_bytes(8)) . '.' . ($svg !== null ? 'svg' : $allowed[$mime]['ext']);
+if ($svg !== null ? file_put_contents($absDir . $name, $svg) === false : !move_uploaded_file($tmp, $absDir . $name)) {
 	uploadFail(500, 'Cannot save file');
 }
 chmod($absDir . $name, 0644);

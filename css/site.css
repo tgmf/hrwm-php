@@ -80,6 +80,7 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 .brand { display: inline-flex; align-items: flex-end; gap: .3em; font-family: var(--font-display); font-weight: 600; font-size: 24.8px; line-height: 1; letter-spacing: -.03em; color: var(--ink); text-decoration: none; white-space: nowrap; }
 .brand:hover { color: var(--ink); }
 .brand-logo { height: 36px; width: auto; display: block; }
+.brand-logo-svg svg { display: block; height: 100%; width: auto; overflow: visible; }
 /* The mark's box (Logo/Mark — fluid 05): 1.05em x 1.35em; the drawing sits inside it at the design's insets */
 .brand-mark { display: block; flex: none; width: 1.05em; height: 1.35em; margin-bottom: .075em; }
 .brand-mark img, .avatar img { display: block; width: 81.06%; max-width: none; height: auto; margin: 2.41% 0 0 15.47%; }
@@ -506,7 +507,7 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 	.brand { font-size: 32px; }
 	.header-inner { flex-wrap: nowrap; padding-top: 24px; padding-bottom: 24px; }
 	.js .menu-toggle { display: none; }
-	.site-nav, .js .site-nav { display: flex; position: static; flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: baseline; width: auto; padding: 0; border: 0; background: none; }
+	.site-nav, .js .site-nav { display: flex; position: static; flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: end; width: auto; padding: 0; border: 0; background: none; }
 	.site-nav .nav-links, .js .site-nav .nav-links { flex-direction: row; flex-wrap: nowrap; gap: 36px; margin: 0 auto; }
 	.js .site-nav .nav-links a { font-size: 16px; }
 	.site-nav-static, .js .site-nav.site-nav-static { flex: 0 1 auto; }
