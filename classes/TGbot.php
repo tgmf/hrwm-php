@@ -735,7 +735,7 @@ class TGbot extends Base
      * @param int $id_bot Bot ID.
      * @return bool True if last message had media, false otherwise.
      */
-    private function lastMessageHasMedia($objData, $chat_id, $id_bot)
+    public function lastMessageHasMedia($objData, $chat_id, $id_bot)
     {
         $sql = 'SELECT last_message_has_media 
                 FROM subscribers 

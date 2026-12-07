@@ -351,8 +351,9 @@ class BlockExecutor
             }
         }
 
-        // Plain text (no parse mode), as the schedule UI has always been sent
-        if ($ctx->edit_message_id !== null) {
+        // Plain text (no parse mode), as the schedule UI has always been sent. A media message cannot be
+        // edited into text: sendText() with the user slot deletes it and sends the calendar as a new message
+        if ($ctx->edit_message_id !== null && !$this->objDispatcher->lastMessageHasMedia($ctx->id_bot, $ctx->chat_id)) {
             $send = $this->objDispatcher->editText(
                 $ctx->id_bot, $ctx->token, $ctx->chat_id, $ctx->edit_message_id,
                 $ui['text'], $ui['keyboard_json'], [], $ctx->priority, true

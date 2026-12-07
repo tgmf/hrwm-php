@@ -111,6 +111,15 @@ class TelegramDispatcher extends Base
     }
 
     /**
+     * Whether the user's last bot message carries media. Such a message has a caption, not text,
+     * so editText() cannot replace it.
+     */
+    public function lastMessageHasMedia($id_bot, $chat_id)
+    {
+        return $this->objTGbot->lastMessageHasMedia($this->objDatabase, $chat_id, $id_bot);
+    }
+
+    /**
      * Delete a message. Not rate limited.
      */
     public function delete($token, $chat_id, $message_id)
