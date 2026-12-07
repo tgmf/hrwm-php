@@ -69,20 +69,26 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 <?php endif; ?>
 <header class="site-header">
 	<div class="container header-inner">
-		<a class="brand" href="<?= $s->e($s->url('')) ?>"><?php if ($logo): ?><img class="brand-logo" src="<?= $s->e($logo) ?>" alt=""><?php endif; ?><?= $s->t('brand') ?></a>
+		<?php $s->partial('brand', ['logo' => $logo]); ?>
 <?php if ($flags['show_menu'] && !empty($navItems)): ?>
-		<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">&#9776;</button>
+		<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
 <?php endif; ?>
 		<nav id="site-nav" class="site-nav<?= $flags['show_menu'] && !empty($navItems) ? '' : ' site-nav-static' ?>">
-<?php if ($flags['show_menu']): ?>
+<?php if ($flags['show_menu'] && !empty($navItems)): ?>
+			<div class="nav-links">
 <?php foreach ($navItems as $item): ?>
-			<a href="<?= $s->e($item['url']) ?>"><?= $s->e($item['label']) ?></a>
+				<a href="<?= $s->e($item['url']) ?>"><?= $s->e($item['label']) ?></a>
 <?php endforeach; ?>
+			</div>
 <?php endif; ?>
-			<?php $s->partial('lang_switch'); ?>
+			<div class="nav-actions">
+				<?php $s->partial('lang_switch'); ?>
 <?php if ($flags['button_label'] !== ''): ?>
-			<a class="btn btn-small" href="<?= $s->e($flags['button_url']) ?>" target="_blank" rel="noopener"><?= $s->e($flags['button_label']) ?></a>
+				<a class="btn btn-ink btn-m" href="<?= $s->e($flags['button_url']) ?>" target="_blank" rel="noopener"><?= $s->e($flags['button_label']) ?><span class="btn-arrow" aria-hidden="true"></span></a>
+<?php elseif (is_string($s->get('header_cta'))): ?>
+				<a class="btn btn-ink btn-m" href="<?= $s->e($s->cta()) ?>" target="_blank" rel="noopener"><?= $s->t('header_cta') ?><span class="btn-arrow" aria-hidden="true"></span></a>
 <?php endif; ?>
+			</div>
 		</nav>
 	</div>
 </header>
@@ -90,8 +96,27 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 <?= $body ?>
 </main>
 <footer class="site-footer">
-	<div class="container">
-		<p><?= $s->html('footer_text') ?></p>
+	<div class="container footer-inner">
+		<div class="footer-brand">
+			<?php $s->partial('brand', ['logo' => $logo]); ?>
+			<p class="footer-text"><?= $s->html('footer_text') ?></p>
+		</div>
+		<div class="footer-meta">
+<?php $footerLinks = $flags['show_menu'] ? $navItems : []; ?>
+<?php foreach ($s->items('footer_links') as $link): ?>
+<?php if (isset($link['label'], $link['route']) && is_string($link['label']) && is_string($link['route'])): ?>
+<?php $footerLinks[] = ['label' => $link['label'], 'url' => $s->url($link['route'])]; ?>
+<?php endif; ?>
+<?php endforeach; ?>
+<?php if (!empty($footerLinks)): ?>
+			<nav class="footer-links" aria-label="<?= $s->t('brand') ?>">
+<?php foreach ($footerLinks as $item): ?>
+				<a href="<?= $s->e($item['url']) ?>"><?= $s->e($item['label']) ?></a>
+<?php endforeach; ?>
+			</nav>
+<?php endif; ?>
+			<p class="footer-copy">&copy; <?= date('Y') ?> <?= $s->t('brand') ?></p>
+		</div>
 	</div>
 </footer>
 <script src="/js/site.js"></script>

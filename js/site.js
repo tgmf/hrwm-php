@@ -12,6 +12,35 @@
 	});
 })();
 
+// Swipe rows on phones (benefit cards of the home page): the dot under the row follows the first visible card.
+// Markup: <div class="benefits" data-swipe>cards</div><div class="swipe-dots"><span></span>...</div>
+// (the class is enough: the page sanitizer keeps classes, not data attributes)
+(function () {
+	Array.prototype.forEach.call(document.querySelectorAll('.benefits, [data-swipe]'), function (row) {
+		var dots = row.nextElementSibling;
+		if (!dots || !dots.classList.contains('swipe-dots') || !row.children.length) {
+			return;
+		}
+		var ticking = false;
+		row.addEventListener('scroll', function () {
+			if (ticking) {
+				return;
+			}
+			ticking = true;
+			requestAnimationFrame(function () {
+				ticking = false;
+				var step = row.children.length > 1 ? row.children[1].offsetLeft - row.children[0].offsetLeft : row.clientWidth;
+				// at the end of the row the last card counts as reached
+				var atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 2;
+				var index = atEnd ? row.children.length - 1 : Math.round(row.scrollLeft / step);
+				Array.prototype.forEach.call(dots.children, function (dot, i) {
+					dot.classList.toggle('is-active', i === index);
+				});
+			});
+		}, {passive: true});
+	});
+})();
+
 // CTA clicks (any link to Telegram): goal 'cta_click' in Metrica, event 'cta_click' in GA4.
 // On a post under an A/B test (<html data-ab-test data-ab-variant>) the variant is sent too:
 // Metrica visit params {ab: {'post-12': 'b'}} + GA4 event 'ab_exposure', and the same pair on every cta_click.

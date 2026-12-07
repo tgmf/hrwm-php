@@ -3,14 +3,18 @@
 // shared UI strings for the public site (EN)
 
 return [
-    'brand' => 'tgbottech',
+    'brand' => '8rook',
     'nav' => [
         ['label' => 'Features', 'route' => 'features'],
         ['label' => 'Partners', 'route' => 'partners'],
         ['label' => 'Integration', 'route' => 'integration'],
         ['label' => 'Blog', 'route' => 'blog'],
     ],
-    'footer_text' => 'Telegram bots for HR and business processes.',
+    'footer_text' => 'Telegram assistants for HR and business processes.',
+    // extra footer links after the menu, e.g. ['label' => 'Privacy policy', 'route' => 'privacy']
+    'footer_links' => [],
+    // header button (Telegram link 'default'); a page's own header button takes its place
+    'header_cta' => 'Message us',
     'lang_switch_label' => 'RU',
     'cta_default_label' => 'Message us on Telegram',
 

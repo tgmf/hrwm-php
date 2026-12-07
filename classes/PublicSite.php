@@ -906,6 +906,13 @@ class PublicSite extends Base
 			return ob_get_clean();
 		}, $html);
 
+		// [latest_posts:N]: just N post cards, for a grid that holds other cards too (the home page blog row)
+		$html = preg_replace_callback('#<p>\s*\[latest_posts:([1-6])\]\s*</p>#', function ($m) {
+			ob_start();
+			$this->partial('latest_posts_cards', ['limit' => (int) $m[1]]);
+			return ob_get_clean();
+		}, $html);
+
 		// buttons/links to /cta/<key> point at the Telegram link from the settings
 		$html = preg_replace_callback('#<a\s([^>]*?)href="/cta/(default|hr|partners|integration)"([^>]*)>#', function ($m) {
 			$attrs = preg_replace('/\s(?:target|rel)="[^"]*"/', '', ' ' . $m[1] . ' ' . $m[3]);
@@ -958,6 +965,10 @@ class PublicSite extends Base
 				echo '<h2>' . $this->t('blog.title') . '</h2>';
 			}
 			echo '<p>[latest_posts]</p></div></section>';
+			return;
+		}
+		if ($this->exportMode && $partialName === 'latest_posts_cards') {
+			echo '<p>[latest_posts:' . (isset($vars['limit']) ? max(1, min(6, (int) $vars['limit'])) : 3) . ']</p>';
 			return;
 		}
 		$s = $this;

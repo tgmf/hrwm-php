@@ -44,6 +44,16 @@ class BlogSanitizer
 		'hero', 'hero-compact', 'hero-subtitle', 'icon', 'icon-editor', 'icon-form', 'icon-ai', 'icon-calendar',
 		'icon-broadcast', 'icon-chart', 'intro', 'note', 'page-nav', 'points', 'points-large', 'result',
 		'scenario', 'scenario-body', 'section', 'section-alt', 'stat', 'stat-value', 'stats', 'steps',
+		// 8rook design: buttons, chips, section heads, panels, the home page blocks
+		'accent', 'arrow-16', 'avatar', 'avatar-mark', 'benefits', 'btn-arrow', 'btn-block', 'btn-ghost', 'btn-ink', 'btn-m',
+		'card-benefit', 'card-dot', 'card-num', 'card-top', 'chat-body', 'chat-head', 'chat-input', 'chat-name', 'chat-send',
+		'chat-status', 'chip', 'chip-accent', 'chip-dark', 'chips', 'eyebrow', 'hero-arms', 'hero-badge', 'hero-chips',
+		'hero-copy', 'hero-ctas', 'hero-halo', 'hero-home', 'hero-home-inner', 'hero-lead', 'hero-stage', 'hero-visual',
+		'is-active', 'msg', 'msg-keys', 'msg-out', 'offer', 'offer-accent', 'offer-dark', 'offer-figure', 'offer-text', 'offers',
+		'panel', 'panel-wrap', 'phone', 'phone-screen', 'posts-home', 'posts-more', 'result-card', 'result-card-1',
+		'result-card-2', 'result-card-3', 'result-label', 'result-note', 'result-text', 'result-title', 'section-blog',
+		'section-flush-top', 'section-head', 'section-head-btn', 'section-head-wide', 'section-lead', 'series', 'steps-flow',
+		'swipe-dots', 'usecase', 'usecase-go', 'usecase-num', 'usecase-text', 'usecase-title', 'usecases',
 	];
 
 	private $purifier;
