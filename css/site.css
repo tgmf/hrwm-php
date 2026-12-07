@@ -317,16 +317,10 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 .cta .btn { width: 100%; }
 .cta .avatar { margin-bottom: 0; }
 
-/* Card/Post: cover (the post's image, or the drawn one) and body */
+/* Card/Post: cover (the post's image, or the default cover) and body */
 .post-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); }
 .post-card-cover { position: relative; display: block; flex: none; height: 200px; overflow: hidden; background: var(--night); }
 .post-card-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.post-card-cover::before, .post-card-cover::after { content: ""; position: absolute; border-radius: 50%; background: var(--night-raised); }
-.post-card-cover::before { left: 230px; top: -60px; width: 220px; height: 220px; }
-.post-card-cover::after { left: -40px; top: 110px; width: 140px; height: 140px; }
-.post-card-cover.has-image::before, .post-card-cover.has-image::after { content: none; }
-.post-card-cover .cover-arm { position: absolute; left: 0; top: 0; z-index: 1; width: 384px; max-width: none; height: 200px; }
-.cover-dots { position: absolute; left: 118px; top: 96px; z-index: 1; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-soft); box-shadow: 42px -14px 0 var(--accent-soft), 86px -6px 0 var(--accent-soft); }
 .post-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px 28px 28px; }
 .post-card-body > * { margin: 0; }
 .post-meta { font-size: 13px; font-weight: 600; line-height: 1.3; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
@@ -512,7 +506,7 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 	.brand { font-size: 32px; }
 	.header-inner { flex-wrap: nowrap; padding-top: 24px; padding-bottom: 24px; }
 	.js .menu-toggle { display: none; }
-	.site-nav, .js .site-nav { display: flex; position: static; flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: center; width: auto; padding: 0; border: 0; background: none; }
+	.site-nav, .js .site-nav { display: flex; position: static; flex: 1; flex-direction: row; flex-wrap: nowrap; align-items: baseline; width: auto; padding: 0; border: 0; background: none; }
 	.site-nav .nav-links, .js .site-nav .nav-links { flex-direction: row; flex-wrap: nowrap; gap: 36px; margin: 0 auto; }
 	.js .site-nav .nav-links a { font-size: 16px; }
 	.site-nav-static, .js .site-nav.site-nav-static { flex: 0 1 auto; }

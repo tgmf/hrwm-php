@@ -1,14 +1,11 @@
 <?php
-// Blog post card: cover (the post's image, or the drawn night cover), date and tags, title, excerpt, "Read".
+// Blog post card: cover (the post's image, or the default cover), date and tags, title, excerpt, "Read".
 // Vars: $s, $post {id, slug, title, excerpt, cover_image, published_at (UTC), tags[], ab_variant (post under an A/B test)}
 $postUrl = $s->url('blog/' . $post['slug']);
+$cover = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : '/img/site/post-cover-default.png';
 ?>
 <article class="post-card"<?= isset($post['ab_variant']) ? ' data-ab-test="post-' . (int) $post['id'] . '" data-ab-variant="' . $s->e($post['ab_variant']) . '"' : '' ?>>
-<?php if (!empty($post['cover_image'])): ?>
-	<a class="post-card-cover has-image" href="<?= $s->e($postUrl) ?>" tabindex="-1" aria-hidden="true"><img src="/<?= $s->e(ltrim($post['cover_image'], '/')) ?>" alt="" loading="lazy"></a>
-<?php else: ?>
-	<a class="post-card-cover" href="<?= $s->e($postUrl) ?>" tabindex="-1" aria-hidden="true"><img class="cover-arm" src="/img/site/arm-cover.svg" width="384" height="200" alt=""><span class="cover-dots"></span></a>
-<?php endif; ?>
+	<a class="post-card-cover" href="<?= $s->e($postUrl) ?>" tabindex="-1" aria-hidden="true"><img src="<?= $s->e($cover) ?>" alt="" loading="lazy"></a>
 	<div class="post-card-body">
 <?php if (!empty($post['published_at']) || !empty($post['tags'])): ?>
 		<p class="post-meta">
