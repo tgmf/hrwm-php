@@ -461,7 +461,7 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 
 	.offer { gap: 16px; padding: 44px 48px 48px; border-radius: 36px; }
 	.offer h3, .offer-text { max-width: 480px; }
-	.offer .btn { margin-top: 20px; padding: 17px 24px; font-size: 17px; }
+	.offer .btn { margin-top: auto; padding: 17px 24px; font-size: 17px; }
 	.offer .btn .btn-arrow { width: 20px; height: 20px; -webkit-mask-image: url("/img/site/arrow-20.svg"); mask-image: url("/img/site/arrow-20.svg"); }
 
 	.posts-home { grid-template-columns: repeat(2, 1fr); gap: 24px; }
