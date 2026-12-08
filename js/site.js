@@ -10,6 +10,20 @@
 		var open = nav.classList.toggle('open');
 		btn.setAttribute('aria-expanded', open ? 'true' : 'false');
 	});
+
+	// On desktop the menu sits in one line; when it doesn't fit (long labels, narrow window) it stays behind the button.
+	// Measured with the full menu laid out, in the same frame, so nothing flickers.
+	var header = document.querySelector('.site-header');
+	var inner = header.querySelector('.header-inner');
+	function fit() {
+		header.classList.remove('nav-compact');
+		header.classList.toggle('nav-compact', inner.scrollWidth > inner.clientWidth);
+	}
+	fit();
+	window.addEventListener('resize', fit);
+	if (document.fonts) {
+		document.fonts.ready.then(fit);
+	}
 })();
 
 // Swipe rows on phones (benefit cards of the home page): the dot under the row follows the first visible card.
