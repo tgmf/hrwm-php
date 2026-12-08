@@ -92,10 +92,10 @@ $abRunning = $abActiveWeight > 0;
 				<input type="hidden" name="cover_image" id="cover_image" value="<?= $e($form['cover_image']) ?>">
 				<div class="d-flex align-items-center gap-3">
 					<img id="coverPreview" src="<?= $form['cover_image'] !== '' ? '/' . $e(ltrim($form['cover_image'], '/')) : '' ?>" alt="" style="max-height:120px;max-width:240px;<?= $form['cover_image'] === '' ? 'display:none;' : '' ?>" class="border rounded">
-					<input type="file" class="form-control w-auto" id="coverFile" accept="image/jpeg,image/png,image/webp,image/gif">
+					<input type="file" class="form-control w-auto" id="coverFile" accept="image/svg+xml,image/jpeg,image/png,image/webp,image/gif">
 					<button type="button" class="btn btn-outline-danger btn-sm" id="coverRemove"<?= $form['cover_image'] === '' ? ' style="display:none"' : '' ?>>Убрать</button>
 				</div>
-				<div class="form-text">jpg, png, webp, gif, до 5 МБ.</div>
+				<div class="form-text">svg, jpg, png, webp, gif, до 5 МБ. SVG-обложка не уходит в соцсети: там будет логотип или общая картинка сайта.</div>
 			</div>
 
 			<div class="col-12">
@@ -256,6 +256,7 @@ $abRunning = $abActiveWeight > 0;
 		paste_remove_styles_if_webkit: true,
 		paste_webkit_styles: 'none',
 		automatic_uploads: true,
+		images_file_types: 'jpeg,jpg,jpe,jfi,jif,jfif,png,gif,webp,svg',
 		images_upload_handler: function (blobInfo) {
 			// custom handler instead of images_upload_url: the CSRF token travels in a header
 			return uploadImage(blobInfo.blob());

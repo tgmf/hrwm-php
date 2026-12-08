@@ -91,7 +91,7 @@ function siteRenderLeaf($value, $name, $key)
 			. '<input type="hidden" class="site-image-value" name="' . $n . '" value="' . siteH($value) . '">'
 			. '<div class="d-flex align-items-center gap-3">'
 			. '<img class="site-image-preview border rounded" alt="" style="max-height:80px;max-width:160px;' . ($src === '' ? 'display:none;' : '') . '" src="' . siteH($src) . '">'
-			. '<input type="file" class="form-control w-auto site-image-file" accept="image/jpeg,image/png,image/webp,image/gif">'
+			. '<input type="file" class="form-control w-auto site-image-file" accept="image/svg+xml,image/jpeg,image/png,image/webp,image/gif">'
 			. '<button type="button" class="btn btn-outline-danger btn-sm site-image-remove">Убрать</button>'
 			. '</div><div class="form-text small text-muted site-image-path">' . siteH($value) . '</div></div>';
 		return;

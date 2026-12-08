@@ -206,6 +206,7 @@ $publicUrl = ($urlPrefix . ($form['slug'] === '' ? '' : '/' . $form['slug'])) ?:
 		paste_remove_styles_if_webkit: true,
 		paste_webkit_styles: 'none',
 		automatic_uploads: true,
+		images_file_types: 'jpeg,jpg,jpe,jfi,jif,jfif,png,gif,webp,svg',
 		images_upload_handler: function (blobInfo) { return uploadImage(blobInfo.blob()); },
 		setup: function (editor) {
 			editor.ui.registry.addMenuButton('siteblocks', {

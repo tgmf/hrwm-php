@@ -547,10 +547,12 @@ class PublicSite extends Base
 
 		$this->meta['title'] = !empty($post['meta_title']) ? $post['meta_title'] : $post['title'];
 		$this->meta['description'] = !empty($post['meta_description']) ? $post['meta_description'] : (string) $post['excerpt'];
-		// no cover: the site logo (its PNG when it is an SVG, social networks take no SVG); no logo either: the site-wide og image (see meta())
+		// no cover (or an SVG one: social networks take no SVG): the site logo (its PNG when it is an SVG);
+		// no logo either: the site-wide og image (see meta())
 		$logo = $this->logo();
 		$logo = $logo && preg_match('/\.svg$/i', $logo) ? $this->logoPng() : $logo;
-		$this->meta['image'] = !empty($post['cover_image']) ? '/' . ltrim($post['cover_image'], '/') : $logo;
+		$hasCover = !empty($post['cover_image']) && !preg_match('/\.svg$/i', $post['cover_image']);
+		$this->meta['image'] = $hasCover ? '/' . ltrim($post['cover_image'], '/') : $logo;
 		$this->meta['alternates'] = $alternates;
 		if (!empty($post['published_at'])) {
 			$this->meta['published_time'] = gmdate('c', strtotime($post['published_at'] . ' UTC'));
@@ -779,6 +781,9 @@ class PublicSite extends Base
 		$title = isset($this->meta['title']) ? $this->meta['title'] : $this->get('meta.title');
 		$description = isset($this->meta['description']) ? $this->meta['description'] : $this->get('meta.description');
 		$image = isset($this->meta['image']) ? $this->meta['image'] : $this->get('meta.image');
+		if (is_string($image) && preg_match('/\.svg$/i', $image)) {
+			$image = null;	// social networks take no SVG: the fallbacks below
+		}
 		if (!$image && !empty($this->siteConfig['og_image']) && $this->image($this->siteConfig['og_image'])) {
 			$image = '/' . ltrim($this->siteConfig['og_image'], '/');
 		}

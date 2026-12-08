@@ -57,13 +57,11 @@ $mime = $finfo->file($tmp);
 $info = @getimagesize($tmp);
 $svg = null;
 if (!isset($allowed[$mime]) || $info === false || $info[2] !== $allowed[$mime]['type']) {
-	// target=logo also takes SVG: stored cleaned, with its ids and classes, so the site can inline and animate it
-	if ($target === 'logo') {
-		require_once(__DIR__ . '/../../classes/SvgSanitizer.php');
-		$svg = SvgSanitizer::clean(file_get_contents($tmp));
-	}
+	// SVG: stored cleaned (no scripts), with its ids and classes, so the site can inline and animate it
+	require_once(__DIR__ . '/../../classes/SvgSanitizer.php');
+	$svg = SvgSanitizer::clean(file_get_contents($tmp));
 	if ($svg === null) {
-		uploadFail(415, $target === 'logo' ? 'Only svg, jpg, png, webp and gif images are allowed' : 'Only jpg, png, webp and gif images are allowed');
+		uploadFail(415, 'Only svg, jpg, png, webp and gif images are allowed');
 	}
 }
 
