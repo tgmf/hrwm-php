@@ -512,11 +512,13 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 	.js .site-nav .nav-links a { font-size: 16px; white-space: nowrap; }
 	.js .nav-actions .btn { white-space: nowrap; }
 	.site-nav-static, .js .site-nav.site-nav-static { flex: 0 1 auto; }
-	/* Menu too long for one line (labels come from the CMS): js/site.js adds .nav-compact, the menu stays behind the button */
-	.nav-compact .menu-toggle { display: inline-flex; }
-	.nav-compact .site-nav { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: flex-start; gap: 24px; padding: 8px var(--gutter) 28px; background: var(--paper); border-bottom: 1px solid var(--line); }
-	.nav-compact .site-nav.open { display: flex; }
-	.nav-compact .site-nav .nav-links { flex-direction: column; gap: 14px; margin: 0; }
+	/* Menu too long for one line (labels come from the CMS): js/site.js adds .nav-compact,
+	   the links go behind the button, language + button stay in the header */
+	.nav-compact .site-nav { display: contents; }
+	.nav-compact .nav-actions { margin-left: auto; }
+	.nav-compact .menu-toggle { display: inline-flex; order: 1; }
+	.nav-compact .site-nav .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 14px; margin: 0; padding: 8px var(--gutter) 28px; background: var(--paper); border-bottom: 1px solid var(--line); }
+	.nav-compact .site-nav.open .nav-links { display: flex; }
 	.nav-compact .site-nav .nav-links a { font-size: 20px; }
 
 	.hero { padding: 48px 0 96px; }
