@@ -833,6 +833,13 @@ class PublicSite extends Base
 		];
 	}
 
+	// Admin code snippet from the settings ('head_code' or 'body_code'), printed as is: it is checked on save
+	// (SiteContent::cleanSnippet) and only admins can set it. Shown with noindex too: it carries styles, not only counters.
+	public function code($key)
+	{
+		return isset($this->siteConfig[$key]) && is_string($this->siteConfig[$key]) ? $this->siteConfig[$key] : '';
+	}
+
 	// Translation links of a database page: the page of the same translation group in another language
 	// (whatever its address), else that language's home page
 	private function preparePage()

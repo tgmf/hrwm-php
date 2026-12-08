@@ -89,6 +89,17 @@ $ctaLabels = [
 		</div>
 		<div class="form-text mb-4">Показывается при публикации ссылки на сайт. Рекомендуется 1200×630.</div>
 
+		<h5 class="mt-4">Свой код</h5>
+		<div class="mb-3">
+			<label class="form-label" for="head_code">В конце &lt;head&gt; (после стилей сайта)</label>
+			<textarea class="form-control font-monospace" name="head_code" id="head_code" rows="8" spellcheck="false"><?= $e(isset($settings['head_code']) ? $settings['head_code'] : '') ?></textarea>
+		</div>
+		<div class="mb-3">
+			<label class="form-label" for="body_code">В конце &lt;body&gt; (после скриптов сайта)</label>
+			<textarea class="form-control font-monospace" name="body_code" id="body_code" rows="8" spellcheck="false"><?= $e(isset($settings['body_code']) ? $settings['body_code'] : '') ?></textarea>
+		</div>
+		<div class="form-text mb-4">Выводится на всех страницах сайта как есть. Можно только целые теги &lt;style&gt;, &lt;script&gt;, &lt;link&gt;, &lt;meta&gt;, &lt;noscript&gt; и комментарии, до 16 КБ в каждом поле. Скрипт выполнится у каждого посетителя — вставляйте только проверенный код. Например, анимация логотипа: CSS для классов из его SVG.</div>
+
 		<button type="submit" class="btn btn-success"><i class="bi bi-save"></i> Сохранить</button>
 	</form>
 </div>

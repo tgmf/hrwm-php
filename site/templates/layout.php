@@ -69,6 +69,10 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 		gtag('config', <?= json_encode($analytics['ga']) ?>);
 	</script>
 <?php endif; ?>
+<?php if ($s->code('head_code') !== ''): ?>
+<?= $s->code('head_code') ?>
+
+<?php endif; ?>
 </head>
 <body>
 <?php if ($analytics['ym'] !== ''): ?>
@@ -127,5 +131,9 @@ $ab = $s->abExposure();	// A/B test of the post page, read by js/site.js for the
 	</div>
 </footer>
 <script src="/js/site.js"></script>
+<?php if ($s->code('body_code') !== ''): ?>
+<?= $s->code('body_code') ?>
+
+<?php endif; ?>
 </body>
 </html>

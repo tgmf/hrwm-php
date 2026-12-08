@@ -236,7 +236,8 @@ class SiteContent extends Base
 	}
 
 	/**
-	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, logo_png, ga_id, ym_id.
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, logo_png, ga_id, ym_id,
+	 * head_code, body_code.
 	 * Only valid values are stored. Returns false (see getLastError) on bad input.
 	 */
 	public function saveSettings(array $post, $idUser)
@@ -295,6 +296,15 @@ class SiteContent extends Base
 		}
 		$settings['ym_id'] = $ymId;
 
+		// code snippets printed at the end of <head> and of <body> on every page
+		foreach (['head_code' => 'Код в <head>', 'body_code' => 'Код в конце <body>'] as $key => $label) {
+			$code = $this->cleanSnippet(isset($post[$key]) ? $post[$key] : '', $label);
+			if ($code === false) {
+				return false;
+			}
+			$settings[$key] = $code;
+		}
+
 		if ($this->objDatabase === null) {
 			$this->lastError = 'Нет подключения к базе';
 			return false;
@@ -313,6 +323,30 @@ class SiteContent extends Base
 
 	private $lastError = '';
 	private $sanitizer;
+
+	/**
+	 * A head/body code snippet as typed, if it is only whole <style>, <script>, <noscript>, <link>, <meta> elements and
+	 * comments; false otherwise (see getLastError). This keeps a stray tag or text from breaking the page layout.
+	 * It does not make the code harmless: a script runs as written, so the field is trusted admin input.
+	 */
+	private function cleanSnippet($code, $label)
+	{
+		$code = trim(str_replace("\r\n", "\n", (string) $code));
+		if (strlen($code) > 16384) {
+			$this->lastError = htmlspecialchars($label . ': не больше 16 КБ', ENT_QUOTES, 'UTF-8');
+			return false;
+		}
+		$attrs = '(?:[^>"\']|"[^"]*"|\'[^\']*\')*';
+		$token = '#\G(?:\s+|<!--.*?-->|<(script|style|noscript)\b' . $attrs . '>.*?</\1\s*>|<(?:link|meta)\b' . $attrs . '>)#si';
+		for ($pos = 0, $len = strlen($code); $pos < $len; $pos += strlen($m[0])) {
+			if (!preg_match($token, $code, $m, 0, $pos)) {
+				$this->lastError = htmlspecialchars($label . ': можно только <style>, <script>, <link>, <meta>, <noscript> и комментарии; ошибка здесь: '
+					. mb_substr(substr($code, $pos), 0, 40, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+				return false;
+			}
+		}
+		return $code;
+	}
 
 	private function upsert($lang, $page, array $content, $idUser)
 	{
