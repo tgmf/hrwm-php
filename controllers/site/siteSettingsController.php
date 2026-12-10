@@ -23,6 +23,11 @@ $objSiteContent = new SiteContent($config);
 $objSiteContent->getObjDatabase($objData);
 
 $settings = $objSiteContent->getSettings();
+// per-language settings as each language sees them (a language not saved yet shows the default language's values)
+$langSettings = [];
+foreach ($settings['langs'] as $lang) {
+	$langSettings[$lang] = $objSiteContent->localizeSettings($settings, $lang);
+}
 $csrfToken = $objSiteContent->getCsrfToken();
 
 // toast from the last action

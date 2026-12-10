@@ -62,6 +62,8 @@ class PublicSite extends Base
 		}
 
 		$this->resolve($path);
+		// CTA links and code snippets of the page's language
+		$this->siteConfig = $this->siteContent->localizeSettings($this->siteConfig, $this->lang);
 		if (in_array($this->route, ['blog', 'blog_tag', 'blog_post'], true)) {
 			$this->prepareBlog();
 		}
@@ -744,7 +746,7 @@ class PublicSite extends Base
 		return $this->url($this->currentRoutePath(), $lang);
 	}
 
-	// Telegram link from config.site.cta
+	// Telegram link from config.site.cta (the page language's, see SiteContent::LANG_SETTINGS)
 	public function cta($key = 'default')
 	{
 		// while exporting, buttons carry the token /cta/<key>: the live link is put in at render time

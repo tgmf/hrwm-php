@@ -25,6 +25,10 @@ class SiteContent extends Base
 	const SETTINGS_LANG = '';
 	const SETTINGS_PAGE = 'settings';
 
+	// settings each language has its own value of: the top-level value is the default language's,
+	// the other languages' are under 'i18n' => [lang => [key => value]]; a language without one gets the default's
+	const LANG_SETTINGS = ['cta', 'head_code', 'body_code'];
+
 	private $tableContent;
 
 	public function __construct(array $config)
@@ -123,6 +127,15 @@ class SiteContent extends Base
 	public function getSettings()
 	{
 		return array_replace_recursive($this->config['site'], $this->getSettingsOverrides());
+	}
+
+	// Settings as one language sees them: its own values of LANG_SETTINGS on top of the default language's
+	public function localizeSettings(array $settings, $lang)
+	{
+		if (isset($settings['i18n'][$lang]) && is_array($settings['i18n'][$lang])) {
+			$settings = array_replace($settings, array_intersect_key($settings['i18n'][$lang], array_flip(self::LANG_SETTINGS)));
+		}
+		return $settings;
 	}
 
 	/**
@@ -236,8 +249,8 @@ class SiteContent extends Base
 	}
 
 	/**
-	 * Save the settings. $post: noindex (checkbox), blog_per_page, cta[default|hr|partners|integration], og_image, logo, logo_png, ga_id, ym_id,
-	 * head_code, body_code.
+	 * Save the settings. $post: noindex (checkbox), blog_per_page, og_image, logo, logo_png, ga_id, ym_id, and per language
+	 * l[<lang>][cta][default|hr|partners|integration], l[<lang>][head_code], l[<lang>][body_code] (see LANG_SETTINGS).
 	 * Only valid values are stored. Returns false (see getLastError) on bad input.
 	 */
 	public function saveSettings(array $post, $idUser)
@@ -252,16 +265,39 @@ class SiteContent extends Base
 		}
 		$settings['blog_per_page'] = $perPage;
 
-		$cta = [];
-		foreach (['default', 'hr', 'partners', 'integration'] as $key) {
-			$url = isset($post['cta'][$key]) ? trim($post['cta'][$key]) : '';
-			if (!preg_match('#^https?://[^\s"\'<>]+$#i', $url)) {
-				$this->lastError = 'Ссылка «' . $key . '» должна начинаться с http:// или https://';
-				return false;
+		// per-language settings: the default language's at the top level, the others under 'i18n'
+		$settings['i18n'] = [];
+		foreach ($this->config['site']['langs'] as $lang) {
+			$in = isset($post['l'][$lang]) && is_array($post['l'][$lang]) ? $post['l'][$lang] : [];
+			$suffix = ' (' . strtoupper($lang) . ')';
+			$values = [];
+
+			$cta = [];
+			foreach (['default', 'hr', 'partners', 'integration'] as $key) {
+				$url = isset($in['cta'][$key]) ? trim($in['cta'][$key]) : '';
+				if (!preg_match('#^https?://[^\s"\'<>]+$#i', $url)) {
+					$this->lastError = 'Ссылка «' . $key . '»' . $suffix . ' должна начинаться с http:// или https://';
+					return false;
+				}
+				$cta[$key] = $url;
 			}
-			$cta[$key] = $url;
+			$values['cta'] = $cta;
+
+			// code snippets printed at the end of <head> and of <body> on every page of the language
+			foreach (['head_code' => 'Код в <head>', 'body_code' => 'Код в конце <body>'] as $key => $label) {
+				$code = $this->cleanSnippet(isset($in[$key]) ? $in[$key] : '', $label . $suffix);
+				if ($code === false) {
+					return false;
+				}
+				$values[$key] = $code;
+			}
+
+			if ($lang === $this->config['site']['default_lang']) {
+				$settings = array_merge($settings, $values);
+			} else {
+				$settings['i18n'][$lang] = $values;
+			}
 		}
-		$settings['cta'] = $cta;
 
 		// og image and logo: a file under uploads/ or img/ of the site, or empty
 		foreach (['og_image', 'logo'] as $key) {
@@ -295,15 +331,6 @@ class SiteContent extends Base
 			return false;
 		}
 		$settings['ym_id'] = $ymId;
-
-		// code snippets printed at the end of <head> and of <body> on every page
-		foreach (['head_code' => 'Код в <head>', 'body_code' => 'Код в конце <body>'] as $key => $label) {
-			$code = $this->cleanSnippet(isset($post[$key]) ? $post[$key] : '', $label);
-			if ($code === false) {
-				return false;
-			}
-			$settings[$key] = $code;
-		}
 
 		if ($this->objDatabase === null) {
 			$this->lastError = 'Нет подключения к базе';

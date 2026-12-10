@@ -1,6 +1,6 @@
 <?php
 // views/site/siteSettingsView.php
-// Public site editor: settings form. Vars: $settings, $csrfToken, $toast, $type_toast
+// Public site editor: settings form. Vars: $settings, $langSettings (lang => settings of that language), $csrfToken, $toast, $type_toast
 $e = function ($v) {
 	return htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 };
@@ -41,8 +41,17 @@ $ctaLabels = [
 		<h5 class="mt-4">Ссылки кнопок (Telegram)</h5>
 <?php foreach ($ctaLabels as $key => $label): ?>
 		<div class="mb-3">
-			<label class="form-label" for="cta_<?= $e($key) ?>"><?= $e($label) ?></label>
-			<input type="url" class="form-control" name="cta[<?= $e($key) ?>]" id="cta_<?= $e($key) ?>" required value="<?= $e(isset($settings['cta'][$key]) ? $settings['cta'][$key] : '') ?>">
+			<div class="form-label"><?= $e($label) ?></div>
+			<div class="row g-2">
+<?php foreach ($langSettings as $lang => $ls): ?>
+				<div class="col-md">
+					<div class="input-group">
+						<label class="input-group-text" for="cta_<?= $e($lang) ?>_<?= $e($key) ?>"><?= $e(strtoupper($lang)) ?></label>
+						<input type="url" class="form-control" name="l[<?= $e($lang) ?>][cta][<?= $e($key) ?>]" id="cta_<?= $e($lang) ?>_<?= $e($key) ?>" required value="<?= $e(isset($ls['cta'][$key]) ? $ls['cta'][$key] : '') ?>">
+					</div>
+				</div>
+<?php endforeach; ?>
+			</div>
 		</div>
 <?php endforeach; ?>
 
@@ -90,15 +99,15 @@ $ctaLabels = [
 		<div class="form-text mb-4">Показывается при публикации ссылки на сайт. Рекомендуется 1200×630.</div>
 
 		<h5 class="mt-4">Свой код</h5>
+<?php foreach (['head_code' => 'В конце &lt;head&gt; (после стилей сайта)', 'body_code' => 'В конце &lt;body&gt; (после скриптов сайта)'] as $key => $label): ?>
+<?php foreach ($langSettings as $lang => $ls): ?>
 		<div class="mb-3">
-			<label class="form-label" for="head_code">В конце &lt;head&gt; (после стилей сайта)</label>
-			<textarea class="form-control font-monospace" name="head_code" id="head_code" rows="8" spellcheck="false"><?= $e(isset($settings['head_code']) ? $settings['head_code'] : '') ?></textarea>
+			<label class="form-label" for="<?= $e($key) ?>_<?= $e($lang) ?>"><?= $label ?> — <?= $e(strtoupper($lang)) ?></label>
+			<textarea class="form-control font-monospace" name="l[<?= $e($lang) ?>][<?= $e($key) ?>]" id="<?= $e($key) ?>_<?= $e($lang) ?>" rows="8" spellcheck="false"><?= $e(isset($ls[$key]) ? $ls[$key] : '') ?></textarea>
 		</div>
-		<div class="mb-3">
-			<label class="form-label" for="body_code">В конце &lt;body&gt; (после скриптов сайта)</label>
-			<textarea class="form-control font-monospace" name="body_code" id="body_code" rows="8" spellcheck="false"><?= $e(isset($settings['body_code']) ? $settings['body_code'] : '') ?></textarea>
-		</div>
-		<div class="form-text mb-4">Выводится на всех страницах сайта как есть. Можно только целые теги &lt;style&gt;, &lt;script&gt;, &lt;link&gt;, &lt;meta&gt;, &lt;noscript&gt; и комментарии, до 16 КБ в каждом поле. Скрипт выполнится у каждого посетителя — вставляйте только проверенный код. Например, анимация логотипа: CSS для классов из его SVG.</div>
+<?php endforeach; ?>
+<?php endforeach; ?>
+		<div class="form-text mb-4">Выводится на всех страницах сайта на своём языке как есть. Можно только целые теги &lt;style&gt;, &lt;script&gt;, &lt;link&gt;, &lt;meta&gt;, &lt;noscript&gt; и комментарии, до 16 КБ в каждом поле. Скрипт выполнится у каждого посетителя — вставляйте только проверенный код. Например, анимация логотипа: CSS для классов из его SVG.</div>
 
 		<button type="submit" class="btn btn-success"><i class="bi bi-save"></i> Сохранить</button>
 	</form>
