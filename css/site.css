@@ -40,7 +40,7 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 100px; }
 
 body {
 	margin: 0;
@@ -125,7 +125,7 @@ h3, h4 { font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -
 										Header
  *****************************************************************************************************************/
 
-.site-header { position: relative; z-index: 20; background: var(--paper); box-shadow: 0 1px 12px rgba(18, 15, 13, .06); }
+.site-header { position: sticky; top: 0; z-index: 20; background: var(--paper); box-shadow: 0 1px 0 rgba(18, 15, 13, .06); }
 .header-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 16px; padding-bottom: 16px; }
 
 /* Mobile menu button: a ring with two bars */
