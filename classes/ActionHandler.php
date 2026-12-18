@@ -1108,8 +1108,14 @@ class ActionHandler
                 }
             }
 
+            // --- Strip question placeholders: the question goes only in the user message ---
+            // A line holding nothing but placeholders is dropped; a mid-line placeholder becomes a pointer
+            $ph_alt = implode('|', array_map(fn($p) => preg_quote($p, '/'), array_unique($question_var_names)));
+            $stripped_prompt = preg_replace('/^[ \t]*(?:(?:' . $ph_alt . ')[ \t]*)+(?:\r?\n|$)/m', '', $raw_prompt);
+            $stripped_prompt = preg_replace('/' . $ph_alt . '/', '(см. «Текущий вопрос» в сообщении пользователя)', $stripped_prompt);
+
             // --- Resolve full prompt (variables substituted) ---
-            $resolved_params = $this->processActionParams($action_params, $context, $stepData);
+            $resolved_params = $this->processActionParams(array_merge($action_params, ['system_prompt' => $stripped_prompt]), $context, $stepData);
             $resolved_prompt = $resolved_params['system_prompt'];
 
             // --- Build user prompt: history + current question ---
