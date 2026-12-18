@@ -58,7 +58,8 @@ class BlockRenderer
             $ctx->chat_id,
             $ctx->vars,
             $this->objSubscribers,
-            $this->objHistory
+            $this->objHistory,
+            true // block text is sent with parse_mode=HTML
         );
         $text = (string)$text;
 

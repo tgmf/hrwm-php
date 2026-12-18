@@ -458,16 +458,19 @@ class History extends Base
             }
         }
         
+        // ai_assessment is HTML (shown with parse_mode=HTML): the model's text in it is escaped
+        $h = fn($text) => htmlspecialchars((string)$text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
         $summary = "🤖 <b>Оценка ИИ</b>\n\n";
-        $summary .= "📊 <b>Общая оценка:</b> " . $flattened['ai_overall_score'] . "/10\n\n";
-        $summary .= "💬 <b>Вердикт:</b>\n" . $flattened['ai_verdict'] . "\n\n";
-        
+        $summary .= "📊 <b>Общая оценка:</b> " . $h($flattened['ai_overall_score']) . "/10\n\n";
+        $summary .= "💬 <b>Вердикт:</b>\n" . $h($flattened['ai_verdict']) . "\n\n";
+
         if (!empty($flattened['ai_strengths'])) {
-            $summary .= "✅ <b>Сильные стороны:</b>\n" . $flattened['ai_strengths'] . "\n\n";
+            $summary .= "✅ <b>Сильные стороны:</b>\n" . $h($flattened['ai_strengths']) . "\n\n";
         }
-        
+
         if (!empty($flattened['ai_weaknesses'])) {
-            $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $flattened['ai_weaknesses'] . "\n\n";
+            $summary .= "⚠️ <b>Слабые стороны:</b>\n" . $h($flattened['ai_weaknesses']) . "\n\n";
         }
         
         $questionCount = 0;
@@ -476,7 +479,7 @@ class History extends Base
             foreach ($assessmentData['questions'] as $questionKey => $questionData) {
                 $questionCount++;
                 if (isset($questionData['score']) && isset($questionData['comment'])) {
-                    $questionsBreakdown .= "Вопрос {$questionCount}: {$questionData['score']}/10 - {$questionData['comment']}\n";
+                    $questionsBreakdown .= "Вопрос {$questionCount}: " . $h($questionData['score']) . "/10 - " . $h($questionData['comment']) . "\n";
                 }
             }
         }

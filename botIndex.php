@@ -389,7 +389,7 @@ if ($normalized_user_input_text === '/myid') {
     
     $response = "👤 Ваша информация:\n\n";
     if (!empty($full_name)) {
-        $response .= "Имя: {$full_name}\n";
+        $response .= 'Имя: ' . htmlspecialchars($full_name) . "\n";
     }
     $response .= "Username: {$username}\n";
     $response .= "Chat ID: <code>{$chat_id}</code>";

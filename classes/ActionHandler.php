@@ -715,7 +715,7 @@ class ActionHandler
         $stepData = $params_for_action['stepData'] ?? null;
 
         // Resolve all variables in params (destinations string, message_template, etc.)
-        $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData);
+        $processed_params = $this->processActionParams($params_for_action['params'], $context, $stepData, ['message_template']);
 
         // destinations may come as array from JSON storage or as comma-separated string
         $destinations_raw = $processed_params['destinations'];
@@ -1905,9 +1905,10 @@ class ActionHandler
      * @param array $params Raw action params that may contain {variables} and {tag:step} references
      * @param array $context Full context with user data, scenario settings, etc.
      * @param array $stepData Step data for proper tag resolution
+     * @param array $html_keys Top-level params sent with parse_mode=HTML: user/AI text variables in them are escaped
      * @return array Processed params with all variables/tags replaced
      */
-    private function processActionParams($params, $context, $stepData = null)
+    private function processActionParams($params, $context, $stepData = null, $html_keys = [])
     {
         if (empty($params) || !is_array($params)) {
             return $params;
@@ -1926,7 +1927,8 @@ class ActionHandler
                     $context['chat_id'] ?? null,
                     $context,
                     null, // objSubscribers not available in actions, but context has user data
-                    $this->objHistory
+                    $this->objHistory,
+                    in_array($key, $html_keys, true)
                 );
                 
                 // Restore original message_text if stepData was provided

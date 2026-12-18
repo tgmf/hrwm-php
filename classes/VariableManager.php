@@ -21,6 +21,11 @@ class VariableManager extends Base
     // Content of a {…} group that may be resolved when nested: var, tag:var, agg.x, or = expression
     private const NESTED_PLACEHOLDER_REGEX = '/^(?:=.*|[a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)$/s';
 
+    // Variables holding text typed by the user or written by AI. Stored raw; escaped when shown in an HTML message
+    // (replaceVarsInText with $escape_html), where a bare < or & would make Telegram reject the whole message
+    private const USER_TEXT_KEY_REGEX = '/^(?:first_name|last_name|a_[a-zA-Z0-9_]+|ai_dialog_[a-zA-Z0-9_]+_(?:question|answer)'
+        . '|ai_verdict|ai_strengths|ai_weaknesses|ai_[a-zA-Z0-9_]+_comment)$/';
+
     // Date variables that are never stored: formed from booking_start_at when shown (see toDisplay)
     private const DERIVED_DATE_KEYS = ['booking_date', 'booking_time_formatted'];
 
@@ -313,9 +318,11 @@ class VariableManager extends Base
     * @param array       $context       Runtime context (passed by reference, will be updated)
     * @param Subscribers $objSubscribers Subscribers object for system vars
     * @param History     $objHistory    History object for tag resolution
+    * @param bool        $escape_html   The text is sent with parse_mode=HTML: user/AI text variables
+    *                                   (USER_TEXT_KEY_REGEX) are HTML-escaped; other values go in as they are
     * @return string Text with variables replaced
     */
-    public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory)
+    public function replaceVarsInText($stepData, $chat_id, &$context, $objSubscribers, $objHistory, $escape_html = false)
     {
         $text = isset($stepData['message_text']) ? $stepData['message_text'] : '';
 
@@ -367,6 +374,9 @@ class VariableManager extends Base
                     $replacements[$var] = $this->tgUsername($context[$key]);
                 } else {
                     $replacements[$var] = $this->toDisplay($key, $context[$key] ?? '', $context, $id_bot);
+                }
+                if ($escape_html) {
+                    $replacements[$var] = $this->escapeUserText($key, $replacements[$var]);
                 }
             }
         }
@@ -424,6 +434,9 @@ class VariableManager extends Base
                 } else {
                     $replacements[$full_match] = $value;
                 }
+                if ($escape_html) {
+                    $replacements[$full_match] = $this->escapeUserText($var_name, $replacements[$full_match]);
+                }
             }
         }
 
@@ -471,6 +484,15 @@ class VariableManager extends Base
     // ==========================================
     // PRIVATE HELPERS
     // ==========================================
+
+    /** A user/AI text variable's value made safe for parse_mode=HTML; any other variable's value as it is */
+    private function escapeUserText($key, $value)
+    {
+        if (!preg_match(self::USER_TEXT_KEY_REGEX, $key)) {
+            return $value;
+        }
+        return htmlspecialchars((string)$value, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
 
     /**
      * Resolve placeholders nested inside other placeholders
