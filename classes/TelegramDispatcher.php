@@ -120,6 +120,19 @@ class TelegramDispatcher extends Base
     }
 
     /**
+     * Stop tracking the user's last bot message (keepMessage): replacePrevious() then has nothing to
+     * delete, and a button press on that message is not treated as a press on the live message.
+     */
+    public function forgetLastMessage($id_bot, $chat_id)
+    {
+        return $this->objDatabase->Query(
+            'UPDATE subscribers SET last_bot_message_id = NULL, last_message_has_media = 0 WHERE chat_id = :chat_id AND id_bot = :id_bot',
+            ['chat_id' => $chat_id, 'id_bot' => (int)$id_bot],
+            0, 0
+        );
+    }
+
+    /**
      * Delete a message. Not rate limited.
      */
     public function delete($token, $chat_id, $message_id)

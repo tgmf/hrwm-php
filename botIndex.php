@@ -105,6 +105,7 @@ $user_input_text = null;
 $normalized_user_input_text = '';
 $message_id = null;
 $is_callback = isset($update['callback_query']);
+$callback_on_live_message = false; // set for a callback: the pressed message is the tracked live one
 $callback_data = null;
 $context = ['id_bot' => $id_bot_from_webhook, 'id_scenario' => $id_scenario]; // Prepare context for variable manager
 
@@ -119,6 +120,12 @@ if (isset($update['message'])) {
     $message_id = isset($update['callback_query']['message']['message_id']) ? $update['callback_query']['message']['message_id'] : null;
 
     $objTGbot->removeKeyboard($token, $chat_id, $message_id);
+
+    // Only the tracked live message is edited on a press. A press on any other message (one kept by
+    // keepMessage) is answered with a new message; its keyboard is stripped just above
+    $tracked = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
+    $callback_on_live_message = $message_id && !empty($tracked[0]['last_bot_message_id'])
+        && (int)$tracked[0]['last_bot_message_id'] === (int)$message_id;
 } else {
     logEvent(
         "Получен необрабатываемый тип запроса от Telegram.",
@@ -780,14 +787,15 @@ function forwardUserMessage($block, $settings, $accepted)
 function buildWebhookContext($context = [])
 {
     global $chat_id, $id_bot_from_webhook, $id_scenario, $id_user, $token, $scenario_settings,
-        $message_id, $is_callback, $update, $normalized_user_input_text;
+        $message_id, $is_callback, $callback_on_live_message, $update, $normalized_user_input_text;
 
     $ctx = new ExecutionContext($chat_id, $id_bot_from_webhook, $id_scenario, $id_user, $token);
     $ctx->scenario_settings = is_array($scenario_settings) ? $scenario_settings : [];
     $ctx->priority = 1;
     $ctx->entry = ($normalized_user_input_text === '/start') ? 'start' : ($is_callback ? 'callback' : 'input');
-    // A button click edits the clicked message; text input and /start send a fresh one
-    $ctx->edit_message_id = ($is_callback && $message_id) ? $message_id : null;
+    // A button click edits the clicked message if it is the tracked live one (not kept by keepMessage);
+    // text input, /start and a click on a kept message send a fresh one
+    $ctx->edit_message_id = ($is_callback && $callback_on_live_message) ? $message_id : null;
     // Telegram needs no response body: release the HTTP connection after the first send
     $ctx->release_connection = true;
 
@@ -816,7 +824,7 @@ function buildWebhookContext($context = [])
  */
 function processStep($state_key, $module_key, $module_id, $context = [])
 {
-    global $chat_id, $id_scenario, $id_bot_from_webhook, $token, $is_callback, $message_id,
+    global $chat_id, $id_scenario, $id_bot_from_webhook, $token, $is_callback, $callback_on_live_message, $message_id,
         $callback_data, $user_input_text, $normalized_user_input_text,
         $objFSM, $objFSMstates, $objSubscribers, $objHistoryRecorder, $objBlockExecutor, $objTelegramDispatcher;
 
@@ -826,7 +834,8 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     $subscriberData = $objSubscribers->getSubscriberByChatAndBotId($chat_id, $id_bot_from_webhook);
     if (!empty($subscriberData) && !empty($subscriberData[0]['is_banned'])) {
         $ban_message = "К сожалению, ваше участие в этом диалоге ограничено.";
-        if ($is_callback && $message_id) {
+        // Same rule as buildWebhookContext(): a kept message is never overwritten
+        if ($is_callback && $callback_on_live_message) {
             $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $ban_message, null, [], 1);
         } else {
             $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $chat_id, $ban_message, null, [], 1);

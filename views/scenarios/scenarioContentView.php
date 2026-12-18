@@ -112,6 +112,7 @@ echo '
                         <option value="saveDialogQuestion" data-hook="process" data-type="scenario">Сохранить вопрос для ИИ диалога</option>
                         <option value="forwardUserMessage" data-hook="process" data-type="scenario">Переслать сообщение пользователя в группу</option>
                         <option value="askAiDialog" data-hook="after_send" data-type="scenario">ИИ диалог: ответить на вопрос</option>
+                        <option value="keepMessage" data-hook="process" data-type="scenario">Не заменять сообщение</option>
                     </optgroup>
                     
                     <optgroup label="Валидация (проверка ответа)">
@@ -3762,6 +3763,10 @@ function renderActionStack() {
 
             case 'saveDialogQuestion':
                 paramsHtml = `<small class="form-text text-muted">Сохраняет ввод пользователя как переменную <code>ai_dialog_{block_id}_question</code>. Не влияет на историю и баллы.</small>`;
+                break;
+
+            case 'keepMessage':
+                paramsHtml = `<small class="form-text text-muted">Сообщение блока остаётся в чате, следующие блоки отправляются новыми сообщениями.</small>`;
                 break;
 
             case 'forwardUserMessage':

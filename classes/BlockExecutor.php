@@ -272,6 +272,12 @@ class BlockExecutor
                         $result->message_ids[]  = $send->message_id;
                         $ctx->edit_message_id   = $send->message_id; // the chain keeps writing into this message
                     }
+                    // keepMessage: the message is final. No later hop edits it, and with tracking cleared
+                    // neither a fresh send (replacePrevious) nor a button press on it replaces it
+                    if (self::blockHasAction($block, 'keepMessage')) {
+                        $ctx->edit_message_id = null;
+                        $this->objDispatcher->forgetLastMessage($ctx->id_bot, $ctx->chat_id);
+                    }
                     if ($ctx->release_connection && !$released && function_exists('fastcgi_finish_request')) {
                         fastcgi_finish_request();
                         $released = true;
@@ -407,6 +413,27 @@ class BlockExecutor
             }
         }
 
+        return false;
+    }
+
+    /**
+     * Whether the block's actions_json holds an action with this function name (any hook).
+     *
+     * @param array  $block    Block row (fsm_states)
+     * @param string $function Action function name, e.g. 'keepMessage'
+     * @return bool
+     */
+    public static function blockHasAction(array $block, $function)
+    {
+        $actions = !empty($block['actions_json']) ? json_decode($block['actions_json'], true) : [];
+        if (!is_array($actions)) {
+            return false;
+        }
+        foreach ($actions as $action) {
+            if (is_array($action) && ($action['function'] ?? '') === $function) {
+                return true;
+            }
+        }
         return false;
     }
 }

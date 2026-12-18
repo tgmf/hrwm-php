@@ -510,6 +510,10 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 Вопрос кандидата: {ai_dialog_12_question}</pre>
 	<p class="small text-muted mb-0">Если вопрос сохраняет блок 12 (<code>ai_dialog_12_question</code>), а это действие стоит на блоке 13, ответ в следуюших блоках выводите так: <code>{ai_dialog_13_answer}</code>.</p>
 </div>
+<div class="action-card">
+	<h4>Не заменять сообщение <span class="fn">keepMessage</span></h4>
+	<p class="mb-0">Сообщение блока остаётся в чате, следующие блоки отправляются новыми сообщениями. При нажатии его кнопки сообщение не меняется, убираются только кнопки. Поставьте на блок с ответом ИИ (<code>{ai_dialog_ID_answer}</code>), чтобы в чате сохранялась вся переписка: вопрос, ответ, вопрос, ответ.</p>
+</div>
 
 <h3>Подсчёт и результаты</h3>
 <div class="action-card">

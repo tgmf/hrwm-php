@@ -1026,6 +1026,16 @@ class ActionHandler
     }
 
     /**
+     * Marker: the block's message stays in the chat. BlockExecutor stops editing it and drops it from
+     * last-message tracking once it is sent, so later blocks and button presses send new messages.
+     * Nothing to do when the block is entered.
+     */
+    public function keepMessage($params_for_action)
+    {
+        return true;
+    }
+
+    /**
      * Ask AI a question using configured knowledge prompt, maintain Q&A history per block.
      */
     public function askAiDialog($params_for_action)
