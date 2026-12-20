@@ -867,12 +867,15 @@ function processStep($state_key, $module_key, $module_id, $context = [])
  */
 function getTargetFromCallback($data, $parentStepData = null)
 {
-    // A button target with variables lives on the button itself, not in callback_data
-    if (!empty($parentStepData['keyboard_json'])) {
+    // A button target with variables lives on the button itself, not in callback_data (its third part is empty).
+    // The button is found by the first part, "Sc:{id_scenario}:{state_key}:{answer}": the second one holds the
+    // block's id_state, which changes on every scenario save, so messages sent before a save would not match
+    $data_parts = explode('|', (string)$data);
+    if (empty($data_parts[2]) && !empty($parentStepData['keyboard_json'])) {
         $kb = json_decode($parentStepData['keyboard_json'], true);
         foreach ($kb['inline_keyboard'] ?? [] as $row) {
             foreach ($row as $btn) {
-                if (isset($btn['target']) && ($btn['callback_data'] ?? null) === $data) {
+                if (isset($btn['target']) && explode('|', $btn['callback_data'] ?? '')[0] === $data_parts[0]) {
                     global $objBlockExecutor, $context;
                     $key = $objBlockExecutor->resolveTarget($btn['target'], $parentStepData, buildWebhookContext($context));
                     if (!$key) {

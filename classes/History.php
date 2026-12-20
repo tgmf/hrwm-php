@@ -98,8 +98,38 @@ class History extends Base
     }
 
     /**
+     * The button of a block's keyboard that was pressed. Exact callback_data match first; otherwise by its first
+     * part, "Sc:{id_scenario}:{state_key}:{answer}": the rest holds the block's id_state, which changes on every
+     * scenario save, so a message sent before a save has no exact match.
+     *
+     * @param string|null $keyboard_json The block's keyboard_json
+     * @param string      $callback_data Callback data from button click
+     * @return array|null The button, null when the keyboard doesn't have it
+     */
+    public static function findPressedButton($keyboard_json, $callback_data)
+    {
+        $keyboard = json_decode((string)$keyboard_json, true);
+        $event = explode('|', $callback_data)[0];
+        $found = null;
+
+        foreach ($keyboard['inline_keyboard'] ?? [] as $row) {
+            foreach ($row as $button) {
+                $data = $button['callback_data'] ?? '';
+                if ($data === $callback_data) {
+                    return $button;
+                }
+                if ($found === null && explode('|', $data)[0] === $event) {
+                    $found = $button;
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    /**
      * Builds history data array from step and user state
-     * 
+     *
      * @param string|null $callback_data Callback data from button click
      * @param string|null $user_input_text Text input from user
      * @param array $stepData Step data from fsm_states
@@ -191,18 +221,11 @@ class History extends Base
             
             $text_answer = '';
             $button_points = null;
-            $keyboard = json_decode($stepData['keyboard_json'], true);
-            if ($keyboard && isset($keyboard['inline_keyboard'])) {
-                foreach ($keyboard['inline_keyboard'] as $row) {
-                    foreach ($row as $button) {
-                        if ($button['callback_data'] === $callback_data) {
-                            $text_answer = $button['text'];
-                            // Variable-based points, already resolved by the caller
-                            $button_points = isset($button['points']) ? (int)$button['points'] : null;
-                            break 2;
-                        }
-                    }
-                }
+            $button = self::findPressedButton($stepData['keyboard_json'] ?? null, $callback_data);
+            if ($button !== null) {
+                $text_answer = $button['text'];
+                // Variable-based points, already resolved by the caller
+                $button_points = isset($button['points']) ? (int)$button['points'] : null;
             }
             
             $history['text_answer'] = $text_answer;

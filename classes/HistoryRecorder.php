@@ -121,18 +121,8 @@ class HistoryRecorder
 
             // Button click - resolve label from keyboard
             if ($callback_data && strpos($callback_data, '|') !== false) {
-                $input_text = '';
-                $keyboard = json_decode($leaving['keyboard_json'] ?? '{}', true);
-                if (!empty($keyboard['inline_keyboard'])) {
-                    foreach ($keyboard['inline_keyboard'] as $row) {
-                        foreach ($row as $button) {
-                            if ($button['callback_data'] === $callback_data) {
-                                $input_text = $button['text'];
-                                break 2;
-                            }
-                        }
-                    }
-                }
+                $button = History::findPressedButton($leaving['keyboard_json'] ?? null, $callback_data);
+                $input_text = $button['text'] ?? '';
             }
 
             if (!empty($input_text) && strpos(trim($input_text), '/') !== 0) {
