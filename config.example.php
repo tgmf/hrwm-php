@@ -97,7 +97,6 @@ return [
         'schedules' => 'schedules',                             // Schedule configurations
         'schedule_bookings' => 'schedule_bookings',             // User bookings
         'schedule_slots' => 'schedule_slots',                   // Available time slots
-        'user_schedule_stats' => 'user_schedule_stats',         // User scheduling statistics
 
         // Analytics module tables
         'analytics_templates' => 'analytics_templates',         // Analytics report templates
