@@ -1059,12 +1059,6 @@ echo '
 								<td><code>{"current_state": ["144", "145"]}</code></td>
 							</tr>
 							<tr>
-								<td><code>current_state_like</code></td>
-								<td><span class="badge bg-success">ДА</span></td>
-								<td>Поиск по шагу (LIKE)</td>
-								<td><code>{"current_state_like": ["step_", "final_"]}</code></td>
-							</tr>
-							<tr>
 								<td><code>module_key</code></td>
 								<td><span class="badge bg-success">ДА</span></td>
 								<td>Ключ модуля</td>

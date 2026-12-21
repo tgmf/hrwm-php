@@ -1283,23 +1283,6 @@ class Subscribers extends Base
 					return 'f.current_state = :' . $key;
 				}
 				
-			case 'current_state_like':
-				$this->ensureFsmJoin($joins);
-				
-				if (is_array($value)) {
-					$like_clauses = [];
-					foreach ($value as $idx => $val) {
-						$key = 'state_like_' . $idx . $suffix;
-						$like_clauses[] = 'f.current_state LIKE :' . $key;
-						$params[$key] = '%' . $val . '%';
-					}
-					return '(' . implode(' OR ', $like_clauses) . ')';
-				} else {
-					$key = 'state_like' . $suffix;
-					$params[$key] = '%' . $value . '%';
-					return 'f.current_state LIKE :' . $key;
-				}
-				
 			case 'module_key':
 				$this->ensureFsmJoin($joins);
 				
