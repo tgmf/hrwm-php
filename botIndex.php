@@ -103,6 +103,7 @@ logEvent(
 $chat_id = null;
 $user_input_text = null;
 $normalized_user_input_text = '';
+$start_param = null; // deep link payload: t.me/bot?start=ref_42 arrives as "/start ref_42"
 $message_id = null;
 $is_callback = isset($update['callback_query']);
 $callback_on_live_message = false; // set for a callback: the pressed message is the tracked live one
@@ -113,6 +114,11 @@ if (isset($update['message'])) {
     $chat_id = $update['message']['from']['id'];
     $user_input_text = isset($update['message']['text']) ? $update['message']['text'] : null;
     $normalized_user_input_text = trim((string)($user_input_text ?? ''));
+    // Telegram allows only these characters in the payload, up to 64. From here on it is a plain /start
+    if (preg_match('/^\/start\s+([A-Za-z0-9_-]{1,64})$/', $normalized_user_input_text, $start_match)) {
+        $start_param = $start_match[1];
+        $normalized_user_input_text = '/start';
+    }
     $message_id = $update['message']['message_id'];
 } elseif ($is_callback) {
     $chat_id = $update['callback_query']['from']['id'];
@@ -173,7 +179,12 @@ $context['group_id'] = $group_id;
 // {last_visit}: last user action, kept in the default tag (state changes by triggers/bulk don't touch it).
 // Stored in UTC; scenarios see it in the bot's timezone (VariableManager::replaceVarsInText).
 // The processing below sees the activity BEFORE this update; this update is stamped now.
-$objVariableManager->set($chat_id, $id_scenario, ['group_id' => $group_id, 'last_visit' => gmdate('Y-m-d H:i:s')], 'default', $overwritten);
+$activity_vars = ['group_id' => $group_id, 'last_visit' => gmdate('Y-m-d H:i:s')];
+// {start_param}: payload of the last deep link the user came by; a plain /start keeps the stored one
+if ($start_param !== null) {
+    $activity_vars['start_param'] = $start_param;
+}
+$objVariableManager->set($chat_id, $id_scenario, $activity_vars, 'default', $overwritten);
 $previous_last_visit = (string)($overwritten['last_visit'] ?? '');
 // {previous_state} at rest: the block before the one the user is on (written by the executor at chain end)
 $previous_state_at_rest = (string)($overwritten['previous_state'] ?? '');

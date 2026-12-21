@@ -739,7 +739,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <thead class="table-light"><tr><th>Группа</th><th>Поля</th></tr></thead>
 <tbody>
 <tr><td>Подписчик</td><td><code>id_bot</code>, <code>chat_id</code>, <code>first_name</code> / <code>last_name</code> / <code>user_name</code> (поиск по подстроке), <code>is_banned</code> (<code>"0"</code>/<code>"1"</code>), <code>date_time_created</code>, <code>date_time_created_from</code> / <code>_to</code>, <code>days_since_created</code>, <code>cancellation_count_min</code> / <code>_max</code>, <code>reschedule_count_min</code> / <code>_max</code></td></tr>
-<tr><td>Сценарий</td><td><code>id_scenario</code>, <code>current_state</code>, <code>current_state_like</code>, <code>module_key</code>, <code>stuck_on_step</code> (<code>"any"</code> / <code>"none"</code> / ID блока), <code>days_since_last_visit</code> / <code>_max</code>, <code>date_last_visit_from</code> / <code>_to</code></td></tr>
+<tr><td>Сценарий</td><td><code>id_scenario</code>, <code>current_state</code>, <code>module_key</code>, <code>stuck_on_step</code> (<code>"any"</code> / <code>"none"</code> / ID блока), <code>days_since_last_visit</code> / <code>_max</code>, <code>date_last_visit_from</code> / <code>_to</code></td></tr>
 <tr><td>Переменные</td><td><code>var_exists</code> (имя или список), <code>var_equal</code>, <code>var_greater</code>, <code>var_less</code>, <code>var_contains</code> — <code>{"имя": значение}</code> или список таких объектов (ИЛИ). Имя может быть <code>тег:имя</code>.</td></tr>
 <tr><td>Записи</td><td><code>has_active_booking</code> (<code>"1"</code>/<code>"0"</code>), <code>booking_status</code> (<code>active</code>/<code>completed</code>/<code>cancelled</code>), <code>booking_id_slot</code>, <code>booking_date</code>, <code>booking_date_from</code> / <code>_to</code></td></tr>
 <tr><td>История</td><td><code>history_state_key</code>, <code>history_answer_contains</code>, <code>history_score_min</code> / <code>_max</code>, <code>history_date_from</code> / <code>_to</code>, <code>history_try_count_min</code></td></tr>
@@ -782,7 +782,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <h3>Для всех</h3>
 <div class="table-responsive"><table class="table table-sm table-bordered">
 <tbody>
-<tr><td><code>/start</code></td><td>Начать сценарий с блока <code>start</code></td></tr>
+<tr><td><code>/start</code></td><td>Начать сценарий с блока <code>start</code>. Параметр ссылки <code>https://t.me/бот?start=ref_42</code> сохраняется в переменную <code>{start_param}</code> (тег <code>default</code>, из блоков с другим тегом — <code>{default:start_param}</code>). Хранится параметр последней ссылки, обычный <code>/start</code> его не стирает. JSON-фильтр подписчиков: <code>{"var_equal": {"default:start_param": "ref_42"}}</code></td></tr>
 <tr><td><code>/myid</code></td><td>Показать свой chat_id и данные</td></tr>
 <tr><td><code>/deleteme</code></td><td>Удалить все свои данные</td></tr>
 </tbody></table></div>
