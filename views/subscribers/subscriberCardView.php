@@ -35,14 +35,14 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 </div>
 
 <div class="row g-3 mb-2">
-	<div class="col-md-4"><div class="text-muted small">chat_id</div><?= $h($subscriber['chat_id']) ?></div>
-	<div class="col-md-4"><div class="text-muted small">Бот</div><?= $h($subscriber['bot_name_user']) ?><?= !empty($subscriber['bot_name_tg']) ? ' (@' . $h($subscriber['bot_name_tg']) . ')' : '' ?></div>
-	<div class="col-md-4"><div class="text-muted small">Дата подписки</div><?= $h($date($subscriber['date_time_created'], $bot_timezone)) ?></div>
+	<div class="col-md"><div class="text-muted small">chat_id</div><?= $h($subscriber['chat_id']) ?></div>
+	<div class="col-md"><div class="text-muted small">Бот</div><?= $h($subscriber['bot_name_user']) ?><?= !empty($subscriber['bot_name_tg']) ? ' (@' . $h($subscriber['bot_name_tg']) . ')' : '' ?></div>
+	<div class="col-md"><div class="text-muted small">Дата подписки</div><?= $h($date($subscriber['date_time_created'], $bot_timezone)) ?></div>
 </div>
 <p class="text-muted small">Время — в часовом поясе бота (<?= $h($bot_timezone) ?>).</p>
 
 <?php if (empty($card['scenarios'])): ?>
-	<p class="text-muted">Данных по сценариям нет: подписчик ещё не проходил ни одного сценария.</p>
+	<p class="text-muted">Данных по сценариям нет: сценарий, который проходил подписчик, удалён.</p>
 <?php endif; ?>
 
 <?php foreach ($card['scenarios'] as $index => $scenario):
@@ -66,8 +66,15 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 		<?php endif; ?>
 	</summary>
 
+	<?php if (($variables['default']['start_param'] ?? '') !== ''): ?>
+		<div class="mt-3">
+			<div class="text-muted small">Параметр ссылки (start_param)</div>
+			<span class="text-break"><?= $h($variables['default']['start_param']) ?></span>
+		</div>
+	<?php endif; ?>
+
 	<div class="row g-3 mt-1 mb-3">
-		<div class="col-md">
+		<div class="col-md-6">
 			<div class="text-muted small">Сейчас на блоке</div>
 			<b><?= $h($scenario['current_state']) ?></b> <?= $short($scenario['current_block_text']) ?>
 		</div>
@@ -82,12 +89,6 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 				<div><?= $h($tag) ?>: <?= $h($count) ?></div>
 			<?php endforeach; ?>
 		</div>
-		<?php if (($variables['default']['start_param'] ?? '') !== ''): ?>
-			<div class="col-md-3">
-				<div class="text-muted small">Параметр ссылки (start_param)</div>
-				<span class="text-break"><?= $h($variables['default']['start_param']) ?></span>
-			</div>
-		<?php endif; ?>
 		<?php if (!empty($scenario['stuck_on_step'])): ?>
 			<div class="col-12">
 				<div class="text-muted small">Застрял на блоке (сработал триггер ожидания)</div>
