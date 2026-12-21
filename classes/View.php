@@ -1227,7 +1227,7 @@ class View extends Base
 
 			// Выводим одну строку таблицы с данными бота
 			echo '	
-            <tr> 	
+            <tr data-subscriber-id="' . $subscriber_id . '" style="cursor: pointer;">
 				<td>';
 			// Чекбокс для выбора подписчика
 			$this->viewCheckbox(
@@ -1288,25 +1288,11 @@ class View extends Base
 				false
 			);
 
-			// модальное окно с кнопкой и иконкой  
-			$this->view_modal_icon_button(
-				'bi-list-ul',           // Иконка
-				'success',                // Цвет
-				'history_tg_user.' . $chat_id,           // ID модалки
-				'История взаимодествия с пользователем',          // Заголовок
-				"Перейти к истории взаимодействия с пользователем <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
-
-				'<form method="GET" action="/siteRouter.php">
-							<input type="hidden" name="id_bot_history_tg_user" value="' . $id_bot . '">
-							<input type="hidden" name="page" value="history_tg_user"> 
-							<input type="hidden" name="chat_id_history_tg_user" value="' . $chat_id . '"> 
-							<button type="submit" class="btn btn-success" name = "history_tg_user">Перейти</button>
-						</form>',
-				'История',           // Подсказка при наведении 
-				false
-			);
-
-			echo '					
+			// карточка подписчика: модальное окно одно на страницу, открывается скриптом в subscribersContentView.php
+			echo '
+				<button type="button" class="btn btn-link text-success p-0 subscriber-card-btn" title="Карточка подписчика">
+					<i class="bi bi-person-lines-fill" style="font-size: 1.2rem;"></i>
+				</button>
 				</td>
             </tr>';
 		}
@@ -1315,105 +1301,6 @@ class View extends Base
             </tbody>
         </table>
     </div>';
-	}
-
-	/*****************************************************************************************************************
-											ТАБЛИЦА С ИСТОРИЕЙ ВЗАИМОДЕЙСТВИЯ С ПОДПИСЧИКОМ
-	 *****************************************************************************************************************/
-	function viewHistoryTGUser(
-		$MassHistoryData, 	// история взаимодействия пользователя ТГ данные по сценарию id_scenario и chat_id
-		$header,				// заголовок
-		$styleTread			// класс шапки таблицы table-success sticky-top
-	) {
-		// Проверяем, есть ли в массиве данные
-		if (empty($MassHistoryData)) {
-			// Если массив пустой — выводим сообщение об отсутствии данных
-
-			return; // Выход из функции
-		}
-		// Начинаем вывод HTML-контейнера для таблицы
-
-		echo '
-			<div class="table-container border rounded shadow mb-4"> 
-
-				<!-- Заголовок блока -->
-				<div class="text-center p-3 border-bottom fw-bold"><h3>' . $header . '</h3></div>
-
-				<!-- Прокручиваемая таблица -->
-				<div class="table-wrapper" style="max-height: 650px; overflow-y: auto;">
-					<table class="table table-hover table-bordered mb-0">
-						<thead class="' . $styleTread . ' sticky-top bg-dark text-white">
-						<tr> 
-							<th>Вопрос</th>
-							<th>Ответ</th>
-							<th>Балл</th>
-						</tr>
-					</thead>
-					<tbody>
-		';
-
-		// Проходимся по массиву
-		foreach ($MassHistoryData as $row) {
-			// Получаем значения полей, экранируем для безопасности (htmlspecialchars)
-			// // id   
-			// $id = htmlspecialchars($row['id']);
-			// // id_user   
-			// $id_user = htmlspecialchars($row['id_user']);
-			// // id_bot   
-			// $id_bot = htmlspecialchars($row['id_bot']);
-			// // id_scenario   
-			// $id_scenario = htmlspecialchars($row['id_scenario']);
-			// // module_key   
-			// $module_key = htmlspecialchars($row['module_key']);
-			// // module_id   
-			// $module_id = htmlspecialchars($row['module_id']);
-			// // chat_id   
-			// $chat_id = htmlspecialchars($row['chat_id']);
-			// // type_text   
-			// $type_text = htmlspecialchars($row['type_text']);
-			// // id_info_block   
-			// $id_info_block = htmlspecialchars($row['id_info_block']);
-			// // state_key   
-			// $state_key = htmlspecialchars($row['state_key']);
-
-			// text_info_block   
-			$text_info_block = $row['text_info_block'];
-			//echo 'text_info_block '.$text_info_block.'<br>';
-
-			// Ищем содержимое внутри тега <b>
-			if (preg_match('/<b>(.*?)<\/b>/', $text_info_block, $matches)) {
-				$text_info_block = trim($matches[1]); // $matches[1] содержит текст между <b> и </b>
-			}
-
-			// text_answer   
-			$text_answer = $row['text_answer'];
-			//echo 'text_answer '.$text_answer.'<br>';
-			// Убираем \n (двойной обратный слэш)
-			$text_answer = str_replace(["\\n", "\n"], '', $text_answer);
-			$text_answer = str_replace(["\\"], '', $text_answer);
-
-			// answer   
-			$answer = $row['answer'];
-			// score   
-			$score = $row['score'];
-			// date_time_created   
-			$date_time_created = $row['date_time_created'];
-
-			// Выводим одну строку таблицы с данными бота
-			echo '	
-            <tr> 
-				<td>' . $text_info_block . '</td> 
-				<td>' . $text_answer . '</td>  
-				<td>' . $score . '</td> 
-				 			 
-            </tr>';
-		}
-
-		// Закрываем таблицу и контейнер
-		echo '
-				</tbody>
-			</table>
-		</div></div>';
 	}
 
 	/**

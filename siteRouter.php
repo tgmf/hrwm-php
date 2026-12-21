@@ -389,14 +389,6 @@ switch ($page) {
         header('Location: controllers/scenarios/scenarioController.php');
         break;
 
-    // history_tg_user	история взаимодействий с пользователем ТГ
-    case 'history_tg_user':
-        $_SESSION['chat_id_history_tg_user'] = $_GET['chat_id_history_tg_user'];
-        $_SESSION['id_bot_history_tg_user'] = $_GET['id_bot_history_tg_user'];
-        $_SESSION['id_scenario'] = $_GET['id_scenario'];
-        header('Location: controllers/history/historyController.php');
-        break;
-
     default:
         header('Location: 404.php');
         break;

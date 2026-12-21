@@ -512,7 +512,99 @@ class Subscribers extends Base
         $res = $this->objDatabase->Query($query, $params, 1, 1);
         
         return empty($res) ? '' : $res;
-    }	
+    }
+
+	/**
+	 * Everything stored about one subscriber, for the card on the subscribers page.
+	 *
+	 * 'scenarios' has one entry per scenario of the owner this person has a state in (their other bots and
+	 * previously connected scenarios too); the scenario connected to the subscriber's bot goes first.
+	 *
+	 * @param int $id_user       Site user ID (bot owner), scopes every query
+	 * @param int $id            subscribers.id
+	 * @param int $history_limit Max history rows per scenario, newest first
+	 * @return array|null ['subscriber' => row, 'scenarios' => array[], 'mailings' => array[]], null when not found
+	 */
+	public function getSubscriberCard($id_user, $id, $history_limit = 200)
+	{
+		$subscriber = $this->objDatabase->Query(
+			'SELECT s.*, b.bot_name_user, b.bot_name_tg, b.timezone
+			FROM ' . $this->tableSubscribers . ' s
+			LEFT JOIN ' . $this->getFromConfig('tables.bots') . ' b ON b.id_bot = s.id_bot
+			WHERE s.id = :id AND s.id_user = :id_user',
+			['id' => (int)$id, 'id_user' => $id_user], 0, 1
+		);
+		if (empty($subscriber)) return null;
+
+		$chat_id = $subscriber['chat_id'];
+
+		$scenarios = $this->objDatabase->Query(
+			'SELECT f.*, sc.name AS scenario_name, sc.id_bot, b.bot_name_tg, b.timezone
+			FROM ' . $this->tableFsmSubscribers . ' f
+			JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = f.id_scenario
+			LEFT JOIN ' . $this->getFromConfig('tables.bots') . ' b ON b.id_bot = sc.id_bot
+			WHERE f.chat_id = :chat_id AND sc.id_user = :id_user
+			ORDER BY (sc.id_bot = :id_bot) DESC, f.date_last_visit DESC',
+			['chat_id' => $chat_id, 'id_user' => $id_user, 'id_bot' => $subscriber['id_bot']], 1, 1
+		) ?: [];
+
+		foreach ($scenarios as &$scenario) {
+			$params = ['chat_id' => $chat_id, 'id_scenario' => $scenario['id_scenario']];
+
+			$scenario['current_block_text'] = $this->getBlockText($scenario['id_scenario'], $scenario['current_state']);
+			$scenario['stuck_block_text'] = $this->getBlockText($scenario['id_scenario'], $scenario['stuck_on_step']);
+
+			$scenario['bookings'] = $this->objDatabase->Query(
+				'SELECT b.status, b.booking_time, b.primary_tag, sl.slot_time_start, sl.slot_time_end, sch.name AS schedule_name
+				FROM ' . $this->tableScheduleBookings . ' b
+				JOIN ' . $this->tableScheduleSlots . ' sl ON sl.id = b.id_slot
+				JOIN ' . $this->tableSchedules . ' sch ON sch.id = sl.id_schedule
+				WHERE b.chat_id = :chat_id AND sch.id_scenario = :id_scenario
+				ORDER BY sl.slot_time_start DESC',
+				$params, 1, 1
+			) ?: [];
+
+			$scenario['assessments'] = $this->objDatabase->Query(
+				'SELECT * FROM ' . $this->tableAiAssessments . '
+				WHERE chat_id = :chat_id AND id_scenario = :id_scenario
+				ORDER BY created_at DESC',
+				$params, 1, 1
+			) ?: [];
+
+			$scenario['history'] = $this->objDatabase->Query(
+				'SELECT * FROM ' . $this->tableFsmStatesHistory . '
+				WHERE chat_id = :chat_id AND id_scenario = :id_scenario
+				ORDER BY id DESC LIMIT ' . (int)$history_limit,
+				$params, 1, 1
+			) ?: [];
+		}
+		unset($scenario);
+
+		$mailings = $this->objDatabase->Query(
+			'SELECT bm.name, r.status, r.sent_at, r.error_message, e.scheduled_datetime
+			FROM ' . $this->getFromConfig('tables.bulk_messages_recipients') . ' r
+			JOIN ' . $this->getFromConfig('tables.bulk_messages_executions') . ' e ON e.id = r.id_bulk_messages_execution
+			JOIN ' . $this->getFromConfig('tables.bulk_messages') . ' bm ON bm.id = e.id_bulk_messages
+			WHERE r.chat_id = :chat_id AND bm.id_user = :id_user AND e.id_bot = :id_bot
+			ORDER BY r.id DESC LIMIT 50',
+			['chat_id' => $chat_id, 'id_user' => $id_user, 'id_bot' => $subscriber['id_bot']], 1, 1
+		) ?: [];
+
+		return ['subscriber' => $subscriber, 'scenarios' => $scenarios, 'mailings' => $mailings];
+	}
+
+	// Message text of a scenario block ('' for a module block, a deleted block or an empty key)
+	private function getBlockText($id_scenario, $state_key)
+	{
+		if ($state_key === null || $state_key === '') return '';
+
+		$row = $this->objDatabase->Query(
+			'SELECT message_text FROM ' . $this->getFromConfig('tables.fsm_states') . '
+			WHERE id_scenario = :id_scenario AND state_key = :state_key LIMIT 1',
+			['id_scenario' => $id_scenario, 'state_key' => $state_key], 0, 1
+		);
+		return $row['message_text'] ?? '';
+	}
 
 	// ============================================
 	// GROUP MANAGEMENT METHODS

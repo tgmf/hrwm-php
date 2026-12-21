@@ -6,7 +6,6 @@ History.php - ВЕРСИЯ ДЛЯ СТАРОГО PHP
 class History extends Base
 {
     protected $fsmStates;
-    protected $historyAnswers;
     protected $historyHistoryTry;
     protected $fsmStatesHistory;
     
@@ -516,48 +515,6 @@ class History extends Base
         return $flattened;
     }
 	
-	/**
-     * Returns all history entries for the user's latest attempt in a given scenario.
-     * Used by historyController to display the candidate's answer history.
-     *
-     * Fetches the MAX(num_try) subquery to always show the most recent session.
-     * Note: once date_time_archived is implemented, add AND date_time_archived IS NULL here.
-     *
-     * @param string|int $chat_id       Telegram chat ID
-     * @param int        $id_scenario   Scenario ID
-     * @return array|null
-     */
-    public function getHistoryData($chat_id, $id_scenario)
-    {
-        if (empty($chat_id) || empty($id_scenario)) return null;
-
-        // [DEBUG]
-        log_to_file('[History::getHistoryData] chat_id=' . $chat_id . ' id_scenario=' . $id_scenario);
-
-        $query = "
-            SELECT * FROM {$this->historyAnswers}
-            WHERE
-                chat_id = :chat_id
-            AND id_scenario = :id_scenario
-            AND num_try = (
-                SELECT MAX(num_try)
-                FROM {$this->historyAnswers}
-                WHERE chat_id = :chat_id2 AND id_scenario = :id_scenario2
-            )
-            ORDER BY {$this->historyAnswers}.id ASC
-        ";
-
-        $params = [
-            'chat_id'      => $chat_id,
-            'id_scenario'  => $id_scenario,
-            'chat_id2'     => $chat_id,
-            'id_scenario2' => $id_scenario
-        ];
-
-        $res = $this->objDatabase->Query($query, $params, 1, 1);
-        return empty($res) ? null : $res;
-    }
-
      /**
      * Gets all unique tags with their latest attempt numbers for a user in a scenario.
      * Only returns tags where the user actually answered questions (is_answer=1).

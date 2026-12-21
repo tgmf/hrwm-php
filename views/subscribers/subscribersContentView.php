@@ -1511,6 +1511,48 @@ echo '
 </div>
 ';
 
+// Subscriber card: one modal, filled by getSubscriberCard.php on a click on a row or its card button
+echo '
+<div class="modal fade" id="subscriberCardModal" tabindex="-1" aria-labelledby="subscriberCardModalLabel" aria-hidden="true">
+	<div class="modal-dialog modal-xl modal-dialog-scrollable">
+		<div class="modal-content">
+			<div class="modal-header">
+				<h5 class="modal-title" id="subscriberCardModalLabel">Карточка подписчика</h5>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+			</div>
+			<div class="modal-body"></div>
+		</div>
+	</div>
+</div>
+<script>
+(function() {
+	const modalEl = document.getElementById("subscriberCardModal");
+	const body = modalEl.querySelector(".modal-body");
+	let openedId = null;
+
+	document.addEventListener("click", function(e) {
+		const row = e.target.closest("tr[data-subscriber-id]");
+		if (!row) return;
+
+		// A click on the row itself: not on its checkbox cell, buttons or modals (they are rendered inside the row),
+		// and not the end of a text selection (copying chat_id)
+		if (!e.target.closest(".subscriber-card-btn")) {
+			if (e.target.closest("a, button, input, .modal, td:first-child")) return;
+			if (window.getSelection().toString() !== "") return;
+		}
+
+		const id = openedId = row.dataset.subscriberId;
+		body.innerHTML = "<p class=\"text-muted mb-0\">Загрузка…</p>";
+		bootstrap.Modal.getOrCreateInstance(modalEl).show();
+
+		fetch("../../processing/subscribers/getSubscriberCard.php?id=" + id)
+			.then(r => r.text())
+			.then(html => { if (openedId === id) body.innerHTML = html; })
+			.catch(() => { if (openedId === id) body.innerHTML = "<p class=\"text-danger mb-0\">Ошибка соединения</p>"; });
+	});
+})();
+</script>';
+
 // Script for selection management
 echo "<script>
 (function() {
