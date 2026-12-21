@@ -67,7 +67,7 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 	</summary>
 
 	<div class="row g-3 mt-1 mb-3">
-		<div class="col-md-6">
+		<div class="col-md">
 			<div class="text-muted small">Сейчас на блоке</div>
 			<b><?= $h($scenario['current_state']) ?></b> <?= $short($scenario['current_block_text']) ?>
 		</div>
@@ -82,6 +82,12 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 				<div><?= $h($tag) ?>: <?= $h($count) ?></div>
 			<?php endforeach; ?>
 		</div>
+		<?php if (($variables['default']['start_param'] ?? '') !== ''): ?>
+			<div class="col-md-3">
+				<div class="text-muted small">Параметр ссылки (start_param)</div>
+				<span class="text-break"><?= $h($variables['default']['start_param']) ?></span>
+			</div>
+		<?php endif; ?>
 		<?php if (!empty($scenario['stuck_on_step'])): ?>
 			<div class="col-12">
 				<div class="text-muted small">Застрял на блоке (сработал триггер ожидания)</div>
