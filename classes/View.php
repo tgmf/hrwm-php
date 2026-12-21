@@ -1256,7 +1256,7 @@ class View extends Base
 			$this->view_modal_icon_button(
 				'bi bi-eraser',           // Иконка
 				'success',                // Цвет
-				'delete_history_tg_user.' . $chat_id,           // ID модалки
+				'delete_history_tg_user.' . $subscriber_id,           // ID модалки (не chat_id: он повторяется у подписчика нескольких ботов)
 				'Очистить историю взамодействия пользователя с ботом',          // Заголовок
 				"Очистить историю взамодействия пользователя с ботом <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
@@ -1274,7 +1274,7 @@ class View extends Base
 			$this->view_modal_icon_button(
 				'bi bi-lock',           // Иконка
 				'success',                // Цвет
-				'lock_tg_user.' . $chat_id,           // ID модалки
+				'lock_tg_user.' . $subscriber_id,           // ID модалки
 				'Блокировка пользователя',          // Заголовок
 				"Блокировать пользователя <b>$chat_id $first_name $last_name $display_username</b>?",  // Содержимое
 
