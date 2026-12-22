@@ -6,7 +6,7 @@ table names from `config.example.php`. Select the site's database first. If a st
 ## 001: accounts and members
 
 1. Back up the database.
-2. Run `001_accounts_check.sql`. It changes nothing. Every row must say `OK`; if one says `STOP`, don't continue.
+2. Run `001_accounts_check.sql`. It changes nothing. The first result must say `OK` next to your site's database name, and the other four must be empty. Otherwise don't continue.
 3. Run `001_accounts.sql`. The code that is already live keeps working.
 4. Deploy the new code. It needs these tables: without them every page answers 503.
 5. Log in, open the bots and scenarios pages, and publish a scenario. Reload any editor tab that was open before.
