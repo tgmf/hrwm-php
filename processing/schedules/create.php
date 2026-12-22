@@ -7,7 +7,7 @@ require_once '../../classes/requireClasses.php';
 
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 $pdo = $objData->getPDO();
 

@@ -11,7 +11,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 try {
     $objSession->startSession();
     $objSession->checkUserInSession($_SESSION['login']);
-    $id_user = $_SESSION['id_user'];
+    $id_user = $objAccess->accountId();
 } catch (Exception $e) {
     http_response_code(401);
     echo json_encode(['error' => 'User not authenticated.']);

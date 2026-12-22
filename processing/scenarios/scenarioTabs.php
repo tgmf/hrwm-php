@@ -28,7 +28,7 @@ if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
 	tabsError('Перелогиньтесь!', 401);
 }
 
-$id_user = (int)$_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $objScenarios->getObjDatabase($objData);
 
 $action = $_POST['action'] ?? '';

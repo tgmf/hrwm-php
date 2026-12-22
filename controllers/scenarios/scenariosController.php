@@ -21,7 +21,7 @@ $objSession->startSession();
 // проверям пользователя в сессии 
 $objSession->checkUserInSession($_SESSION['login']);
  
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $login = $_SESSION['login'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];

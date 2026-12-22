@@ -16,7 +16,7 @@ if (!isset($_SESSION['login'])) {
     echo '<div class="p-3 text-danger">Доступ запрещен.</div>';
     exit;
 }
-$id_user_admin = $_SESSION['id_user'];
+$id_user_admin = $objAccess->accountId();
 
 $slot_id = isset($_GET['slot_id']) ? (int)$_GET['slot_id'] : 0;
 if (empty($slot_id)) {

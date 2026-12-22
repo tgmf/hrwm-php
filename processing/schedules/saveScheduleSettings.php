@@ -20,7 +20,7 @@ if (!isset($_SESSION['login'])) {
     echo json_encode(['status' => 'error', 'message' => 'Доступ запрещен.']);
     exit;
 }
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 // Получаем и декодируем JSON от клиента
 $payload = json_decode(file_get_contents('php://input'), true);

@@ -194,6 +194,7 @@ processing/uploads/
 !.gitkeep
 !README.md
 !composer.json
+!migrations/*.sql
 
 # Force include example config (without sensitive data)
 # !config.example.php

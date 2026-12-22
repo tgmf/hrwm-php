@@ -16,7 +16,7 @@ if (!isset($_SESSION['login'])) {
 }
 
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $login = $_SESSION['login'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];

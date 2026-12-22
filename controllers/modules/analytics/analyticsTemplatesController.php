@@ -9,7 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $objAnalyticsModule->getObjDatabase($objData);
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 try {
     $templates = $objAnalyticsModule->getTemplatesForUser($id_user);

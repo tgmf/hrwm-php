@@ -452,6 +452,7 @@ function publishScenario() {
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
+                id_scenario: currentScenarioId,
                 blocks: blocksToPublish
             })
         })

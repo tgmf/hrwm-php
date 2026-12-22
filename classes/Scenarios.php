@@ -100,43 +100,6 @@ function getScenarioById($id_scenario, $id_user) {
     return $result;
 }
 
-
-	// ПОЛУЧИМ массив из таблицы всех сценариев активно выбранного сценария по пользователю 
-	public function getAllScenarioByIdUserByActiveScenario(
-			$id_user	// id_user
-	)
-	{
-		// проверяем
-		if(  $id_user!= '' )
-		{
-			//echo 'id_user '.$id_user.'<br>';  
-			
-			// получим res по id_user 
-			// запрос в бд
-			$query = "
-					SELECT 
-						* 
-					FROM 
-						{$this->tableScenarios}  
-					WHERE 
-						id_user = :id_user
-					AND 
-						choice_status = :choice_status
-					
-					";
-			// массив с переменными
-			$params = 	[ 
-								'id_user' => $id_user,
-								'choice_status' => 'Active'
-							];
-					 
-			// получаем данные 
-			$res = $this -> objDatabase -> Query($query, $params, 1, 1);	
-  
-			return $res;
-		}
-	}
-
 // Файл: classes/Scenarios.php
 
 /**

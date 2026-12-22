@@ -12,7 +12,7 @@ if (!isset($_SESSION['login'])) {
     echo json_encode(['status' => 'error', 'message' => 'Доступ запрещен. Требуется авторизация.']);
     exit;
 }
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 $payload = json_decode(file_get_contents('php://input'), true);
 $schedule_id = isset($payload['schedule_id']) ? (int)$payload['schedule_id'] : 0;

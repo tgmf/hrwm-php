@@ -21,7 +21,7 @@ $objSession->startSession();
 // проверям пользователя в сессии 
 $objSession->checkUserInSession($_SESSION['login']);
 
-//$id_user = $_SESSION['id_user'];
+$objAccess->userId(); // login is active
 $login = $_SESSION['login'];
  
 // проверка и отладка объектов

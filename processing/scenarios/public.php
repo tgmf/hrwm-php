@@ -22,17 +22,18 @@ try {
 
     // $objSession->checkUserInSession($_SESSION['login']);
     ob_end_clean();
-    $id_user = $_SESSION['id_user'];
+    $id_user = $objAccess->accountId();
 
     // Initialize database connections
     $objScenarios->getObjDatabase($objData);
     $objScenario->getObjDatabase($objData);
 
-    // Fetch active scenario
-    $DataScenario = $objScenarios->getAllScenarioByIdUserByActiveScenario($id_user);
+    // Publish the scenario open in this editor: another person may have a different one open in the same account
+    $payload = json_decode(file_get_contents('php://input'), true);
+    $DataScenario = $objScenarios->getScenarioById((int)($payload['id_scenario'] ?? 0), $id_user);
 
     if (empty($DataScenario)) {
-        throw new Exception('No active scenario found');
+        throw new Exception('Сценарий не найден. Обновите страницу.');
     }
 
     // Publish to fsm_states

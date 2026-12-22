@@ -10,7 +10,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 // открываем сессию
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $objSchedules->getObjDatabase($objData);
 
 // Проверяем, что ID расписания передан

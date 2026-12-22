@@ -18,7 +18,7 @@ if (!isset($_SESSION['rights']) || $_SESSION['rights'] !== 'Admin') {
 	exit;
 }
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->userId();
 $listUrl = '/controllers/site/siteContentListController.php';
 
 $objToasts->getObjDatabase($objData);
