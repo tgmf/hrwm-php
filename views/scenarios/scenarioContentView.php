@@ -443,6 +443,7 @@ function publishScenario() {
     const publishButton = document.getElementById('publish-btn');
     if (!publishButton || publishButton.disabled) return;
     publishButton.disabled = true;
+    let resultShownFor = 2000;
     publishButton.innerHTML = `<i class="fa-solid fa-spinner fa-spin me-2"></i>Публикация...`;
 
     const blocksToPublish = JSON.parse(JSON.stringify(blocks));
@@ -482,6 +483,7 @@ function publishScenario() {
         })
         .catch(error => {
             console.error('Ошибка публикации:', error.message);
+            resultShownFor = 8000; // ошибку нужно успеть прочитать
             publishButton.classList.remove('btn-secondary');
             publishButton.classList.add('btn-danger');
             publishButton.innerHTML = `<i class="fa-solid fa-triangle-exclamation me-2"></i>${error.message}`;
@@ -492,7 +494,7 @@ function publishScenario() {
                 publishButton.classList.remove('btn-secondary', 'btn-danger');
                 publishButton.classList.add('btn-primary');
                 publishButton.innerHTML = `<i class="fa-solid fa-paper-plane me-2"></i>Опубликовать`;
-            }, 2000);
+            }, resultShownFor);
         });
 }
 

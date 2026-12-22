@@ -79,6 +79,50 @@ class Scenario extends Base
     }
 
     /**
+     * Module blocks name a schedule, template or campaign by its number. The bot, reports and mailings trust
+     * the published number, so it must belong to the scenario's account (or be a system one, id_user IS NULL).
+     * An item that no longer exists becomes 0, "not chosen": its number must not start working if somebody gets it later.
+     * A rating's subscriber group is checked when the report is built (GamificationReporter).
+     *
+     * @throws Exception The block names an item of another account
+     */
+    private function checkModuleItems(array $blocks, int $id_account): array
+    {
+        $tables = [
+            'schedule'     => $this->getFromConfig('tables.schedules'),
+            'analytics'    => $this->getFromConfig('tables.analytics_templates'),
+            'gamification' => $this->getFromConfig('tables.gamification_configs'),
+            'bulkMessages' => $this->getFromConfig('tables.bulk_messages'),
+        ];
+
+        foreach ($blocks as &$block) {
+            if (($block['type'] ?? '') !== 'module') continue;
+
+            $table = $tables[$block['moduleType'] ?? ''] ?? null;
+            if ($table !== null && !empty($block['moduleId'])) {
+                $block['moduleId'] = $this->checkItem($table, $block['moduleId'], $id_account, $block['id']);
+            }
+        }
+        unset($block);
+        return $blocks;
+    }
+
+    private function checkItem(string $table, $id, int $id_account, $block_id): int
+    {
+        $id = is_scalar($id) ? (int)$id : 0;
+        $row = $this->objDatabase->Query("SELECT id_user FROM {$table} WHERE id = :id", ['id' => $id], 1, 1);
+        if ($row === false) {
+            throw new Exception('Не удалось проверить модули сценария. Повторите позже.');
+        }
+        if (!$row) return 0;
+        if ($row[0]['id_user'] !== null && (int)$row[0]['id_user'] !== $id_account) {
+            $block_id = preg_replace('/[^\w-]/u', '', (string)$block_id); // the editor shows the message as HTML
+            throw new Exception("Блок {$block_id}: выбранный элемент модуля принадлежит другому аккаунту. Выберите свой и опубликуйте снова.");
+        }
+        return $id;
+    }
+
+    /**
      * Refreshes scenario data in the database
      *
      * @param mixed $DataScenario The scenario data to be refreshed/updated in the database
@@ -101,6 +145,7 @@ class Scenario extends Base
         if (empty($data['blocks']) || !is_array($data['blocks'])) {
             return;
         }
+        $data['blocks'] = $this->checkModuleItems($data['blocks'], (int)$DataScenario[0]['id_user']);
         
         // Get PDO for transaction
         $pdo = $this->objDatabase->getPDO();

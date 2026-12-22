@@ -314,7 +314,7 @@ class BulkMessagesModule extends Base
                 s.id_bot
             FROM fsm_states fs
             JOIN scenarios s ON fs.id_scenario = s.id_scenario
-            JOIN {$this->tableBulkMessages} bm ON fs.next_module_id = bm.id
+            JOIN {$this->tableBulkMessages} bm ON fs.next_module_id = bm.id AND bm.id_user = s.id_user
             WHERE fs.module_key = 'bulkMessages'
             AND fs.next_module_id = :id_bulk_messages
             AND s.status IN ('Active', 'Подключен')
