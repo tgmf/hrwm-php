@@ -28,7 +28,7 @@ header('Content-Type: text/html; charset=utf-8');
 		if ($objLogin->verifyPassword($current_password, $_SESSION['login'], 'return', '') !== null) {
 			$error = 'Неверный текущий пароль.';
 		} elseif ($login !== $_SESSION['login'] && $objLogin->validationLogin($login, 'return', '') !== null) {
-			$error = 'Логин: от 8 до 64 символов без пробелов.';
+			$error = 'Логин: от 4 до 64 символов без пробелов.';
 		} elseif ($login !== $_SESSION['login'] && $objUser->isLoginTaken($login, $id_user)) {
 			$error = 'Этот логин уже занят.';
 		} elseif ($password !== '' && $objLogin->validationPassword($password, 'return', '') !== null) {

@@ -35,7 +35,7 @@ if ($invite === null) {
 		$new_login = trim($_POST['login'] ?? '');
 		$password = (string)($_POST['password'] ?? '');
 		if ($objLogin->validationLogin($new_login, 'return', '') !== null) {
-			$error = 'Логин: от 8 до 64 символов без пробелов.';
+			$error = 'Логин: от 4 до 64 символов без пробелов.';
 		} elseif ($objLogin->validationPassword($password, 'return', '') !== null) {
 			$error = 'Пароль: от 8 до 64 символов без пробелов.';
 		} elseif ($password !== (string)($_POST['password_repeat'] ?? '')) {

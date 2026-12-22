@@ -52,7 +52,7 @@ class Login extends Base
 			$veiwRes		// viewError показать результат выполнения метода, если $returnOrExit = return
 	)
 	{
-		if (!preg_match("/^[^ ]{8,64}$/", $log)) 
+		if (!preg_match("/^[^ ]{4,64}$/", $log)) 
 		{ 
 			// если было выбрано вернуть результат ошибки return
 			if($returnOrExit == 'return')

@@ -37,7 +37,7 @@ $e = function ($value) {
 			<p>Придумайте логин и пароль. Их будете знать только вы.</p>
 			<form method="POST" action="/invite.php">
 				<label class="form-label w-100">Логин
-					<input name="login" class="form-control" minlength="8" maxlength="64" required autocomplete="username" value="<?= $e($new_login) ?>">
+					<input name="login" class="form-control" minlength="4" maxlength="64" required autocomplete="username" value="<?= $e($new_login) ?>">
 				</label>
 				<label class="form-label w-100">Пароль
 					<input type="password" name="password" class="form-control" minlength="8" maxlength="64" required autocomplete="new-password">
@@ -45,7 +45,7 @@ $e = function ($value) {
 				<label class="form-label w-100">Пароль ещё раз
 					<input type="password" name="password_repeat" class="form-control" minlength="8" maxlength="64" required autocomplete="new-password">
 				</label>
-				<div class="form-text mb-3">От 8 до 64 символов, без пробелов.</div>
+				<div class="form-text mb-3">Логин от 4 до 64 символов, пароль от 8 до 64, без пробелов.</div>
 				<button type="submit" name="register" class="btn btn-success w-100">Создать логин и войти</button>
 			</form>
 			<p class="mt-3 mb-0 text-center">Уже есть логин? <a href="/login.php">Войдите</a>, и аккаунт добавится к нему.</p>
