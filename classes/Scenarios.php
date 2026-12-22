@@ -751,6 +751,19 @@ public function getAllScenariosForUser($id_user)
 		return is_array($res) ? $res : [];
 	}
 
+	// сценарии системной вкладки «Шаблоны» (id_scenario, name): выбор шаблона для вставки в редакторе
+	public function getTemplates($id_user)
+	{
+		$res = $this->objDatabase->Query(
+			"SELECT s.id_scenario, s.name FROM {$this->tableScenarios} s
+				JOIN {$this->tableTabs} t ON t.id_tab = s.id_tab AND t.id_user = s.id_user
+				WHERE s.id_user = :id_user AND t.system_key = 'templates'
+				ORDER BY s.name",
+			['id_user' => (int)$id_user], 1, 1
+		);
+		return is_array($res) ? $res : [];
+	}
+
 	// true, если вкладка системная (удалять и переименовывать нельзя)
 	public function isSystemTab($id_user, $id_tab)
 	{

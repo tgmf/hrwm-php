@@ -257,6 +257,7 @@ echo '
     <button class="btn btn-info" onclick="addModuleBlock()">+ Модуль</button>
     <button class="btn btn-warning" onclick="addRouterBlock()">+ Роутер</button>
     <button class="btn btn-secondary" onclick="addTriggerBlock()">+ Триггер</button>
+    <button class="btn btn-light" onclick="openTemplatePicker()">+ Шаблон</button>
     <button id="publish-btn" type="button" class="btn btn-success ms-3">
         <i class="fa-solid fa-paper-plane me-2"></i>Опубликовать
     </button>       
@@ -277,7 +278,24 @@ echo '
         <hr class="dropdown-divider">
     </li>
     <li><a class="dropdown-item" href="#" data-action="paste"><i class="fa-solid fa-paste me-2"></i>Вставить</a></li>
+    <li><a class="dropdown-item" href="#" data-action="paste-template"><i class="fa-solid fa-layer-group me-2"></i>Вставить шаблон</a></li>
 </ul>
+
+<!-- Выбор шаблона для «Вставить шаблон» (меню холста и кнопка «+ Шаблон»), заполняет openTemplatePicker -->
+<div class="modal fade" id="templatePickerModal" tabindex="-1" aria-labelledby="templatePickerLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="templatePickerLabel">Вставить шаблон</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">Все блоки шаблона вставятся с новыми id, как при обычной вставке</p>
+                <div id="templatePickerList" class="list-group"></div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Block Context Menu -->
 <ul id="block-context-menu" class="dropdown-menu">
@@ -679,6 +697,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (action === 'paste') {
             await pasteBlocks(x, y);
+        } else if (action === 'paste-template') {
+            openTemplatePicker(x, y);
         } else {
             switch (blockType) {
                 case 'scenario':
@@ -4025,23 +4045,32 @@ async function pasteBlocks(x, y) {
         return;
     }
 
+    insertBlocks(clipboardData.blocks, x, y);
+}
+
+/**
+ * Insert copies of blocks at (x, y) with new ids: links between them are remapped, links outside are cleared.
+ * Used by paste and by "Вставить шаблон".
+ */
+function insertBlocks(sourceBlocks, x, y) {
     // Calculate offset for positioning
-    const sourceBlocks = clipboardData.blocks;
     if (sourceBlocks.length === 0) return;
 
     // Find bounding box of source blocks
     const minX = Math.min(...sourceBlocks.map(b => b.x));
     const minY = Math.min(...sourceBlocks.map(b => b.y));
 
-    // Create ID mapping for remapping references
+    // Create ID mapping for remapping references.
+    // Keys are strings: targets come as numbers, numeric strings or 'start' (the start block)
     const idMap = new Map();
+    const remap = target => idMap.get(String(target));
     const newBlocks = [];
 
     // First pass: Create new blocks with new IDs
     sourceBlocks.forEach(sourceBlock => {
         blockCount++;
         const newId = blockCount;
-        idMap.set(sourceBlock.id, newId);
+        idMap.set(String(sourceBlock.id), newId);
 
         // Deep clone the block
         const newBlock = JSON.parse(JSON.stringify(sourceBlock));
@@ -4092,26 +4121,24 @@ async function pasteBlocks(x, y) {
     // Second pass: Remap internal connections
     newBlocks.forEach((newBlock, index) => {
         const sourceBlock = sourceBlocks[index];
-        const srcTarget = sourceBlock.target !== null ? Number(sourceBlock.target) : null;
-        const srcTargetElse = sourceBlock.target_else !== null ? Number(sourceBlock.target_else) : null;
 
         // Remap main target if it was internal
-        if (srcTarget && idMap.has(srcTarget)) {
-            newBlock.target = idMap.get(srcTarget);
+        if (remap(sourceBlock.target)) {
+            newBlock.target = remap(sourceBlock.target);
         }
 
         // Remap target_else if it was internal
-        if (srcTargetElse && idMap.has(srcTargetElse)) {
-            newBlock.target_else = idMap.get(srcTargetElse);
+        if (remap(sourceBlock.target_else)) {
+            newBlock.target_else = remap(sourceBlock.target_else);
         }
 
         // Remap button targets if they were internal
         if (newBlock.buttons && sourceBlock.buttons) {
             newBlock.buttons.forEach((row, rowIdx) => {
                 row.forEach((btn, btnIdx) => {
-                    const srcBtnTarget = Number(sourceBlock.buttons[rowIdx][btnIdx].target);
-                    if (srcBtnTarget && idMap.has(srcBtnTarget)) {
-                        btn.target = idMap.get(srcBtnTarget);
+                    const srcBtnTarget = sourceBlock.buttons[rowIdx][btnIdx].target;
+                    if (remap(srcBtnTarget)) {
+                        btn.target = remap(srcBtnTarget);
                     }
                 });
             });
@@ -4120,9 +4147,9 @@ async function pasteBlocks(x, y) {
         // Remap condition targets if they were internal
         if (newBlock.conditions && sourceBlock.conditions) {
             newBlock.conditions.forEach((cond, condIdx) => {
-                const srcCondTarget = sourceBlock.conditions[condIdx].target !== null ? Number(sourceBlock.conditions[condIdx].target) : null;
-                if (srcCondTarget && idMap.has(srcCondTarget)) {
-                    cond.target = idMap.get(srcCondTarget);
+                const srcCondTarget = sourceBlock.conditions[condIdx].target;
+                if (remap(srcCondTarget)) {
+                    cond.target = remap(srcCondTarget);
                 }
             });
         }
@@ -4159,6 +4186,76 @@ async function duplicateBlocks() {
 
     // Paste 50px offset from original position
     pasteBlocks(avgX + 50, avgY + 50);
+}
+
+/**
+ * "Вставить шаблон": pick a scenario from the "Шаблоны" tab and insert all its blocks at (x, y), like paste.
+ * Without coordinates (button "+ Шаблон") inserts at the center of the viewport, like Ctrl+V.
+ */
+async function openTemplatePicker(x, y) {
+    if (typeof x !== 'number') {
+        const container = document.getElementById('canvasContainer');
+        const rect = container.getBoundingClientRect();
+        x = Math.round((container.scrollLeft + rect.width / 2) / currentScale / gridSize) * gridSize;
+        y = Math.round((container.scrollTop + rect.height / 2) / currentScale / gridSize) * gridSize;
+    }
+
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('templatePickerModal'));
+    const list = document.getElementById('templatePickerList');
+    list.innerHTML = '<div class="text-muted">Загрузка…</div>';
+    modal.show();
+
+    // ошибку списка показываем в окне: modal.hide() во время анимации открытия Bootstrap игнорирует
+    let res;
+    try {
+        res = await fetchTemplates('');
+    } catch (e) {
+        list.innerHTML = '';
+        const error = document.createElement('div');
+        error.className = 'text-danger';
+        error.textContent = e.message;
+        list.append(error);
+        return;
+    }
+    if (res.templates.length === 0) {
+        list.innerHTML = '<div class="text-muted">Во вкладке «Шаблоны» пока нет сценариев. Перенесите туда сценарий на странице сценариев.</div>';
+        return;
+    }
+
+    list.replaceChildren(...res.templates.map(template => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'list-group-item list-group-item-action';
+        btn.textContent = template.name;
+        btn.addEventListener('click', async () => {
+            list.querySelectorAll('button').forEach(b => b.disabled = true);
+            let data;
+            try {
+                data = await fetchTemplates('?id_scenario=' + template.id_scenario);
+            } catch (e) {
+                showToast(e.message, 'error');
+                return;
+            } finally {
+                modal.hide();
+            }
+            if (data.blocks.length === 0) {
+                showToast('Шаблон пустой', 'warning');
+                return;
+            }
+            insertBlocks(data.blocks, x, y);
+        });
+        return btn;
+    }));
+}
+
+// GET to scenarioTemplates.php; throws Error with a message for the user on failure
+async function fetchTemplates(query) {
+    let res = null;
+    try {
+        res = await (await fetch('../../processing/scenarios/scenarioTemplates.php' + query)).json();
+    } catch (e) {}
+    if (res && res.status === 'success') return res;
+    throw new Error((res && res.message) || 'Не удалось загрузить шаблоны');
 }
 
 /**
