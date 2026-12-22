@@ -128,7 +128,7 @@
                         Используйте <code>{tag:agg.avg.total_score}</code> для агрегированных метрик
                         и <code>{tag:var_name}</code> для обычных переменных сценария.
                     </small>
-                    <textarea class="form-control font-monospace" id="modal_template_text" rows="8"
+                    <textarea class="form-control font-monospace" id="modal_template_text" rows="15"
                               placeholder="📊 Воронка&#10;&#10;Старт: {agg.count.subscribers}&#10;Анкета: {agg.count.attempt_count}"></textarea>
 
                     <!-- Variable reference accordion -->
