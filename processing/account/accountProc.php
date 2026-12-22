@@ -40,7 +40,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 		} else {
 			$id_account = $objMembers->createAccount($name);
 			$token = $objMembers->createInvite($id_account, Members::normalizeAccess(['role' => 'owner']), 'Владелец', $objAccess->userId());
-			$_SESSION['new_invite_link'] = '/invite.php?t=' . $token;
+			$objMembers->rememberLink($token);
 			$objAccess->log('account_create', $name, $id_account);
 		}
 	}

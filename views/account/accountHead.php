@@ -1,6 +1,6 @@
 <?php
 // views/account/accountHead.php
-// Начало страниц «Участники» и «Аккаунты»: шапка, меню, уведомление, новая ссылка-приглашение. Vars: $page_title
+// Начало страниц «Участники» и «Аккаунты»: шапка, меню, уведомление, последняя ссылка-приглашение. Vars: $page_title, $invite_link
 $e = function ($value) {
 	return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
 };
@@ -23,14 +23,14 @@ $e = function ($value) {
 <?php if ($toast != '') $objToasts->viewToast($toast, $type_toast); ?>
 	<h1 class="h3 mb-3"><?= $e($page_title) ?></h1>
 
-<?php if ($new_invite_link !== ''): ?>
+<?php if ($invite_link !== null): ?>
 	<div class="alert alert-success">
-		<label for="inviteLink" class="form-label fw-bold">Ссылка-приглашение готова. Скопируйте её сейчас: больше она не покажется.</label>
+		<label for="inviteLink" class="form-label fw-bold">Ссылка-приглашение в «<?= $e($invite_link['account_name']) ?>» готова</label>
 		<div class="input-group">
-			<input id="inviteLink" class="form-control" readonly value="<?= $e($new_invite_link) ?>">
+			<input id="inviteLink" class="form-control" readonly value="<?= $e($invite_link['url']) ?>">
 			<button type="button" class="btn btn-success" id="inviteCopy">Скопировать</button>
 		</div>
-		<div class="form-text">Действует <?= Members::INVITE_HOURS ?> ч. и только один раз. Кто откроет её первым, тот и получит доступ, поэтому отправьте её лично.</div>
+		<div class="form-text">Действует <?= Members::INVITE_HOURS ?> ч. и только один раз. Кто откроет её первым, тот и получит доступ, поэтому отправьте её лично. Здесь она видна, пока вы не выйдете или не создадите другую.</div>
 	</div>
 	<script>
 	(function () {

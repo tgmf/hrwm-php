@@ -196,6 +196,38 @@ class Members extends Base
 		return $token;
 	}
 
+	/**
+	 * The last link made in this session, while it still works: it stays on the page after a reload or a lost response.
+	 *
+	 * @return array|null ['url', 'account_name']
+	 */
+	public function getLastLink($id_account = null)
+	{
+		$token = $_SESSION['new_invite_token'] ?? '';
+		$invite = $token === '' ? null : $this->findInvite($token);
+		if ($invite === null || ($id_account !== null && (int)$invite['id_account'] !== $id_account)) return null;
+		return ['url' => '/invite.php?t=' . $token, 'account_name' => $invite['account_name']];
+	}
+
+	// Saved at once, so a slow or broken response can't lose the link or keep the session locked for the next click
+	public function rememberLink(string $token)
+	{
+		$_SESSION['new_invite_token'] = $token;
+		session_write_close();
+	}
+
+	/** New link for an invite that waits: the old one stops working, the 72 hours start again. '' = no such invite */
+	public function renewInvite(int $id_account, int $id_invite): string
+	{
+		$token = bin2hex(random_bytes(32));
+		$updated = $this->execute(
+			'UPDATE account_invites SET token_hash = :token_hash, expires_at = NOW() + INTERVAL ' . self::INVITE_HOURS . ' HOUR
+			WHERE id = :id AND id_account = :id_account AND used_at IS NULL',
+			['token_hash' => hash('sha256', $token), 'id' => $id_invite, 'id_account' => $id_account]
+		)->rowCount();
+		return $updated === 1 ? $token : '';
+	}
+
 	/** Invites that still work */
 	public function getInvites(int $id_account): array
 	{

@@ -30,8 +30,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 	} elseif (isset($_POST['create_invite'])) {
 		$access = Members::normalizeAccess($_POST);
 		$token = $objMembers->createInvite($id_account, $access, trim($_POST['note'] ?? ''), $objAccess->userId());
-		$_SESSION['new_invite_link'] = '/invite.php?t=' . $token;
+		$objMembers->rememberLink($token);
 		$objAccess->log('invite_create', $access['role'], $id_account);
+	} elseif (isset($_POST['renew_invite'])) {
+		$token = $objMembers->renewInvite($id_account, (int)($_POST['id_invite'] ?? 0));
+		if ($token !== '') {
+			$objMembers->rememberLink($token);
+			$objAccess->log('invite_renew', null, $id_account);
+		} else {
+			$error = 'Приглашение не найдено.';
+		}
 	} elseif (isset($_POST['revoke_invite'])) {
 		if ($objMembers->revokeInvite($id_account, (int)($_POST['id_invite'] ?? 0))) {
 			$done = 'Приглашение отозвано.';

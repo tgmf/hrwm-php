@@ -18,9 +18,7 @@ $members = $objMembers->getMembers($id_account);
 $invites = $objMembers->getInvites($id_account);
 $account_scenarios = $objScenarios->getAllScenarios($id_account) ?: [];
 
-// ссылка показывается один раз, в базе только её хеш
-$new_invite_link = $_SESSION['new_invite_link'] ?? '';
-unset($_SESSION['new_invite_link']);
+$invite_link = $objMembers->getLastLink($id_account);
 
 [$toast, $type_toast] = $objToasts->takeToast($objAccess->userId());
 

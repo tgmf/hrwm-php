@@ -1,6 +1,6 @@
 <?php
 // views/account/accountsView.php
-// Все аккаунты платформы. Vars: $all_accounts, $new_invite_link, $toast, $type_toast
+// Все аккаунты платформы. Vars: $all_accounts, $invite_link, $toast, $type_toast
 $page_title = 'Аккаунты';
 require __DIR__ . '/accountHead.php';
 

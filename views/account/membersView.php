@@ -1,6 +1,6 @@
 <?php
 // views/account/membersView.php
-// Участники аккаунта. Vars: $members, $invites, $account_scenarios, $new_invite_link, $toast, $type_toast
+// Участники аккаунта. Vars: $members, $invites, $account_scenarios, $invite_link, $toast, $type_toast
 $page_title = 'Участники';
 require __DIR__ . '/accountHead.php';
 
@@ -66,6 +66,7 @@ $describe = function (array $access) use ($scenario_names) {
 			</div>
 			<form method="POST" action="<?= $proc ?>">
 				<input type="hidden" name="id_invite" value="<?= (int)$invite['id'] ?>">
+				<button type="submit" name="renew_invite" class="btn btn-sm btn-outline-primary" title="Прежняя ссылка перестанет работать">Новая ссылка</button>
 				<button type="submit" name="revoke_invite" class="btn btn-sm btn-outline-danger">Отозвать</button>
 			</form>
 		</li>

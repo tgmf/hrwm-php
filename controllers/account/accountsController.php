@@ -14,9 +14,7 @@ $objToasts->getObjDatabase($objData);
 
 $all_accounts = $objMembers->getAccounts();
 
-// ссылка для владельца нового аккаунта: показывается один раз
-$new_invite_link = $_SESSION['new_invite_link'] ?? '';
-unset($_SESSION['new_invite_link']);
+$invite_link = $objMembers->getLastLink();
 
 [$toast, $type_toast] = $objToasts->takeToast($objAccess->userId());
 
