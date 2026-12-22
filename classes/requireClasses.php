@@ -74,7 +74,7 @@ require_once 'ai_models/GeminiConnector.php';
 
 	// создаем объекты
 $objData = new Data($config);
-$objAccess = new Access($objData);
+$objAccess = new Access($objData, $config['tables']['users']);
 $objView = new View($config); 
 $objSession = new Session($config); 
 $objBlock = new Block($config);

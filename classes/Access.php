@@ -12,11 +12,13 @@ tables the column is still called id_user, but it holds the account number (acco
 class Access
 {
 	private $objDatabase;
+	private $tableUsers;
 	private $current; // ['id_user', 'login', 'id_account', 'role', ...] after load()
 
-	public function __construct(Data $objDatabase)
+	public function __construct(Data $objDatabase, string $tableUsers)
 	{
 		$this->objDatabase = $objDatabase;
+		$this->tableUsers = $tableUsers;
 	}
 
 	// Account whose data this request works with: the owner in every query (id_user columns)
@@ -44,7 +46,7 @@ class Access
 	{
 		$rows = $this->objDatabase->Query(
 			"SELECT u.id_user, u.login, m.id_account, m.role
-			FROM users u
+			FROM {$this->tableUsers} u
 			JOIN account_members m ON m.id_user = u.id_user AND m.status = 'active'
 			JOIN accounts a ON a.id_account = m.id_account AND a.status = 'active'
 			WHERE u.id_user = :id_user AND u.status = 'active' AND m.role = 'owner'
