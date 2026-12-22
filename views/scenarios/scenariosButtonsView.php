@@ -47,7 +47,8 @@ $scenario_name = $objView-> viewInput(
 );
 
 // контент внутри диалоговых окон 
-$contents = [$scenario_name];
+// открытая вкладка: заполняется скриптом вкладок в viewScenariosTable
+$contents = [$scenario_name . '<input type="hidden" name="id_tab" form="formCreate" id="create-scenario-tab" value="">'];
 
 // кнопки внутри модальных окон 
 $buttons = [

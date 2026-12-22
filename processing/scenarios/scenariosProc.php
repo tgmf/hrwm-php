@@ -33,8 +33,13 @@ if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 	$objScenarios->createScenario(
 		$id_user,					// пользователя сайта (админ бота)
 		'Не связан',					// Active чтобы показать после фильтра
-		$scenario_name				// имя сценария 
+		$scenario_name				// имя сценария
 	);
+
+	// положить новый сценарий в открытую вкладку (moveScenarioToTab проверяет, что вкладка своя)
+	if (!empty($create_id_tab)) {
+		$objScenarios->moveScenarioToTab($id_user, $objData->lastInsertId(), $create_id_tab);
+	}
 }
 
 // СВЯЗАТЬ СЦЕНАРИЙ С БОТОМ 

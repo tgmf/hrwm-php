@@ -16,7 +16,8 @@ $objView-> viewScenariosTable(
 		$MassBots, 			// массив с ботами
 		'Сценарии',				// заголовок
 		'table-success sticky-top',			// класс шапки таблицы table-success sticky-top
-		$typeTable				// 
+		$typeTable,				//
+		$ScenarioTabs			// вкладки пользователя
 );
 
 echo '</div>'; // Закрытие контейнера	

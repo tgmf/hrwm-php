@@ -47,6 +47,9 @@ $AllScenarios = $objScenarios-> getAllScenarios(
 		$id_user
 );
 
+// вкладки сценариев пользователя
+$ScenarioTabs = $objScenarios->getTabs($id_user);
+
 // получить масиив с данными о пользователе (клиенте сайта) по id_user 
 $MassBots = $objBots->getBots(
 		$id_user,			// id_user на сайте из Users (клиенты сайта)

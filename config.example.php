@@ -89,6 +89,7 @@ return [
         
         // Scenario management tables
         'scenarios' => 'scenarios',                             // Bot scenarios list
+        'scenario_tabs' => 'scenario_tabs',                     // User tabs that group scenarios on the scenarios page
         'fsm_subscribers' => 'fsm_subscribers',                 // Subscriber states in FSM
         'fsm_states' => 'fsm_states',                          // FSM states and scenarios
         'fsm_states_history' => 'fsm_states_history',          // User interaction history

@@ -27,6 +27,7 @@ class Scenarios extends Base
 
 	protected $tableScenarios;
 	protected $URLScenarios;
+	protected $tableTabs;
 	/** @var TriggerQueue|null Marks absolute-trigger rows dirty when settings change, wakes them on reconnect */
 	protected $objTriggerQueue = null;
 
@@ -47,6 +48,8 @@ class Scenarios extends Base
 		$this->tableScenarios = $this->getFromConfig('tables.scenarios'); 
 		// определяем редирект на контроллер сценариев из конфига
 		$this->URLScenarios = $this->getFromConfig('redirects.scenarios_controller_redirect_url');
+		// вкладки сценариев; без getFromConfig, чтобы старый config.php без этого ключа не ломал все страницы
+		$this->tableTabs = $this->config['tables']['scenario_tabs'] ?? 'scenario_tabs';
 	} 
 
 	// получаем доступ к объекту objBots класса Bots
@@ -319,6 +322,7 @@ public function getAllScenariosForUser($id_user)
 									name,
 									id_bot,
 									json_scenario,
+									id_tab,
 									date_time_created
 								) 
 						VALUES 
@@ -328,6 +332,7 @@ public function getAllScenariosForUser($id_user)
 									:name,  
 									:id_bot,  
 									:json_scenario,
+									:id_tab,
 									:date_time_created
 								) 			 
 						";
@@ -339,6 +344,7 @@ public function getAllScenariosForUser($id_user)
 								'name' => $name,
 								'id_bot' => 'disconnect',
 								'json_scenario' => $json_scenario,
+								'id_tab' => $res[0]['id_tab'] ?? null,	// клон остается во вкладке оригинала
 								'date_time_created' => date('Y-m-d H:i:s')
 							];
 												 
@@ -710,6 +716,109 @@ public function getAllScenariosForUser($id_user)
 		);
 
 		return is_array($res) ? array_map('intval', array_column($res, 'id_scenario')) : [];
+	}
+
+	/*
+	 * ВКЛАДКИ СЦЕНАРИЕВ: у пользователя свой набор вкладок, сценарий лежит в одной вкладке
+	 * (scenarios.id_tab) или ни в одной (NULL). Все методы проверяют, что вкладка и сценарий принадлежат id_user.
+	 * Системные вкладки (system_key не NULL) есть у каждого пользователя, их нельзя удалить или переименовать.
+	 */
+
+	// system_key => название; создаются автоматически в getTabs
+	const SYSTEM_TABS = ['templates' => 'Шаблоны'];
+
+	// вкладки пользователя: сначала системные, потом остальные в порядке создания
+	public function getTabs($id_user)
+	{
+		$query = "SELECT id_tab, name, system_key FROM {$this->tableTabs} WHERE id_user = :id_user ORDER BY system_key IS NULL, id_tab";
+		$params = ['id_user' => (int)$id_user];
+		$res = $this->objDatabase->Query($query, $params, 1, 1);
+		if (!is_array($res)) {
+			return [];
+		}
+
+		// создаем недостающие системные вкладки (уникальный ключ id_user + system_key не даст задвоить)
+		$missing = array_diff_key(self::SYSTEM_TABS, array_flip(array_filter(array_column($res, 'system_key'))));
+		if ($missing) {
+			foreach ($missing as $system_key => $name) {
+				$this->objDatabase->Query(
+					"INSERT IGNORE INTO {$this->tableTabs} (id_user, name, system_key) VALUES (:id_user, :name, :system_key)",
+					['id_user' => (int)$id_user, 'name' => $name, 'system_key' => $system_key], 0, 0
+				);
+			}
+			$res = $this->objDatabase->Query($query, $params, 1, 1);
+		}
+		return is_array($res) ? $res : [];
+	}
+
+	// true, если вкладка системная (удалять и переименовывать нельзя)
+	public function isSystemTab($id_user, $id_tab)
+	{
+		$res = $this->objDatabase->Query(
+			"SELECT system_key FROM {$this->tableTabs} WHERE id_tab = :id_tab AND id_user = :id_user",
+			['id_tab' => (int)$id_tab, 'id_user' => (int)$id_user], 0, 1
+		);
+		return !empty($res['system_key']);
+	}
+
+	// true, если вкладка принадлежит пользователю
+	public function tabBelongsToUser($id_user, $id_tab)
+	{
+		$res = $this->objDatabase->Query(
+			"SELECT id_tab FROM {$this->tableTabs} WHERE id_tab = :id_tab AND id_user = :id_user",
+			['id_tab' => (int)$id_tab, 'id_user' => (int)$id_user], 0, 1
+		);
+		return !empty($res);
+	}
+
+	// создать вкладку, вернуть её id (0 при ошибке)
+	public function createTab($id_user, $name)
+	{
+		$ok = $this->objDatabase->Query(
+			"INSERT INTO {$this->tableTabs} (id_user, name) VALUES (:id_user, :name)",
+			['id_user' => (int)$id_user, 'name' => $name], 0, 0
+		);
+		return $ok ? $this->objDatabase->lastInsertId() : 0;
+	}
+
+	public function renameTab($id_user, $id_tab, $name)
+	{
+		if ($this->isSystemTab($id_user, $id_tab)) {
+			return false;
+		}
+		return $this->objDatabase->Query(
+			"UPDATE {$this->tableTabs} SET name = :name WHERE id_tab = :id_tab AND id_user = :id_user",
+			['name' => $name, 'id_tab' => (int)$id_tab, 'id_user' => (int)$id_user], 0, 0
+		) !== false;
+	}
+
+	// удалить вкладку; её сценарии остаются, но без вкладки
+	public function deleteTab($id_user, $id_tab)
+	{
+		if ($this->isSystemTab($id_user, $id_tab)) {
+			return false;
+		}
+		$params = ['id_tab' => (int)$id_tab, 'id_user' => (int)$id_user];
+		$this->objDatabase->Query(
+			"UPDATE {$this->tableScenarios} SET id_tab = NULL WHERE id_tab = :id_tab AND id_user = :id_user",
+			$params, 0, 0
+		);
+		return $this->objDatabase->Query(
+			"DELETE FROM {$this->tableTabs} WHERE id_tab = :id_tab AND id_user = :id_user",
+			$params, 0, 0
+		) !== false;
+	}
+
+	// переместить сценарий во вкладку; $id_tab пустой — убрать из вкладки
+	public function moveScenarioToTab($id_user, $id_scenario, $id_tab)
+	{
+		if (!empty($id_tab) && !$this->tabBelongsToUser($id_user, $id_tab)) {
+			return false;
+		}
+		return $this->objDatabase->Query(
+			"UPDATE {$this->tableScenarios} SET id_tab = :id_tab WHERE id_scenario = :id_scenario AND id_user = :id_user",
+			['id_tab' => empty($id_tab) ? null : (int)$id_tab, 'id_scenario' => (int)$id_scenario, 'id_user' => (int)$id_user], 0, 0
+		) !== false;
 	}
 
 	// редирект на страницу subscribers

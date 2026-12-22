@@ -160,6 +160,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // create_scenario создать сценарий
     if (isset($_POST['create_scenario'])) {
+        // вкладка, открытая на странице при создании ('' — без вкладки)
+        $create_id_tab = (int)($_POST['id_tab'] ?? 0);
         // получаем  имя сценария scenario_name
         $scenario_name = $_POST['scenario_name'];
         // echo $scenario_name.'<br>';	 

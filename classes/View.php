@@ -1614,7 +1614,8 @@ class View extends Base
 		$AllGetBots, 			// массив с ботами
 		$header,				// заголовок
 		$styleTread,			// класс шапки таблицы table-success sticky-top
-		$typeTable				// 
+		$typeTable,				//
+		$tabs = []				// вкладки пользователя (Scenarios::getTabs)
 	) {
 		// Проверяем, есть ли в массиве данные о ботах
 		if (empty($AllScenarios)) {
@@ -1637,6 +1638,29 @@ class View extends Base
 			return $formatter->format($date);
 		}
 
+		// Стили полоски вкладок (как в браузере); сами вкладки рисует скрипт в конце функции
+		echo '
+			<style>
+			.scenario-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: #e9ecef; overflow-x: auto; }
+			.scenario-tab { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 7px 8px 7px 14px; border-radius: 8px 8px 0 0; color: #3c4043; cursor: pointer; user-select: none; white-space: nowrap; }
+			.scenario-tab:hover { background: rgba(255,255,255,.6); }
+			.scenario-tab.active { background: var(--bs-success-bg-subtle); font-weight: 600; }
+			.scenario-tab.drop-target { background: #cfe2ff; outline: 2px dashed #0d6efd; outline-offset: -2px; }
+			.scenario-tab-name { overflow: hidden; text-overflow: ellipsis; }
+			.scenario-tab-count { font-size: .75rem; font-weight: normal; color: #5f6368; background: rgba(0,0,0,.07); border-radius: 10px; padding: 0 6px; }
+			.scenario-tab-close { border: 0; background: none; width: 20px; height: 20px; line-height: 1; border-radius: 50%; color: #5f6368; opacity: .5; }
+			.scenario-tab:hover .scenario-tab-close, .scenario-tab.active .scenario-tab-close { opacity: 1; }
+			.scenario-tab-close:hover { background: rgba(0,0,0,.12); }
+			.scenario-tab input { width: 160px; border: 1px solid #0d6efd; border-radius: 4px; padding: 0 4px; font-weight: normal; }
+			.scenario-tab-add { border: 0; background: none; font-size: 1.3rem; line-height: 1; width: 32px; height: 32px; margin: 0 0 3px 4px; color: #3c4043; border-radius: 50%; }
+			.scenario-tab-add:hover { background: rgba(0,0,0,.08); }
+			.scenario-drag { cursor: grab; color: #adb5bd; font-size: 1.1rem; }
+			.scenario-drag:hover { color: #495057; }
+			tr.dragging { opacity: .4; }
+			tr.moved > td { animation: scenario-moved 1.2s; }
+			@keyframes scenario-moved { from { background: #d1e7dd; } }
+			</style>';
+
 		// Начинаем вывод HTML-контейнера для таблицы
 		echo '
 			<style>
@@ -1649,16 +1673,19 @@ class View extends Base
 			<div class="table-responsive border rounded shadow mb-4"> 
 				<!-- Заголовок блока -->
 				<div class="text-center p-3 border-bottom fw-bold"><h3>' . $header . '</h3></div>
-				
+				<!-- Вкладки -->
+				<div class="scenario-tabs" id="scenario-tabs" role="tablist"></div>
+
 				<!-- Начало таблицы -->
 				<table class="table table-hover table-bordered mb-0">
 					<!-- Заголовок таблицы -->
 					<thead class="' . $styleTread . '">
 						<tr>
+							<th style="width: 1%;"></th>
 							<th>Связанный бот</th>
 							<th>Название сценария</th> 
 							<th>Статус</th>
-							<th style="width: 160px; white-space: nowrap;">Действия</th>
+							<th style="width: 190px; white-space: nowrap;">Действия</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1699,6 +1726,8 @@ class View extends Base
 			$name = htmlspecialchars($row['name']);
 			// comment   
 			$comment = htmlspecialchars($row['comment']);
+			// вкладка: id или none (берем здесь — ниже $row перезаписывается в цикле по ботам)
+			$row_tab = !empty($row['id_tab']) ? (string)(int)$row['id_tab'] : 'none';
 			// date_time_created   
 			$date_time_created = htmlspecialchars($row['date_time_created']);
 			$date_time_created =  formatHumanDate($date_time_created);
@@ -1750,7 +1779,8 @@ class View extends Base
 				$t = 'deleted';
 			}        // Выводим одну строку таблицы с данными бота
 			echo '
-            <tr>';
+            <tr data-scenario-id="' . $id_scenario . '" data-tab="' . $row_tab . '">
+				<td class="text-center align-middle"><i class="bi bi-grip-vertical scenario-drag" draggable="true" title="Перетащите на вкладку"></i></td>';
 			if ($t === 'deleted') {
 				echo '<td>[' . $id_bot . '] <span class="text-muted">(бот удалён)</span></td>';
 			}
@@ -1840,6 +1870,15 @@ class View extends Base
 
 			echo '
 				<td style="white-space: nowrap;">';
+
+			// Переместить во вкладку: меню заполняет скрипт вкладок; fixed, чтобы меню не обрезал table-responsive
+			echo '
+					<div class="dropdown d-inline-block">
+						<button type="button" class="btn btn-link text-success p-0" data-bs-toggle="dropdown" data-bs-popper-config=\'{"strategy":"fixed"}\' title="Переместить во вкладку">
+							<i class="bi bi-folder-symlink" style="font-size: 1.2rem;"></i>
+						</button>
+						<ul class="dropdown-menu scenario-move-menu"></ul>
+					</div>';
 
 			// селекст с ботами для фильтрации списка кандидатов
 			$choiceBotSelect = $this->ViewSelectBots(
@@ -2314,9 +2353,295 @@ class View extends Base
 
 		// Закрываем таблицу и контейнер
 		echo '
+				<tr id="scenario-tabs-empty" style="display: none;">
+					<td colspan="5" class="text-center text-muted py-4">Во вкладке пока нет сценариев. Перетащите сюда сценарий за <i class="bi bi-grip-vertical"></i> или создайте новый.</td>
+				</tr>
             </tbody>
         </table>
     </div>';
+
+		// Скрипт вкладок: фильтр, создание (+), переименование (двойной клик), закрытие (×),
+		// перенос сценария перетаскиванием на вкладку или через меню. Сохраняет через processing/scenarios/scenarioTabs.php
+		$tabs_json = json_encode(
+			array_map(fn($tab) => ['id_tab' => (string)(int)$tab['id_tab'], 'name' => $tab['name'], 'system' => $tab['system_key'] ?? null], $tabs),
+			JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP
+		);
+		$tabs_script = <<<'JS'
+	const API = "/processing/scenarios/scenarioTabs.php";
+	const strip = document.getElementById("scenario-tabs");
+	const rows = Array.from(document.querySelectorAll("tr[data-scenario-id]"));
+	const emptyRow = document.getElementById("scenario-tabs-empty");
+
+	const addBtn = document.createElement("button");
+	addBtn.type = "button";
+	addBtn.className = "scenario-tab-add";
+	addBtn.title = "Новая вкладка";
+	addBtn.textContent = "+";
+
+	// "all" — все сценарии, "none" — без вкладки, иначе id вкладки
+	let active = localStorage.getItem("scenariosTab") || "all";
+	if (active !== "none" && !tabs.some(t => t.id_tab === active)) active = "all";
+
+	function api(data) {
+		const fd = new FormData();
+		Object.entries(data).forEach(([k, v]) => fd.append(k, v));
+		return fetch(API, {method: "POST", body: fd})
+			.then(r => r.json().catch(() => ({message: "Ошибка сервера"})))
+			.then(res => {
+				if (res.status !== "success") throw new Error(res.message || "Ошибка");
+				return res;
+			})
+			.catch(e => {
+				alert(e instanceof TypeError ? "Ошибка соединения" : e.message);
+				throw e;
+			});
+	}
+
+	// иконки системных вкладок (Scenarios::SYSTEM_TABS): их нельзя закрыть и переименовать
+	const SYSTEM_ICONS = {templates: "bi-collection"};
+
+	function tabEl(key, name, closable, icon) {
+		const el = document.createElement("div");
+		el.className = "scenario-tab";
+		el.setAttribute("role", "tab");
+		el.tabIndex = 0;
+		el.dataset.tab = key;
+		if (icon) {
+			const i = document.createElement("i");
+			i.className = "bi " + icon;
+			el.append(i);
+		}
+		const label = document.createElement("span");
+		label.className = "scenario-tab-name";
+		label.textContent = name;
+		const count = document.createElement("span");
+		count.className = "scenario-tab-count";
+		el.append(label, count);
+		if (closable) {
+			el.title = "Двойной клик — переименовать";
+			const close = document.createElement("button");
+			close.type = "button";
+			close.className = "scenario-tab-close";
+			close.title = "Закрыть вкладку (сценарии останутся в «Без вкладки»)";
+			close.textContent = "×";
+			el.append(close);
+		}
+		return el;
+	}
+
+	function render() {
+		strip.replaceChildren(
+			tabEl("all", "Все"),
+			tabEl("none", "Без вкладки"),
+			...tabs.map(t => tabEl(t.id_tab, t.name, !t.system, SYSTEM_ICONS[t.system])),
+			addBtn
+		);
+		refresh();
+	}
+
+	// счетчики, активная вкладка и видимость строк
+	function refresh() {
+		strip.querySelectorAll(".scenario-tab").forEach(el => {
+			const key = el.dataset.tab;
+			el.classList.toggle("active", key === active);
+			el.setAttribute("aria-selected", key === active);
+			el.querySelector(".scenario-tab-count").textContent = rows.filter(r => key === "all" || r.dataset.tab === key).length;
+		});
+		let visible = 0;
+		rows.forEach(r => {
+			const show = active === "all" || r.dataset.tab === active;
+			r.style.display = show ? "" : "none";
+			if (show) visible++;
+		});
+		emptyRow.style.display = visible ? "none" : "";
+		// новый сценарий создается в открытой вкладке (поле в модалке «Создать», она выводится после таблицы)
+		const createTabInput = document.getElementById("create-scenario-tab");
+		if (createTabInput) createTabInput.value = (active === "all" || active === "none") ? "" : active;
+		localStorage.setItem("scenariosTab", active);
+	}
+
+	// поле названия прямо во вкладке: Enter или клик мимо — сохранить, Esc — отменить
+	function editName(el, initial, onSave, onCancel) {
+		const input = document.createElement("input");
+		input.maxLength = 100;
+		input.value = initial;
+		input.placeholder = "Название вкладки";
+		el.querySelector(".scenario-tab-name").replaceWith(input);
+		input.focus();
+		input.select();
+		let done = false;
+		function finish(save) {
+			if (done) return;
+			done = true;
+			const name = input.value.trim();
+			if (save && name !== "" && name !== initial) onSave(name);
+			else onCancel();
+		}
+		input.addEventListener("keydown", e => {
+			e.stopPropagation();
+			if (e.key === "Enter") finish(true);
+			if (e.key === "Escape") finish(false);
+		});
+		input.addEventListener("blur", () => finish(true));
+		input.addEventListener("click", e => e.stopPropagation());
+		input.addEventListener("dblclick", e => e.stopPropagation());
+	}
+
+	function startCreate() {
+		const el = tabEl("new", "", false);
+		el.classList.add("active");
+		strip.insertBefore(el, addBtn);
+		editName(el, "", name => {
+			api({action: "create", name: name})
+				.then(res => {
+					tabs.push({id_tab: String(res.id_tab), name: res.name});
+					active = String(res.id_tab);
+					render();
+				})
+				.catch(render);
+		}, render);
+	}
+
+	function startRename(el) {
+		const tab = tabs.find(t => t.id_tab === el.dataset.tab);
+		editName(el, tab.name, name => {
+			api({action: "rename", id_tab: tab.id_tab, name: name})
+				.then(res => { tab.name = res.name; render(); })
+				.catch(render);
+		}, render);
+	}
+
+	function closeTab(key) {
+		const tab = tabs.find(t => t.id_tab === key);
+		const count = rows.filter(r => r.dataset.tab === key).length;
+		if (count && !confirm(`Закрыть вкладку «${tab.name}»? Сценарии (${count}) не удалятся, они перейдут в «Без вкладки».`)) return;
+		api({action: "delete", id_tab: key})
+			.then(() => {
+				tabs.splice(tabs.indexOf(tab), 1);
+				rows.forEach(r => { if (r.dataset.tab === key) r.dataset.tab = "none"; });
+				if (active === key) active = "all";
+				render();
+			})
+			.catch(() => {});
+	}
+
+	function move(row, key) {
+		if (row.dataset.tab === key) return;
+		api({action: "move", id_scenario: row.dataset.scenarioId, id_tab: key === "none" ? "" : key})
+			.then(() => {
+				row.dataset.tab = key;
+				refresh();
+				row.classList.remove("moved");
+				void row.offsetWidth; // перезапуск анимации подсветки
+				row.classList.add("moved");
+			})
+			.catch(() => {});
+	}
+
+	// --- клики по полоске вкладок ---
+	addBtn.addEventListener("click", startCreate);
+	strip.addEventListener("click", e => {
+		const el = e.target.closest(".scenario-tab");
+		if (!el || el.dataset.tab === "new") return;
+		if (e.target.closest(".scenario-tab-close")) {
+			closeTab(el.dataset.tab);
+			return;
+		}
+		active = el.dataset.tab;
+		refresh();
+	});
+	strip.addEventListener("keydown", e => {
+		const el = e.target.closest(".scenario-tab");
+		if (el && el.dataset.tab !== "new" && (e.key === "Enter" || e.key === " ")) {
+			e.preventDefault();
+			active = el.dataset.tab;
+			refresh();
+		}
+	});
+	strip.addEventListener("dblclick", e => {
+		const el = e.target.closest(".scenario-tab");
+		if (el && tabs.some(t => t.id_tab === el.dataset.tab && !t.system) && !e.target.closest(".scenario-tab-close")) startRename(el);
+	});
+
+	// --- перетаскивание сценария за ручку на вкладку ---
+	let dragRow = null;
+	function clearDropTargets() {
+		strip.querySelectorAll(".drop-target").forEach(x => x.classList.remove("drop-target"));
+	}
+	document.querySelectorAll(".scenario-drag").forEach(handle => {
+		handle.addEventListener("dragstart", e => {
+			dragRow = handle.closest("tr");
+			e.dataTransfer.effectAllowed = "move";
+			e.dataTransfer.setData("text/plain", dragRow.dataset.scenarioId);
+			e.dataTransfer.setDragImage(dragRow, 20, 20);
+			dragRow.classList.add("dragging");
+		});
+		handle.addEventListener("dragend", () => {
+			if (dragRow) dragRow.classList.remove("dragging");
+			dragRow = null;
+			clearDropTargets();
+		});
+	});
+	function dropTab(e) {
+		const el = dragRow && e.target.closest(".scenario-tab");
+		return el && el.dataset.tab !== "all" && el.dataset.tab !== "new" ? el : null;
+	}
+	strip.addEventListener("dragover", e => {
+		const el = dropTab(e);
+		if (!el) return;
+		e.preventDefault();
+		e.dataTransfer.dropEffect = "move";
+		if (!el.classList.contains("drop-target")) {
+			clearDropTargets();
+			el.classList.add("drop-target");
+		}
+	});
+	strip.addEventListener("dragleave", e => {
+		if (!strip.contains(e.relatedTarget)) clearDropTargets();
+	});
+	strip.addEventListener("drop", e => {
+		const el = dropTab(e);
+		if (!el) return;
+		e.preventDefault();
+		clearDropTargets();
+		move(dragRow, el.dataset.tab);
+	});
+
+	// --- меню «Переместить во вкладку» в колонке действий ---
+	document.addEventListener("show.bs.dropdown", e => {
+		const menu = e.target.parentElement.querySelector(".scenario-move-menu");
+		if (!menu) return;
+		const row = e.target.closest("tr");
+		const header = document.createElement("li");
+		header.innerHTML = '<h6 class="dropdown-header">Переместить во вкладку</h6>';
+		const items = [["none", "Без вкладки"]].concat(tabs.map(t => [t.id_tab, t.name]));
+		menu.replaceChildren(header, ...items.map(([key, name]) => {
+			const li = document.createElement("li");
+			const btn = document.createElement("button");
+			btn.type = "button";
+			btn.className = "dropdown-item" + (row.dataset.tab === key ? " active" : "");
+			btn.textContent = name;
+			btn.addEventListener("click", () => move(row, key));
+			li.append(btn);
+			return li;
+		}));
+		if (!tabs.length) {
+			const hint = document.createElement("li");
+			hint.innerHTML = '<span class="dropdown-item-text text-muted small">Создайте вкладку кнопкой +</span>';
+			menu.append(hint);
+		}
+	});
+
+	render();
+	document.addEventListener("DOMContentLoaded", refresh);
+JS;
+		echo '
+		<script>
+		(function() {
+			const tabs = ' . $tabs_json . ';
+' . $tabs_script . '
+		})();
+		</script>';
 	}
 
 	// универсальный метод для вывода любой таблицы с любыми данными 
