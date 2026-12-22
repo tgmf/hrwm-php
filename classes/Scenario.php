@@ -107,6 +107,38 @@ class Scenario extends Base
         return $blocks;
     }
 
+    /**
+     * A block's file must belong to the scenario's account (media_accounts). The bot sends whatever number is
+     * published. A file that no longer exists is dropped: the bot would send only the text anyway.
+     *
+     * @throws Exception The block uses a file of another account
+     */
+    private function checkMedia(array $blocks, int $id_account): array
+    {
+        foreach ($blocks as &$block) {
+            if (empty($block['media_id'])) continue;
+
+            $id = is_scalar($block['media_id']) ? (int)$block['media_id'] : 0;
+            $row = $this->objDatabase->Query(
+                'SELECT a.id_account FROM media_library m
+                LEFT JOIN media_accounts a ON a.id_media = m.id AND a.id_account = :id_account
+                WHERE m.id = :id',
+                ['id' => $id, 'id_account' => $id_account], 1, 1
+            );
+            if ($row === false) {
+                throw new Exception('Не удалось проверить файлы сценария. Повторите позже.');
+            }
+            if ($row && $row[0]['id_account'] === null) {
+                $block_id = preg_replace('/[^\w-]/u', '', (string)$block['id']); // the editor shows the message as HTML
+                throw new Exception("Блок {$block_id}: файл принадлежит другому аккаунту. Загрузите его заново и опубликуйте снова.");
+            }
+            $block['media_id'] = $row ? $id : null;
+            if (!$row) $block['media_url'] = null;
+        }
+        unset($block);
+        return $blocks;
+    }
+
     private function checkItem(string $table, $id, int $id_account, $block_id): int
     {
         $id = is_scalar($id) ? (int)$id : 0;
@@ -146,6 +178,7 @@ class Scenario extends Base
             return;
         }
         $data['blocks'] = $this->checkModuleItems($data['blocks'], (int)$DataScenario[0]['id_user']);
+        $data['blocks'] = $this->checkMedia($data['blocks'], (int)$DataScenario[0]['id_user']);
         
         // Get PDO for transaction
         $pdo = $this->objDatabase->getPDO();

@@ -10,6 +10,7 @@
 
 $config = require_once '../../config.php';
 require_once '../../classes/requireClasses.php';
+require_once 'allowMedia.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -80,7 +81,7 @@ if ($file['size'] > $maxSize) {
 // STEP 3: CHECK IF FILE ALREADY EXISTS (DEDUPLICATION)
 // ============================================================================
 
-// The library is shared by all accounts (id_account is only who uploaded it first), so a matching name is not enough:
+// The same file is stored once for all accounts, and media_accounts lists who may use it. A matching name is not enough:
 // it would hand out another account's file. Reuse an entry only when the stored file is byte-for-byte the uploaded one.
 $candidates = $objData->Query(
 	'SELECT id, storage_url, media_type, original_filename, file_size
@@ -101,6 +102,8 @@ foreach ((array)$candidates as $candidate) {
 }
 
 if ($existing) {
+	allowMedia($objData, (int)$existing['id'], $objAccess->accountId());
+
 	// File already exists - return existing media_id without uploading
 	echo json_encode([
 		'status' => 'success',
@@ -205,6 +208,7 @@ try {
 	}
 	
 	$media_id = $objData->getPDO()->lastInsertId();	
+	allowMedia($objData, (int)$media_id, $objAccess->accountId());
 } catch (Exception $e) {
 	// Delete uploaded file if database insert fails
 	if (file_exists($upload_path)) {
