@@ -60,31 +60,22 @@ $objAccess->requireScenario($id_scenario);
 $objScenarios->getObjDatabase($objData);
 $objScenario->getObjDatabase($objData);
 
-$current_db_token = null;
 try {
-    $sql_get_token = "SELECT editing_token FROM scenarios WHERE id_scenario = :id_scenario";
-    $params = ['id_scenario' => $id_scenario];
-    // Используем fetchAll=false (второй параметр 0 или false), так как нужна только одна строка
-    $result = $objData->Query($sql_get_token, $params, false, true); 
-    
-    if (isset($result['editing_token'])) {
-        $current_db_token = $result['editing_token'];
-    } else {
-        http_response_code(500);
-        echo json_encode(['status' => 'error', 'message' => 'Editing token for the scenario not found in DB.']);
+    // Проверка и запись в одной транзакции: управление не могут забрать между ними
+    $objData->beginTransaction();
+    if (!$objScenarioEditor->hasControl($id_scenario, (string)$received_token, true)) {
+        $objData->rollBack();
+        http_response_code(409);
+        echo json_encode([
+            'status' => 'error',
+            'message' => 'Сценарий редактируется в другом месте. Обновите страницу.',
+            'editor' => $objScenarioEditor->current($id_scenario, $id_user, $objAccess->userId())
+        ], JSON_UNESCAPED_UNICODE);
         exit();
     }
 } catch (Exception $e) {
-    // write_log("Исключение при получении токена из БД: " . $e->getMessage());
     http_response_code(500);
     echo json_encode(['status' => 'error', 'message' => 'Database error on token fetch.', 'db_error' => $e->getMessage()]);
-    exit();
-}
-
-// СРАВНИВАЕМ ТОКЕНЫ
-if ($received_token !== $current_db_token) {
-    http_response_code(409);
-    echo json_encode(['status' => 'error', 'message' => 'Stale editing session. Please refresh the page.']);
     exit();
 }
 
@@ -99,6 +90,7 @@ try {
         $json_to_save,
         $id_scenario
     );
+    $objData->commit();
 } catch (Exception $e) {
     http_response_code(500);
     echo json_encode(['status' => 'error', 'message' => 'Failed to save scenario.', 'db_error' => $e->getMessage()]);

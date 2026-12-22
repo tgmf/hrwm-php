@@ -504,6 +504,29 @@ button[onclick="addTriggerBlock()"]:hover {
     color: #333;
 }
 
+/* --- Режим просмотра: сценарий редактирует кто-то другой --- */
+#view-only-bar {
+    position: sticky;
+    top: var(--admin-header-h);
+    z-index: 1019; /* под шапкой и ее выпадающими меню */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    padding: 10px 16px;
+    background: #ffc107;
+    color: #212529;
+}
+.view-only #canvasContainer { border: 4px solid #ffc107; }
+.view-only #canvas { background-color: #fff8e1; }
+.view-only #add-block-btn,
+.view-only .delete-block-btn,
+.view-only #block-context-menu li:not(:first-child),
+body:not(.view-only) .view-only-badge { display: none; }
+.view-only .block { cursor: default; }
+.view-only .router-port-handle, .view-only .block-source-point { pointer-events: none; }
+
 </style>
 
 </head>

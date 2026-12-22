@@ -34,6 +34,16 @@ People who are signed in stay signed in.
 
 **Rolling back:** put the previous code back first, then run `002_member_columns_rollback.sql`. Managers can't log in with the previous code; their logins stay.
 
+## 003: who is editing a scenario
+
+1. Back up the database.
+2. Run `003_scenario_editors_check.sql`. It changes nothing. The first result must say `OK` next to your site's database name, and the other one must be empty. Otherwise don't continue.
+3. Run `003_scenario_editors.sql`. The code that is already live keeps working.
+4. Deploy the new code. It needs this table: without it the scenario editor doesn't open.
+5. Reload any editor tab that was open before: it can't save any more.
+
+**Rolling back:** put the previous code back first, then run `003_scenario_editors_rollback.sql`.
+
 ## Adding a client
 
 Open "Аккаунты", enter the company name and send the link that appears to the client. They choose their own login and password.
