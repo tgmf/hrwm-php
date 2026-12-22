@@ -385,14 +385,15 @@ class Bots extends Base
 		$status_delete,			// status_delete статус удаления бота (если 1, то бот отключается и перемещается в корзину)	
 		$status					// status статус 'Удален' 'Восстановлен'	
 	) {
+		// a bot of another account: nothing is read or changed
+		if (!$this->botBelongsToUser($id_user, $id_bot)) return;
+
 		// сначала получим токен по id_bot
 		// проверим есть ли уже точно такой же бот у id_user по $token и $bot_name_tg 
 		$token = $this->getTokenByIdBot(
 			$id_bot,	//id бота в бд 
 			0			// 0 те которые действующие
 		);
-
-		echo $token;
 
 		// проверим, не пустой ли ркзультат запроса 
 		// если он yt пустой, то значит бот с таким же токеном есть, идем дальше 
@@ -403,9 +404,6 @@ class Bots extends Base
 				// прежде чем удалить бот нужно отключить вебхук 
 				// выполнить удаление вебхука 
 				$response = $this->objTGbot->deleteWebhook($token);
-				echo '<pre>';
-				print_r($response);
-				echo '<pre>';
 
 				// обновляем статусы 
 				// запрос в бд
@@ -442,9 +440,6 @@ class Bots extends Base
 
 				// проверяем информацию о вебхуке 
 				$getWebhookInfo = $this->objTGbot->getWebhookInfo($token);
-				echo '<pre>';
-				print_r($getWebhookInfo);
-				echo '<pre>';
 
 				// если вебхук удален, то выводим сообщение 
 				$this->objToasts->insertToast(
@@ -559,6 +554,9 @@ class Bots extends Base
 		$id_bot,		// id_bot
 		$bot_name_tg	// bot_name_tg 
 	) {
+		// a bot of another account: nothing is read or changed
+		if (!$this->botBelongsToUser($id_user, $id_bot)) return;
+
 		// получить token по id_bot
 		// проверим есть ли уже точно такой же бот у id_user по $token и $bot_name_tg 
 		$token = $this->getTokenByIdBot(
@@ -575,15 +573,9 @@ class Bots extends Base
 				$id_bot, 		// id_bot в БД
 				$this->getWebhookSecret($id_bot)	// secret_token, checked by botIndex.php
 			);
-			echo '<pre>';
-			print_r($response);
-			echo '<pre>';
 
 			// проверяем информацию о вебхуке 
 			$getWebhookInfo = $this->objTGbot->getWebhookInfo($token);
-			echo '<pre>';
-			print_r($getWebhookInfo);
-			echo '<pre>';
 
 			// делаем проверку 
 			if ($response) {
@@ -698,6 +690,18 @@ class Bots extends Base
 		return hash_hmac('sha256', (string)(int)$id_bot, $key);
 	}
 
+	// принадлежит ли бот пользователю (id_bot приходит из формы, поэтому проверяется перед любым действием)
+	public function botBelongsToUser($id_user, $id_bot): bool
+	{
+		if (empty($id_user) || empty($id_bot)) return false;
+
+		return !empty($this->objDatabase->Query(
+			"SELECT id_bot FROM {$this->tableBots} WHERE id_bot = :id_bot AND id_user = :id_user",
+			['id_bot' => $id_bot, 'id_user' => $id_user],
+			0, 1
+		));
+	}
+
 	// получить токен по id_bot
 	public function getTokenByIdBot($id_bot, $status_delete)
 	{
@@ -719,8 +723,9 @@ class Bots extends Base
 		$id_bot,					// id_bot 
 		$bot_name_tg
 	) {
-		echo $id_bot . '<br>';
-		echo $id_user . '<br>';
+		// a bot of another account: nothing is read or changed
+		if (!$this->botBelongsToUser($id_user, $id_bot)) return;
+
 		// получить token по id_bot
 		// проверим есть ли уже точно такой же бот у id_user по $token и $bot_name_tg 
 		$token = $this->getTokenByIdBot(
@@ -728,15 +733,10 @@ class Bots extends Base
 			0			// 0 те которые действующие
 		);
 
-		echo $token;
-
 		// если токен есть 
 		if ($token != '') {
 			// выполнить удаление вебхука 
 			$response = $this->objTGbot->deleteWebhook($token);
-			echo '<pre>';
-			print_r($response);
-			echo '<pre>';
 
 			// если бот успешно отключен 
 			if ($response) {
@@ -774,9 +774,6 @@ class Bots extends Base
 				);
 
 				$response = $this->objTGbot->getWebhookInfo($token);
-				echo '<pre>';
-				print_r($response);
-				echo '<pre>';
 			} else {
 				// Не удалось отключить бот!
 				// возвращаем сообщение что е удалось отключить бот			 	
@@ -804,6 +801,8 @@ class Bots extends Base
 		$updateNameBot,			// 1 обновлять, 0 не надо обновлять (важно при удалении бота)
 		$ViewToast				// 1 показывать, 0 нет (показывать уведомление об успешном обновлении или нет), важно при подключении, создании  
 	) {
+		// a bot of another account: nothing is read or changed
+		if (!$this->botBelongsToUser($id_user, $id_bot)) return;
 
 		// получить token по id_bot
 		$token = $this->getTokenByIdBot(

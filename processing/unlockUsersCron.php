@@ -1,5 +1,7 @@
 <?php
-header('Content-Type: text/html; charset=utf-8');
+// Browser runs are Admin-only (see cronWebGuard.php); the real cron runs via CLI.
+// Optional: login.php and loginProc.php lift expired blocks themselves.
+require_once __DIR__ . '/cronWebGuard.php';
 
 // https://helpseller.ru/__HR/processing/unlockUsersCron.php
 /*
@@ -18,7 +20,7 @@ $config = require(__DIR__ . '/../config.php');
 //echo '<br>';
 
 // Подключение классов
-require_once '../classes/requireClasses.php';
+require_once __DIR__ . '/../classes/requireClasses.php';
 
 // Передаём соединение с БД в объекты 
 $objBlock->getObjDatabase($objData); 
@@ -28,7 +30,7 @@ $objBlock->getObjDatabase($objData);
 
 // разблокируем пользователей 
 $objBlock->unlockUsers( 
-		1	// заблокирован locked, разблокирован unlock
+		29	// минут с момента блокировки
 );
 
  

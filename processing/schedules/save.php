@@ -22,6 +22,12 @@ if ($scheduleId === 0 || $payload === null) {
     exit;
 }
 
+if (!$objSchedules->scheduleBelongsToUser($id_user, $scheduleId)) {
+    http_response_code(404);
+    echo json_encode(['status' => 'error', 'message' => 'Расписание не найдено.']);
+    exit;
+}
+
 $settings = $payload['settings'];
 $editedSlots = $payload['slots'] ?? [];
 $mode = $payload['mode'] ?? 'save'; // 'generate' | 'save'

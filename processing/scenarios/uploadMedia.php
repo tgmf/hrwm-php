@@ -84,12 +84,25 @@ if ($file['size'] > $maxSize) {
 // STEP 3: CHECK IF FILE ALREADY EXISTS (DEDUPLICATION)
 // ============================================================================
 
-$sql_check = 'SELECT id, storage_url, media_type, original_filename, file_size 
-              FROM media_library 
-              WHERE original_filename = :original_filename 
-              LIMIT 1';
+// The library is shared by all users and has no owner column, so a matching name is not enough: it would hand out
+// another user's file. Reuse an entry only when the stored file is byte-for-byte the uploaded one.
+$candidates = $objData->Query(
+	'SELECT id, storage_url, media_type, original_filename, file_size
+	FROM media_library
+	WHERE original_filename = :original_filename AND file_size = :file_size',
+	['original_filename' => $file['name'], 'file_size' => $file['size']], 1, 1
+);
 
-$existing = $objData->Query($sql_check, ['original_filename' => $file['name']], 0, 1);
+$existing = null;
+$upload_hash = hash_file('sha256', $file['tmp_name']);
+foreach ((array)$candidates as $candidate) {
+	$stored_path = $_SERVER['DOCUMENT_ROOT'] . '/' . $config['multimedia']['media_storage_path']
+		. basename((string)parse_url((string)($candidate['storage_url'] ?? ''), PHP_URL_PATH));
+	if (is_file($stored_path) && hash_file('sha256', $stored_path) === $upload_hash) {
+		$existing = $candidate;
+		break;
+	}
+}
 
 if ($existing) {
 	// File already exists - return existing media_id without uploading

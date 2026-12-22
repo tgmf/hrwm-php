@@ -70,6 +70,10 @@ if (empty($id_scenario_to_edit)) {
 // Устанавливаем этому сценарию статус 'Active' в базе данных.
 // Это гарантирует, что при последующей публикации будет обновлен именно он.
 $objScenarios->getObjDatabase($objData); // Убедимся, что у объекта есть доступ к БД
+if (empty($objScenarios->getScenarioById($id_scenario_to_edit, $id_user))) {
+    http_response_code(404);
+    die("Сценарий не найден.");
+}
 $objScenarios->setActiveScenarioInScenarios(
     $id_scenario_to_edit, 
     $id_user

@@ -40,6 +40,9 @@ $ip = $_SERVER['REMOTE_ADDR'];
 // кладём IP в сессию
 $objSession->ipInSession($ip);
 
+// снимаем блокировки старше 29 минут (не зависим от крона)
+$objBlock->unlockUsers(29);
+
 // получаем статус отображения кнопки входа
 $StatusViewBtnLogin = $objBlock->getStatusViewBtnLogin($ip);
 if ($ViewAll == 1) {
@@ -51,32 +54,6 @@ if ($ViewAll == 1) {
 $getError = $objErrors->getError($ip, 29);
 if ($ViewAll == 1) {
     echo 'Ошибка входа (если была): ' . $getError . '<br>';
-}
-
-// получаем логин и пароль по IP
-$mass = $objErrors->getLogPass($ip);
-if ($ViewAll == 1) {
-    echo '<pre>';
-    var_dump($mass);
-    echo '</pre><br>';
-}
-
-// логин и пароль из массива (старая версия синтаксиса)
-if (isset($mass[0])) {
-    $Login = $mass[0];
-} else {
-    $Login = '';
-}
-
-if (isset($mass[1])) {
-    $Password = $mass[1];
-} else {
-    $Password = '';
-}
-
-if ($ViewAll == 1) {
-    echo 'Логин: ' . $Login . '<br>';
-    echo 'Пароль: ' . $Password . '<br>';
 }
 
 // подключаем вид loginView
