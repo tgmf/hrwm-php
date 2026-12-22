@@ -162,6 +162,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['create_scenario'])) {
         // вкладка, открытая на странице при создании ('' — без вкладки)
         $create_id_tab = (int)($_POST['id_tab'] ?? 0);
+        // «Создать из»: '' — пустой, template — шаблон template_id, file/json — текст scenario_json
+        $create_from = $_POST['create_from'] ?? '';
+        $create_template_id = (int)($_POST['template_id'] ?? 0);
+        $create_json = $_POST['scenario_json'] ?? '';
         // получаем  имя сценария scenario_name
         $scenario_name = $_POST['scenario_name'];
         // echo $scenario_name.'<br>';	 

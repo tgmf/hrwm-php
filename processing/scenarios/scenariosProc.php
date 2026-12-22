@@ -29,16 +29,38 @@ $objScenarios->getObjDatabase($objData);
 if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 {
 	//echo $scenario_name.'<br>';
-	
-	$objScenarios->createScenario(
-		$id_user,					// пользователя сайта (админ бота)
-		'Не связан',					// Active чтобы показать после фильтра
-		$scenario_name				// имя сценария
-	);
 
-	// положить новый сценарий в открытую вкладку (moveScenarioToTab проверяет, что вкладка своя)
-	if (!empty($create_id_tab)) {
-		$objScenarios->moveScenarioToTab($id_user, $objData->lastInsertId(), $create_id_tab);
+	// «Создать из»: json_scenario нового сценария как есть, с id блоков; null — пустой сценарий, false — источник не подошел
+	$json_scenario = null;
+	if ($create_from === 'template') {
+		$template = $objScenarios->getScenarioById($create_template_id, $id_user);
+		$json_scenario = empty($template) ? false : $template[0]['json_scenario'];
+	} elseif ($create_from === 'file' || $create_from === 'json') {
+		// без assoc: пустые {} остаются объектами (см. scenarioProc.php); принимаем {"blocks": [...]} или просто [...]
+		$import = json_decode($create_json);
+		$blocks = is_array($import) ? $import : ($import->blocks ?? null);
+		$json_scenario = is_array($blocks) ? json_encode(['blocks' => $blocks], JSON_UNESCAPED_UNICODE) : false;
+	}
+
+	// источник уже проверен в окне «Создать»; сюда невалидный попадает только в обход формы — сценарий не создаем
+	if ($json_scenario !== false) {
+		$objScenarios->createScenario(
+			$id_user,					// пользователя сайта (админ бота)
+			'Не связан',					// Active чтобы показать после фильтра
+			$scenario_name				// имя сценария
+		);
+		$id_new_scenario = $objData->lastInsertId();
+
+		// блоки из источника: та же запись, что делает автосохранение редактора
+		if ($json_scenario !== null) {
+			$objScenario->getObjDatabase($objData);
+			$objScenario->saveScenario($id_user, $json_scenario, $id_new_scenario);
+		}
+
+		// положить новый сценарий в открытую вкладку (moveScenarioToTab проверяет, что вкладка своя)
+		if (!empty($create_id_tab)) {
+			$objScenarios->moveScenarioToTab($id_user, $id_new_scenario, $create_id_tab);
+		}
 	}
 }
 
