@@ -13,11 +13,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Only logged-in editors may register media
 $objSession->startSession();
-if (empty($_SESSION['login'])) {
-    http_response_code(401);
-    echo json_encode(['status' => 'error', 'message' => 'Перелогиньтесь!']);
-    exit;
-}
+$objAccess->accountId();
 
 // Check if URL provided
 if (empty($_POST['media_url'])) {

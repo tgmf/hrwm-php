@@ -15,11 +15,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Only logged-in editors may upload
 $objSession->startSession();
-if (empty($_SESSION['login'])) {
-	http_response_code(401);
-	echo json_encode(['status' => 'error', 'message' => 'Перелогиньтесь!']);
-	exit;
-}
+$objAccess->accountId();
 
 // Files land in a web-served directory: allow media/document extensions only, never scripts
 $allowed_extensions = [

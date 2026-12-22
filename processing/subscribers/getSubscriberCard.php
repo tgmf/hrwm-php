@@ -14,7 +14,7 @@ if (empty($_SESSION['login'])) {
 
 $objSubscribers->getObjDatabase($objData);
 
-$card = $objSubscribers->getSubscriberCard($_SESSION['id_user'], (int)($_GET['id'] ?? 0));
+$card = $objSubscribers->getSubscriberCard($objAccess->accountId(), (int)($_GET['id'] ?? 0));
 
 // Query() returns false on an SQL error, which looks like "no data": log it and say so in the card
 $load_error = $objData->getLastError();

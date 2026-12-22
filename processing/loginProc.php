@@ -83,11 +83,19 @@ if (isset($btnLogin)) {
 		// 		id пользователя в телеграмм	
 		$id_user_tg = $MassUserData['id_user_tg'];
 		 
+		// Аккаунт, в котором работает пользователь
+		$membership = $objAccess->findMembership($id_user);
+		if ($membership === null) {
+			$_SESSION['error_message'] = 'Нет доступа ни к одному аккаунту. Обратитесь к администратору.';
+			redirect($config['redirects']['login_redirect_url']);
+		}
+
 		// Новый id сессии после входа (защита от фиксации сессии)
 		session_regenerate_id(true);
 
 		// Сохраняем в сессию
 		$_SESSION['id_user'] = $id_user;
+		$_SESSION['id_account'] = (int)$membership['id_account'];
 		$_SESSION['login'] = $login;
 		$_SESSION['ip'] = $ip;
 		$_SESSION['rights'] = $rights;

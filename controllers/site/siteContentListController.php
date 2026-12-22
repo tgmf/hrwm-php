@@ -17,7 +17,7 @@ if (!isset($_SESSION['rights']) || $_SESSION['rights'] !== 'Admin') {
 	exit;
 }
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->userId();
 
 $objToasts->getObjDatabase($objData);
 $objSiteContent = new SiteContent($config);

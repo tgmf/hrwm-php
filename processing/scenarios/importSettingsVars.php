@@ -36,7 +36,7 @@ $source = $_POST['source'] ?? '';
 
 // Only the owner of the scenario may read its settings
 $objScenarios->getObjDatabase($objData);
-if (empty($objScenarios->getScenarioById($id_scenario, $_SESSION['id_user']))) {
+if (empty($objScenarios->getScenarioById($id_scenario, $objAccess->accountId()))) {
 	importError('Сценарий не найден', 404);
 }
 

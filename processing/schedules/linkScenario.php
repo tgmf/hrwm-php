@@ -11,7 +11,7 @@ require_once '../../classes/requireClasses.php';
 // Запускаем сессию и проверяем пользователя
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 // Передаем объект БД в нужные классы
 $objData->getPDO(); // Убедимся, что соединение установлено

@@ -28,7 +28,7 @@ if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
 	templatesError('Перелогиньтесь!', 401);
 }
 
-$id_user = (int)$_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $objScenarios->getObjDatabase($objData);
 
 $id_scenario = (int)($_GET['id_scenario'] ?? 0);

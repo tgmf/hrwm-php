@@ -14,7 +14,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 try {
     $objSession->startSession();
     $objSession->checkUserInSession($_SESSION['login']);
-    $id_user = isset($_SESSION['id_user']) ? $_SESSION['id_user'] : null;
+    $id_user = $objAccess->accountId();
     
     if (!$id_user) {
         http_response_code(401);

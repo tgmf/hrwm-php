@@ -12,7 +12,7 @@ header('Content-Type: text/html; charset=utf-8');
 	// проверям пользователя в сессии 
 	$objSession->checkUserInSession($_SESSION['login']);
     
-    $id_user = $_SESSION['id_user'];
+    $id_user = $objAccess->userId();
     $login = trim($_POST['login'] ?? '');
     $password = $_POST['password'] ?? '';
     $current_password = $_POST['current_password'] ?? '';

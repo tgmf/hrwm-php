@@ -12,7 +12,7 @@ header('Content-Type: text/html; charset=utf-8');
 	// проверям пользователя в сессии 
 	$objSession->checkUserInSession($_SESSION['login']);
 	 
-	$id_user = $_SESSION['id_user'];
+	$id_user = $objAccess->accountId();
 
     // Передаём соединение с БД в объект objBots
 	$objToasts->getObjDatabase($objData);

@@ -9,7 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $objGamificationModule->getObjDatabase($objData);
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 try {
     $configs = $objGamificationModule->getConfigsForUser($id_user);

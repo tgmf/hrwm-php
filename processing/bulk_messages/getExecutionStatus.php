@@ -8,7 +8,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 $objBulkMessagesModule->getObjDatabase($objData);
 
 $campaign_id = isset($_GET['campaign_id']) ? (int)$_GET['campaign_id'] : null;

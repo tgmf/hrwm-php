@@ -15,7 +15,7 @@ require_once '../../classes/requireClasses.php';
 $objSession->startSession();
 // проверям пользователя в сессии 
 $objSession->checkUserInSession($_SESSION['login']);
-$id_user = $_SESSION['id_user'];
+$id_user = $objAccess->accountId();
 
 // ========================================
 // HANDLE EXPORT CSV (GET REQUEST) - AT THE END
