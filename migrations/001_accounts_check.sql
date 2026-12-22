@@ -1,4 +1,9 @@
 -- Read-only check before 001_accounts.sql. Every row must say OK in the last column.
+--
+-- This is ONE query: select the site's database and run the whole file. It returns five rows.
+--   check_name  the text in quotes, only a label that says what the row checks
+--   found       the number counted in the database
+--   result      OK, or STOP: then do not run the migration
 
 SELECT 'new tables do not exist yet' AS check_name, COUNT(*) AS found, IF(COUNT(*) = 0, 'OK', 'STOP') AS result
 FROM information_schema.TABLES
