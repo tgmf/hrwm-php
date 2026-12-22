@@ -22,90 +22,17 @@ class Errors extends Base
 		$this->tableRedirect = $this->getFromConfig('redirects.login_redirect_url');
     }	
   
-		// зафиксировать логин пароль айпи адрес входящего и дату попытки
-	public function setLogPass(						
-					$ip,		// айпи адрес из сессии
-					$log,		// логин 
-					$pass		// пароль
-					)
+	// журнал попыток входа: логин, ip и время; пароль не сохраняется (колонка password остается пустой)
+	public function logLoginAttempt($ip, $log)
 	{
-		  
-		// составляем запрос на фиксацию ошибки в бд {$tryLogTable}
-		$query = "
-							INSERT INTO 
-								{$this->tableTry}
-									(
-									ip, 
-									date_time_try_login,
-									login, 
-									password
-									) 
-							VALUES 
-									(
-									:ip,  
-									:date_time_try_login,
-									:login, 
-									:password
-									)						 
-					";
-					
-		$params = 	[ 
-							'ip' => $ip,
-							'date_time_try_login' => date('Y-m-d H:i:s'),
-							'password' => $pass,
-							'login' => $log
-						];
-				
-			// фиксируем логин пароль айпи дату в таблице {$tryLogTable}
-		$this -> objDatabase -> Query($query, $params , 0, 0);	  
- 	
-		
-	}	
-
-		// получаем логин пароль по айпи адрес входящего 
-	public function getLogPass(						
-			$ip		// айпи адрес из сессии 
-	)
-	{ 
-		
-		// составляем запрос на фиксацию ошибки в бд {$tryLogTable}in
-		$query = "
-						SELECT 
-							* 
-						FROM 
-							{$this->tableTry} 
-						WHERE 
-							ip = :ip 							
-						ORDER BY 
-							date_time_try_login 
-						DESC 
-							LIMIT 1
-					";
-					
-		$params = 	[ 
-							'ip' => $ip
-					];
-				
-		// вставляем запись об шибке в таблицу {$tryLogTable}in
-		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	 		
-		//var_dump($res); echo '<br><br>'; 
-
-		// получаем из массива данных айпи
-		$Login = (!empty($res) && isset($res[0]['login'])) ? $res[0]['login'] : '';
-		//echo 'Login: '.$Login.'<br>';	
-			
-		// получаем из массива данных айпи
-		$Password = (!empty($res) && isset($res[0]['password'])) ? $res[0]['password'] : '';
-		//echo 'Password: '.$Password.'<br>';	
-			
-		// кладем данные в массив 
-		$mass = array(0 => $Login, 1  => $Password);			
-				// возвращаем массив
-		return $mass;		
- 	 
+		$this->objDatabase->Query(
+			"INSERT INTO {$this->tableTry} (ip, date_time_try_login, login, password)
+			VALUES (:ip, :date_time_try_login, :login, '')",
+			['ip' => $ip, 'date_time_try_login' => date('Y-m-d H:i:s'), 'login' => $log],
+			0, 0
+		);
 	}
-	
-	
+
 		// получить ошибку
 	public function getError(						
 			$ip,			// айпиадрес из сессии

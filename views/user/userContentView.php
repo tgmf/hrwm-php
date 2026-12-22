@@ -40,6 +40,12 @@ echo '<div class="container mt-4">';
 			'Настройки входа', 
 			'h3'
 	);
+
+	// ошибка из userProc.php, показываем один раз
+	if (!empty($_SESSION['user_settings_error'])) {
+		echo '<div class="alert alert-danger">' . htmlspecialchars($_SESSION['user_settings_error']) . '</div>';
+		unset($_SESSION['user_settings_error']);
+	}
  
 
 			// Поле "id клиента"
@@ -154,6 +160,28 @@ echo '<div class="container mt-4">';
 				'userForm', // form
 				'password',   	// name
 				100            // maxlength           
+			);
+			
+			// Текущий пароль: нужен для смены логина или пароля
+			$objView->viewInput(
+				'current_password',   // id_input
+				true,
+				6,             // col (на половину строки)
+				'',            // offset
+				'',    // required
+				'Текущий пароль',     // label
+				'',            // small
+				'Нужен для смены логина или пароля', 		// placeholder
+				'',            // position
+				'',            // class
+				'',            // disabled
+				'',            // value
+				'password',        // type
+				'',            // text
+				'view',        // view_or_return
+				'userForm', // form
+				'current_password',   	// name
+				64            // maxlength           
 			);
 			
 			// Поле "id_user_tg"

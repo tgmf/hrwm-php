@@ -26,13 +26,16 @@ if (isset($btnLogin)) {
 		// Всё хорошо, продолжаем обработку данных пользователя 
 	if ($objLogin->checkCaptcha()) 
 	{
+		// Снимаем блокировки старше 29 минут (не зависим от крона)
+		$objBlock->unlockUsers(29);
+
 		// Проверяем, заблокирован ли IP
 		if ($objBlock->checkStatusBlockUserIP($ip) === "locked") {
 			redirect($config['redirects']['login_redirect_url']);
 		}
 		
 		// Логируем попытку входа
-		$objErrors->setLogPass($ip, $log, $pass);
+		$objErrors->logLoginAttempt($ip, $log);
 
 		// Проверка количества неправильных попыток
 		checkAndLockIP($objBlock, $ip, $config);
@@ -80,6 +83,9 @@ if (isset($btnLogin)) {
 		// 		id пользователя в телеграмм	
 		$id_user_tg = $MassUserData['id_user_tg'];
 		 
+		// Новый id сессии после входа (защита от фиксации сессии)
+		session_regenerate_id(true);
+
 		// Сохраняем в сессию
 		$_SESSION['id_user'] = $id_user;
 		$_SESSION['login'] = $login;
@@ -122,7 +128,7 @@ function redirect($url) {
  * Проверка ошибок и сохранение в базу
  */
 function processValidation($validationResult, $objErrors, $ip) {
-    if ($validationResult !== '') {
+    if (!empty($validationResult)) {
         $objErrors->setError($validationResult, $ip);
         return false;
     }

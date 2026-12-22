@@ -22,7 +22,7 @@ if (empty($campaign_id)) {
 $result = $objBulkMessagesModule->deleteCampaign($campaign_id, $id_user);
 
 if ($result === false) {
-    echo json_encode(['success' => false, 'message' => 'Cannot delete campaign while actively processing']);
+    echo json_encode(['success' => false, 'message' => 'Campaign not found or is being sent']);
     exit;
 }
 

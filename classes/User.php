@@ -89,6 +89,15 @@ class User extends Base
 
 	}	  
 
+	// занят ли логин другим пользователем
+	public function isLoginTaken($login, $id_user): bool
+	{
+		return !empty($this->objDatabase->Query(
+			"SELECT id_user FROM {$this->tableUsers} WHERE login = :login AND id_user != :id_user",
+			['login' => $login, 'id_user' => $id_user], 0, 1
+		));
+	}
+
 	// Обновить запись в Users пользователя на сайте 
 	public function UpdateUsersByIdUser($id_user, $login, $password, $id_user_tg)
 	{

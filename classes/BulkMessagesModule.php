@@ -188,6 +188,11 @@ class BulkMessagesModule extends Base
             return false;
         }
         
+        // The queries below know only the campaign id
+        if (empty($this->getCampaign($id, $id_user))) {
+            return false;
+        }
+
         // Check if campaign has processing executions
         $check_query = "
             SELECT COUNT(*) as exec_count 

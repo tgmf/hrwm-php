@@ -442,6 +442,12 @@ class Subscribers extends Base
 	{
 		if (empty($chat_id) || empty($id_bot) || empty($id_user)) return;
 
+		// The FSM, booking and assessment rows below have no owner: the bot must belong to the user
+		if (empty($this->objDatabase->Query(
+			'SELECT id_bot FROM ' . $this->getFromConfig('tables.bots') . ' WHERE id_bot = :id_bot AND id_user = :id_user',
+			['id_bot' => $id_bot, 'id_user' => $id_user], 0, 1
+		))) return;
+
 		log_to_file('[deleteHistoryTGSubscriber] id_bot=' . $id_bot . ' chat_id=' . $chat_id);
 
 		// Resolve currently connected scenario.

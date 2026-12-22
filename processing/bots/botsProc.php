@@ -30,6 +30,14 @@ header('Content-Type: text/html; charset=utf-8');
 	$objBots->getobjScenarios($objScenarios);
 
 
+	// бот из формы должен принадлежать пользователю
+	foreach ([$id_bot_delete ?? '', $id_bot_play ?? '', $id_bot_stop ?? '', $id_bot_refresh ?? ''] as $id_bot_action) {
+		if ($id_bot_action != '' && !$objBots->botBelongsToUser($id_user, $id_bot_action)) {
+			$objToasts->insertToast($id_user, 'Бот не найден!', 'warning');
+			$objBots->redirect($objBots->URLbots);
+		}
+	}
+
 	// СОЗДАТЬ BOT ПОЛЬЗОВАТЕЛЯ НА САЙТЕ	
 	// проверяем есть ли что в $token
 	if( $token != '' AND $create_bot == 1)

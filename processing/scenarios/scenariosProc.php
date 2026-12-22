@@ -25,6 +25,18 @@ $objBots->getobjToasts($objToasts);
 $objBots->getobjTGbot($objTGbot); 
 $objScenarios->getObjDatabase($objData);
 
+// Сценарий и бот из формы должны принадлежать пользователю: методы Scenarios ниже ищут только по id_scenario
+$id_scenario = empty($id_scenario) ? '' : (int)$id_scenario;
+$choice_bot = $choice_bot ?? '';
+if( $id_scenario != '' && empty($objScenarios->getScenarioById($id_scenario, $id_user)) )
+{
+	$objScenarios->redirectToScenarios();
+}
+if( $choice_bot != '' && $choice_bot !== 'disconnect' && !$objBots->botBelongsToUser($id_user, $choice_bot) )
+{
+	$objScenarios->redirectToScenarios();
+}
+
 // СОЗДАТЬ СЦЕНАРИЙ	
 if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 {

@@ -35,10 +35,11 @@ class Block extends Base
 			WHERE 
 				ip = :ip
 			AND 
-				(UNIX_TIMESTAMP(CURRENT_TIMESTAMP) - UNIX_TIMESTAMP(date_time_try_login)) / 60 < $minutes
+				date_time_try_login > :since
 		";
 
-		$params = [ 'ip' => $ip ];
+		// PHP time, as in setError(): the database clock may be in another timezone
+		$params = [ 'ip' => $ip, 'since' => date('Y-m-d H:i:s', time() - $minutes * 60) ];
  
 			// проверяем пользователя в базе данных по логину
 		$res = $this -> objDatabase -> Query($query, $params , 1, 1);	

@@ -30,6 +30,13 @@ if (empty($schedule_id)) {
     exit;
 }
 
+$objScenarios->getObjDatabase($objData);
+if ($scenario_id !== null && empty($objScenarios->getScenarioById($scenario_id, $id_user))) {
+    http_response_code(404);
+    echo json_encode(['status' => 'error', 'message' => 'Сценарий не найден.']);
+    exit;
+}
+
 try {
     // Готовим SQL-запрос для обновления
     // Он обновит ТОЛЬКО поле id_scenario для конкретного расписания

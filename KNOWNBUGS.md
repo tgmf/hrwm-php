@@ -9,11 +9,24 @@ Found while researching the in-app help page («Справка»), 2026-09-27.
 ## 🚨 Critical: security
 
 ### 27. Unauthenticated file upload allowed running PHP on the server
-- **Where:** [processing/scenarios/uploadMedia.php](processing/scenarios/uploadMedia.php); also [registerMediaUrl.php](processing/scenarios/registerMediaUrl.php), [uploadPhoto.php](processing/scenarios/uploadPhoto.php), [deletePhoto.php](processing/scenarios/deletePhoto.php)
+- **Where:** [processing/scenarios/uploadMedia.php](processing/scenarios/uploadMedia.php); also [registerMediaUrl.php](processing/scenarios/registerMediaUrl.php), [uploadPhoto.php](processing/scenarios/uploadPhoto.php), `deletePhoto.php` (removed later, nothing called it)
 - **What happens:** found while fixing #19. None of the four endpoints checked the login. `uploadMedia.php` also kept the uploaded file's own extension and saved it into the web-served `/media/` folder. Anyone could upload `shell.php` and run it. The other three allowed anonymous media-library inserts, image uploads and deletes in `uploads/bot_photos/`.
 - **Fix:** login check (JSON 401) on all four; `uploadMedia.php` accepts only media/document extensions (images, video, audio, pdf, office, txt, csv, zip).
 - **Also do on the server** (`media/` is gitignored, so this isn't in the repo): check `media/` for any `.php` / `.phtml` files that shouldn't be there, and turn off script execution in `media/.htaccess`, e.g. `php_flag engine off` (mod_php) or `<FilesMatch "\.(php|phtml|phar)$">Require all denied</FilesMatch>`.
 - **Status:** fixed (code); server steps pending
+
+### 28. Actions by ID did not check the owner
+- **Where:** [Bots.php](classes/Bots.php), [scenariosProc.php](processing/scenarios/scenariosProc.php), [scenarioController.php](controllers/scenarios/scenarioController.php), [save.php](processing/schedules/save.php), [linkScenario.php](processing/schedules/linkScenario.php), [BulkMessagesModule.php](classes/BulkMessagesModule.php), [Subscribers.php](classes/Subscribers.php), [uploadMedia.php](processing/scenarios/uploadMedia.php)
+- **What happens:** a signed-in user could stop, delete or edit another client's bots, scenarios, schedule slots and campaigns by sending their ID, and could be given another client's file when uploading one with the same name.
+- **Fix:** the owner is checked before anything is read or changed.
+- **Status:** fixed
+
+### 29. Login: stored passwords, short lockout, no CSRF protection
+- **Where:** [Errors.php](classes/Errors.php), [loginProc.php](processing/loginProc.php), [Block.php](classes/Block.php), [Session.php](classes/Session.php), [userProc.php](processing/user/userProc.php)
+- **What happens:** every login attempt saved the password as plain text in `users_try_log` and the login page filled it back in for the same IP. The unlock cron lifted IP blocks after 1 minute instead of 29. Forms accepted posts from other sites, and a password could be changed without the current one.
+- **Fix:** all of the above, plus a new session ID on login and HttpOnly/SameSite cookies.
+- **Also do on the server:** `UPDATE users_try_log SET password = '';`
+- **Status:** fixed (code); server step pending
 
 ---
 

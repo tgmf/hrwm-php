@@ -47,9 +47,38 @@ class Session
 	function startSession()
 	{
 		if (session_status() === PHP_SESSION_NONE) {
+			$is_https = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+				|| strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+			ini_set('session.use_strict_mode', '1');
+			session_set_cookie_params([
+				'lifetime' => 0,
+				'path' => '/',
+				'secure' => $is_https,
+				'httponly' => true,
+				'samesite' => 'Lax',
+			]);
 			session_start();
 		}
+
+		$this->rejectCrossSitePost();
 	}	
+
+	// CSRF: every page and handler of the app starts its session here, so a POST sent by another site's page is
+	// refused in one place. Browsers always add Origin to such a POST. The blog and site forms also keep their token.
+	private function rejectCrossSitePost()
+	{
+		if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') return;
+
+		$source = $_SERVER['HTTP_ORIGIN'] ?? $_SERVER['HTTP_REFERER'] ?? '';
+		if ($source === '') return; // not a browser form: the SameSite cookie is the protection
+
+		$parts = parse_url($source);
+		$source_host = strtolower(($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : ''));
+		if ($source_host !== strtolower($_SERVER['HTTP_HOST'] ?? '')) {
+			http_response_code(403);
+			exit('Forbidden');
+		}
+	}
 		 
 	// ложим в сессию логин
 	function logInSession($log)
