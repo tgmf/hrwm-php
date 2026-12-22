@@ -29,6 +29,7 @@ if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
 }
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('scenarios');
 $objScenarios->getObjDatabase($objData);
 
 $action = $_POST['action'] ?? '';
@@ -48,6 +49,11 @@ if (in_array($action, ['rename', 'delete'], true) && !$objScenarios->tabBelongsT
 
 if (in_array($action, ['rename', 'delete'], true) && $objScenarios->isSystemTab($id_user, $id_tab)) {
 	tabsError('Системную вкладку нельзя ' . ($action === 'delete' ? 'удалить' : 'переименовать'));
+}
+
+// Вкладки общие для аккаунта: переименование и удаление затрагивает и чужие сценарии
+if (in_array($action, ['rename', 'delete'], true)) {
+	$objAccess->requireFullScope();
 }
 
 switch ($action) {
@@ -75,9 +81,7 @@ switch ($action) {
 
 	case 'move':
 		$id_scenario = (int)($_POST['id_scenario'] ?? 0);
-		if (empty($objScenarios->getScenarioById($id_scenario, $id_user))) {
-			tabsError('Сценарий не найден', 404);
-		}
+		$objAccess->requireScenario($id_scenario);
 		if (!$objScenarios->moveScenarioToTab($id_user, $id_scenario, $id_tab)) {
 			tabsError('Не удалось переместить сценарий');
 		}

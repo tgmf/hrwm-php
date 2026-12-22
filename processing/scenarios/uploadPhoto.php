@@ -3,15 +3,11 @@
 
 header('Content-Type: application/json; charset=utf-8');
 
-// Только для авторизованных пользователей
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
-if (empty($_SESSION['login'])) {
-    http_response_code(401);
-    echo json_encode(['status' => 'error', 'message' => 'Перелогиньтесь!']);
-    exit;
-}
+// Только для тех, кто может редактировать сценарии
+$config = require(__DIR__ . '/../../config.php');
+require_once(__DIR__ . '/../../classes/requireClasses.php');
+$objSession->startSession();
+$objAccess->requireCan('scenarios');
 
 // --- НАСТРОЙКИ ---
 $upload_dir = __DIR__ . '/../../uploads/bot_photos/'; 

@@ -10,6 +10,7 @@ $objSession->checkUserInSession($_SESSION['login']);
 $objGamificationModule->getObjDatabase($objData);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 try {
     $configs = $objGamificationModule->getConfigsForUser($id_user);

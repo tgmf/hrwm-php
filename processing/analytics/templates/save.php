@@ -7,6 +7,7 @@ require_once '../../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 $objAnalyticsModule->getObjDatabase($objData);
 
@@ -21,5 +22,6 @@ if (empty($name) || empty($template_text)) {
 }
 
 $description = trim($input['description'] ?? '');
-$result_id = $objAnalyticsModule->saveTemplate($id_user, $name, $template_text, $description, $id);
+if ($id) $objAccess->requireShared('analytics', 'analytics_templates', $id);
+$result_id = $objAnalyticsModule->saveTemplate($id_user, $name, $template_text, $description, $id, $objAccess->userId());
 echo json_encode(['success' => true, 'id' => $result_id]);

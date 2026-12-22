@@ -12,6 +12,8 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('candidates');
+$objSubscribers->setScenarioScope($objAccess->scenarioIds());
 
 // Передаём соединение с БД в объект objBots
 $objToasts->getObjDatabase($objData);
@@ -30,6 +32,13 @@ $clear_filter = $_POST['clear_filter'] ?? '';
 // ========================================
 // INDIVIDUAL SUBSCRIBER ACTIONS
 // ========================================
+
+// Оба действия касаются всего бота: ограниченному менеджеру нужен доступ ко всем его сценариям
+foreach ([$id_bot_delete_history_tg_user, $id_bot_lock_tg_user] as $id_bot_action) {
+	if ($id_bot_action != '' && !$objAccess->canManageCandidatesOf($id_bot_action)) {
+		$objAccess->deny();
+	}
+}
 
 // ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ  	
 if ($id_bot_delete_history_tg_user != '' && $chat_id_delete_history_tg != '') {
@@ -118,7 +127,8 @@ if (isset($_POST['save_filter_as_group'])) {
 			$id_user,
 			$group_name,
 			$description,
-			$_SESSION['subscribers_filter']
+			$_SESSION['subscribers_filter'],
+			$objAccess->userId()
 		);
 
 		// Логируем результат для отладки
@@ -152,6 +162,10 @@ if (isset($_POST['delete_group'])) {
 	$group_id = isset($_POST['group_id']) ? $_POST['group_id'] : '';
 
 	if ($group_id != '') {
+		$group = $objSubscribers->getGroup($id_user, $group_id);
+		if (empty($group) || !$objAccess->canChangeGroup($group)) {
+			$objAccess->deny();
+		}
 		$objSubscribers->deleteGroup($id_user, $group_id);
 	}
 }
@@ -192,6 +206,7 @@ if (isset($_POST['update_selections'])) {
 
 // ОТПРАВИТЬ МАССОВОЕ СООБЩЕНИЕ
 if (isset($_POST['send_bulk_messages'])) {
+	$objAccess->requireCan('bulk');
 	$message_template = isset($_POST['message_template']) ? trim($_POST['message_template']) : '';
 
 	if ($message_template != '') {

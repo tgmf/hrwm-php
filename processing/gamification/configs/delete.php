@@ -7,6 +7,7 @@ require_once '../../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 $objGamificationModule->getObjDatabase($objData);
 
@@ -18,5 +19,6 @@ if (empty($id)) {
     exit;
 }
 
+$objAccess->requireShared('gamification', 'gamification_configs', $id);
 $success = $objGamificationModule->deleteConfig($id, $id_user);
 echo json_encode(['success' => $success]);

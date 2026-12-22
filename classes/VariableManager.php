@@ -454,6 +454,11 @@ class VariableManager extends Base
             if (in_array('seconds',  $needed_datetime_keys)) $replacements['{seconds}']  = (string)$now->getTimestamp();
         }
 
+        // The Google key is a scenario setting only the account owner may see: never put it into a text
+        foreach ($replacements as $var => $value) {
+            if (preg_match('/[{:]google_credentials\}$/', $var)) $replacements[$var] = '';
+        }
+
         // Replace all variables in one pass
         return strtr($text, $replacements);
     }

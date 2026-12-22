@@ -98,16 +98,6 @@ class Schedules extends Base
     }
 
 
-    /** Whether the schedule belongs to the user: slots have no owner of their own */
-    public function scheduleBelongsToUser($id_user, $id_schedule): bool
-    {
-        return !empty($this->objDatabase->Query(
-            "SELECT id FROM {$this->schedules} WHERE id = :id AND id_user = :id_user",
-            ['id' => (int)$id_schedule, 'id_user' => (int)$id_user],
-            0, 1
-        ));
-    }
-
     public function getSchedulesForUser($id_user)
     {
         if (empty($id_user)) {
@@ -117,7 +107,9 @@ class Schedules extends Base
             $query = "
                 SELECT
                     id,
-                    name
+                    name,
+                    id_scenario,
+                    created_by
                 FROM
                     {$this->schedules}
                 WHERE

@@ -13,7 +13,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Only logged-in editors may register media
 $objSession->startSession();
-$objAccess->accountId();
+$objAccess->requireCan('scenarios');
 
 // Check if URL provided
 if (empty($_POST['media_url'])) {
@@ -69,15 +69,16 @@ if ($existing) {
 // Insert new media_library entry for external URL
 try {
     $sql = 'INSERT INTO media_library 
-            (media_type, original_filename, file_size, mime_type, storage_url) 
-            VALUES (:media_type, :original_filename, :file_size, :mime_type, :storage_url)';
+            (media_type, original_filename, file_size, mime_type, storage_url, id_account) 
+            VALUES (:media_type, :original_filename, :file_size, :mime_type, :storage_url, :id_account)';
     
     $objData->Query($sql, [
         'media_type' => $media_type,
         'original_filename' => basename(parse_url($media_url, PHP_URL_PATH)),
         'file_size' => 0, // Unknown for external URLs
         'mime_type' => 'external/url',
-        'storage_url' => $media_url
+        'storage_url' => $media_url,
+        'id_account' => $objAccess->accountId()
     ], 0, 0);
     
     $media_id = $objData->getPDO()->lastInsertId();

@@ -9,9 +9,16 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('bulk');
 
 $objToasts->getObjDatabase($objData);
 $objBulkMessagesModule->getObjDatabase($objData);
+
+// Группа из формы: своя или системная
+if (!empty($_POST['group_id'])) {
+    $objSubscribers->getObjDatabase($objData);
+    if (empty($objSubscribers->getGroup($id_user, $_POST['group_id']))) $objAccess->deny(404, 'Группа не найдена.');
+}
 
 // CREATE CAMPAIGN
 if (isset($_POST['create_campaign'])) {
@@ -30,7 +37,8 @@ if (isset($_POST['create_campaign'])) {
             $group_id,
             $send_type,
             $scheduled_date,
-            $scheduled_time
+            $scheduled_time,
+            $objAccess->userId()
         );
         
         if ($result) {
@@ -53,6 +61,7 @@ if (isset($_POST['update_campaign'])) {
     if (empty($campaign_id) || empty($campaign_name) || empty($group_id)) {
         $objToasts->insertToast($id_user, 'Заполните все обязательные поля', 'danger');
     } else {
+        $objAccess->requireShared('bulkMessages', 'bulk_messages', $campaign_id);
         $result = $objBulkMessagesModule->updateCampaign(
             $campaign_id,
             $id_user,

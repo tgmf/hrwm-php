@@ -1164,7 +1164,8 @@ class View extends Base
 		$AllGetBots, 			// массив с ботами
 		$header,				// заголовок
 		$styleTread,			// класс шапки таблицы table-success sticky-top
-		$typeTable				// basket or work
+		$typeTable,				// basket or work
+		$can_manage = null		// function($id_bot): можно ли блокировать и очищать историю в этом боте (null — везде)
 	) {
 		// Проверяем, есть ли в массиве данные о ботах
 		if (empty($AllIdUserSubscribers) or empty($AllGetBots)) {
@@ -1252,8 +1253,9 @@ class View extends Base
 				<td>' . $is_banned . '</td>
 				<td>';
 
+			$manageable = $can_manage === null || $can_manage($row['id_bot']);
 			// ОЧИСТИТЬ ИСТОРИЮ ВЗАМОДЕЙСТВИЯ ПОЛЬЗОВАТЕЛЯ С БОТОМ модальное окно с кнопкой и иконкой  
-			$this->view_modal_icon_button(
+			if ($manageable) $this->view_modal_icon_button(
 				'bi bi-eraser',           // Иконка
 				'success',                // Цвет
 				'delete_history_tg_user.' . $subscriber_id,           // ID модалки (не chat_id: он повторяется у подписчика нескольких ботов)
@@ -1271,7 +1273,7 @@ class View extends Base
 			);
 
 			// модальное окно с кнопкой и иконкой  
-			$this->view_modal_icon_button(
+			if ($manageable) $this->view_modal_icon_button(
 				'bi bi-lock',           // Иконка
 				'success',                // Цвет
 				'lock_tg_user.' . $subscriber_id,           // ID модалки
@@ -1615,8 +1617,11 @@ class View extends Base
 		$header,				// заголовок
 		$styleTread,			// класс шапки таблицы table-success sticky-top
 		$typeTable,				//
-		$tabs = []				// вкладки пользователя (Scenarios::getTabs)
+		$tabs = [],				// вкладки пользователя (Scenarios::getTabs)
+		$allowed = []			// что можно этому человеку: connect_bot, owner_settings, delete, tabs (по умолчанию всё)
 	) {
+		$allowed += ['connect_bot' => true, 'owner_settings' => true, 'delete' => true, 'tabs' => true];
+
 		// Проверяем, есть ли в массиве данные о ботах
 		if (empty($AllScenarios)) {
 			// Если массив пустой — выводим сообщение об отсутствии данных
@@ -1896,7 +1901,7 @@ class View extends Base
 			);
 
 			// модальное окно Связать с ботом
-			$this->view_modal_icon_button(
+			if ($allowed['connect_bot']) $this->view_modal_icon_button(
 				'fa fa-link',           // Иконка
 				'success',                // Цвет
 				'connect_bot.' . $id_scenario,           // ID модалки
@@ -2295,7 +2300,7 @@ class View extends Base
 				'success',                // Цвет
 				'settings_scenario.' . $id_scenario,           // ID модалки
 				'Настройки сценария [' . $id_scenario . '] ' . $name,          // Заголовок
-				$administrators . $destinations . $google_credentials . $google_location_input . $save_all_steps_to_history_checkbox . $forward_user_messages_checkbox . $forward_user_messages_destinations . $custom_vars_html, // Содержимое
+				($allowed['owner_settings'] ? $administrators : '') . $destinations . ($allowed['owner_settings'] ? $google_credentials : '') . $google_location_input . $save_all_steps_to_history_checkbox . $forward_user_messages_checkbox . $forward_user_messages_destinations . $custom_vars_html, // Содержимое
 
 				'<form method="POST" action="/siteRouter.php?page=settings_scenario" id = "settings_scenario' . $id_scenario . '">
 						<input type="hidden" name="id_scenario" value="' . $id_scenario . '">
@@ -2335,7 +2340,7 @@ class View extends Base
 			);
 
 			// модальное окно Удалить сценарий
-			$this->view_modal_icon_button(
+			if ($allowed['delete']) $this->view_modal_icon_button(
 				'bi bi-trash',           // Иконка
 				'danger',                // Цвет
 				'delete_scenario.' . $id_scenario,           // ID модалки
@@ -2439,7 +2444,7 @@ class View extends Base
 		strip.replaceChildren(
 			tabEl("all", "Все"),
 			tabEl("none", "Без вкладки"),
-			...tabs.map(t => tabEl(t.id_tab, t.name, !t.system, SYSTEM_ICONS[t.system])),
+			...tabs.map(t => tabEl(t.id_tab, t.name, canEditTabs && !t.system, SYSTEM_ICONS[t.system])),
 			addBtn
 		);
 		refresh();
@@ -2645,6 +2650,7 @@ JS;
 		<script>
 		(function() {
 			const tabs = ' . $tabs_json . ';
+			const canEditTabs = ' . json_encode((bool)$allowed['tabs']) . ';
 ' . $tabs_script . '
 		})();
 		</script>';

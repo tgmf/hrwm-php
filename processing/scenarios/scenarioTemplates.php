@@ -29,19 +29,18 @@ if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
 }
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('scenarios');
 $objScenarios->getObjDatabase($objData);
 
 $id_scenario = (int)($_GET['id_scenario'] ?? 0);
 
 if (!$id_scenario) {
-	echo json_encode(['status' => 'success', 'templates' => $objScenarios->getTemplates($id_user)], JSON_UNESCAPED_UNICODE);
+	echo json_encode(['status' => 'success', 'templates' => $objAccess->filterScenarios($objScenarios->getTemplates($id_user))], JSON_UNESCAPED_UNICODE);
 	exit;
 }
 
+$objAccess->requireScenario($id_scenario);
 $scenario = $objScenarios->getScenarioById($id_scenario, $id_user);
-if (empty($scenario)) {
-	templatesError('Шаблон не найден', 404);
-}
 
 // без assoc: пустые {} остаются объектами (см. scenarioProc.php)
 $data = json_decode($scenario[0]['json_scenario'] ?? '');

@@ -16,11 +16,14 @@ $objSession->startSession();
 // проверям пользователя в сессии 
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('candidates');
+$objSubscribers->setScenarioScope($objAccess->scenarioIds());
 
 // ========================================
 // HANDLE EXPORT CSV (GET REQUEST) - AT THE END
 // ========================================
 if (isset($_GET['export_csv'])) {
+	$objAccess->requireCan('export');
 	$objSubscribers->getObjDatabase($objData);
 	$objToasts->getObjDatabase($objData);
 
@@ -75,7 +78,8 @@ $CountAllSubscribersByFiltStatus = $objSubscribers->countFilteredSubscribers($id
 $total_pages = $per_page > 0 ? (int)ceil($CountAllSubscribersByFiltStatus / $per_page) : 1;
 
 $AllGetBots = $objBots->getBots($id_user, 0, $ViewAll);
-$AllScenarios = $objScenarios->getAllScenariosForUser($id_user);
+$AllGetBots = $objAccess->filterBots($AllGetBots, $objScenarios->getAllScenarios($id_user));
+$AllScenarios = $objAccess->filterScenarios($objScenarios->getAllScenariosForUser($id_user), 'id');
 $saved_groups = $objSubscribers->getGroups($id_user);
 
 // подключаем вид subscribersController.php

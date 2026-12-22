@@ -72,48 +72,18 @@ if (isset($btnLogin)) {
 			$log	// логин
 		);	
 		
-		// id пользователя на сайте	
-		$id_user = $MassUserData['id_user'];
-		// логин на сайте	
-		$login = $MassUserData['login'];
-		// ip адрес пользователя
-		$ip = $MassUserData['ip']; 
-		// 	права (роль пользователя)
-		$rights = $MassUserData['rights'];
-		// 		id пользователя в телеграмм	
-		$id_user_tg = $MassUserData['id_user_tg'];
-		 
 		// Аккаунт, в котором работает пользователь
-		$membership = $objAccess->findMembership($id_user);
-		if ($membership === null) {
+		$membership = $objAccess->findMembership($MassUserData['id_user']);
+		// Открыл ссылку-приглашение и вошёл, чтобы принять его: аккаунта у него может ещё не быть
+		$has_invite = !empty($_SESSION['invite_token']) && $MassUserData['status'] === 'active'
+			&& $objMembers->findInvite($_SESSION['invite_token']) !== null;
+		if ($membership === null && !$has_invite) {
 			$_SESSION['error_message'] = 'Нет доступа ни к одному аккаунту. Обратитесь к администратору.';
 			redirect($config['redirects']['login_redirect_url']);
 		}
 
-		// Новый id сессии после входа (защита от фиксации сессии)
-		session_regenerate_id(true);
-
-		// Сохраняем в сессию
-		$_SESSION['id_user'] = $id_user;
-		$_SESSION['id_account'] = (int)$membership['id_account'];
-		$_SESSION['login'] = $login;
-		$_SESSION['ip'] = $ip;
-		$_SESSION['rights'] = $rights;
-		$_SESSION['id_user_tg'] = $id_user_tg;
-
-		// Редирект в зависимости от прав
-		switch ($rights) 
-		{
-			case 'Admin':
-				redirect($config['redirects']['admin_redirect_url']);
-				break;
-			case 'User':
-				redirect($config['redirects']['user_redirect_url']);
-				break;
-			default:
-				redirect($config['redirects']['login_redirect_url']);
-				break;
-		}
+		$objAccess->signIn($MassUserData, (int)($membership['id_account'] ?? 0));
+		redirect($has_invite ? '/invite.php' : $objAccess->homeUrl());
 	} 
 	else 
 	{

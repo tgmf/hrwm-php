@@ -9,6 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('bulk');
 $objBulkMessagesModule->getObjDatabase($objData);
 
 $campaign_id = $_GET['id'] ?? null;

@@ -21,6 +21,7 @@ if (!isset($_SESSION['login'])) {
     exit;
 }
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 
 // Получаем и декодируем JSON от клиента
 $payload = json_decode(file_get_contents('php://input'), true);
@@ -53,6 +54,8 @@ if (empty($schedule_id) || empty($schedule_name)) {
     echo json_encode(['status' => 'error', 'message' => 'ID или имя расписания не указаны.']);
     exit;
 }
+
+$objAccess->requireSchedule($schedule_id);
 
 try {
     // Готовим SQL-запрос со всеми полями

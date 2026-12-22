@@ -13,6 +13,8 @@ if (empty($_SESSION['login'])) {
 }
 
 $objSubscribers->getObjDatabase($objData);
+$objAccess->requireCan('candidates');
+$objSubscribers->setScenarioScope($objAccess->scenarioIds());
 
 $card = $objSubscribers->getSubscriberCard($objAccess->accountId(), (int)($_GET['id'] ?? 0));
 

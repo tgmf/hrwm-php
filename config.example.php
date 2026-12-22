@@ -138,8 +138,6 @@ return [
     'redirects' => [
         // Authentication URLs
         'login_redirect_url' => '/login',
-        'admin_redirect_url' => '/controllers/scenarios/scenariosController.php',
-        'user_redirect_url'  => '/login',
 
         // Controller URLs
         'profile_controller_redirect_url' => '/controllers/profile/profileController.php',

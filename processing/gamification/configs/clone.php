@@ -7,6 +7,7 @@ require_once '../../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 $objGamificationModule->getObjDatabase($objData);
 
@@ -18,5 +19,5 @@ if (empty($id)) {
     exit;
 }
 
-$new_id = $objGamificationModule->cloneConfig($id, $id_user);
+$new_id = $objGamificationModule->cloneConfig($id, $id_user, $objAccess->userId());
 echo json_encode(['success' => $new_id > 0, 'id' => $new_id]);

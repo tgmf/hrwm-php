@@ -28,9 +28,18 @@ $objScenarios->getObjDatabase($objData);
 // Сценарий и бот из формы должны принадлежать пользователю: методы Scenarios ниже ищут только по id_scenario
 $id_scenario = empty($id_scenario) ? '' : (int)$id_scenario;
 $choice_bot = $choice_bot ?? '';
-if( $id_scenario != '' && empty($objScenarios->getScenarioById($id_scenario, $id_user)) )
+$objAccess->requireCan('scenarios');
+if( $id_scenario != '' )
 {
-	$objScenarios->redirectToScenarios();
+	$objAccess->requireScenario($id_scenario);
+}
+if( $choice_bot != '' )
+{
+	$objAccess->requireCan('bots');
+}
+if( ($marker ?? '') == 'delete_scenario' )
+{
+	$objAccess->requireFullScope();
 }
 if( $choice_bot != '' && $choice_bot !== 'disconnect' && !$objBots->botBelongsToUser($id_user, $choice_bot) )
 {
@@ -45,6 +54,7 @@ if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 	// «Создать из»: json_scenario нового сценария как есть, с id блоков; null — пустой сценарий, false — источник не подошел
 	$json_scenario = null;
 	if ($create_from === 'template') {
+		$objAccess->requireScenario($create_template_id);
 		$template = $objScenarios->getScenarioById($create_template_id, $id_user);
 		$json_scenario = empty($template) ? false : $template[0]['json_scenario'];
 	} elseif ($create_from === 'file' || $create_from === 'json') {
@@ -62,6 +72,7 @@ if( $scenario_name != ''  and $id_scenario == ''  and  $choice_bot == '' )
 			$scenario_name				// имя сценария
 		);
 		$id_new_scenario = $objData->lastInsertId();
+		$objAccess->grantScenario($id_new_scenario);
 
 		// блоки из источника: та же запись, что делает автосохранение редактора
 		if ($json_scenario !== null) {
@@ -126,6 +137,15 @@ if( $id_scenario != '' && $marker_settings_scenario == 'settings_scenario' )
 	}
 	$settings['_var_meta'] = $var_meta;
 
+	// Администраторов и Google-ключ меняет только владелец: у остальных этих полей нет в форме, оставляем как было.
+	// В конце, чтобы их нельзя было подменить «пользовательской переменной» с тем же именем.
+	if (!$objAccess->isOwner()) {
+		$saved_settings = $objScenarios->getSettings($id_scenario);
+		foreach (['administrators', 'google_credentials'] as $owner_key) {
+			$settings[$owner_key] = $saved_settings[$owner_key] ?? '';
+		}
+	}
+
     // Save all settings to JSON
     $objScenarios->setSettings($id_scenario, $settings);
 }
@@ -149,6 +169,7 @@ if( $marker == 'clone_scenario' and $id_scenario != '' )
 		'Не связан',	 
 		$id_scenario			// id_scenario 
 	);	
+	$objAccess->grantScenario($objData->lastInsertId());
 }
 
 //  УДАЛИТЬ СЦЕНАРИЙ  

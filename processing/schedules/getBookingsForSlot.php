@@ -17,6 +17,7 @@ if (!isset($_SESSION['login'])) {
     exit;
 }
 $id_user_admin = $objAccess->accountId();
+$objAccess->requireCan('schedules', 'candidates');
 
 $slot_id = isset($_GET['slot_id']) ? (int)$_GET['slot_id'] : 0;
 if (empty($slot_id)) {
@@ -24,6 +25,9 @@ if (empty($slot_id)) {
     echo '<div class="p-3 text-warning">Не передан ID слота.</div>';
     exit;
 }
+
+$slot = $objData->Query('SELECT id_schedule FROM schedule_slots WHERE id = :id', ['id' => $slot_id], 0, 1);
+$objAccess->requireSchedule($slot['id_schedule'] ?? 0);
 
 $pdo = $objData->getPDO();
 

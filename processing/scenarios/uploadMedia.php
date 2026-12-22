@@ -15,7 +15,7 @@ header('Content-Type: application/json; charset=utf-8');
 
 // Only logged-in editors may upload
 $objSession->startSession();
-$objAccess->accountId();
+$objAccess->requireCan('scenarios');
 
 // Files land in a web-served directory: allow media/document extensions only, never scripts
 $allowed_extensions = [
@@ -80,8 +80,8 @@ if ($file['size'] > $maxSize) {
 // STEP 3: CHECK IF FILE ALREADY EXISTS (DEDUPLICATION)
 // ============================================================================
 
-// The library is shared by all users and has no owner column, so a matching name is not enough: it would hand out
-// another user's file. Reuse an entry only when the stored file is byte-for-byte the uploaded one.
+// The library is shared by all accounts (id_account is only who uploaded it first), so a matching name is not enough:
+// it would hand out another account's file. Reuse an entry only when the stored file is byte-for-byte the uploaded one.
 $candidates = $objData->Query(
 	'SELECT id, storage_url, media_type, original_filename, file_size
 	FROM media_library
@@ -169,15 +169,16 @@ $storage_url = $config['multimedia']['media_storage_url'] . $filename;
 
 try {
 	$sql = 'INSERT INTO media_library 
-			(media_type, original_filename, file_size, mime_type, storage_url) 
-			VALUES (:media_type, :original_filename, :file_size, :mime_type, :storage_url)';
+			(media_type, original_filename, file_size, mime_type, storage_url, id_account) 
+			VALUES (:media_type, :original_filename, :file_size, :mime_type, :storage_url, :id_account)';
 	
 	$result = $objData->Query($sql, [
 		'media_type' => $media_type,
 		'original_filename' => $file['name'],
 		'file_size' => $file['size'],
 		'mime_type' => $mime_type,
-		'storage_url' => $storage_url
+		'storage_url' => $storage_url,
+		'id_account' => $objAccess->accountId()
 	], 0, 0);
 
 	// Check if INSERT actually worked

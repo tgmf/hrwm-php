@@ -55,6 +55,8 @@ if (empty($id_scenario) || $received_token === null) {
 // =========================================================
 // >>>>> ШАГ 2: Проверка токена <<<<<
 // =========================================================
+$objAccess->requireCan('scenarios');
+$objAccess->requireScenario($id_scenario);
 $objScenarios->getObjDatabase($objData);
 $objScenario->getObjDatabase($objData);
 

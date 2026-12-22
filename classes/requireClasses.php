@@ -38,6 +38,7 @@ require_once 'Analytics.php';
 require_once 'AnalyticsModule.php';
 require_once 'GamificationModule.php';
 require_once 'Access.php';
+require_once 'Members.php';
 require_once 'Block.php';
 require_once 'BulkMessagesModule.php';
 require_once 'FSM_states.php';
@@ -74,7 +75,9 @@ require_once 'ai_models/GeminiConnector.php';
 
 	// создаем объекты
 $objData = new Data($config);
-$objAccess = new Access($objData, $config['tables']['users']);
+$objAccess = new Access($objData, $config['tables']);
+$objMembers = new Members($config);
+$objMembers->getObjDatabase($objData);
 $objView = new View($config); 
 $objSession = new Session($config); 
 $objBlock = new Block($config);

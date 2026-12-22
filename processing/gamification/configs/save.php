@@ -7,6 +7,7 @@ require_once '../../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 $objGamificationModule->getObjDatabase($objData);
 
@@ -30,7 +31,8 @@ $period_start     = trim($input['period_start'] ?? '') ?: null;
 $period_end       = trim($input['period_end'] ?? '') ?: null;
 $result_limit     = max(1, (int)($input['result_limit'] ?? 10));
 
+if ($id) $objAccess->requireShared('gamification', 'gamification_configs', $id);
 $result_id = $objGamificationModule->saveConfig(
-    $id_user, $name, $description, $order_direction, $period_type, $period_start, $period_end, $result_limit, $id
+    $id_user, $name, $description, $order_direction, $period_type, $period_start, $period_end, $result_limit, $id, $objAccess->userId()
 );
 echo json_encode(['success' => true, 'id' => $result_id]);

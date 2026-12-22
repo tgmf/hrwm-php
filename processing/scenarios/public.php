@@ -30,6 +30,8 @@ try {
 
     // Publish the scenario open in this editor: another person may have a different one open in the same account
     $payload = json_decode(file_get_contents('php://input'), true);
+    $objAccess->requireCan('scenarios');
+    $objAccess->requireScenario((int)($payload['id_scenario'] ?? 0));
     $DataScenario = $objScenarios->getScenarioById((int)($payload['id_scenario'] ?? 0), $id_user);
 
     if (empty($DataScenario)) {

@@ -9,9 +9,11 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('bulk');
 $objBulkMessagesModule->getObjDatabase($objData);
 $objBots->getObjDatabase($objData);
 $objSubscribers->getObjDatabase($objData);
+$objSubscribers->setScenarioScope($objAccess->scenarioIds());
 
 $input = json_decode(file_get_contents('php://input'), true);
 $campaign_id = isset($input['campaign_id']) ? $input['campaign_id'] : null;
@@ -21,6 +23,7 @@ if (empty($campaign_id)) {
     exit;
 }
 
+$objAccess->requireShared('bulkMessages', 'bulk_messages', $campaign_id);
 $result = $objBulkMessagesModule->activateCampaign(
     $campaign_id,
     $id_user,

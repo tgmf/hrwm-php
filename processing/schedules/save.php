@@ -11,6 +11,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 $objSchedules->getObjDatabase($objData); 
 
 // --- Получение данных ---
@@ -22,11 +23,7 @@ if ($scheduleId === 0 || $payload === null) {
     exit;
 }
 
-if (!$objSchedules->scheduleBelongsToUser($id_user, $scheduleId)) {
-    http_response_code(404);
-    echo json_encode(['status' => 'error', 'message' => 'Расписание не найдено.']);
-    exit;
-}
+$objAccess->requireSchedule($scheduleId);
 
 $settings = $payload['settings'];
 $editedSlots = $payload['slots'] ?? [];

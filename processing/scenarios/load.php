@@ -29,6 +29,9 @@ if (empty($id_scenario)) {
     exit();
 }
 
+$objAccess->requireCan('scenarios');
+$objAccess->requireScenario($id_scenario);
+
 // Передаём соединение с БД 
 $objScenarios->getObjDatabase($objData);
 

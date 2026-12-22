@@ -84,7 +84,7 @@ class BulkMessagesModule extends Base
     /**
      * Create new campaign
      */
-    public function createCampaign($id_user, $name, $group_id, $send_type, $scheduled_date = null, $scheduled_time = null)
+    public function createCampaign($id_user, $name, $group_id, $send_type, $scheduled_date = null, $scheduled_time = null, $created_by = null)
     {
         if (empty($id_user) || empty($name) || empty($group_id)) {
             return false;
@@ -102,9 +102,9 @@ class BulkMessagesModule extends Base
         
         $query = "
             INSERT INTO {$this->tableBulkMessages}
-            (id_user, name, group_id, send_type, scheduled_date, scheduled_time)
+            (id_user, name, group_id, send_type, scheduled_date, scheduled_time, created_by)
             VALUES
-            (:id_user, :name, :group_id, :send_type, :scheduled_date, :scheduled_time)
+            (:id_user, :name, :group_id, :send_type, :scheduled_date, :scheduled_time, :created_by)
         ";
         
         $params = [
@@ -113,7 +113,8 @@ class BulkMessagesModule extends Base
             'group_id' => $group_id,
             'send_type' => $send_type,
             'scheduled_date' => $scheduled_date,
-            'scheduled_time' => $scheduled_time
+            'scheduled_time' => $scheduled_time,
+            'created_by' => $created_by
         ];
         
         return $this->objDatabase->Query($query, $params, 0, 0);

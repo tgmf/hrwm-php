@@ -35,8 +35,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $last_name_user = $_POST['last_name_user'];
         $email = $_POST['email'];
         $phone = $_POST['phone'];
-        $company_name_user = $_POST['company_name_user'];
-        $company_field_of_activity = $_POST['company_field_of_activity'];
 
         // Подключаем обработчик сохранения профиля
         require_once 'processing/profile/profileProc.php';
@@ -384,6 +382,8 @@ switch ($page) {
 
     // redact_scenario	
     case 'redact_scenario':
+        $objAccess->requireCan('scenarios');
+        $objAccess->requireScenario($id_scenario);
         // получим id активного выбранного сценария 
         $_SESSION['id_scenario'] = $_GET['id_scenario'];
         // сохраним активно выбранный сценарий в таблице scenarios в поле choice_status
