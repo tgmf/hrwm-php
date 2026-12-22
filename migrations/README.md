@@ -1,7 +1,7 @@
 # Database migrations
 
 Run by hand, in number order. Each one has a check, the migration itself and a rollback. The files assume the default
-table names from `config.example.php`.
+table names from `config.example.php`. Select the site's database first. If a statement fails, stop: don't run the rest.
 
 ## 001: accounts and members
 

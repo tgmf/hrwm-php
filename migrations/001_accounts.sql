@@ -3,6 +3,10 @@
 
 SET NAMES utf8mb4;
 
+-- Guard: in a wrong database these fail with "unknown table/column" before anything is changed. Stop if they do.
+SELECT id_user, login, password FROM users LIMIT 0;
+SELECT id_user, company_name_user, company_field_of_activity, email, phone FROM users_profiles LIMIT 0;
+
 -- 1. New tables
 CREATE TABLE accounts (
   id_account INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
