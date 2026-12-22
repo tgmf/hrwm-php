@@ -72,8 +72,28 @@ $objView ->  view_universal_menu(
         ['/siteRouter.php?page=logout']
     ],
 	
-    'navbar navbar-expand-lg navbar-dark bg-success' // Класс навбара
-); 
+    'navbar navbar-expand-lg navbar-dark bg-success sticky-top admin-header' // Класс навбара (шапка прилипает при прокрутке)
+);
+
+// Высота прилипшей шапки -> --admin-header-h: по ней отступают другие липкие элементы (вкладки сценариев,
+// панели справки и расписания) и прокрутка к якорям. Меняется при раскрытии меню на мобильном.
+echo '
+<style>
+	:root { --admin-header-h: 56px; }
+	html { scroll-padding-top: var(--admin-header-h); }
+	/* раскрытое мобильное меню длиннее экрана прокручивается внутри шапки */
+	@media (max-width: 991.98px) {
+		.admin-header .navbar-collapse { max-height: calc(100vh - 56px); overflow-y: auto; }
+	}
+</style>
+<script>
+	(function() {
+		const header = document.querySelector(".admin-header");
+		const update = () => document.documentElement.style.setProperty("--admin-header-h", header.offsetHeight + "px");
+		update();
+		new ResizeObserver(update).observe(header);
+	})();
+</script>';
  
  
 

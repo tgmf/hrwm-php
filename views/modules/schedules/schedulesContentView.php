@@ -18,7 +18,7 @@ echo '
         /* Стиль для "липкой" правой колонки */
         .details-panel-sticky {
             position: sticky;
-            top: 20px; /* Отступ сверху */
+            top: calc(var(--admin-header-h, 0px) + 20px); /* Отступ сверху, под липкой шапкой */
         }
         /* Стиль для выделения активного слота */
         .slot-card.active-slot {

@@ -1641,16 +1641,20 @@ class View extends Base
 		// Стили полоски вкладок (как в браузере); сами вкладки рисует скрипт в конце функции
 		echo '
 			<style>
-			.scenario-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: #e9ecef; overflow-x: auto; }
+			.scenario-tabs { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; background: #e9ecef; overflow-x: auto; scrollbar-width: thin; position: sticky; top: var(--admin-header-h, 0px); z-index: 1010; box-shadow: 0 1px 0 #dee2e6; }
 			.scenario-tab { display: flex; align-items: center; gap: 6px; max-width: 220px; padding: 7px 8px 7px 14px; border-radius: 8px 8px 0 0; color: #3c4043; cursor: pointer; user-select: none; white-space: nowrap; }
 			.scenario-tab:hover { background: rgba(255,255,255,.6); }
-			.scenario-tab.active { background: var(--bs-success-bg-subtle); font-weight: 600; }
+			/* активная вкладка того же цвета, что шапка таблицы (.table thead th в style1.css), и переходит в неё */
+			.scenario-tab.active { background: #343a40; color: #fff; font-weight: 600; }
+			.scenario-tab.active .scenario-tab-count { background: rgba(255,255,255,.2); color: #fff; }
+			.scenario-tab.active .scenario-tab-close { color: #fff; }
 			.scenario-tab.drop-target { background: #cfe2ff; outline: 2px dashed #0d6efd; outline-offset: -2px; }
 			.scenario-tab-name { overflow: hidden; text-overflow: ellipsis; }
 			.scenario-tab-count { font-size: .75rem; font-weight: normal; color: #5f6368; background: rgba(0,0,0,.07); border-radius: 10px; padding: 0 6px; }
 			.scenario-tab-close { border: 0; background: none; width: 20px; height: 20px; line-height: 1; border-radius: 50%; color: #5f6368; opacity: .5; }
 			.scenario-tab:hover .scenario-tab-close, .scenario-tab.active .scenario-tab-close { opacity: 1; }
 			.scenario-tab-close:hover { background: rgba(0,0,0,.12); }
+			.scenario-tab.active .scenario-tab-close:hover { background: rgba(255,255,255,.2); }
 			.scenario-tab input { width: 160px; border: 1px solid #0d6efd; border-radius: 4px; padding: 0 4px; font-weight: normal; }
 			.scenario-tab-add { border: 0; background: none; font-size: 1.3rem; line-height: 1; width: 32px; height: 32px; margin: 0 0 3px 4px; color: #3c4043; border-radius: 50%; }
 			.scenario-tab-add:hover { background: rgba(0,0,0,.08); }
@@ -1670,14 +1674,15 @@ class View extends Base
 				}
 			}
 			</style>
-			<div class="table-responsive border rounded shadow mb-4"> 
+			<div class="border rounded shadow mb-4 bg-white">
 				<!-- Заголовок блока -->
 				<div class="text-center p-3 border-bottom fw-bold"><h3>' . $header . '</h3></div>
-				<!-- Вкладки -->
+				<!-- Вкладки: вне table-responsive (overflow: hidden в style1.css), иначе не прилипают -->
 				<div class="scenario-tabs" id="scenario-tabs" role="tablist"></div>
+				<div class="table-responsive" style="border-radius: 0 0 var(--bs-border-radius) var(--bs-border-radius);">
 
-				<!-- Начало таблицы -->
-				<table class="table table-hover table-bordered mb-0">
+				<!-- Начало таблицы (верхние углы прямые: сверху вкладки) -->
+				<table class="table table-hover table-bordered mb-0" style="border-top-left-radius: 0; border-top-right-radius: 0;">
 					<!-- Заголовок таблицы -->
 					<thead class="' . $styleTread . '">
 						<tr>
@@ -2358,6 +2363,7 @@ class View extends Base
 				</tr>
             </tbody>
         </table>
+				</div>
     </div>';
 
 		// Скрипт вкладок: фильтр, создание (+), переименование (двойной клик), закрытие (×),

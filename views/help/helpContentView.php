@@ -5,7 +5,7 @@
 ?>
 <style>
 	@media (min-width: 992px) {
-		.help-sidebar { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+		.help-sidebar { position: sticky; top: var(--admin-header-h, 0px); height: calc(100vh - var(--admin-header-h, 0px)); overflow-y: auto; }
 	}
 	/* выезжающая панель должна быть выше меню (.navbar z-index 1052 в style1.css) */
 	@media (max-width: 991.98px) {

@@ -180,7 +180,7 @@ print'
 
         .details-panel-sticky {
             position: sticky;
-            top: 20px;
+            top: calc(var(--admin-header-h, 0px) + 20px); /* под липкой шапкой */
         }
         /* >>> НОВЫЙ КЛАСС <<< */
         .details-card-body {
