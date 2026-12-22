@@ -17,15 +17,23 @@ People who are signed in stay signed in.
 
 **If the migration stops halfway:** MySQL does not undo table changes, so run the rollback before trying again.
 
-## Adding a client after 001
+## 002: who created what (members and invites)
 
-A login alone is no longer enough, it also needs an account:
+1. Back up the database.
+2. Run `002_member_columns_check.sql`. It changes nothing. The first result must say `OK` next to your site's database name, and the other seven must be empty. Otherwise don't continue.
+3. Run `002_member_columns.sql`. The code that is already live keeps working.
+4. Make yourself the platform admin, with your own login:
 
-```sql
-INSERT INTO accounts (name) VALUES ('Client name');
-SET @account = LAST_INSERT_ID();
-INSERT INTO account_members (id_account, id_user, role, scope)
-SELECT @account, id_user, 'owner', 'all' FROM users WHERE login = 'their_login';
-```
+   ```sql
+   UPDATE users SET is_platform_admin = 1 WHERE login = 'your_login';
+   ```
 
-Do the same for a login that was created between steps 3 and 4.
+   It must report 1 changed row. From now on this flag, and not `rights = 'Admin'`, opens the site and blog editors, the cron scripts in a browser and every client account. Give it only to people who run the platform.
+5. Deploy the new code. It writes the new columns: without them schedules, templates, campaigns, groups and uploads can't be created.
+6. Open the "Участники" and "Аккаунты" pages.
+
+**Rolling back:** put the previous code back first, then run `002_member_columns_rollback.sql`. Managers can't log in with the previous code; their logins stay.
+
+## Adding a client
+
+Open "Аккаунты", enter the company name and send the link that appears to the client. They choose their own login and password.
