@@ -46,7 +46,7 @@ if (!empty($saved_groups)) {
     foreach ($saved_groups as $group) {
         $is_system = ($group['id_user'] === null || $group['id_user'] === NULL);
         $delete_btn = '';
-        if (!$is_system) {
+        if ($objAccess->canChangeGroup($group)) {
             $delete_btn = '
             <form method="POST" action="../../siteRouter.php" style="display:inline;" onsubmit="return confirm(\'Удалить группу?\');">
                 <input type="hidden" name="group_id" value="' . $group['id'] . '">
@@ -55,7 +55,7 @@ if (!empty($saved_groups)) {
                 </button>
             </form>';
         }
-        $badge = $is_system ? '<span class="badge bg-info">Системная</span>' : '<span class="badge bg-success">Моя</span>';
+        $badge = $is_system ? '<span class="badge bg-info">Системная</span>' : '<span class="badge bg-success">Аккаунта</span>';
         $loadGroupContent .= '
         <div class="list-group-item d-flex justify-content-between align-items-start">
             <div class="flex-grow-1">
@@ -118,11 +118,15 @@ if ($has_selections) {
     <p class="text-muted small">💡 <strong>Совет:</strong> Используйте чекбоксы в таблице для отправки только выбранным подписчикам.</p>';
 }
 
-// === MODAL BUTTONS ===
+// === MODAL BUTTONS === (экспорт и отправка — только с этими разрешениями)
+$shown = [true, true, $objAccess->can('export'), $objAccess->can('bulk')];
+$only_shown = function (array $items) use ($shown) {
+    return array_values(array_filter($items, function ($i) use ($shown) { return $shown[$i]; }, ARRAY_FILTER_USE_KEY));
+};
 $objView->view_modal_buttons(
-    ['💾 Сохранить группу', '📂 Загрузить группу', '📤 Экспорт CSV', '✉️ Отправить сообщение'],
-    ['success', 'primary', 'primary', 'primary'],
-    ['modalSaveGroup', 'modalLoadGroup', 'modalExportCSV', 'modalSendMessage']
+    $only_shown(['💾 Сохранить группу', '📂 Загрузить группу', '📤 Экспорт CSV', '✉️ Отправить сообщение']),
+    $only_shown(['success', 'primary', 'primary', 'primary']),
+    $only_shown(['modalSaveGroup', 'modalLoadGroup', 'modalExportCSV', 'modalSendMessage'])
 );
 
 // === MODAL WINDOWS ===
@@ -138,5 +142,5 @@ $buttons  = [
     $objView->btn_into_modal('Отправить', 'submit', 'primary', 'send_bulk_messages', 'send_bulk_messages', '../../siteRouter.php', 'send_bulk_messages')
 ];
 
-$objView->view_modal_windows($ids, $titles, $contents, $buttons);
+$objView->view_modal_windows($only_shown($ids), $only_shown($titles), $only_shown($contents), $only_shown($buttons));
 ?>

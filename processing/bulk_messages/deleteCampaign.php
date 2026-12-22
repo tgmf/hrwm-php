@@ -9,6 +9,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('bulk');
 $objBulkMessagesModule->getObjDatabase($objData);
 
 $input = json_decode(file_get_contents('php://input'), true);
@@ -19,6 +20,7 @@ if (empty($campaign_id)) {
     exit;
 }
 
+$objAccess->requireShared('bulkMessages', 'bulk_messages', $campaign_id);
 $result = $objBulkMessagesModule->deleteCampaign($campaign_id, $id_user);
 
 if ($result === false) {

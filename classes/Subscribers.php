@@ -19,6 +19,8 @@ class Subscribers extends Base
     private $paramCounter = 0;
     /** @var array id_user => [timezone => [id_bot, ...]], see getBotTimezoneGroups */
     private $botTimezoneGroups = [];
+    /** @var int[]|null see setScenarioScope */
+    private $scenarioScope = null;
 	
 	public function __construct(array $config)
     {
@@ -55,6 +57,35 @@ class Subscribers extends Base
 			// если нет, то определяем объект
 			$this->objBots = $objBots;
 		}
+	}
+
+	/**
+	 * Limits every list, count, export, card and mailing below to candidates of these scenarios (a manager with
+	 * chosen scenarios). null = the whole account, which is what the crons use.
+	 *
+	 * @param int[]|null $scenario_ids Access::scenarioIds()
+	 */
+	public function setScenarioScope($scenario_ids): void
+	{
+		$this->scenarioScope = $scenario_ids;
+	}
+
+	// SQL: " AND <column> is one of the allowed scenarios", empty without a limit
+	private function andScope(string $column): string
+	{
+		if ($this->scenarioScope === null) return '';
+		return ' AND ' . $column . ' IN (' . (implode(',', array_map('intval', $this->scenarioScope)) ?: '0') . ')';
+	}
+
+	// SQL for the queries with subscribers s joined to the scenarios sc of the bot. The limit is on sc itself, so the
+	// filters on answers, bookings and variables (joined through sc) can't look into the other scenarios either
+	private function candidateScopeClauses(): array
+	{
+		if ($this->scenarioScope === null) return [];
+		return [
+			'EXISTS (SELECT 1 FROM ' . $this->tableFsmSubscribers . ' scope_f
+				WHERE scope_f.chat_id = s.chat_id AND scope_f.id_scenario = sc.id_scenario)' . $this->andScope('sc.id_scenario'),
+		];
 	}
 
 	// редирект на страницу subscribers
@@ -540,7 +571,7 @@ class Subscribers extends Base
 			WHERE s.id = :id AND s.id_user = :id_user',
 			['id' => (int)$id, 'id_user' => $id_user], 0, 1
 		);
-		if (empty($subscriber)) return null;
+		if (empty($subscriber) || empty($this->getFilteredSubscribers($id_user, ['included_ids' => [(int)$id]]))) return null;
 
 		$chat_id = $subscriber['chat_id'];
 
@@ -549,7 +580,7 @@ class Subscribers extends Base
 			FROM ' . $this->tableFsmSubscribers . ' f
 			JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = f.id_scenario
 			LEFT JOIN ' . $this->getFromConfig('tables.bots') . ' b ON b.id_bot = sc.id_bot
-			WHERE f.chat_id = :chat_id AND sc.id_user = :id_user
+			WHERE f.chat_id = :chat_id AND sc.id_user = :id_user' . $this->andScope('sc.id_scenario') . '
 			ORDER BY (sc.id_bot = :id_bot) DESC, f.date_last_visit DESC',
 			['chat_id' => $chat_id, 'id_user' => $id_user, 'id_bot' => $subscriber['id_bot']], 1, 1
 		) ?: [];
@@ -591,7 +622,7 @@ class Subscribers extends Base
 			FROM ' . $this->getFromConfig('tables.bulk_messages_recipients') . ' r
 			JOIN ' . $this->getFromConfig('tables.bulk_messages_executions') . ' e ON e.id = r.id_bulk_messages_execution
 			JOIN ' . $this->getFromConfig('tables.bulk_messages') . ' bm ON bm.id = e.id_bulk_messages
-			WHERE r.chat_id = :chat_id AND bm.id_user = :id_user AND e.id_bot = :id_bot
+			WHERE r.chat_id = :chat_id AND bm.id_user = :id_user AND e.id_bot = :id_bot' . $this->andScope('e.id_scenario') . '
 			ORDER BY r.id DESC LIMIT 50',
 			['chat_id' => $chat_id, 'id_user' => $id_user, 'id_bot' => $subscriber['id_bot']], 1, 1
 		) ?: [];
@@ -619,7 +650,7 @@ class Subscribers extends Base
 	/**
 	 * Create a new subscriber group (saved filter preset)
 	 */
-	public function createGroup($id_user, $group_name, $description, $filter_criteria)
+	public function createGroup($id_user, $group_name, $description, $filter_criteria, $created_by = null)
 	{
 		if (empty($id_user) || empty($group_name) || empty($filter_criteria)) {
 			return false;
@@ -632,15 +663,16 @@ class Subscribers extends Base
 		
 		$query = '
 			INSERT INTO subscriber_groups 
-			(id_user, group_name, description, filter_criteria)
-			VALUES (:id_user, :group_name, :description, :filter_criteria)
+			(id_user, group_name, description, filter_criteria, created_by)
+			VALUES (:id_user, :group_name, :description, :filter_criteria, :created_by)
 		';
 		
 		$params = [
 			'id_user' => $id_user,
 			'group_name' => $group_name,
 			'description' => $description,
-			'filter_criteria' => $criteria_json
+			'filter_criteria' => $criteria_json,
+			'created_by' => $created_by
 		];
 		
 		return $this->objDatabase->Query($query, $params, 0, 0);
@@ -856,12 +888,12 @@ class Subscribers extends Base
 			$placeholders = implode(',', array_map('intval', $filter_criteria['included_ids']));
 			return [
 				'joins' => [],
-				'where_clauses' => ['s.id_user = :id_user', 's.id IN (' . $placeholders . ')'],
+				'where_clauses' => array_merge(['s.id_user = :id_user', 's.id IN (' . $placeholders . ')'], $this->candidateScopeClauses()),
 				'params' => $params
 			];
 		}
 		
-		$where_clauses = ['s.id_user = :id_user'];
+		$where_clauses = array_merge(['s.id_user = :id_user'], $this->candidateScopeClauses());
 		
 		// Only build WHERE conditions if we have filter criteria
 		if (!empty($filter_criteria)) {

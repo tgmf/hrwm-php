@@ -22,6 +22,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
  
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('scenarios');
 $login = $_SESSION['login'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
@@ -43,9 +44,9 @@ $objBots->getobjToasts($objToasts);
 $objScenarios->getObjDatabase($objData);
   
 // получим список всех сценариев у пользователя 
-$AllScenarios = $objScenarios-> getAllScenarios(
+$AllScenarios = $objAccess->filterScenarios($objScenarios-> getAllScenarios(
 		$id_user
-);
+));
 
 // вкладки сценариев пользователя
 $ScenarioTabs = $objScenarios->getTabs($id_user);
@@ -56,6 +57,7 @@ $MassBots = $objBots->getBots(
 		0,		// статус 1 - бот в корзине, статус 0 бот в списке ботов 
 		0			// 1 показать, 0 не показывать
 );
+$MassBots = $objAccess->filterBots($MassBots, $AllScenarios);
 
 // подключаем вид scenarios
 require_once '../../views/scenarios/scenariosView.php';

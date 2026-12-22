@@ -6,10 +6,10 @@
 header('Content-Type: application/json; charset=utf-8');
 
 $config = require(__DIR__ . '/../../config.php');
-require_once(__DIR__ . '/../../classes/Base.php');
+require_once(__DIR__ . '/../../classes/requireClasses.php');
 require_once(__DIR__ . '/../../classes/Blog.php');
 
-session_start();
+$objSession->startSession();
 
 function uploadFail($code, $message)
 {
@@ -19,7 +19,7 @@ function uploadFail($code, $message)
 }
 
 // Admin only
-if (!isset($_SESSION['rights']) || $_SESSION['rights'] !== 'Admin') {
+if (!$objAccess->isPlatformAdmin()) {
 	uploadFail(403, 'Forbidden');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

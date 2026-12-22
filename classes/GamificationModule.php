@@ -77,7 +77,8 @@ class GamificationModule extends Base
         ?string $period_start = null,
         ?string $period_end = null,
         int $result_limit = 10,
-        int $id = 0
+        int $id = 0,
+        ?int $created_by = null
     ): int {
         $params = [
             ':name'             => $name,
@@ -102,9 +103,10 @@ class GamificationModule extends Base
         }
 
         $sql = 'INSERT INTO ' . $this->tableGamificationConfigs . '
-                (id_user, name, description, order_direction, period_type, period_start, period_end, result_limit, created_at, updated_at)
-                VALUES (:id_user, :name, :description, :order_direction, :period_type, :period_start, :period_end, :result_limit, NOW(), NOW())';
+                (id_user, name, description, order_direction, period_type, period_start, period_end, result_limit, created_by, created_at, updated_at)
+                VALUES (:id_user, :name, :description, :order_direction, :period_type, :period_start, :period_end, :result_limit, :created_by, NOW(), NOW())';
         $params[':id_user'] = $id_user;
+        $params[':created_by'] = $created_by;
         $this->objDatabase->Query($sql, $params, false, false);
         return (int)$this->objDatabase->getPDO()->lastInsertId();
     }
@@ -124,17 +126,17 @@ class GamificationModule extends Base
     }
 
     /**
-     * Creates a personal copy of any config (own or global) for the given user.
+     * Creates a copy of an own or global config; another account's config counts as not found.
      * The copy name gets a ' (копия)' suffix.
      *
      * @param  int $id      Source config ID.
      * @param  int $id_user Owner of the new clone.
      * @return int          New config ID, or 0 when the source was not found.
      */
-    public function cloneConfig(int $id, int $id_user): int
+    public function cloneConfig(int $id, int $id_user, ?int $created_by = null): int
     {
         $cfg = $this->getConfig($id);
-        if (!$cfg) return 0;
+        if (!$cfg || ($cfg['id_user'] !== null && (int)$cfg['id_user'] !== $id_user)) return 0;
         return $this->saveConfig(
             $id_user,
             $cfg['name'] . ' (копия)',
@@ -143,7 +145,9 @@ class GamificationModule extends Base
             $cfg['period_type'],
             $cfg['period_start'],
             $cfg['period_end'],
-            (int)$cfg['result_limit']
+            (int)$cfg['result_limit'],
+            0,
+            $created_by
         );
     }
 

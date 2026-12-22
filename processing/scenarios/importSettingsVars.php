@@ -34,11 +34,10 @@ if (empty($_SESSION['login']) || empty($_SESSION['id_user'])) {
 $id_scenario = (int)($_POST['id_scenario'] ?? 0);
 $source = $_POST['source'] ?? '';
 
-// Only the owner of the scenario may read its settings
+// Only people who may edit the scenario may read its settings
 $objScenarios->getObjDatabase($objData);
-if (empty($objScenarios->getScenarioById($id_scenario, $objAccess->accountId()))) {
-	importError('Сценарий не найден', 404);
-}
+$objAccess->requireCan('scenarios');
+$objAccess->requireScenario($id_scenario);
 
 try {
 	if ($source === 'csv') {

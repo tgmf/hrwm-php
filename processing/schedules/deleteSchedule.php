@@ -13,6 +13,7 @@ if (!isset($_SESSION['login'])) {
     exit;
 }
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 
 $payload = json_decode(file_get_contents('php://input'), true);
 $schedule_id = isset($payload['schedule_id']) ? (int)$payload['schedule_id'] : 0;
@@ -22,6 +23,8 @@ if (empty($schedule_id)) {
     echo json_encode(['status' => 'error', 'message' => 'Не передан ID расписания.']);
     exit;
 }
+
+$objAccess->requireSchedule($schedule_id);
 
 $pdo = $objData->getPDO();
 $objVariableManager->getObjDatabase($objData);

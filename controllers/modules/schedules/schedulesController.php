@@ -18,6 +18,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
  
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
  
 // передаем объект db 
 $objSchedules->getObjDatabase($objData); 
@@ -32,6 +33,8 @@ if ($schedule_id === 0) {
     // Эта проверка теперь работает правильно
     die("Ошибка: Не указан ID расписания в URL.");
 }
+
+$objAccess->requireSchedule($schedule_id);
 
 // --- Загружаем данные из БД ---
 $query = "SELECT name, settings_json FROM schedules WHERE id = :id AND id_user = :id_user";

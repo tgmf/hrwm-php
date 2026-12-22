@@ -673,7 +673,7 @@ class PublicSite extends Base
 		return $this->abExposure;
 	}
 
-	// ?preview=1 is honoured only for an Admin session. The session is started only when a session
+	// ?preview=1 is honoured only for a platform admin (flag set by Access). The session is started only when a session
 	// cookie exists (no cookie = cannot be the admin), so ordinary visitors never get a session.
 	private function isAdminPreview()
 	{
@@ -681,7 +681,7 @@ class PublicSite extends Base
 			return false;
 		}
 		session_start();
-		$isAdmin = isset($_SESSION['rights']) && $_SESSION['rights'] === 'Admin';
+		$isAdmin = !empty($_SESSION['is_platform_admin']);
 		session_write_close();
 		if ($isAdmin) {
 			header('Cache-Control: no-store, private');

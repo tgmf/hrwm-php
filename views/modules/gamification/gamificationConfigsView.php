@@ -47,6 +47,7 @@
                         </thead>
                         <tbody>
                             <?php foreach ($configs as $cfg): ?>
+                            <?php $can_change = $cfg['id_user'] !== null && $objAccess->canChangeShared('gamification', $cfg); ?>
                             <tr id="config-row-<?= $cfg['id'] ?>">
                                 <td>
                                     <strong class="config-name"><?= htmlspecialchars($cfg['name']) ?></strong>
@@ -55,11 +56,11 @@
                                     <?php if ($cfg['id_user'] === null): ?>
                                         <span class="badge bg-secondary">Системный</span>
                                     <?php else: ?>
-                                        <span class="badge bg-primary">Мой</span>
+                                        <span class="badge bg-primary">Аккаунта</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">
-                                    <?php if ($cfg['id_user'] !== null): ?>
+                                    <?php if ($can_change): ?>
                                         <button type="button"
                                                 class="btn btn-outline-primary btn-sm"
                                                 data-bs-toggle="modal"
@@ -82,7 +83,7 @@
                                             title="Клонировать">
                                         <i class="fa-solid fa-clone"></i>
                                     </button>
-                                    <?php if ($cfg['id_user'] !== null): ?>
+                                    <?php if ($can_change): ?>
                                         <button type="button"
                                                 class="btn btn-outline-danger btn-sm delete-config-btn"
                                                 data-config-id="<?= $cfg['id'] ?>"

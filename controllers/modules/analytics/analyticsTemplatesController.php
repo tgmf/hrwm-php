@@ -10,6 +10,7 @@ $objSession->checkUserInSession($_SESSION['login']);
 $objAnalyticsModule->getObjDatabase($objData);
 
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('reports');
 
 try {
     $templates = $objAnalyticsModule->getTemplatesForUser($id_user);

@@ -32,7 +32,7 @@ echo '<div class="container mt-4">';
 		echo '</div>'; // Конец строки 
 		echo '<div class="col-md-6">'; 
 		
-		$objView->viewHeader(
+		if ($company !== null) $objView->viewHeader(
 				$col, 
 				$position, 
 				$offset, 
@@ -73,7 +73,7 @@ echo '<div class="container mt-4">';
 		echo '<div class="col-md-6">';
 		
 			// Поле "Название компании"
-			$objView->viewInput(
+			if ($company !== null) $objView->viewInput(
 				'company_name_user',   // id_input
 				true,
 				12,              // col
@@ -85,7 +85,7 @@ echo '<div class="container mt-4">';
 				'',             // position
 				'',             // class
 				'',             // disabled
-				$MassUserProfile[0]['company_name_user'],             // value (можно сюда подставить данные из БД)
+				$company['name'] ?? '',             // value (можно сюда подставить данные из БД)
 				'tel',         // type
 				'',             // text
 				'view',         // view_or_return
@@ -127,7 +127,7 @@ echo '<div class="container mt-4">';
 		echo '<div class="col-md-6">';
 
 			// Поле "Сфера деятельности"
-			$objView->viewInput(
+			if ($company !== null) $objView->viewInput(
 				'company_field_of_activity',   // id_input
 				true,
 				12,              // col (на половину строки)
@@ -139,7 +139,7 @@ echo '<div class="container mt-4">';
 				'',             // position
 				'',             // class
 				'',             // disabled
-				$MassUserProfile[0]['company_field_of_activity'],             // value (можно сюда подставить данные из БД)
+				$company['field_of_activity'] ?? '',             // value (можно сюда подставить данные из БД)
 				'tel',         // type
 				'',             // text
 				'view',         // view_or_return

@@ -45,6 +45,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
  
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('scenarios');
 $login = $_SESSION['login'];
 $ip = $_SESSION['ip'];
 $rights = $_SESSION['rights'];
@@ -70,14 +71,15 @@ if (empty($id_scenario_to_edit)) {
 // Устанавливаем этому сценарию статус 'Active' в базе данных.
 // Это гарантирует, что при последующей публикации будет обновлен именно он.
 $objScenarios->getObjDatabase($objData); // Убедимся, что у объекта есть доступ к БД
-if (empty($objScenarios->getScenarioById($id_scenario_to_edit, $id_user))) {
-    http_response_code(404);
-    die("Сценарий не найден.");
-}
+$objAccess->requireScenario($id_scenario_to_edit);
 $objScenarios->setActiveScenarioInScenarios(
     $id_scenario_to_edit, 
     $id_user
 );
+
+// Списки для блоков: ограниченный менеджер видит расписания в своём доступе. Чужое расписание, которое в этом
+// сценарии уже стоит, остаётся в списке: без него редактор показал бы «Не выбран» и затёр выбор при сохранении.
+$scenario_json = (string)($objScenarios->getScenarioById($id_scenario_to_edit, $id_user)[0]['json_scenario'] ?? '');
 
 // передаём объект objData в другие классы
 $objBots->getObjDatabase($objData);
@@ -143,7 +145,9 @@ $available_schedules_for_module = ['0' => 'Не выбран'];
 // Готовим данные для ДЕЙСТВИЙ (actions)
 // Нам нужны ВСЕ расписания этого пользователя, чтобы он мог выбрать любое в роутере.
 // Используем ваш существующий метод, который получает все расписания по id_user.
-$schedules_for_actions_from_db = $objSchedules->getSchedulesForUser($id_user);
+$schedules_for_actions_from_db = array_filter($objSchedules->getSchedulesForUser($id_user) ?: [], function ($schedule) use ($objAccess, $scenario_json) {
+    return $objAccess->canUseSchedule($schedule) || preg_match('/(?<!\d)' . (int)$schedule['id'] . '(?!\d)/', $scenario_json);
+});
 
 $all_schedules_for_actions = ['0' => 'Не выбран'];
 // Преобразуем массив в нужный нам формат "id" => "name"

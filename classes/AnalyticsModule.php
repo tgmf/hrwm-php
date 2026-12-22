@@ -148,9 +148,10 @@ class AnalyticsModule extends Base
      * @param  string $template_text  Raw template body (may contain {variables}).
      * @param  string $description
      * @param  int    $id             Existing template ID for update; 0 to create.
+     * @param  int|null $created_by   Person who creates it (new rows only).
      * @return int                    Saved template ID.
      */
-    public function saveTemplate(int $id_user, string $name, string $template_text, string $description = '', int $id = 0): int
+    public function saveTemplate(int $id_user, string $name, string $template_text, string $description = '', int $id = 0, ?int $created_by = null): int
     {
         if ($id) {
             $sql = 'UPDATE ' . $this->tableAnalyticsTemplates . '
@@ -163,9 +164,10 @@ class AnalyticsModule extends Base
             return $id;
         }
         $sql = 'INSERT INTO ' . $this->tableAnalyticsTemplates . '
-                (id_user, name, description, template_text) VALUES (:id_user, :name, :description, :template_text)';
+                (id_user, name, description, template_text, created_by) VALUES (:id_user, :name, :description, :template_text, :created_by)';
         $this->objDatabase->Query($sql, [
             ':id_user' => $id_user, ':name' => $name, ':description' => $description, ':template_text' => $template_text,
+            ':created_by' => $created_by,
         ], false, false);
         return (int)$this->objDatabase->getPDO()->lastInsertId();
     }
@@ -185,18 +187,18 @@ class AnalyticsModule extends Base
     }
 
     /**
-     * Creates a personal copy of any template (own or global) for the given user.
+     * Creates a copy of an own or global template; another account's template counts as not found.
      * The copy name gets a ' (копия)' suffix.
      *
      * @param  int $id      Source template ID.
      * @param  int $id_user Owner of the new clone.
      * @return int          New template ID, or 0 when the source was not found.
      */
-    public function cloneTemplate(int $id, int $id_user): int
+    public function cloneTemplate(int $id, int $id_user, ?int $created_by = null): int
     {
         $tpl = $this->getTemplate($id);
-        if (!$tpl) return 0;
-        return $this->saveTemplate($id_user, $tpl['name'] . ' (копия)', $tpl['template_text'], $tpl['description']);
+        if (!$tpl || ($tpl['id_user'] !== null && (int)$tpl['id_user'] !== $id_user)) return 0;
+        return $this->saveTemplate($id_user, $tpl['name'] . ' (копия)', $tpl['template_text'], (string)$tpl['description'], 0, $created_by);
     }
 
     // ------------------------------------------------------------------

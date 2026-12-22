@@ -19,6 +19,12 @@ header('Content-Type: text/html; charset=utf-8');
     $objProfile->getObjDatabase($objData);
 	// var_dump( $objProfile);
 
+	// Компания — это аккаунт (accounts), в профиле человека остаётся то, что было
+	$profile = $objProfile->getUserProfile($id_user, 0)[0] ?? [];
+	if ($objAccess->isOwner() && isset($_POST['company_name_user'])) {
+		$objAccess->saveCompany(trim($_POST['company_name_user']), trim($_POST['company_field_of_activity'] ?? ''));
+	}
+
 	// Обновить или создать запись профайла пользователя на сайте  
 	$objProfile-> insertUpdateUserProfile(
 		$id_user,
@@ -26,8 +32,8 @@ header('Content-Type: text/html; charset=utf-8');
 		$last_name_user,
 		$email,
 		$phone,
-		$company_name_user,
-		$company_field_of_activity
+		$profile['company_name_user'] ?? '',
+		$profile['company_field_of_activity'] ?? ''
 	);
 	
 	// редирект на страницу контроллера

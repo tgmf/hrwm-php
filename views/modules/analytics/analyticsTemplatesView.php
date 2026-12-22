@@ -43,6 +43,7 @@
                         </thead>
                         <tbody>
                             <?php foreach ($templates as $tpl): ?>
+                            <?php $can_change = $tpl['id_user'] !== null && $objAccess->canChangeShared('analytics', $tpl); ?>
                             <tr id="template-row-<?= $tpl['id'] ?>">
                                 <td>
                                     <strong class="template-name"><?= htmlspecialchars($tpl['name']) ?></strong>
@@ -51,11 +52,11 @@
                                     <?php if ($tpl['id_user'] === null): ?>
                                         <span class="badge bg-secondary">Системный</span>
                                     <?php else: ?>
-                                        <span class="badge bg-primary">Мой</span>
+                                        <span class="badge bg-primary">Аккаунта</span>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end">
-                                    <?php if ($tpl['id_user'] !== null): ?>
+                                    <?php if ($can_change): ?>
                                         <button type="button"
                                                 class="btn btn-outline-primary btn-sm"
                                                 data-bs-toggle="modal"
@@ -74,7 +75,7 @@
                                             title="Клонировать">
                                         <i class="fa-solid fa-clone"></i>
                                     </button>
-                                    <?php if ($tpl['id_user'] !== null): ?>
+                                    <?php if ($can_change): ?>
                                         <button type="button"
                                                 class="btn btn-outline-danger btn-sm delete-template-btn"
                                                 data-template-id="<?= $tpl['id'] ?>"

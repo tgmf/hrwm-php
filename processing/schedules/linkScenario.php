@@ -12,6 +12,7 @@ require_once '../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 
 // Передаем объект БД в нужные классы
 $objData->getPDO(); // Убедимся, что соединение установлено
@@ -30,11 +31,9 @@ if (empty($schedule_id)) {
     exit;
 }
 
-$objScenarios->getObjDatabase($objData);
-if ($scenario_id !== null && empty($objScenarios->getScenarioById($scenario_id, $id_user))) {
-    http_response_code(404);
-    echo json_encode(['status' => 'error', 'message' => 'Сценарий не найден.']);
-    exit;
+$objAccess->requireSchedule($schedule_id);
+if ($scenario_id !== null) {
+    $objAccess->requireScenario($scenario_id);
 }
 
 try {

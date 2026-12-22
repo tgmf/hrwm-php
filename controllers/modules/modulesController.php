@@ -38,9 +38,9 @@ if ($ViewAll == 1) {
 $objScenarios->getObjDatabase($objData);
   
 // получим список всех сценариев у пользователя 
-$AllScenarios = $objScenarios-> getAllScenarios(
+$AllScenarios = $objAccess->filterScenarios($objScenarios-> getAllScenarios(
 		$id_user
-);
+));
 
 // подключаем вид modules
 require_once '../../views/modules/modulesView.php';

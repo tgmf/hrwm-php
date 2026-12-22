@@ -106,6 +106,7 @@
                                         </td>
                                         <td><?php echo date('d.m.Y H:i', strtotime($campaign['created_at'])); ?></td>
                                         <td>
+                                            <?php if ($objAccess->canChangeShared('bulkMessages', $campaign)): ?>
                                             <!-- Edit button - disabled ONLY if actively processing -->
                                             <button class='btn btn-outline-primary btn-sm edit-campaign-btn' 
                                                     data-campaign-id='<?php echo $campaign['id']; ?>'
@@ -144,6 +145,9 @@
                                                     <?php echo $has_processing ? 'disabled' : ''; ?>>
                                                 <i class='fa-solid fa-trash'></i>
                                             </button>
+                                            <?php else: ?>
+                                            <span class='text-muted small' title='Рассылка подключена к сценариям, к которым у вас нет доступа, или создана другим пользователем'>Только просмотр</span>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -180,7 +184,7 @@
                                 <?php foreach ($saved_groups as $group): ?>
                                     <?php 
                                     $is_system = ($group['id_user'] === null || $group['id_user'] === NULL);
-                                    $badge = $is_system ? '[Системная]' : '[Моя]';
+                                    $badge = $is_system ? '[Системная]' : '[Аккаунта]';
                                     ?>
                                     <option value='<?php echo $group['id']; ?>'>
                                         <?php echo htmlspecialchars($group['group_name']); ?> <?php echo $badge; ?>
@@ -260,7 +264,7 @@
                                 <?php foreach ($saved_groups as $group): ?>
                                     <?php 
                                     $is_system = ($group['id_user'] === null || $group['id_user'] === NULL);
-                                    $badge = $is_system ? '[Системная]' : '[Моя]';
+                                    $badge = $is_system ? '[Системная]' : '[Аккаунта]';
                                     ?>
                                     <option value='<?php echo $group['id']; ?>'>
                                         <?php echo htmlspecialchars($group['group_name']); ?> <?php echo $badge; ?>

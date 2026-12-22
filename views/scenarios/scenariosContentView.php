@@ -17,7 +17,13 @@ $objView-> viewScenariosTable(
 		'Сценарии',				// заголовок
 		'table-success sticky-top',			// класс шапки таблицы table-success sticky-top
 		$typeTable,				//
-		$ScenarioTabs			// вкладки пользователя
+		$ScenarioTabs,			// вкладки пользователя
+		[						// остальное человеку с доступом к сценариям можно
+			'connect_bot' => $objAccess->can('bots'),
+			'owner_settings' => $objAccess->isOwner(),
+			'delete' => !$objAccess->isLimited(),
+			'tabs' => !$objAccess->isLimited(),
+		]
 );
 
 echo '</div>'; // Закрытие контейнера	

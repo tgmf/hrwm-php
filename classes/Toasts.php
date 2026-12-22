@@ -76,11 +76,19 @@ public function viewToast($Toast, $type_toast = 'success')
 
 
 
+	// Кому показывать уведомление: человеку, который вошёл. Вызовы передают и id_user, и номер аккаунта, а в одном
+	// аккаунте может работать несколько человек
+	private function recipient($id_user)
+	{
+		return $_SESSION['id_user'] ?? $id_user;
+	}
+
 	// получить последнее сообщение из таблицы 
 	public function takeToast(
 			$id_user	// id пользователя на сайте ,
 	)
 	{
+			$id_user = $this->recipient($id_user);
 			//  
 			$query = "
 				SELECT 
@@ -127,7 +135,7 @@ public function viewToast($Toast, $type_toast = 'success')
 			$this->objDatabase->Query($query, $params, 0, 0); 	
 			
 			
-			return [$res[0]['toast'], $res[0]['type_toast']];
+			return [$res[0]['toast'] ?? '', $res[0]['type_toast'] ?? ''];
 	}
 
 	// внести сообщение в таблицу 
@@ -137,6 +145,8 @@ public function viewToast($Toast, $type_toast = 'success')
 			$type_toast		// 	тип (предупреждение, объявление и т.п.)	
 	)
 	{
+		$id_user = $this->recipient($id_user);
+
 		// делаем проверку есть ли id_user 
 		if( isset($id_user) )
 		{

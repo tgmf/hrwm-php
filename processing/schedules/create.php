@@ -8,19 +8,21 @@ require_once '../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 
 $pdo = $objData->getPDO();
 
 try {
     // 1. Создаем новую пустую запись в таблице schedules
 $query = "
-        INSERT INTO schedules (id_user, name, id_scenario, settings_json, created_at)
-        VALUES (:id_user, :name, NULL, '{}', :created_at)
+        INSERT INTO schedules (id_user, name, id_scenario, settings_json, created_at, created_by)
+        VALUES (:id_user, :name, NULL, '{}', :created_at, :created_by)
     ";
     $params = [
         'id_user' => $id_user,
         'name' => 'Новое расписание от ' . date('d.m.Y H:i'),
-        'created_at' => date('Y-m-d H:i:s')
+        'created_at' => date('Y-m-d H:i:s'),
+        'created_by' => $objAccess->userId()
     ];
     
     $stmt = $pdo->prepare($query);

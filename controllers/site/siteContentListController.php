@@ -12,7 +12,7 @@ $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 
 // Admin only: everybody else goes back to the app home
-if (!isset($_SESSION['rights']) || $_SESSION['rights'] !== 'Admin') {
+if (!$objAccess->isPlatformAdmin()) {
 	header('Location: /siteRouter.php?page=scenarios');
 	exit;
 }

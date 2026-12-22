@@ -8,6 +8,7 @@ require_once '../../../classes/requireClasses.php';
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 
 $objScenarios->getObjDatabase($objData); 
 
@@ -19,6 +20,7 @@ try {
             s.name, 
             s.created_at,
             s.id_scenario,
+            s.created_by,
             s.booking_lead_time_minutes,
             s.booking_window_days,
             s.report_window_days, 
@@ -31,9 +33,10 @@ try {
             s.created_at DESC
     ";
     $schedulesList = $objData->Query($querySchedules, ['id_user' => $id_user], 1, 1); 
+    $schedulesList = array_filter($schedulesList ?: [], [$objAccess, 'canUseSchedule']);
 
     // Этот блок не меняется
-    $allScenarios = $objScenarios->getAllScenariosForUser($id_user);
+    $allScenarios = $objAccess->filterScenarios($objScenarios->getAllScenariosForUser($id_user), 'id');
 
     // Этот блок не меняется
     require_once '../../../views/menuView.php';

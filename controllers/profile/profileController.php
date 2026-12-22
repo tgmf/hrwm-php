@@ -100,6 +100,9 @@ $MassUserProfile = $objProfile->getUserProfile(
 		$ViewAll	// 1 показать, 0 не показывать
 );
 
+// Компания — это аккаунт, её видит и меняет только владелец
+$company = $objAccess->isOwner() ? $objAccess->company() : null;
+
 // подключаем вид profileView.php
 require_once '../../views/profile/profileView.php';
 ?>

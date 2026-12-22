@@ -11,6 +11,7 @@ require_once(__DIR__ . '/../../classes/requireClasses.php');
 $objSession->startSession();
 $objSession->checkUserInSession($_SESSION['login']);
 $id_user = $objAccess->accountId();
+$objAccess->requireCan('schedules');
 $objSchedules->getObjDatabase($objData);
 
 // Проверяем, что ID расписания передан
@@ -19,6 +20,7 @@ if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
     exit;
 }
 $scheduleId = (int)$_GET['id'];
+$objAccess->requireSchedule($scheduleId);
 
 try {
     // --- ЗАГРУЖАЕМ ИНФОРМАЦИЮ О РАСПИСАНИИ ---

@@ -890,7 +890,8 @@ $objView->viewSubscribersTable(
 	$AllGetBots, 				// массив с ботами
 	'Подписчики',				// заголовок (убрал счетчик, он уже выше)
 	'table-success sticky-top',	// класс шапки таблицы table-success sticky-top
-	''							// basket or work
+	'',							// basket or work
+	[$objAccess, 'canManageCandidatesOf']
 );
 
 
