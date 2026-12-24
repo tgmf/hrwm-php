@@ -43,11 +43,13 @@ $variables_for_trigger_json = json_encode($date_variables_for_trigger, JSON_UNES
 echo '
     <div class="offcanvas offcanvas-end offcanvas-wide" tabindex="-1" id="blockSidebar">
       <div class="offcanvas-header">
-        <h5 class="offcanvas-title" id="sidebarTitle">Редактирование блока</h5> 
+        <h5 class="offcanvas-title" id="sidebarTitle">Редактирование блока</h5>
+        <span class="view-only-badge badge text-bg-warning ms-3"><i class="fa-solid fa-eye me-1"></i>Только просмотр</span>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
       </div>
       <div class="offcanvas-body d-flex flex-column">
-    <div class="row">
+    <!-- fieldset: в режиме просмотра отключает разом все поля, в том числе добавленные из JS -->
+    <fieldset class="row" id="sidebarFields">
         
     <!-- ========================================================= -->
     <!-- [КОЛОНКА 1] Левая: Действия -->
@@ -236,10 +238,18 @@ echo '
         </div>
     </div> <!-- Конец правой колонки -->
 
-        </div> <!-- /.row -->
+        </fieldset> <!-- /.row -->
 
       </div> <!-- /.offcanvas-body -->
     </div> <!-- /.offcanvas -->
+
+    <!-- Режим просмотра: сценарий редактирует кто-то другой (renderViewOnlyBar) -->
+    <div id="view-only-bar" class="d-none" role="status">
+        <span><i class="fa-solid fa-eye me-2"></i><strong>Только просмотр.</strong> <span id="view-only-text"></span></span>
+        <button id="view-only-download" type="button" class="btn btn-sm btn-outline-dark d-none" title="Файл .json. Из него можно создать сценарий: страница «Сценарии», кнопка «Создать»">Скачать мою версию</button>
+        <button id="view-only-refresh" type="button" class="btn btn-sm btn-outline-dark" title="Показать последнюю сохранённую версию">Обновить</button>
+        <button id="view-only-take" type="button" class="btn btn-sm btn-dark"></button>
+    </div>
 
     <div id="canvasContainer">
       <div id="canvas"></div>
@@ -340,6 +350,10 @@ let boxSelectStartX = 0;
 let boxSelectStartY = 0;
 let selectedBlocks = new Set(); // Store selected block IDs
 let uploadInProgress = false; // Flag to prevent scenario save during upload
+let viewOnly = false; // Сценарий редактирует кто-то другой: ничего не меняем и не сохраняем
+let controlLost = false; // Эта вкладка редактировала, но управление забрали
+let hasUnsavedChanges = false; // Есть правки, которые сервер ещё не записал
+let currentEditor = null; // Кто редактирует: {name, self} или null
 const availableModules = <?php echo $modules_data_json; ?>;
 // Кодируем PHP-массив с расписаниями в безопасный JSON и передаем его в JS-переменную
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
@@ -378,57 +392,59 @@ function ensureObjectField(container, key) {
 // ОСНОВНЫЕ ФУНКЦИИ-ПОМОЩНИКИ (СОХРАНЕНИЕ, ПУБЛИКАЦИЯ)
 // ===========================================================
 
+// Копия блоков в том виде, в котором они хранятся на сервере
+function blocksForSave() {
+    const copy = JSON.parse(JSON.stringify(blocks)); // Глубокая копия блоков
+    copy.forEach(block => {
+        // Transform block_tags from comma-separated string to array
+        if (block.block_tags && typeof block.block_tags === 'string') {
+            block.block_tags = block.block_tags.split(',')
+                .map(tag => tag.trim())
+                .filter(tag => tag);
+        }
+        if (block.actions) {
+            block.actions.forEach(action => {
+                if (action.function === 'calculateAndShowResults' && action.params.verdicts) {
+                    action.params.verdicts.forEach(verdict => {
+                        verdict.from = parseInt(verdict.from, 10) || 0;
+                    });
+                }
+            });
+        }
+    });
+    return copy;
+}
+
 // Сохранение всех блоков (отправка на сервер для временного сохранения)
 function saveAllBlocks() {
+    hasUnsavedChanges = true;
+    if (viewOnly) { // например, файл догрузился после того, как управление забрали
+        renderViewOnlyBar();
+        return;
+    }
     if (uploadInProgress) return; // Prevent saving while upload is in progress
     if (window.saveTimeout) clearTimeout(window.saveTimeout);
 
     window.saveTimeout = setTimeout(() => {
-        const saveStart = performance.now();
-        // 1. Создаем объект, который будем отправлять.
-        // Он сразу содержит все нужные нам ключи верхнего уровня.
         const dataToSend = {
             id_scenario: currentScenarioId,
-            blocks: JSON.parse(JSON.stringify(blocks)), // Глубокая копия блоков
+            blocks: blocksForSave(),
             editingToken: currentEditingToken
         };
+        hasUnsavedChanges = false; // правки, сделанные во время отправки, снова поставят true
 
-        // 2. Теперь проходимся по блокам ВНУТРИ нашего нового объекта dataToSend
-        // и подготавливаем их к отправке.
-        dataToSend.blocks.forEach(block => {
-            // Transform block_tags from comma-separated string to array
-            if (block.block_tags && typeof block.block_tags === 'string') {
-                block.block_tags = block.block_tags.split(',')
-                    .map(tag => tag.trim())
-                    .filter(tag => tag);
-            }
-            if (block.actions) {
-                block.actions.forEach(action => {
-                    if (action.function === 'calculateAndShowResults' && action.params.verdicts) {
-                        action.params.verdicts.forEach(verdict => {
-                            verdict.from = parseInt(verdict.from, 10) || 0;
-                        });
-                    }
-                });
-            }
-        });
-
-        // 3. Отправляем на сервер наш ПОЛНОСТЬЮ ПОДГОТОВЛЕННЫЙ объект.
         fetch('../../processing/scenarios/scenarioProc.php', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify(dataToSend) // <<<< ИСПОЛЬЗУЕМ dataToSend
+                body: JSON.stringify(dataToSend)
             })
-            .then(response => {
-                // >>>>> Обработка конфликта сессий <<<<<
-                if (response.status === 409) { // 409 Conflict
-                    alert("Ошибка сохранения! Сценарий, возможно, открыт в другой вкладке или кем-то еще. Чтобы избежать потери данных, обновите эту страницу.");
-                    if (window.saveTimeout) clearTimeout(window.saveTimeout); // Останавливаем дальнейшие автосохранения
-                    throw new Error('Conflict: Stale editing session.');
-                }
-                return response.json();
+            .then(async response => {
+                const data = await response.json();
+                if (data.status !== 'success') hasUnsavedChanges = true;
+                if (response.status === 409) loseControl(data.editor); // управление забрали
+                return data;
             })
             .then(data => {
                 console.log('=== AUTOSAVE STATUS ===');
@@ -436,8 +452,155 @@ function saveAllBlocks() {
                 console.log('Status:', data.status || 'N/A');
                 console.log('=======================');
             })
-            .catch(err => console.error("Ошибка сохранения:", err));
+            .catch(err => {
+                hasUnsavedChanges = true;
+                console.error("Ошибка сохранения:", err);
+            });
     }, 1000);
+}
+
+// ===========================================================
+// КТО РЕДАКТИРУЕТ: РЕЖИМ ПРОСМОТРА И ПЕРЕДАЧА УПРАВЛЕНИЯ
+// Редактирует одна вкладка — та, чей токен записан на сервере (classes/ScenarioEditor.php). Остальные смотрят.
+// ===========================================================
+
+const EDITOR_PING_INTERVAL = 15000;
+const EDITOR_URL = '../../processing/scenarios/editingControl.php';
+let leavingPage = false; // перезагружаем сами: не спрашивать про несохранённые изменения
+
+function editorRequestBody(action, token) {
+    return new URLSearchParams({ id_scenario: currentScenarioId, action: action, token: token || '' });
+}
+
+async function editorRequest(action) {
+    const response = await fetch(EDITOR_URL, { method: 'POST', body: editorRequestBody(action, currentEditingToken) });
+    const data = await response.json();
+    if (data.status !== 'success') throw new Error(data.message);
+    return data;
+}
+
+// Сообщает серверу, что вкладка открыта, и узнаёт, кто сейчас редактирует
+async function pingEditor() {
+    try {
+        const hadControl = !viewOnly;
+        const data = await editorRequest('ping');
+        if (hadControl) {
+            if (!data.control) loseControl(data.editor);
+        } else {
+            currentEditor = data.editor;
+            renderViewOnlyBar();
+        }
+    } catch (e) {
+        console.error('Не удалось проверить, кто редактирует сценарий:', e); // повторим через 15 секунд
+    }
+}
+
+// Управление забрали. Правки остаются на экране, но уже не сохраняются
+function loseControl(editor) {
+    clearTimeout(window.saveTimeout);
+    controlLost = true;
+    currentEditingToken = null;
+    if (!viewOnly) showToast('Управление сценарием перешло в другое место. Теперь только просмотр', 'warning');
+    enterViewOnly(editor);
+}
+
+function enterViewOnly(editor) {
+    viewOnly = true;
+    currentEditor = editor || null;
+    document.body.classList.add('view-only');
+    document.getElementById('sidebarFields').disabled = true;
+    document.querySelectorAll('#canvas textarea').forEach(el => el.readOnly = true);
+    document.querySelectorAll('#canvas input').forEach(el => el.disabled = true);
+    bootstrap.Modal.getInstance(document.getElementById('templatePickerModal'))?.hide();
+    renderViewOnlyBar();
+}
+
+function renderViewOnlyBar() {
+    const showsUnsaved = controlLost && hasUnsavedChanges;
+    const text = [];
+    if (!currentEditor) {
+        text.push('Сейчас сценарий никто не редактирует.');
+    } else if (currentEditor.self) {
+        text.push('Вы редактируете этот сценарий в другой вкладке или на другом устройстве.');
+    } else {
+        text.push((controlLost ? 'Управление перешло к: ' : 'Сейчас редактирует: ') + currentEditor.name + '.');
+    }
+    if (showsUnsaved) text.push('Ваши последние изменения не сохранены.');
+
+    document.getElementById('view-only-text').textContent = text.join(' ');
+    document.getElementById('view-only-download').classList.toggle('d-none', !showsUnsaved);
+    document.getElementById('view-only-take').textContent =
+        !currentEditor ? 'Начать редактирование' : currentEditor.self ? 'Редактировать здесь' : 'Взять управление';
+    document.getElementById('view-only-bar').classList.remove('d-none');
+}
+
+// Правки, которые не успели сохраниться, пропадут вместе со страницей
+function confirmDiscard() {
+    return !(controlLost && hasUnsavedChanges) ||
+        confirm('Ваши последние изменения не сохранены и пропадут. Чтобы оставить их себе, сначала нажмите «Скачать мою версию». Продолжить?');
+}
+
+// Управление берём вместе с последней сохранённой версией, поэтому страница загружается заново
+async function takeControl() {
+    if (!confirmDiscard()) return;
+    if (currentEditor && !currentEditor.self &&
+        !confirm(`Сценарий сейчас редактирует: ${currentEditor.name}. Если взять управление, у этого пользователя включится режим просмотра. Продолжить?`)) return;
+
+    const button = document.getElementById('view-only-take');
+    button.disabled = true;
+    try {
+        const data = await editorRequest('take');
+        sessionStorage.setItem('editingToken:' + currentScenarioId, data.token);
+        reloadEditor();
+    } catch (e) {
+        button.disabled = false;
+        showToast(e.message || 'Не удалось взять управление', 'error');
+    }
+}
+
+// Перезагрузка с тем же местом на холсте
+function reloadEditor() {
+    sessionStorage.setItem('editorView:' + currentScenarioId, JSON.stringify({
+        scale: currentScale, left: canvasContainer.scrollLeft, top: canvasContainer.scrollTop
+    }));
+    leavingPage = true;
+    location.reload();
+}
+
+function downloadMyVersion() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify({ blocks: blocksForSave() }, null, 2)], { type: 'application/json' }));
+    link.download = `scenario_${currentScenarioId}_my_version.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function initEditorControl() {
+    document.getElementById('view-only-take').onclick = takeControl;
+    document.getElementById('view-only-refresh').onclick = () => { if (confirmDiscard()) reloadEditor(); };
+    document.getElementById('view-only-download').onclick = downloadMyVersion;
+
+    setInterval(pingEditor, EDITOR_PING_INTERVAL);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) pingEditor(); });
+
+    // Вкладку закрывают или перезагружают: освобождаем сценарий сразу. Токен нужен после перезагрузки, если
+    // она обгонит этот запрос. Храним его только с этого момента, чтобы он не попал в дубликат вкладки.
+    window.addEventListener('pagehide', () => {
+        if (!currentEditingToken) return;
+        sessionStorage.setItem('editingToken:' + currentScenarioId, currentEditingToken);
+        navigator.sendBeacon(EDITOR_URL, editorRequestBody('release', currentEditingToken));
+    });
+    // «Назад» показывает страницу из памяти браузера, а сценарий уже освобождён
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    window.addEventListener('beforeunload', e => {
+        if (controlLost && hasUnsavedChanges && !leavingPage) e.preventDefault();
+    });
+
+    // В режиме просмотра блоки не двигаются и связи не тянутся: jsPlumb не видит нажатия.
+    // Клики проходят, поэтому блок можно открыть; панорамирование начинается на самом холсте.
+    ['mousedown', 'touchstart'].forEach(type => canvas.addEventListener(type, e => {
+        if (viewOnly && e.target !== canvas) e.stopPropagation();
+    }, true));
 }
 
 // Публикация сценария (отправка на сервер для финальной обработки и записи в БД)
@@ -456,10 +619,16 @@ function publishScenario() {
             },
             body: JSON.stringify({
                 id_scenario: currentScenarioId,
-                blocks: blocksToPublish
+                blocks: blocksToPublish,
+                editingToken: currentEditingToken
             })
         })
-        .then(response => {
+        .then(async response => {
+            if (response.status === 409) { // управление забрали
+                const data = await response.json();
+                loseControl(data.editor);
+                throw new Error(data.message);
+            }
             if (response.status === 401) {
                 throw new Error('Перелогиньтесь!');
             }
@@ -675,7 +844,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (e.target.id !== 'canvas') return;
 
         e.preventDefault();
-        if (isPanning || isBoxSelecting || wasPanning) return;
+        if (viewOnly || isPanning || isBoxSelecting || wasPanning) return;
 
         const rect = canvasContainer.getBoundingClientRect();
         const clickX = e.clientX;
@@ -766,7 +935,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     currentScenarioId = scenarioIdFromUrl;
 
-    fetch(`../../processing/scenarios/load.php?id_scenario=${currentScenarioId}`)
+    // Токен этой же вкладки до перезагрузки (см. initEditorControl): сами себе не мешаем
+    const tokenKey = 'editingToken:' + currentScenarioId;
+    const ownToken = sessionStorage.getItem(tokenKey) || '';
+    sessionStorage.removeItem(tokenKey);
+
+    fetch(`../../processing/scenarios/load.php?id_scenario=${currentScenarioId}`, {
+            method: 'POST',
+            body: new URLSearchParams({ own_token: ownToken })
+        })
         .then(response => {
             if (!response.ok) throw new Error(`Ошибка сети: ${response.statusText}`);
             return response.json();
@@ -774,11 +951,7 @@ document.addEventListener("DOMContentLoaded", () => {
         .then(data => {
             currentEditingToken = data.editingToken || null;
             currentBotId = data.id_bot || null;
-            if (!currentEditingToken) {
-                console.error("Токен редактирования не был получен от сервера!");
-                alert("Критическая ошибка: не удалось начать сессию редактирования. Пожалуйста, перезагрузите страницу.");
-                return;
-            }
+            viewOnly = !currentEditingToken; // до отрисовки: она сама вызывает автосохранение
 
             blocks = data.blocks || [];
             const numericIds = [];
@@ -835,6 +1008,18 @@ document.addEventListener("DOMContentLoaded", () => {
             populateTextEditorVariables();
             document.getElementById('insertVariableButton').addEventListener('click', () => insertVariableIntoText('insertVariableSelect'));
             document.getElementById('insertAggVariableButton').addEventListener('click', () => insertVariableIntoText('insertAggVariableSelect'));
+
+            if (viewOnly) enterViewOnly(data.editor);
+            initEditorControl();
+
+            const viewKey = 'editorView:' + currentScenarioId;
+            const savedView = JSON.parse(sessionStorage.getItem(viewKey) || 'null');
+            sessionStorage.removeItem(viewKey);
+            if (savedView) {
+                setZoom(savedView.scale);
+                canvasContainer.scrollLeft = savedView.left;
+                canvasContainer.scrollTop = savedView.top;
+            }
         })
         .catch(error => {
             console.error('Не удалось загрузить данные сценария:', error);
@@ -852,6 +1037,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     jsp.bind("dblclick", conn => {
+        if (viewOnly) return;
         const sourceBlockEl = conn.source.closest('.block');
         if (!sourceBlockEl) return;
         const sourceBlockData = blocks.find(b => b.id == sourceBlockEl.id);
@@ -1046,6 +1232,8 @@ document.addEventListener("DOMContentLoaded", () => {
             e.preventDefault();
             await copyBlocks();
         }
+
+        if (viewOnly) return; // дальше только то, что меняет сценарий
 
         // Ctrl+V / Cmd+V - Paste at center of viewport
         if ((e.ctrlKey || e.metaKey) && e.key === 'v') {
@@ -1600,6 +1788,7 @@ function addBlockToDOM(blockData) {
                 toggleBlockSelection(blockData.id);
                 return;
             }
+            if (viewOnly) return;
 
             // Don't trigger if clicking interactive elements OR elements that open sidebar
             if (e.target.closest('.delete-block-btn, .router-port-handle, textarea, .bot-button, input, select, button, .module-content, .router-content, .trigger-content')) {
@@ -4127,7 +4316,7 @@ async function pasteBlocks(x, y) {
  */
 function insertBlocks(sourceBlocks, x, y) {
     // Calculate offset for positioning
-    if (sourceBlocks.length === 0) return;
+    if (sourceBlocks.length === 0 || viewOnly) return;
 
     // Find bounding box of source blocks
     const minX = Math.min(...sourceBlocks.map(b => b.x));
