@@ -279,7 +279,8 @@ class View extends Base
 		$id,
 		$class,
 		$href,
-		$classnavbar
+		$classnavbar,
+		$after_brand = '' // готовый HTML рядом с брендом: виден и при свёрнутом меню
 	) {
 		echo '
 	<nav class="' . $classnavbar . '">
@@ -290,7 +291,8 @@ class View extends Base
 		if ($brand_on_off == 'on') {
 			echo '
 			<a class="navbar-brand" href="' . $href_brand . '">' . $Navbar . '</a>
-			<button 
+			' . $after_brand . '
+			<button
 				class="navbar-toggler" 
 				type="button" 
 				data-bs-toggle="collapse" 

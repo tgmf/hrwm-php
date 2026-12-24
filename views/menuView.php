@@ -38,6 +38,17 @@ $menu[] = [['Настройки'], ['user_settings'], ['/siteRouter.php?page=use
 $menu[] = [['Справка'], ['help'], ['/siteRouter.php?page=help']];
 $menu[] = [['Выход'], ['exit'], ['/siteRouter.php?page=logout']];
 
+// Администратор в чужом аккаунте: метка в самой шапке, чтобы не занимать место на странице
+$admin_visit = '';
+if ($objAccess->isAdminVisit()) {
+	$admin_visit_name = htmlspecialchars($objAccess->accountName());
+	$admin_visit = '
+			<form method="POST" action="/processing/account/accountProc.php" class="admin-visit badge bg-warning text-dark d-flex align-items-center gap-2 mb-0" title="Вы вошли как администратор в аккаунт «' . $admin_visit_name . '» (№' . $objAccess->accountId() . ')">
+				<span class="text-truncate">' . $admin_visit_name . '</span>
+				<button type="submit" name="leave_account" class="btn-close" title="Выйти из аккаунта" aria-label="Выйти из аккаунта"></button>
+			</form>';
+}
+
 $objView ->  view_universal_menu(
     'on',                         	// Бренд включен
     '',                    			// Текст бренда
@@ -47,18 +58,13 @@ $objView ->  view_universal_menu(
     array_column($menu, 1),         // Массив ID
     array_fill(0, count($menu), ''), // Массив классов
     array_column($menu, 2),         // Массив ссылок (относительные - работают на любом домене)
-    'navbar navbar-expand-lg navbar-dark bg-success sticky-top admin-header' // Класс навбара (шапка прилипает при прокрутке)
+    'navbar navbar-expand-lg navbar-dark bg-success sticky-top admin-header', // Класс навбара (шапка прилипает при прокрутке)
+    $admin_visit                    // Метка администратора рядом с брендом
 );
 
-// В каком аккаунте человек сейчас: администратор в чужом аккаунте или участник нескольких аккаунтов
+// Участник нескольких аккаунтов: в каком он сейчас
 $menu_accounts = $objAccess->isAdminVisit() ? [] : $objAccess->accounts();
-if ($objAccess->isAdminVisit()) {
-	echo '
-<form method="POST" action="/processing/account/accountProc.php" class="alert alert-warning rounded-0 mb-0 py-1 text-center">
-	Вы вошли как администратор в аккаунт <strong>' . htmlspecialchars($objAccess->accountName()) . '</strong> (№' . $objAccess->accountId() . ').
-	<button type="submit" name="leave_account" class="btn btn-sm btn-warning ms-2">Выйти из аккаунта</button>
-</form>';
-} elseif (count($menu_accounts) > 1) {
+if (count($menu_accounts) > 1) {
 	echo '
 <form method="POST" action="/processing/account/accountProc.php" class="bg-light border-bottom py-1 d-flex justify-content-center align-items-center gap-2">
 	<input type="hidden" name="switch_account" value="1">
@@ -78,6 +84,12 @@ echo '
 <style>
 	:root { --admin-header-h: 56px; }
 	html { scroll-padding-top: var(--admin-header-h); }
+	.admin-visit { font-size: .9rem; max-width: 160px; }
+	.admin-visit .btn-close { font-size: .6rem; }
+	/* с меткой всё меню помещается в строку и на узком экране */
+	@media (min-width: 992px) and (max-width: 1299.98px) {
+		.admin-visit ~ .navbar-collapse .nav-link { font-size: 1rem; padding-inline: .4rem; }
+	}
 	/* раскрытое мобильное меню длиннее экрана прокручивается внутри шапки */
 	@media (max-width: 991.98px) {
 		.admin-header .navbar-collapse { max-height: calc(100vh - 56px); overflow-y: auto; }

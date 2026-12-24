@@ -2,6 +2,25 @@
 
 class ScheduleModule extends Base // Наследуемся от Base, как и другие твои классы
 {
+    /**
+     * Messages and button labels of a schedule block, used while the block's own one (same key in params) is
+     * empty; the editor prefills new blocks with them. {schedule_date} and {schedule_timezone} work only in
+     * messages shown with slots, see buildBookingMessageText(); {free_places} only in free_places_*label, which
+     * follows the time on a slot button (the short one from 8 slots a day, two buttons in a row).
+     */
+    const DEFAULT_TEXTS = [
+        'text'            => "Сейчас выбрана дата:\n\n 📅 {schedule_date}\n\nОсталось выбрать удобный вам слот времени ({schedule_timezone}):",
+        'no_slots_text'   => 'К сожалению, в данный момент свободных дат для записи нет. Нажмите на /start чтобы попробовать позже.',
+        'slot_taken_text' => '⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.',
+        'pick_slot_text'  => '⚠️ Пожалуйста, выберите время кнопкой ниже.',
+        'booked_text'     => '✅ Запись прошла успешно! (Нет шага для перехода)',
+        'prev_label'              => '◀️ Пред. дата',
+        'next_label'              => 'След. дата ▶️',
+        'back_label'              => '◀️ Назад',
+        'free_places_label'       => '(Свободных мест: {free_places})',
+        'free_places_short_label' => '(Своб: {free_places})',
+    ];
+
     private $russian_months_genitive = array(
         1 => 'января', 2 => 'февраля', 3 => 'марта', 4 => 'апреля',
         5 => 'мая', 6 => 'июня', 7 => 'июля', 8 => 'августа',
@@ -31,18 +50,19 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
      * @param string      $navigation_key  Ключ для возврата в сценарий (напр., "Sc:14:slot_booked").
      * @param string|null $target_date     Дата для отображения ('Y-m-d'). Если null, покажется первый доступный день.
      * @param bool        $show_back       Добавить кнопку «Назад» (callback Sch:{state}:back), см. BookingService::backButtonVisible().
+     * @param array       $texts           Тексты блока, все ключи DEFAULT_TEXTS. Переменные сценария в них подставляет BlockExecutor::getScheduleInterface().
      *
-     * @return array Массив с готовым 'text' и 'keyboard_json'.
+     * @return array Массив с 'text' и 'keyboard_json'.
      */
-    public function getScheduleInterface($schedule_id, $parent_state_id, $navigation_key, $target_date = null, $show_back = false)
+    public function getScheduleInterface($schedule_id, $parent_state_id, $navigation_key, $target_date = null, $show_back = false, array $texts = self::DEFAULT_TEXTS)
     {
         // 1. Найти все доступные для записи дни в этом расписании
         $all_available_days = $this->getAvailableDays($schedule_id);
 
         if (empty($all_available_days)) {
             return [
-                'text' => 'К сожалению, в данный момент свободных дат для записи нет. Нажмите на /start чтобы попробовать позже.',
-                'keyboard_json' => $show_back ? ['inline_keyboard' => [$this->backButtonRow($parent_state_id, $navigation_key)]] : null,
+                'text' => $texts['no_slots_text'],
+                'keyboard_json' => $show_back ? ['inline_keyboard' => [$this->backButtonRow($parent_state_id, $navigation_key, $texts)]] : null,
                 'no_slots' => true,
             ];
         }
@@ -58,13 +78,13 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         $slots_for_day = $this->getAvailableSlotsForDay($schedule_id, $current_date_str);
 
         // 4. Собрать клавиатуру из слотов и кнопок навигации
-        $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $parent_state_id, $navigation_key);
+        $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $parent_state_id, $navigation_key, $texts);
         if ($show_back) {
-            $keyboard[] = $this->backButtonRow($parent_state_id, $navigation_key);
+            $keyboard[] = $this->backButtonRow($parent_state_id, $navigation_key, $texts);
         }
 
         // 5. Сформировать текст сообщения
-        $text = $this->buildBookingMessageText($current_date_str);
+        $text = $this->buildBookingMessageText($texts['text'], $current_date_str);
 
         return [
             'text' => $text,
@@ -250,15 +270,15 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     /**
      * «Назад» row: leaves the module through the block's back pin without touching any booking.
      */
-    private function backButtonRow($state_id, $nav_key)
+    private function backButtonRow($state_id, $nav_key, array $texts)
     {
-        return array(array('text' => '◀️ Назад', 'callback_data' => "Sch:{$state_id}:back||{$nav_key}"));
+        return array(array('text' => $texts['back_label'], 'callback_data' => "Sch:{$state_id}:back||{$nav_key}"));
     }
 
     /**
      * Собирает клавиатуру из слотов и кнопок навигации.
      */
-    private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav_key)
+    private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav_key, array $texts)
     {
         $keyboard = [];
 
@@ -280,7 +300,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
 
                     if ($max_bookings > 1) {
                         $free_seats = $max_bookings - $current_bookings;
-                        $button_text .= " (Своб: {$free_seats})";
+                        $button_text .= ' ' . str_replace('{free_places}', $free_seats, $texts['free_places_short_label']);
                     }
                     
                     $event = "Sch:{$state_id}:{$slot['id']}";
@@ -313,7 +333,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
 
                     if ($max_bookings > 1) {
                         $free_seats = $max_bookings - $current_bookings;
-                        $button_text .= " (Свободных мест: {$free_seats})";
+                        $button_text .= ' ' . str_replace('{free_places}', $free_seats, $texts['free_places_label']);
                     }
                     
                     $event = "Sch:{$state_id}:{$slot['id']}";
@@ -332,13 +352,13 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
             $prev_day = $all_days[$current_idx - 1];
             $event = "Sch:{$state_id}:show_day";
             $params = "date={$prev_day}";
-            $nav_row[] = array('text' => '◀️ Пред. дата', 'callback_data' => "{$event}|{$params}|{$nav_key}");
+            $nav_row[] = array('text' => $texts['prev_label'], 'callback_data' => "{$event}|{$params}|{$nav_key}");
         }
         if ($current_idx !== false && $current_idx < count($all_days) - 1) {
             $next_day = $all_days[$current_idx + 1];
             $event = "Sch:{$state_id}:show_day";
             $params = "date={$next_day}";
-            $nav_row[] = array('text' => 'След. дата ▶️', 'callback_data' => "{$event}|{$params}|{$nav_key}");
+            $nav_row[] = array('text' => $texts['next_label'], 'callback_data' => "{$event}|{$params}|{$nav_key}");
         }
         if (!empty($nav_row)) {
             $keyboard[] = $nav_row;
@@ -363,14 +383,15 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     }
 
     /**
-     * Формирует текст сообщения.
+     * Формирует текст сообщения: подставляет переменные экрана записи (выбранная дата и часовой пояс).
      */
-    private function buildBookingMessageText($date_str)
+    private function buildBookingMessageText($text_template, $date_str)
     {
-        $header = "Сейчас выбрана дата:\n\n 📅 " . $this->formatDateRus($date_str);
         $tz_label = ($this->bot_timezone === 'Europe/Moscow') ? 'по МСК' : 'по времени ' . $this->bot_timezone;
-        $body = "Осталось выбрать удобный вам слот времени ({$tz_label}):";
-        return $header . "\n\n" . $body;
+        return strtr($text_template, [
+            '{schedule_date}'     => $this->formatDateRus($date_str),
+            '{schedule_timezone}' => $tz_label,
+        ]);
     }
 	
     /**

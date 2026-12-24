@@ -32,7 +32,18 @@ if (empty($id_scenario)) {
 $objAccess->requireCan('scenarios');
 $objAccess->requireScenario($id_scenario);
 
-// Передаём соединение с БД 
+// Занимаем сценарий для редактирования, если он свободен; иначе вкладка только смотрит.
+// До чтения сценария: после этого предыдущий редактор уже ничего не запишет, и мы прочитаем последнюю версию.
+try {
+    $editing_token = $objScenarioEditor->open($id_scenario, $objAccess->userId(), (string)($_POST['own_token'] ?? ''));
+    $editor = $editing_token === null ? $objScenarioEditor->current($id_scenario, $id_user, $objAccess->userId()) : null;
+} catch (Exception $e) {
+    http_response_code(500);
+    echo json_encode(['error' => 'Failed to update editing session.', 'db_error' => $e->getMessage()]);
+    exit();
+}
+
+// Передаём соединение с БД
 $objScenarios->getObjDatabase($objData);
 
 // 2. Получаем данные КОНКРЕТНОГО сценария по его ID
@@ -52,24 +63,11 @@ if (empty($DataScenario) || empty($DataScenario[0]['id_scenario'])) {
 $json_scenario = $DataScenario[0]['json_scenario'];
 $json_scenario_data = json_decode($json_scenario, true);
 
-// ... дальше идет ваш код для генерации и записи токена ...
-// Он будет работать правильно, так как $id_scenario теперь определен корректно
-$new_token = 'edit_session_' . uniqid('', true) . '_' . mt_rand(10000000, 99999999);
-try {
-    $objData->Query(
-        "UPDATE scenarios SET editing_token = :token WHERE id_scenario = :id_scenario",
-        ['token' => $new_token, 'id_scenario' => $id_scenario]
-    );
-} catch (Exception $e) {
-    http_response_code(500);
-    echo json_encode(['error' => 'Failed to update editing session.', 'db_error' => $e->getMessage()]);
-    exit();
-}
-
 // Отправляем на фронтенд
 echo json_encode([
     'blocks' => isset($json_scenario_data['blocks']) ? $json_scenario_data['blocks'] : [],
-    'editingToken' => $new_token,
+    'editingToken' => $editing_token, // null: только просмотр, редактирует editor
+    'editor' => $editor,
     'id_bot' => $DataScenario[0]['id_bot'] ?? null 
 ]);
 

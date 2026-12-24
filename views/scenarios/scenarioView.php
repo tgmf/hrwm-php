@@ -21,6 +21,7 @@ print '
 		<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-..." crossorigin="anonymous"></script>
 		
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/jsPlumb/2.15.6/js/jsplumb.min.js"></script>
+		<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
 
 		
 		<!-- Иконки -->
@@ -503,6 +504,29 @@ button[onclick="addTriggerBlock()"]:hover {
 .custom-toast-close:hover {
     color: #333;
 }
+
+/* --- Режим просмотра: сценарий редактирует кто-то другой --- */
+#view-only-bar {
+    position: sticky;
+    top: var(--admin-header-h);
+    z-index: 1019; /* под шапкой и ее выпадающими меню */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    padding: 10px 16px;
+    background: #ffc107;
+    color: #212529;
+}
+.view-only #canvasContainer { border: 4px solid #ffc107; }
+.view-only #canvas { background-color: #fff8e1; }
+.view-only #add-block-btn,
+.view-only .delete-block-btn,
+.view-only #block-context-menu li:not(:first-child),
+body:not(.view-only) .view-only-badge { display: none; }
+.view-only .block { cursor: default; }
+.view-only .router-port-handle, .view-only .block-source-point { pointer-events: none; }
 
 </style>
 

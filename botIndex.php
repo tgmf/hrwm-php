@@ -465,8 +465,8 @@ if ($normalized_user_input_text === '/start') {
                     exit;
                 }
                 // The pin was disconnected after this message was sent: show the first day again, without the button
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null, false);
-                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], [], 1);
+                $response = $objBlockExecutor->getScheduleInterface($parentStepData ?? [], buildWebhookContext($context), $nav_str, null, false);
+                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], ['parse_mode' => 'HTML'], 1);
                 break;
 
             // ==========================================================
@@ -474,7 +474,7 @@ if ($normalized_user_input_text === '/start') {
             // ==========================================================
             case 'show_day':
                 $show_back = $objBookingService->backButtonVisible($parentStepData, $chat_id, $id_scenario);
-                $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, $params['date'], $show_back);
+                $response = $objBlockExecutor->getScheduleInterface($parentStepData, buildWebhookContext($context), $nav_str, $params['date'], $show_back);
                 if (!empty($response['no_slots'])) {
                     $pinTargets = getSchedulePinTargets($parentStepData);
                     if (!empty($pinTargets['no_slots_target'])) {
@@ -482,7 +482,7 @@ if ($normalized_user_input_text === '/start') {
                         exit;
                     }
                 }
-                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], [], 1);
+                $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], ['parse_mode' => 'HTML'], 1);
                 break;
 
             // ==========================================================
@@ -529,7 +529,7 @@ if ($normalized_user_input_text === '/start') {
                         processStep($next_state_key, 'scenario', null, $context);
                     } else {
                         logEvent("Бронь прошла успешно, но не найден следующий шаг для перехода!", ['nav_string' => $nav_str], 'ERROR');
-                        $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, "✅ Запись прошла успешно! (Нет шага для перехода)", null, [], 1);
+                        $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $objBlockExecutor->getBookedText($parentStepData, buildWebhookContext($context)), null, ['parse_mode' => 'HTML'], 1);
                     }
                     exit; // Важно завершить скрипт после вызова processStep
 
@@ -538,9 +538,8 @@ if ($normalized_user_input_text === '/start') {
                     logEvent("Слот уже занят, не удалось забронировать", ['slot_id' => $slot_id], 'WARNING');
 
                     $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-                    $schedule_id = $parentStepData['next_module_id'];
                     $show_back = $objBookingService->backButtonVisible($parentStepData, $chat_id, $id_scenario);
-                    $response = $objScheduleModule->getScheduleInterface($schedule_id, $state_id_from_cb, $nav_str, null, $show_back);
+                    $response = $objBlockExecutor->getScheduleInterface($parentStepData, buildWebhookContext($context), $nav_str, null, $show_back, 'slot_taken_text');
                     if (!empty($response['no_slots'])) {
                         $pinTargets = getSchedulePinTargets($parentStepData);
                         if (!empty($pinTargets['no_slots_target'])) {
@@ -549,9 +548,7 @@ if ($normalized_user_input_text === '/start') {
                         }
                     }
                     //TODO: test the doublebooking
-                    $error_text = "⚠️ Увы, этот слот только что заняли. Пожалуйста, выберите другой.\n\n";
-                    $final_text = $response['text'] ? $error_text . $response['text'] : "К сожалению, свободных слотов больше нет. Нажмите на /start чтобы начать заново.";
-                    $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $final_text, $response['keyboard_json'], [], 1);
+                    $objTelegramDispatcher->editText($id_bot_from_webhook, $token, $chat_id, $message_id, $response['text'], $response['keyboard_json'], ['parse_mode' => 'HTML'], 1);
                     exit;
                 }
                 break;
@@ -686,10 +683,8 @@ function reshowSchedule($block, $context)
     // Same navigation key as BlockExecutor::showSchedule(): the after-booking target
     $nav_key = 'Sc:' . $id_scenario . ':' . ($objBlockExecutor->resolveTarget($block['next_state'] ?? null, $block, $ctx) ?? '');
     $show_back = $objBookingService->backButtonVisible($block, $chat_id, $id_scenario);
-    $ui = $objScheduleModule->getScheduleInterface($block['next_module_id'] ?? null, $block['id_state'], $nav_key, null, $show_back);
-
-    $text = empty($ui['no_slots']) ? "⚠️ Пожалуйста, выберите время кнопкой ниже.\n\n" . $ui['text'] : $ui['text'];
-    $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $chat_id, $text, $ui['keyboard_json'], [], 1, true);
+    $ui = $objBlockExecutor->getScheduleInterface($block, $ctx, $nav_key, null, $show_back, 'pick_slot_text');
+    $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $chat_id, $ui['text'], $ui['keyboard_json'], ['parse_mode' => 'HTML'], 1, true);
 }
 
 /**

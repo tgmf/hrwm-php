@@ -24,6 +24,12 @@
 	.action-card { border: 1px solid #dee2e6; border-radius: .375rem; padding: .75rem 1rem; margin-bottom: .75rem; }
 	.action-card h4 { margin-top: 0; }
 	.action-card .fn { font-size: .8rem; color: #6c757d; font-weight: normal; }
+	.help-search { position: sticky; top: 0; z-index: 1; }
+	.help-result { display: block; width: 100%; padding: .4rem .75rem; border: 0; border-bottom: 1px solid #dee2e6; background: none; text-align: left; font-size: .85rem; overflow-wrap: anywhere; }
+	.help-result:hover, .help-result:focus-visible { background: #e9ecef; }
+	.help-result mark { padding: 0; }
+	@keyframes help-hit { from, 60% { background-color: #fff3cd; } }
+	.help-hit, tr.help-hit > * { animation: help-hit 3s; }
 </style>
 
 <div class="container-fluid">
@@ -37,6 +43,10 @@
 		<button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#helpSidebar" aria-label="Закрыть"></button>
 	</div>
 	<div class="offcanvas-body d-block py-3">
+	<div class="help-search bg-light px-2 pb-2">
+		<input type="search" id="helpSearch" class="form-control form-control-sm" placeholder="Поиск по справке" aria-label="Поиск по справке" autocomplete="off">
+	</div>
+	<div id="helpResults" aria-live="polite" hidden></div>
 	<nav id="helpToc" class="help-toc">
 		<h6 class="text-uppercase text-muted px-3 d-none d-lg-block">Содержание</h6>
 		<nav class="nav flex-column">
@@ -70,7 +80,7 @@
 <div class="d-flex align-items-center justify-content-between mb-3">
 	<h1 class="h3 mb-0">Справка</h1>
 	<button class="btn btn-outline-success btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#helpSidebar" aria-controls="helpSidebar">
-		<i class="fa-solid fa-list"></i> Содержание
+		<i class="fa-solid fa-list"></i> Содержание и поиск
 	</button>
 </div>
 
@@ -613,6 +623,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <section id="triggers">
 <h2>Триггеры</h2>
 <p>Триггер отправляет сообщения по времени. Требует часового пояса у бота. Проверка идёт по расписанию сервера (примерно раз в минуту).</p>
+<p>В одном триггере — условия только одного типа: «Ожидание» или «Напомнить». Тип задаёт первое добавленное условие; для второго типа создайте отдельный триггер.</p>
 <h3>+ Ожидание — «Отправить через N минут / часов / дней»</h3>
 <ul>
 	<li>Отсчёт — от <b>последнего действия пользователя</b>. Если пользователь ответил, отсчёт сбрасывается.</li>
@@ -687,7 +698,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 	<li><b>Все правки применяются только после «Сохранить ручные правки».</b></li>
 	<li>Клик по занятому слоту — кто записан, когда и его ответы анкеты.</li>
 </ul>
-<p><b>В сценарии</b> блок «Расписание» показывает пользователю свободные слоты и имеет четыре выхода: <b>«Успешная запись»</b>, <b>«Нет свободных слотов»</b>, <b>«Ошибка»</b> (код в <code>{booking_error}</code>) и необязательный <b>«Назад (кнопка)»</b>. Если подключить «Назад», под слотами появится кнопка «◀️ Назад»: она уводит по этому выходу, ничего не меняя в записи, — так пользователь с записью может посмотреть другие даты и не переносить её. Галочка в панели блока «Скрывать кнопку «Назад» для новых подписчиков» показывает кнопку только тем, у кого уже есть запись. Повторная запись при активной считается переносом (новый слот занимается, старый освобождается). Время слота, на который уже есть записи, изменить нельзя. После записи доступны переменные <code>{booking_*}</code> и планируются напоминания <a href="#triggers">«+ Напомнить»</a>. Отчёт с записями на ближайшие дни публикуется в назначенные чаты. Каждый блок «Расписание» отправляет в свои чаты только подписчиков со своим тегом (назначение блока → «ID групп для авто-отчетов» расписания → «Группы для уведомлений» сценария); если несколько блоков с разными тегами указывают на один чат, в отчёте этого чата будут подписчики всех их тегов. Галочка «Показать тег блока в отчете» выводит тег перед именем подписчика.</p>
+<p><b>В сценарии</b> блок «Расписание» показывает пользователю свободные слоты и имеет четыре выхода: <b>«Успешная запись»</b>, <b>«Нет свободных слотов»</b>, <b>«Ошибка»</b> (код в <code>{booking_error}</code>) и необязательный <b>«Назад (кнопка)»</b>. Все сообщения блока задаются в его панели: «Текст» (над слотами), «Нет свободных дат», «Слот уже заняли», «Пользователь написал текст вместо выбора» и «Запись прошла успешно». В них работают HTML и переменные, как в обычном блоке; в сообщениях со слотами доступны ещё <code>{schedule_date}</code> — выбранная дата и <code>{schedule_timezone}</code> — часовой пояс слотов. Там же задаются подписи кнопок «Предыдущая дата», «Следующая дата», «Назад» и свободных мест на кнопке слота (<code>{free_places}</code> — их число): в них работают переменные, но не HTML. Если поле пустое, показывается стандартный текст. «Нет свободных дат» и «Запись прошла успешно» видны, только когда соответствующий выход не подключён. Если подключить «Назад», под слотами появится кнопка «◀️ Назад»: она уводит по этому выходу, ничего не меняя в записи, — так пользователь с записью может посмотреть другие даты и не переносить её. Галочка в панели блока «Скрывать кнопку «Назад» для новых подписчиков» показывает кнопку только тем, у кого уже есть запись. Повторная запись при активной считается переносом (новый слот занимается, старый освобождается). Время слота, на который уже есть записи, изменить нельзя. После записи доступны переменные <code>{booking_*}</code> и планируются напоминания <a href="#triggers">«+ Напомнить»</a>. Отчёт с записями на ближайшие дни публикуется в назначенные чаты. Каждый блок «Расписание» отправляет в свои чаты только подписчиков со своим тегом (назначение блока → «ID групп для авто-отчетов» расписания → «Группы для уведомлений» сценария); если несколько блоков с разными тегами указывают на один чат, в отчёте этого чата будут подписчики всех их тегов. Галочка «Показать тег блока в отчете» выводит тег перед именем подписчика.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -817,5 +828,137 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 		}, { once: true });
 		offcanvas.hide();
 	});
+})();
+
+// быстрый поиск: индекс строится из самой страницы, один результат на заголовок
+(function () {
+	var sidebar = document.getElementById('helpSidebar');
+	var input = document.getElementById('helpSearch');
+	var results = document.getElementById('helpResults');
+	var toc = document.getElementById('helpToc');
+
+	// длина строки не меняется, поэтому позиции совпадают с исходным текстом
+	function normalize(s) { return s.toLowerCase().replace(/ё/g, 'е'); }
+
+	function textOf(el) {
+		var parts = el.matches('tr') ? Array.from(el.cells) : [el];
+		return parts.map(function (p) { return p.textContent.replace(/\s+/g, ' ').trim(); }).join(' — ');
+	}
+
+	var topics = [];
+	document.querySelectorAll('.help-content section').forEach(function (section) {
+		var sectionTitle = textOf(section.querySelector('h2'));
+		section.querySelectorAll('h2, h3, h4, p, li, tr, pre, .alert').forEach(function (el) {
+			var text = textOf(el);
+			if (el.matches('h2, h3, h4')) {
+				topics.push({ el: el, title: text, section: el.matches('h2') ? '' : sectionTitle, items: [] });
+			} else {
+				topics[topics.length - 1].items.push({ el: el, text: text, norm: normalize(text) });
+			}
+		});
+	});
+	topics.forEach(function (t) {
+		t.normTitle = normalize(t.title);
+		t.normSection = normalize(t.section || t.title);
+		t.norm = t.normTitle + ' ' + t.items.map(function (i) { return i.norm; }).join(' ');
+	});
+
+	function countWords(norm, words) {
+		return words.filter(function (w) { return norm.includes(w); }).length;
+	}
+
+	// добавляет текст в узел, оборачивая найденные слова в <mark>
+	function appendMarked(node, text, words) {
+		var norm = normalize(text), pos = 0;
+		while (pos < text.length) {
+			var start = -1, len = 0;
+			words.forEach(function (w) {
+				var i = norm.indexOf(w, pos);
+				if (i !== -1 && (start === -1 || i < start || (i === start && w.length > len))) { start = i; len = w.length; }
+			});
+			if (start === -1) break;
+			var mark = document.createElement('mark');
+			mark.textContent = text.slice(start, start + len);
+			node.append(text.slice(pos, start), mark);
+			pos = start + len;
+		}
+		node.append(text.slice(pos));
+	}
+
+	function snippet(item, words) {
+		var first = Math.min.apply(null, words.map(function (w) { return item.norm.indexOf(w); }).filter(function (i) { return i !== -1; }));
+		var from = Math.max(0, first - 40), to = first + 100;
+		return (from ? '…' : '') + item.text.slice(from, to) + (to < item.text.length ? '…' : '');
+	}
+
+	function goTo(el) {
+		function show() {
+			el.scrollIntoView({ block: 'center' });
+			el.classList.remove('help-hit');
+			void el.offsetWidth; // перезапуск анимации при повторном клике
+			el.classList.add('help-hit');
+		}
+		var offcanvas = bootstrap.Offcanvas.getInstance(sidebar);
+		if (offcanvas && sidebar.classList.contains('show')) {
+			sidebar.addEventListener('hidden.bs.offcanvas', show, { once: true });
+			offcanvas.hide();
+		} else {
+			show();
+		}
+	}
+
+	function search() {
+		var words = normalize(input.value).split(/\s+/).filter(Boolean);
+		toc.hidden = words.length > 0;
+		results.hidden = !words.length;
+		results.replaceChildren();
+		if (!words.length) return;
+
+		var found = topics.filter(function (t) {
+			return countWords(t.norm, words) && countWords(t.normSection + ' ' + t.norm, words) === words.length;
+		});
+		// сначала темы, у которых слова есть в заголовке, затем — в названии раздела
+		function rank(t) { return countWords(t.normTitle, words) * 2 + countWords(t.normSection, words); }
+		found.sort(function (a, b) { return rank(b) - rank(a); });
+
+		found.forEach(function (t) {
+			var best = null, bestCount = 0;
+			t.items.forEach(function (i) {
+				var n = countWords(i.norm, words);
+				if (n > bestCount) { best = i; bestCount = n; }
+			});
+			var btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'help-result';
+			if (t.section) {
+				var section = document.createElement('div');
+				section.className = 'small text-muted';
+				section.textContent = t.section;
+				btn.append(section);
+			}
+			var title = document.createElement('div');
+			title.className = 'fw-semibold';
+			appendMarked(title, t.title, words);
+			btn.append(title);
+			if (best) {
+				var text = document.createElement('div');
+				appendMarked(text, snippet(best, words), words);
+				btn.append(text);
+			}
+			// слово в заголовке — ведём к заголовку, иначе к найденному абзацу
+			var target = best && countWords(t.normTitle, words) < bestCount ? best.el : t.el;
+			btn.addEventListener('click', function () { goTo(target); });
+			results.append(btn);
+		});
+		if (!found.length) {
+			var empty = document.createElement('p');
+			empty.className = 'text-muted small px-3';
+			empty.textContent = 'Ничего не найдено';
+			results.append(empty);
+		}
+	}
+
+	input.addEventListener('input', search);
+	search(); // браузер мог восстановить текст в поле после перезагрузки
 })();
 </script>

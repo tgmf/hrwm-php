@@ -38,6 +38,17 @@ try {
         throw new Exception('Сценарий не найден. Обновите страницу.');
     }
 
+    // Only the person who is editing publishes: the draft may be somebody's half-finished work
+    if (!$objScenarioEditor->hasControl((int)$DataScenario[0]['id_scenario'], (string)($payload['editingToken'] ?? ''))) {
+        http_response_code(409);
+        echo json_encode([
+            'status' => 'error',
+            'message' => 'Сценарий редактируется в другом месте. Обновите страницу.',
+            'editor' => $objScenarioEditor->current((int)$DataScenario[0]['id_scenario'], $id_user, $objAccess->userId())
+        ]);
+        exit();
+    }
+
     // Publish to fsm_states
     $objScenario->refreshScenarioInDB($DataScenario);
 
