@@ -5021,7 +5021,10 @@ function renderModuleParams(blockData) {
             { key: 'next_label', label: 'Кнопка «Следующая дата»', hint: '' },
             { key: 'back_label', label: 'Кнопка «Назад»', hint: 'Если выход «Назад (кнопка)» подключён.' },
             { key: 'free_places_label', label: 'Свободные места на кнопке слота', hint: 'После времени, если в слоте больше одного места.' },
-            { key: 'free_places_short_label', label: 'Свободные места на кнопке слота (коротко)', hint: 'Вместо предыдущего, если в дне 8 слотов и больше: кнопки идут по две в ряд.' }
+            { key: 'free_places_short_label', label: 'Свободные места на кнопке слота (коротко)', hint: 'Вместо предыдущего, если в дне 8 слотов и больше: кнопки идут по две в ряд.' },
+            { key: 'date_format', label: 'Формат даты', hint: 'Как выглядит {schedule_date}. Переменные: {day} — число, {month} — месяц, {weekday} — день недели.' },
+            { key: 'date_months', label: 'Месяцы', rows: 2, hint: 'Двенадцать названий через запятую, с января.' },
+            { key: 'report_weekdays', label: 'Дни недели', hint: 'Семь названий через запятую, с понедельника. Используются и в дате, и в авто-отчёте.' }
         ];
         paramsSection.insertAdjacentHTML('afterbegin', `
             <div class="mb-2">
@@ -5101,10 +5104,9 @@ function renderModuleParams(blockData) {
             saveAllBlocks();
         });
 
-        // --- Schedule only: texts of the auto-report (no rows: one line) ---
+        // --- Schedule only: texts of the auto-report (no rows: one line); its weekdays are among the fields above ---
         const reportTextFields = [
             { key: 'report_header', label: 'Заголовок отчёта', rows: 3, hint: 'Работает HTML. Переменные: {schedule_name} — название расписания, {updated_at} — время обновления, {timezone} — часовой пояс.' },
-            { key: 'report_weekdays', label: 'Дни недели в отчёте', hint: 'Семь названий через запятую, с понедельника.' },
             { key: 'report_no_slots_text', label: 'Нет слотов в отчёте', rows: 2, hint: 'Под заголовком, если на период отчёта нет слотов. Работает HTML.' },
             { key: 'report_no_name_label', label: 'Подписчик без имени в отчёте', hint: '' }
         ];

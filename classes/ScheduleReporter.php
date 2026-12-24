@@ -12,7 +12,7 @@ class ScheduleReporter
      */
     const DEFAULT_TEXTS = [
         'report_header'        => "<b>РАСПИСАНИЕ {schedule_name}</b>\n<i>Обновлено: {updated_at}</i> ({timezone})",
-        'report_weekdays'      => 'Пн, Вт, Ср, Чт, Пт, Сб, Вс',
+        'report_weekdays'      => ScheduleModule::DEFAULT_TEXTS['report_weekdays'], // shared with {schedule_date}
         'report_no_slots_text' => 'На выбранный период нет слотов.',
         'report_no_name_label' => 'Имя не указано',
     ];
@@ -292,11 +292,7 @@ class ScheduleReporter
         // Flat lines that are grouped by day and then packed under Telegram length limit.
         $report_lines = array();
         $current_date = '';
-        // Monday first; an incomplete list would name the days wrong, so the standard one is used instead
-        $weekdays = array_map('trim', explode(',', $texts['report_weekdays']));
-        if (count($weekdays) !== 7) {
-            $weekdays = explode(', ', self::DEFAULT_TEXTS['report_weekdays']);
-        }
+        $weekdays = ScheduleModule::nameList($texts, 'report_weekdays'); // Monday first
         $now_timestamp = time();
 
         foreach ($slots as $slot) {

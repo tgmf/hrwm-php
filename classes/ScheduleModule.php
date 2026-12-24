@@ -7,6 +7,8 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
      * empty; the editor prefills new blocks with them. {schedule_date} and {schedule_timezone} work only in
      * messages shown with slots, see buildBookingMessageText(); {free_places} only in free_places_*label, which
      * follows the time on a slot button (the short one from 8 slots a day, two buttons in a row).
+     * date_format, date_months and report_weekdays (from Monday) form {schedule_date}, see formatDate(); the weekdays
+     * are also used in the auto-report (ScheduleReporter), hence the key.
      */
     const DEFAULT_TEXTS = [
         'text'            => "Сейчас выбрана дата:\n\n 📅 {schedule_date}\n\nОсталось выбрать удобный вам слот времени ({schedule_timezone}):",
@@ -19,17 +21,12 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         'back_label'              => '◀️ Назад',
         'free_places_label'       => '(Свободных мест: {free_places})',
         'free_places_short_label' => '(Своб: {free_places})',
+        'date_format'     => '{day} {month}, {weekday}',
+        'date_months'     => 'января, февраля, марта, апреля, мая, июня, июля, августа, сентября, октября, ноября, декабря',
+        'report_weekdays' => 'Пн, Вт, Ср, Чт, Пт, Сб, Вс',
     ];
 
-    private $russian_months_genitive = array(
-        1 => 'января', 2 => 'февраля', 3 => 'марта', 4 => 'апреля',
-        5 => 'мая', 6 => 'июня', 7 => 'июля', 8 => 'августа',
-        9 => 'сентября', 10 => 'октября', 11 => 'ноября', 12 => 'декабря'
-    );
-    private $russian_weekdays_short = array(
-        1 => 'Пн', 2 => 'Вт', 3 => 'Ср', 4 => 'Чт', 5 => 'Пт', 6 => 'Сб', 7 => 'Вс'
-    );
-	
+
     private $bot_timezone = 'UTC';
 	
     /**
@@ -84,7 +81,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         }
 
         // 5. Сформировать текст сообщения
-        $text = $this->buildBookingMessageText($texts['text'], $current_date_str);
+        $text = $this->buildBookingMessageText($texts, $current_date_str);
 
         return [
             'text' => $text,
@@ -367,29 +364,36 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         return $keyboard;
     }
 
-    private function formatDateRus($date_str)
+    /**
+     * The names of a comma-separated text (date_months, report_weekdays). An incomplete list would name the days
+     * or months wrong, so the standard one is used instead.
+     */
+    public static function nameList(array $texts, $key)
+    {
+        $standard = explode(', ', self::DEFAULT_TEXTS[$key]);
+        $names = array_map('trim', explode(',', $texts[$key]));
+        return count($names) === count($standard) ? $names : $standard;
+    }
+
+    private function formatDate($date_str, array $texts)
     {
         $timestamp = strtotime($date_str);
-        
-        $day = date('j', $timestamp);
-        $month_num = (int)date('n', $timestamp);
-        $weekday_num = (int)date('N', $timestamp);
 
-        // Используем массивы, которые объявлены в начале класса
-        $month_name = $this->russian_months_genitive[$month_num];
-        $weekday_name = $this->russian_weekdays_short[$weekday_num];
-
-        return "{$day} {$month_name}, {$weekday_name}";
+        return strtr($texts['date_format'], [
+            '{day}'     => date('j', $timestamp),
+            '{month}'   => self::nameList($texts, 'date_months')[date('n', $timestamp) - 1],
+            '{weekday}' => self::nameList($texts, 'report_weekdays')[date('N', $timestamp) - 1],
+        ]);
     }
 
     /**
      * Формирует текст сообщения: подставляет переменные экрана записи (выбранная дата и часовой пояс).
      */
-    private function buildBookingMessageText($text_template, $date_str)
+    private function buildBookingMessageText(array $texts, $date_str)
     {
         $tz_label = ($this->bot_timezone === 'Europe/Moscow') ? 'по МСК' : 'по времени ' . $this->bot_timezone;
-        return strtr($text_template, [
-            '{schedule_date}'     => $this->formatDateRus($date_str),
+        return strtr($texts['text'], [
+            '{schedule_date}'     => $this->formatDate($date_str, $texts),
             '{schedule_timezone}' => $tz_label,
         ]);
     }
