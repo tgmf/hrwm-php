@@ -1733,12 +1733,7 @@ function addTriggerBlock(x, y) {
         y: finalY,
         target_else: null, // Выход по умолчанию, если ни одно условие не сработало
         actions: [], // Триггеры тоже могут выполнять действия
-        conditions: [{ // Условие по умолчанию
-            uuid: 'cond_' + Date.now() + Math.random(),
-            time_value: 1,
-            time_unit: 'hours',
-            target: null
-        }]
+        conditions: [] // Пусто: первое добавленное условие определяет тип всего блока
     };
     blocks.push(newTriggerData);
     addBlockToDOM(newTriggerData);
@@ -2381,6 +2376,7 @@ function openSidebar(blockId) {
             buttonContainer.className = 'trigger-button-group';
 
             const addRelativeBtn = document.createElement('button');
+            addRelativeBtn.id = 'addRelativeCondition';
             addRelativeBtn.className = 'btn btn-sm btn-success';
             addRelativeBtn.textContent = '+ Ожидание';
             addRelativeBtn.onclick = function() {
@@ -2400,6 +2396,7 @@ function openSidebar(blockId) {
             };
 
             const addAbsoluteBtn = document.createElement('button');
+            addAbsoluteBtn.id = 'addReminderCondition';
             addAbsoluteBtn.className = 'btn btn-sm btn-outline-success';
             addAbsoluteBtn.textContent = '+ Напомнить';
             addAbsoluteBtn.onclick = function() {
@@ -3030,6 +3027,23 @@ function renderSidebarTrigger() {
     container.innerHTML = '';
 
     if (!blockData.conditions) blockData.conditions = [];
+
+    // One trigger block holds one type of conditions: waiting or reminders
+    const hasAbsolute = blockData.conditions.some(c => c.rule_type === 'absolute');
+    const hasRelative = blockData.conditions.some(c => c.rule_type !== 'absolute');
+    document.getElementById('addRelativeCondition').disabled = hasAbsolute;
+    document.getElementById('addReminderCondition').disabled = hasRelative;
+
+    const typeHint = document.createElement('div');
+    if (hasAbsolute && hasRelative) {
+        // Blocks saved before the types were separated
+        typeHint.className = 'alert alert-warning small p-2 mb-2';
+        typeHint.textContent = 'В этом блоке смешаны «Ожидание» и «Напомнить» — ожидания могут не сработать. Оставьте один тип, а второй вынесите в отдельный триггер.';
+    } else {
+        typeHint.className = 'form-text mb-2';
+        typeHint.textContent = 'В одном триггере — условия только одного типа: «Ожидание» или «Напомнить». Для второго типа создайте отдельный триггер.';
+    }
+    container.appendChild(typeHint);
 
     blockData.conditions.forEach((condition, index) => {
         const group = document.createElement('div');
