@@ -630,6 +630,16 @@ document.addEventListener("DOMContentLoaded", () => {
 `;
     document.getElementById('routerEditorPlaceholder').innerHTML = routerEditorHtml;
 
+    // Порядок условий роутера/триггера меняется перетаскиванием. AND-группа двигается целиком.
+    Sortable.create(document.getElementById('editBlockConditions'), {
+        draggable: '.condition-drag-item',
+        handle: '.condition-drag-handle',
+        animation: 150,
+        onChoose: () => { isDraggingCondition = true; },
+        onUnchoose: () => { isDraggingCondition = false; },
+        onEnd: applyConditionOrder
+    });
+
     // =================================================================================
     // ПРИВЯЗЫВАЕМ ОБРАБОТЧИК К КНОПКЕ
     // =================================================================================
@@ -2487,6 +2497,39 @@ function getConditionGroups(conditions) {
     return groups;
 }
 
+// true while a condition is held by its drag handle: the sidebar must not be re-rendered under it
+let isDraggingCondition = false;
+
+const conditionDragHandleHtml = '<span class="condition-drag-handle text-muted px-1" style="cursor: grab; touch-action: none;" title="Перетащите, чтобы изменить порядок"><i class="fa-solid fa-grip-vertical"></i></span>';
+
+/**
+ * Saves the order of the dragged sidebar items into blockData.conditions (router and trigger).
+ * An item is a standalone condition or a whole AND-group; data-condition-index points to its first condition.
+ */
+function applyConditionOrder() {
+    const blockData = blocks.find(b => b.id == currentEditingBlockId);
+    if (!blockData || !blockData.conditions) return;
+
+    const groups = getConditionGroups(blockData.conditions);
+    const items = document.querySelectorAll('#editBlockConditions > .condition-drag-item');
+    const ordered = [...items].map(el => {
+        const condition = blockData.conditions[el.dataset.conditionIndex];
+        return groups.find(group => group.includes(condition));
+    });
+    const newConditions = [...new Set(ordered)].flat();
+    const isChanged = newConditions.some((c, i) => c !== blockData.conditions[i]);
+    if (isChanged) blockData.conditions = newConditions;
+
+    // Re-render even if nothing changed: the AND togglers stay in place while items move
+    if (blockData.type === 'router') renderSidebarRouter();
+    else renderSidebarTrigger();
+
+    if (isChanged) {
+        updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
+        saveAllBlocks();
+    }
+}
+
 /**
  * Renders the router condition editor in the sidebar.
  * Supports AND-groups: conditions sharing a group_id are evaluated together
@@ -2577,8 +2620,10 @@ function renderSidebarRouter() {
             if (isInGroup) {
                 // Open new group wrapper with blue border
                 currentGroupEl = document.createElement('div');
-                currentGroupEl.className = 'border border-primary rounded p-1 mb-2';
+                currentGroupEl.className = 'border border-primary rounded p-1 mb-2 condition-drag-item';
                 currentGroupEl.style.borderWidth = '2px';
+                currentGroupEl.dataset.conditionIndex = index;
+                currentGroupEl.innerHTML = conditionDragHandleHtml;
             }
         }
 
@@ -2593,7 +2638,7 @@ function renderSidebarRouter() {
             condition.variable || '',
             (newVariable) => {
                 condition.variable = newVariable;
-                renderSidebarRouter();
+                if (!isDraggingCondition) renderSidebarRouter();
                 updateBlockOutputs(document.getElementById(String(blockData.id)), blockData);
                 saveAllBlocks();
             }
@@ -2632,7 +2677,13 @@ function renderSidebarRouter() {
         condCard.className = 'border rounded p-2 mb-1';
 
         const autocompleteRow = document.createElement('div');
-        autocompleteRow.className = 'mb-1';
+        autocompleteRow.className = 'd-flex align-items-center mb-1';
+        if (!isInGroup) {
+            // Inside an AND-group only the whole group is draggable
+            condCard.classList.add('condition-drag-item');
+            condCard.dataset.conditionIndex = index;
+            autocompleteRow.innerHTML = conditionDragHandleHtml;
+        }
         autocompleteRow.appendChild(variableAutocomplete);
         condCard.appendChild(autocompleteRow);
 
@@ -2762,6 +2813,8 @@ function renderSidebarRouter() {
                 const key = `toggler-${index}`;
                 clearTimeout(togglerTimers[key]);
                 togglerTimers[key] = setTimeout(() => {
+                    // The pair may have been dragged apart while the commit was pending
+                    if (blockData.conditions.indexOf(nextCondition) !== blockData.conditions.indexOf(condition) + 1) return;
                     if (pendingState === 'and') {
                         // Merge: give both conditions the same group_id
                         let newGid = condition.group_id;
@@ -2980,7 +3033,8 @@ function renderSidebarTrigger() {
 
     blockData.conditions.forEach((condition, index) => {
         const group = document.createElement('div');
-        group.className = 'border rounded p-3 mb-2';
+        group.className = 'border rounded p-3 mb-2 d-flex align-items-center condition-drag-item';
+        group.dataset.conditionIndex = index;
 
         let conditionHtml = '';
 
@@ -3024,7 +3078,7 @@ function renderSidebarTrigger() {
         `;
         }
 
-        group.innerHTML = conditionHtml;
+        group.innerHTML = `${conditionDragHandleHtml}<div class="flex-grow-1" style="min-width: 0;">${conditionHtml}</div>`;
         container.appendChild(group);
 
         // --- Привязка событий ---
