@@ -772,7 +772,7 @@ class ActionHandler
                     }
                 }
 
-                $this->objDispatcher->sendText(
+                $send = $this->objDispatcher->sendText(
                     $params_for_action['id_bot'],
                     $this->token,
                     $dest['chat_id'],
@@ -781,6 +781,13 @@ class ActionHandler
                     $send_options,
                     5
                 );
+                if (!$send->ok) {
+                    logEvent('[notifyAdmins] send failed', [
+                        'id_bot'      => $params_for_action['id_bot'],
+                        'dest'        => $dest,
+                        'description' => $send->description,
+                    ], 'WARNING');
+                }
 
                 // Brief pause between chunks to avoid Telegram rate limiting
                 if ($is_multipart && $chunk_index < count($message_chunks) - 1) {
