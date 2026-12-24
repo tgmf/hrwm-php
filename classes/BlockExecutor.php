@@ -329,6 +329,64 @@ class BlockExecutor
     }
 
     /**
+     * The booking screen of a schedule block with the block's own texts and button labels, variables replaced as
+     * in a message block. The text is HTML: send it with parse_mode=HTML. The caller sets the module's timezone first.
+     *
+     * @param string|null $notice Key of the message to show above the text: 'slot_taken_text' or 'pick_slot_text'.
+     *                            Without free slots only 'slot_taken_text' is shown (there is nothing to pick)
+     * @return array See ScheduleModule::getScheduleInterface()
+     */
+    public function getScheduleInterface(array $block, ExecutionContext $ctx, $nav_key, $target_date = null, $show_back = false, $notice = null)
+    {
+        $texts = $this->scheduleTexts($block);
+        if ($notice !== null) {
+            $texts['text'] = $texts[$notice] . "\n\n" . $texts['text'];
+        }
+        if ($notice === 'slot_taken_text') {
+            $texts['no_slots_text'] = $texts[$notice] . "\n\n" . $texts['no_slots_text'];
+        }
+
+        $ui = $this->objScheduleModule->getScheduleInterface(
+            $block['next_module_id'] ?? null, $block['id_state'] ?? null, $nav_key, $target_date, $show_back, $texts
+        );
+        $msg = $this->renderSchedule($ui['text'], $ui['keyboard_json'], $block, $ctx);
+        $ui['text']          = $msg['text'];
+        $ui['keyboard_json'] = $msg['keyboard'];
+
+        return $ui;
+    }
+
+    /** The message for a booking made in a block whose «Успешная запись» output is not connected (HTML) */
+    public function getBookedText(array $block, ExecutionContext $ctx)
+    {
+        return $this->renderSchedule($this->scheduleTexts($block)['booked_text'], null, $block, $ctx)['text'];
+    }
+
+    /** ScheduleModule::DEFAULT_TEXTS with the block's own non-empty texts over them */
+    private function scheduleTexts(array $block)
+    {
+        $params = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
+        $texts  = ScheduleModule::DEFAULT_TEXTS;
+        foreach ($texts as $key => $default) {
+            if (trim($params[$key] ?? '') !== '') {
+                $texts[$key] = $params[$key];
+            }
+        }
+        return $texts;
+    }
+
+    /** @return array See BlockRenderer::render() */
+    private function renderSchedule($text, $keyboard, array $block, ExecutionContext $ctx)
+    {
+        $this->prepareContext($ctx);
+        $this->objVariableManager->loadBlockVars($ctx, $block);
+        return $this->objRenderer->render(array_merge($block, [
+            'message_text'  => $text,
+            'keyboard_json' => $keyboard !== null ? json_encode($keyboard) : null,
+        ]), $ctx);
+    }
+
+    /**
      * Shows the schedule module's UI for a schedule block.
      *
      * @return string|null A state key to continue with (no free slots and a pin target is set),
@@ -336,8 +394,7 @@ class BlockExecutor
      */
     private function showSchedule(array $block, ExecutionContext $ctx, BlockResult $result)
     {
-        $schedule_id = $block['next_module_id'] ?? null;
-        if (empty($schedule_id)) {
+        if (empty($block['next_module_id'])) {
             logEvent('[BlockExecutor] Schedule block without a schedule', ['state_key' => $block['state_key'] ?? null], 'WARNING');
             $result->status = BlockResult::COMPLETED;
             return null;
@@ -347,7 +404,7 @@ class BlockExecutor
 
         $nav_key = 'Sc:' . $ctx->id_scenario . ':' . ($this->objRenderer->resolveTarget($block['next_state'] ?? null, $block, $ctx) ?? '');
         $show_back = $this->objBookingService !== null && $this->objBookingService->backButtonVisible($block, $ctx->chat_id, $ctx->id_scenario);
-        $ui = $this->objScheduleModule->getScheduleInterface($schedule_id, $block['id_state'], $nav_key, null, $show_back);
+        $ui = $this->getScheduleInterface($block, $ctx, $nav_key, null, $show_back);
 
         if (!empty($ui['no_slots'])) {
             $pins = !empty($block['params_json']) ? json_decode($block['params_json'], true) : [];
@@ -357,17 +414,17 @@ class BlockExecutor
             }
         }
 
-        // Plain text (no parse mode), as the schedule UI has always been sent. A media message cannot be
-        // edited into text: sendText() with the user slot deletes it and sends the calendar as a new message
+        // A media message cannot be edited into text: sendText() with the user slot deletes it and sends the
+        // calendar as a new message
         if ($ctx->edit_message_id !== null && !$this->objDispatcher->lastMessageHasMedia($ctx->id_bot, $ctx->chat_id)) {
             $send = $this->objDispatcher->editText(
                 $ctx->id_bot, $ctx->token, $ctx->chat_id, $ctx->edit_message_id,
-                $ui['text'], $ui['keyboard_json'], [], $ctx->priority, true
+                $ui['text'], $ui['keyboard_json'], ['parse_mode' => 'HTML'], $ctx->priority, true
             );
         } else {
             $send = $this->objDispatcher->sendText(
                 $ctx->id_bot, $ctx->token, $ctx->chat_id,
-                $ui['text'], $ui['keyboard_json'], [], $ctx->priority, true
+                $ui['text'], $ui['keyboard_json'], ['parse_mode' => 'HTML'], $ctx->priority, true
             );
         }
         $result->last_send = $send;

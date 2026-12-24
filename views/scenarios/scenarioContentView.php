@@ -345,6 +345,8 @@ const availableModules = <?php echo $modules_data_json; ?>;
 const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_actions, JSON_UNESCAPED_UNICODE); ?>;
 // Только расписания, привязанные к редактируемому сценарию (для действий, которые работают с расписанием сценария)
 const availableSchedulesForScenario = <?php echo json_encode(isset($available_schedules_for_module) ? $available_schedules_for_module : [], JSON_UNESCAPED_UNICODE); ?>;
+// Тексты блока «Расписание» по умолчанию (ключ - имя в params): ими заполняются новые блоки, их же видит пользователь, если поле пустое
+const defaultScheduleTexts = <?php echo json_encode(ScheduleModule::DEFAULT_TEXTS, JSON_UNESCAPED_UNICODE); ?>;
 const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>;
 // Block context menu handling
 let blockContextMenuTarget = null;
@@ -4498,12 +4500,13 @@ function populateTextEditorVariables() {
 
 /**
  * Inserts selected variable into the last focused text field.
- * Falls back to #editBlockText if no field was focused yet.
+ * Falls back to #editBlockText if no field was focused yet or the focused one is gone (sidebar re-rendered).
  * @param {string} selectId - ID of the <select> element to read value from
+ * @param {HTMLElement} [field] - Insert into this field instead of the last focused one
  */
-function insertVariableIntoText(selectId = 'insertVariableSelect') {
+function insertVariableIntoText(selectId = 'insertVariableSelect', field = null) {
     const select = document.getElementById(selectId);
-    const target = lastFocusedTextField || document.getElementById('editBlockText');
+    const target = field || (lastFocusedTextField?.isConnected ? lastFocusedTextField : document.getElementById('editBlockText'));
     const variableToInsert = select.value;
 
     if (!variableToInsert || !target) return;
@@ -4698,7 +4701,7 @@ function renderSidebarModuleEditor(blockData) {
         const newType = this.value;
         blockData.moduleType = newType;
         blockData.moduleId = Object.keys(availableModules[newType].items)[0];
-        blockData.params = {};
+        blockData.params = newType === 'schedule' ? { ...defaultScheduleTexts } : {};
         if (newType !== 'schedule') {
             blockData.no_slots_target = null;
             blockData.error_target = null;
@@ -4814,8 +4817,71 @@ function renderModuleParams(blockData) {
         return;
     }
 
-    // --- Schedule only: «Назад» button visibility ---
     if (blockData.moduleType === 'schedule') {
+        // --- Schedule only: the block's messages and button labels (no rows: one line), first in the section ---
+        const scheduleTextFields = [
+            { key: 'text', label: 'Текст', rows: 8, hint: 'Показывается над кнопками со слотами.' },
+            { key: 'no_slots_text', label: 'Нет свободных дат', rows: 3, hint: 'Если выход «Нет свободных слотов» не подключён.' },
+            { key: 'slot_taken_text', label: 'Слот уже заняли', rows: 3, hint: 'Над основным текстом, если выбранный слот только что занял другой пользователь.' },
+            { key: 'pick_slot_text', label: 'Пользователь написал текст вместо выбора', rows: 3, hint: 'Над основным текстом.' },
+            { key: 'booked_text', label: 'Запись прошла успешно', rows: 3, hint: 'Если выход «Успешная запись» не подключён.' },
+            { key: 'prev_label', label: 'Кнопка «Предыдущая дата»', hint: '' },
+            { key: 'next_label', label: 'Кнопка «Следующая дата»', hint: '' },
+            { key: 'back_label', label: 'Кнопка «Назад»', hint: 'Если выход «Назад (кнопка)» подключён.' },
+            { key: 'free_places_label', label: 'Свободные места на кнопке слота', hint: 'После времени, если в слоте больше одного места.' },
+            { key: 'free_places_short_label', label: 'Свободные места на кнопке слота (коротко)', hint: 'Вместо предыдущего, если в дне 8 слотов и больше: кнопки идут по две в ряд.' }
+        ];
+        paramsSection.insertAdjacentHTML('afterbegin', `
+            <div class="mb-2">
+                <label class="form-label">Вставить переменную</label>
+                <div class="input-group">
+                    <select class="form-select" id="scheduleVarSelect"></select>
+                    <button class="btn btn-outline-secondary" type="button" id="scheduleInsertVarBtn">Вставить</button>
+                </div>
+                <div class="input-group">
+                    <select class="form-select" id="scheduleAggVarSelect"></select>
+                    <button class="btn btn-outline-secondary" type="button" id="scheduleInsertAggVarBtn">Вставить</button>
+                </div>
+            </div>
+            ${scheduleTextFields.map(f => `
+            <div class="mb-3">
+                <label class="form-label" for="schedule_${f.key}">${f.label}</label>
+                ${f.rows
+                    ? `<textarea class="form-control" id="schedule_${f.key}" rows="${f.rows}"></textarea>`
+                    : `<input type="text" class="form-control" id="schedule_${f.key}">`}
+                <small class="form-text text-muted">${f.hint} Если пусто — используется стандартный текст.</small>
+            </div>`).join('')}`);
+
+        // The same lists as in a text block, plus the variables that exist only in this module's texts
+        const scheduleVarSelect = document.getElementById('scheduleVarSelect');
+        const scheduleAggVarSelect = document.getElementById('scheduleAggVarSelect');
+        scheduleVarSelect.innerHTML = document.getElementById('insertVariableSelect').innerHTML;
+        scheduleAggVarSelect.innerHTML = document.getElementById('insertAggVariableSelect').innerHTML;
+        scheduleVarSelect.options[0].insertAdjacentHTML('afterend', `
+            <optgroup label="Только в сообщениях со слотами">
+                <option value="{schedule_date}">Выбранная дата ({schedule_date})</option>
+                <option value="{schedule_timezone}">Часовой пояс слотов ({schedule_timezone})</option>
+            </optgroup>
+            <optgroup label="Только в подписи свободных мест">
+                <option value="{free_places}">Свободных мест в слоте ({free_places})</option>
+            </optgroup>`);
+
+        // Variables go into the last focused field, the main text by default
+        let activeField = document.getElementById('schedule_text');
+        scheduleTextFields.forEach(({ key }) => {
+            const field = document.getElementById('schedule_' + key);
+            field.placeholder = defaultScheduleTexts[key];
+            field.value = blockData.params[key] || '';
+            field.addEventListener('focus', () => { activeField = field; });
+            field.addEventListener('input', () => {
+                blockData.params[key] = field.value;
+                saveAllBlocks();
+            });
+        });
+        document.getElementById('scheduleInsertVarBtn').addEventListener('click', () => insertVariableIntoText('scheduleVarSelect', activeField));
+        document.getElementById('scheduleInsertAggVarBtn').addEventListener('click', () => insertVariableIntoText('scheduleAggVarSelect', activeField));
+
+        // --- Schedule only: «Назад» button visibility ---
         paramsSection.insertAdjacentHTML('beforeend', `
             <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" id="moduleHideBackForNew"
