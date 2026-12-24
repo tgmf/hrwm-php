@@ -86,6 +86,7 @@ if (empty($unused_media)) {
             // Delete from database (CASCADE will handle bot_media_cache)
             $delete_sql = 'DELETE FROM media_library WHERE id = :id';
             $objData->Query($delete_sql, ['id' => (int)$media['id']], 0, 0);
+            $objData->Query('DELETE FROM media_accounts WHERE id_media = :id', ['id' => (int)$media['id']], 0, 0);
             $stats['unused_entries_deleted']++;
             
             echo "    Deleted DB entry: ID {$media['id']} - {$media['original_filename']}\n";

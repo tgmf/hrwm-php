@@ -225,6 +225,7 @@ The scenario settings modal can fill its custom variables from a `.csv` file or 
 - Automatic cleanup of unused media (weekly cron)
 - Files stored in `/media/` directory, registered in `media_library` with clean URLs. Cache-busters added dynamically during send attempts to avoid Telegram's error caching.
 - Cleanup script removes orphaned files and unused entries.
+- `media_accounts` lists which accounts may use a file: whoever uploaded it, also when the same file was already stored for another account. A scenario with another account's file can't be published.
 
 ### Module System
 

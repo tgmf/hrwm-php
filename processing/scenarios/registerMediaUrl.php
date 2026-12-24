@@ -8,6 +8,7 @@
 
 $config = require_once '../../config.php';
 require_once '../../classes/requireClasses.php';
+require_once 'allowMedia.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -55,6 +56,8 @@ $checkSql = 'SELECT id, media_type FROM media_library WHERE storage_url = :url L
 $existing = $objData->Query($checkSql, ['url' => $media_url], 0, 1);
 
 if ($existing) {
+    allowMedia($objData, (int)$existing['id'], $objAccess->accountId());
+
     // URL already registered, return existing media_id
     echo json_encode([
         'status' => 'success',
@@ -82,6 +85,7 @@ try {
     ], 0, 0);
     
     $media_id = $objData->getPDO()->lastInsertId();
+    allowMedia($objData, (int)$media_id, $objAccess->accountId());
     
     echo json_encode([
         'status' => 'success',
