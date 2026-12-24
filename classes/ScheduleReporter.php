@@ -5,6 +5,18 @@ require_once __DIR__ . '/../logger.php';
 
 class ScheduleReporter
 {
+    /**
+     * Texts of the report, used while the schedule block's own one (same key in params) is empty; the editor
+     * prefills new blocks with them. HTML works in the header and the "no slots" text; {schedule_name},
+     * {updated_at} and {timezone} only in the header. The weekdays are a comma-separated list from Monday to Sunday.
+     */
+    const DEFAULT_TEXTS = [
+        'report_header'        => "<b>РАСПИСАНИЕ {schedule_name}</b>\n<i>Обновлено: {updated_at}</i> ({timezone})",
+        'report_weekdays'      => 'Пн, Вт, Ср, Чт, Пт, Сб, Вс',
+        'report_no_slots_text' => 'На выбранный период нет слотов.',
+        'report_no_name_label' => 'Имя не указано',
+    ];
+
     private $objData;
     private $objHistory;
     private $objTGbot;
@@ -52,12 +64,12 @@ class ScheduleReporter
                 }
 
                 try {
-                    // One text per distinct composition of tags, shared by the destinations that have it
+                    // One text per distinct composition of tags and report texts, shared by the destinations that have it
                     $texts = [];
                     foreach ($targets as $target) {
-                        $signature = json_encode($target['tag_map']);
+                        $signature = json_encode([$target['tag_map'], $target['texts']]);
                         if (!isset($texts[$signature])) {
-                            $texts[$signature] = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $target['tag_map']);
+                            $texts[$signature] = $this->generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $target['tag_map'], $target['texts']);
                         }
                         $this->objPinnedMessagePoster->postOrUpdate($bot_token, (int)$id_bot, $target['chat_id'], $message_type, $texts[$signature], $target['thread_id'], (int)$id_scenario);
                     }
@@ -76,7 +88,8 @@ class ScheduleReporter
     {
         return (array)$this->objData->Query(
             "SELECT block_tags, params_json FROM fsm_states
-            WHERE id_scenario = :id_scenario AND module_key = 'schedule' AND next_module_id = :schedule_id",
+            WHERE id_scenario = :id_scenario AND module_key = 'schedule' AND next_module_id = :schedule_id
+            ORDER BY id_state",
             ['id_scenario' => $id_scenario, 'schedule_id' => $schedule_id], true, true
         );
     }
@@ -86,11 +99,13 @@ class ScheduleReporter
      * block field > schedule setting > scenario setting (each may hold ids, id:thread, {var} and {var}:thread).
      * Blocks that resolve to the same destination are merged: that destination's report shows every one of their tags.
      * A schedule without blocks reports everybody to the schedule / scenario destinations.
+     * The report texts (DEFAULT_TEXTS) come from the blocks too: of merged blocks, the first one that changed a text wins.
      *
      * @param array       $blocks               Rows with block_tags and params_json
      * @param string|null $schedule_destinations schedules.destinations
      * @param array       $settings             Scenario settings (destination variables, fallback)
-     * @return array[] [['chat_id', 'thread_id', 'tag_map']], tag_map = tag => show the tag in the report, null = everybody
+     * @return array[] [['chat_id', 'thread_id', 'tag_map', 'texts']], tag_map = tag => show the tag in the report,
+     *                 null = everybody; texts = the changed report texts only
      */
     public static function composeTargets(array $blocks, $schedule_destinations, array $settings)
     {
@@ -99,7 +114,7 @@ class ScheduleReporter
         if (empty($blocks)) {
             $targets = [];
             foreach (ReportingHelper::parseDestinations($fallback, $settings) as $dest) {
-                $targets[$dest['chat_id'] . '|' . $dest['thread_id']] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => null];
+                $targets[$dest['chat_id'] . '|' . $dest['thread_id']] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => null, 'texts' => []];
             }
             return array_values($targets);
         }
@@ -113,12 +128,20 @@ class ScheduleReporter
             $own = is_array($own) ? implode(',', $own) : trim((string)$own);
             $tag = BookingService::tagOf($block);
             $show = !empty($params['show_tag_in_report']);
+            $texts = [];
+            foreach (self::DEFAULT_TEXTS as $text_key => $default) {
+                $text = trim($params[$text_key] ?? '');
+                if ($text !== '' && $text !== $default) {
+                    $texts[$text_key] = $text;
+                }
+            }
 
             foreach (ReportingHelper::parseDestinations($own !== '' ? $own : $fallback, $settings) as $dest) {
                 $key = $dest['chat_id'] . '|' . $dest['thread_id'];
                 if (!isset($targets[$key])) {
-                    $targets[$key] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => []];
+                    $targets[$key] = ['chat_id' => $dest['chat_id'], 'thread_id' => $dest['thread_id'], 'tag_map' => [], 'texts' => []];
                 }
+                $targets[$key]['texts'] += $texts;
                 $targets[$key]['tag_map'][$tag] = !empty($targets[$key]['tag_map'][$tag]) || $show;
             }
         }
@@ -142,11 +165,14 @@ class ScheduleReporter
      * @param int|string|null $id_scenario ID сценария (может быть null и тогда будет найден из БД).
      * @param array|null $tag_map Теги, чьи записи попадают в отчет: тег => показывать ли тег перед именем
      *                            (null = все записи, без тегов); см. composeTargets().
+     * @param array $texts Тексты отчета, заданные в блоке; остальные берутся из DEFAULT_TEXTS.
      *
      * @return string Готовый HTML-текст отчета для отправки в Telegram.
      */
-    private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $tag_map = null)
+    private function generateScheduleText($period, $schedule_id, $schedule_name, $id_scenario, $tag_map = null, array $texts = [])
     {
+        $texts += self::DEFAULT_TEXTS;
+
         // Single lookup: resolve id_scenario fallback + window settings in one query
         $schedule_meta = $this->objData->Query(
             'SELECT id_scenario, booking_window_days, report_window_days FROM schedules WHERE id = :schedule_id',
@@ -227,13 +253,16 @@ class ScheduleReporter
             ':date_to' => $date_to,
             ':schedule_id' => $schedule_id
         ];
-        $header = "<b>РАСПИСАНИЕ {$schedule_name}</b>";
-        $header .= "\n<i>Обновлено: " . $current_time_in_bot_tz . "</i> (" . $bot_timezone . ")";
+        $header = strtr($texts['report_header'], [
+            '{schedule_name}' => $schedule_name,
+            '{updated_at}'    => $current_time_in_bot_tz,
+            '{timezone}'      => $bot_timezone,
+        ]);
 
         $slots = $this->objData->Query($sql, $params, true, true);
 
         if (empty($slots)) {
-            return $header . "\n\nНа выбранный период нет слотов.";
+            return $header . "\n\n" . $texts['report_no_slots_text'];
         }
 
         // Keep at most 7 calendar days in the final report.
@@ -263,7 +292,11 @@ class ScheduleReporter
         // Flat lines that are grouped by day and then packed under Telegram length limit.
         $report_lines = array();
         $current_date = '';
-        $russian_weekdays = array('Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб');
+        // Monday first; an incomplete list would name the days wrong, so the standard one is used instead
+        $weekdays = array_map('trim', explode(',', $texts['report_weekdays']));
+        if (count($weekdays) !== 7) {
+            $weekdays = explode(', ', self::DEFAULT_TEXTS['report_weekdays']);
+        }
         $now_timestamp = time();
 
         foreach ($slots as $slot) {
@@ -286,7 +319,7 @@ class ScheduleReporter
 
             // Format date and time in bot timezone
             $slot_date = $slot_dt_start->format('d.m.Y');
-            $day_of_week = $russian_weekdays[(int)$slot_dt_start->format('w')];
+            $day_of_week = htmlspecialchars($weekdays[(int)$slot_dt_start->format('N') - 1], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
             if ($slot_date !== $current_date) {
                 if ($current_date !== '') $report_lines[] = '';
@@ -317,7 +350,7 @@ class ScheduleReporter
                     $parts = explode(';', $user_data_str);
                     $chat_id_user = (isset($parts[0]) && !empty($parts[0])) ? trim($parts[0]) : null;
                     $user_name    = (isset($parts[1]) && !empty($parts[1]) && $parts[1] !== 'no_username') ? trim($parts[1]) : null;
-                    $first_name   = (isset($parts[2]) && !empty($parts[2])) ? trim($parts[2]) : 'Имя не указано';
+                    $first_name   = (isset($parts[2]) && !empty($parts[2])) ? trim($parts[2]) : $texts['report_no_name_label'];
 
                     // The tag of the block the booking was made through (hex); no tag = the default tag
                     $booking_tag = (isset($parts[3]) && $parts[3] !== '') ? (string)hex2bin($parts[3]) : '';
@@ -330,7 +363,7 @@ class ScheduleReporter
                         // Безопасная очистка имени для HTML
                         $clean_name = htmlspecialchars(trim($first_name), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                         if ($clean_name === '') {
-                            $clean_name = 'Имя не указано';
+                            $clean_name = htmlspecialchars($texts['report_no_name_label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                         }
 
                         // Если есть username, делаем ссылку через t.me (Telegram не заменяет имя на юзернейм)

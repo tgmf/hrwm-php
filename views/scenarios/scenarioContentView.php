@@ -1,5 +1,6 @@
 <?php
 // /views/scenarios/scenarioContentView.php
+require_once __DIR__ . '/../../classes/ScheduleReporter.php'; // DEFAULT_TEXTS; not in requireClasses.php
 // Формируем структуру данных для JavaScript.
 $modules_data_for_js = array( // Используем синтаксис array()
     // Добавляем наш новый модуль
@@ -361,6 +362,8 @@ const availableSchedulesForActions = <?php echo json_encode($all_schedules_for_a
 const availableSchedulesForScenario = <?php echo json_encode(isset($available_schedules_for_module) ? $available_schedules_for_module : [], JSON_UNESCAPED_UNICODE); ?>;
 // Тексты блока «Расписание» по умолчанию (ключ - имя в params): ими заполняются новые блоки, их же видит пользователь, если поле пустое
 const defaultScheduleTexts = <?php echo json_encode(ScheduleModule::DEFAULT_TEXTS, JSON_UNESCAPED_UNICODE); ?>;
+// То же для авто-отчёта, который этот блок отправляет в свои чаты
+const defaultScheduleReportTexts = <?php echo json_encode(ScheduleReporter::DEFAULT_TEXTS, JSON_UNESCAPED_UNICODE); ?>;
 const triggerAvailableDateVariables = <?php echo $variables_for_trigger_json; ?>;
 // Block context menu handling
 let blockContextMenuTarget = null;
@@ -4890,7 +4893,7 @@ function renderSidebarModuleEditor(blockData) {
         const newType = this.value;
         blockData.moduleType = newType;
         blockData.moduleId = Object.keys(availableModules[newType].items)[0];
-        blockData.params = newType === 'schedule' ? { ...defaultScheduleTexts } : {};
+        blockData.params = newType === 'schedule' ? { ...defaultScheduleTexts, ...defaultScheduleReportTexts } : {};
         if (newType !== 'schedule') {
             blockData.no_slots_target = null;
             blockData.error_target = null;
@@ -5096,6 +5099,31 @@ function renderModuleParams(blockData) {
         document.getElementById('moduleShowTagInReport').addEventListener('change', function() {
             blockData.params.show_tag_in_report = this.checked;
             saveAllBlocks();
+        });
+
+        // --- Schedule only: texts of the auto-report (no rows: one line) ---
+        const reportTextFields = [
+            { key: 'report_header', label: 'Заголовок отчёта', rows: 3, hint: 'Работает HTML. Переменные: {schedule_name} — название расписания, {updated_at} — время обновления, {timezone} — часовой пояс.' },
+            { key: 'report_weekdays', label: 'Дни недели в отчёте', hint: 'Семь названий через запятую, с понедельника.' },
+            { key: 'report_no_slots_text', label: 'Нет слотов в отчёте', rows: 2, hint: 'Под заголовком, если на период отчёта нет слотов. Работает HTML.' },
+            { key: 'report_no_name_label', label: 'Подписчик без имени в отчёте', hint: '' }
+        ];
+        paramsSection.insertAdjacentHTML('beforeend', reportTextFields.map(f => `
+            <div class="mb-3">
+                <label class="form-label" for="schedule_${f.key}">${f.label}</label>
+                ${f.rows
+                    ? `<textarea class="form-control" id="schedule_${f.key}" rows="${f.rows}"></textarea>`
+                    : `<input type="text" class="form-control" id="schedule_${f.key}">`}
+                <small class="form-text text-muted">${f.hint} Если пусто — используется стандартный текст.</small>
+            </div>`).join(''));
+        reportTextFields.forEach(({ key }) => {
+            const field = document.getElementById('schedule_' + key);
+            field.placeholder = defaultScheduleReportTexts[key];
+            field.value = blockData.params[key] || '';
+            field.addEventListener('input', () => {
+                blockData.params[key] = field.value;
+                saveAllBlocks();
+            });
         });
         return;
     }
