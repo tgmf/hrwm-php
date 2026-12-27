@@ -29,7 +29,7 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 	<?php endif; ?>
 	<?php if (!empty($subscriber['is_banned'])): ?>
 		<span class="badge bg-danger">Заблокирован</span>
-	<?php else: ?>
+	<?php elseif (empty($subscriber['bot_blocked_at'])): ?>
 		<span class="badge bg-success">Активен</span>
 	<?php endif; ?>
 	<?php if (!empty($subscriber['bot_blocked_at'])): ?>

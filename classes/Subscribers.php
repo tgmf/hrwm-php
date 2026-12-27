@@ -286,6 +286,18 @@ class Subscribers extends Base
 	}
 	
 	/**
+	 * Status of a subscriber for the list and the CSV. is_banned (our ban) and bot_blocked_at (the user left) are
+	 * independent: both can be true.
+	 */
+	public static function statusText(array $row): string
+	{
+		$parts = [];
+		if (!empty($row['is_banned'])) $parts[] = 'Заблокирован';
+		if (!empty($row['bot_blocked_at'])) $parts[] = 'Отписался ' . date('d.m.Y', strtotime($row['bot_blocked_at']));
+		return $parts ? implode(', ', $parts) : 'Активен';
+	}
+
+	/**
 	 * Records that the user blocked the bot (or deleted their account), or that they are back.
 	 * The row stays: such subscribers still count in the total. An already recorded date is kept.
 	 *
@@ -1906,7 +1918,7 @@ class Subscribers extends Base
 				$sub['last_name'],
 				$sub['user_name'],
 				$sub['date_time_created'],
-				$sub['is_banned'] == 1 ? 'Заблокирован' : 'Активен',
+				self::statusText($sub),
 				$sub['id_bot'],
 				$sub['bot_blocked_at'] ?? ''
 			]);

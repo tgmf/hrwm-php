@@ -65,7 +65,7 @@ if (!empty($current_filter)) {
 	}
 	
 	if (isset($current_filter['is_banned']) && $current_filter['is_banned'] !== '') {
-		$active_filter_summary[] = 'Статус: ' . ($current_filter['is_banned'] === '0' ? 'Активные' : 'Заблокированные');
+		$active_filter_summary[] = $current_filter['is_banned'] === '0' ? 'Не заблокированы вами' : 'Заблокированы вами';
 	}
 
 	if (isset($current_filter['bot_blocked']) && $current_filter['bot_blocked'] !== '') {
@@ -143,11 +143,11 @@ echo '				</select>
                     <input type="number" class="form-control" name="filter_days_since_last_visit" min="0" value="' . htmlspecialchars($days_since_visit) . '" placeholder="30">
                 </div>
 				<div class="col-md-3">
-					<label class="form-label">Статус</label>
+					<label class="form-label">Блокировка вами</label>
 					<select class="form-select" name="filter_is_banned">
 						<option value="">Все</option>
-						<option value="0"' . ($selected_banned === '0' ? ' selected' : '') . '>Активные</option>
-						<option value="1"' . ($selected_banned === '1' ? ' selected' : '') . '>Заблокированные</option>
+						<option value="0"' . ($selected_banned === '0' ? ' selected' : '') . '>Не заблокированы</option>
+						<option value="1"' . ($selected_banned === '1' ? ' selected' : '') . '>Заблокированы</option>
 					</select>
 				</div>
             </div>
@@ -999,7 +999,7 @@ echo '
 							<tr>
 								<td><code>is_banned</code></td>
 								<td><span class="badge bg-secondary">НЕТ</span></td>
-								<td>"0" активные, "1" заблокированные</td>
+								<td>"0" не заблокированы вами (в том числе отписавшиеся), "1" заблокированы вами</td>
 								<td><code>{"is_banned":"0"}</code></td>
 							</tr>
 							<tr>

@@ -1194,8 +1194,7 @@ class View extends Base
 					<th>Фамилия</th>
 					<th>Никнейм</th>
 					<th>Дата подписки</th>
-					<th>Блокировка</th>
-					<th>Отписался</th>
+					<th>Статус</th>
 					<th>Действия</th>
                 </tr>
             </thead>
@@ -1220,8 +1219,8 @@ class View extends Base
 			$display_username = !empty($user_name) ? '@' . $user_name : '';
 			// date_time_created   
 			$date_time_created = htmlspecialchars($row['date_time_created']);
-			// is_banned   
-			$is_banned = (!empty($row['is_banned']) && $row['is_banned'] ? 'Заблокирован' : 'Активен');
+			// is_banned, bot_blocked_at
+			$status = Subscribers::statusText($row);
 
 			// Проверяем, выбран ли этот подписчик в сессии
 			$is_selected = '';
@@ -1253,8 +1252,7 @@ class View extends Base
 				<td>' . $last_name . '</td>
 				<td>' . $display_username . '</td>
 				<td>' . $date_time_created . '</td>
-				<td>' . $is_banned . '</td>
-				<td>' . htmlspecialchars($row['bot_blocked_at'] ?? '—') . '</td>
+				<td>' . $status . '</td>
 				<td>';
 
 			$manageable = $can_manage === null || $can_manage($row['id_bot']);
