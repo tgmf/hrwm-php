@@ -547,7 +547,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 </div>
 <div class="action-card">
 	<h4>Сформировать и показать анкету <span class="fn">generateAndShowQuestionnaire</span></h4>
-	<p class="mb-1">Собирает вопросы и ответы последней попытки в <code>{questionnaire}</code> (и <code>{total_score}</code>). Ответы на вопросы про ФИО, телефон и почту выносятся в шапку.</p>
+	<p class="mb-1">Собирает вопросы и ответы последней попытки в <code>{questionnaire}</code> (и <code>{total_score}</code>). Перед ответом кнопкой ставится ✅, если за него начислены баллы, и ❌, если нет. Ответы, введённые текстом, выводятся без отметки.</p>
 	<p class="mb-0"><b>Сохранить в Google Spreadsheets</b> — плюс ID таблицы и лист: пишет строку с ФИО, контактами, баллом, оценкой ИИ и всеми ответами.</p>
 </div>
 <div class="action-card">

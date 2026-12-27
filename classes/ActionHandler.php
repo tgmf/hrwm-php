@@ -506,7 +506,6 @@ class ActionHandler
         $booking_tag = $this->objBookingService->latestBookingTag($chat_id, $id_scenario);
 
         // --- СБОРКА ТЕКСТА АНКЕТЫ ---
-        $questionnaire_parts = array();
         $questions_and_answers = array();
         $special_fields = array();
         $totalScore = $this->objHistory->getTotalScoreForTry($chat_id, $id_scenario, $stepData);
@@ -565,6 +564,16 @@ class ActionHandler
                     }
                 }
                     
+                if (!empty($clean_question)) {
+                    // Only button answers get a mark: typed ones always score 0. For a button `answer` holds its number
+                    // and `text_answer` its label; for typed input both hold the same text
+                    $button_number = trim((string)$record['answer']);
+                    $is_button = $score_for_answer !== 0 || (ctype_digit($button_number) && $button_number !== $final_answer);
+                    $mark = $is_button ? ($score_for_answer > 0 ? "✅ " : "❌ ") : '';
+                    $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n"
+                                            . $mark . htmlspecialchars($final_answer);
+                }
+
                 if (preg_match('/фио|фамилию|имя|отчество/iu', $clean_question)) {
                     $special_fields['ФИО'] = $final_answer;
                 } elseif (preg_match('/телефон|номер/iu', $clean_question)) {
@@ -573,14 +582,6 @@ class ActionHandler
                     $special_fields['Email'] = $final_answer;
                 } else {
                     if (!empty($clean_question)) {
-                        $score_display = " <b>(Баллы: " . $score_for_answer . ")</b>";
-                        if ($score_for_answer < 0) {
-                            $score_display = " ❌" . $score_display;
-                        }
-                        $questions_and_answers[] = "<b>" . htmlspecialchars($clean_question) . "</b>\n" 
-                                                . "Ответ: " . htmlspecialchars($final_answer) 
-                                                . $score_display;
-                    
                         // Add to spreadsheet bundle only if saving to sheets
                         if ($save_to_sheets) {
                             $sheet_questions[] = array(
@@ -600,34 +601,8 @@ class ActionHandler
         }
         
         // --- ФОРМИРОВАНИЕ ИТОГОВОГО ТЕКСТА ---
-        $questionnaire_parts[] = "<b>📝 Анкета кандидата</b>";
-        $questionnaire_parts[] = "<b>Итого баллов:</b> " . $totalScore;
-
-        if (isset($special_fields['ФИО'])) $questionnaire_parts[] = "<b>ФИО:</b> " . htmlspecialchars($special_fields['ФИО']);
-        if (isset($special_fields['Телефон'])) $questionnaire_parts[] = "<b>Телефон:</b> " . htmlspecialchars($special_fields['Телефон']);
-        if (isset($special_fields['Email'])) $questionnaire_parts[] = "<b>Email:</b> " . htmlspecialchars($special_fields['Email']);
-        if (!empty($subscriber_data['first_name'])) $questionnaire_parts[] = "<b>Имя в ТГ:</b> " . htmlspecialchars($subscriber_data['first_name']);
-        if ($booking_tag !== null) {
-            $questionnaire_parts[] = "📌 <b>Дата и время собеседования:</b> " . htmlspecialchars($formatted_booking_time);
-        } else {
-            // ✅ Show failure status in questionnaire text too
-            // $questionnaire_parts[] = "📌 <b>Статус:</b> Не прошел отбор";
-        }
-
-        if (!empty($subscriber_data['user_name'])) $questionnaire_parts[] = "<b>НикНейм в ТГ:</b> @" . htmlspecialchars($subscriber_data['user_name']);
-        
-        $questionnaire_parts[] = "<b>chat_id:</b> " . $chat_id;
+        $final_text = implode("\n\n", $questions_and_answers);
         $now = new DateTime('now', new DateTimeZone($bot_timezone));
-        $questionnaire_parts[] = "<b>Дата заполнения:</b> " . $now->format('d.m.Y H:i');
-        
-        if (!empty($questions_and_answers)) {
-            $questionnaire_parts[] = "";
-            $questionnaire_parts[] = "<b>Ответы на вопросы:</b>";
-            $questionnaire_parts[] = "";
-            $questionnaire_parts[] = implode("\n\n", $questions_and_answers);
-        }
-
-        $final_text = implode("\n", $questionnaire_parts);
         
         // Prepare questionnaire variables
         $vars_to_set = [
