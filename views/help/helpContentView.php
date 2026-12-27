@@ -19,8 +19,9 @@
 	.help-content h4 { font-size: 1rem; margin-top: 1.25rem; font-weight: 600; }
 	.help-anchor { margin-left: .4rem; color: #adb5bd; text-decoration: none; opacity: 0; }
 	.help-anchor::before { content: "#"; } /* через CSS, чтобы не попадал в текст для поиска */
-	.help-anchor:hover { color: #198754; }
-	:is(h1, h2, h3):hover > .help-anchor, .help-anchor:focus-visible { opacity: 1; }
+	.help-anchor.copied::before { content: "✓ Скопировано"; font-size: .8rem; }
+	.help-anchor:hover, .help-anchor.copied { color: #198754; }
+	:is(h1, h2, h3):hover > .help-anchor, .help-anchor:focus-visible, .help-anchor.copied { opacity: 1; }
 	@media (hover: none) { .help-anchor { opacity: 1; } }
 	.help-content pre { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: .375rem; padding: .75rem; font-size: .85rem; white-space: pre-wrap; word-break: break-word; }
 	.help-content code { word-break: break-word; }
@@ -832,12 +833,20 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 </div>
 
 <script>
-// ссылка-якорь у каждого заголовка h1–h3; у h2 якорь — id раздела
+// ссылка-якорь у каждого заголовка h1–h3, клик копирует её адрес; у h2 якорь — id раздела
 document.querySelectorAll('.help-content :is(h1, h2, h3)').forEach(function (h) {
 	var link = document.createElement('a');
 	link.className = 'help-anchor';
 	link.href = '#' + (h.id || h.parentElement.id);
-	link.setAttribute('aria-label', 'Ссылка на этот раздел');
+	link.title = 'Скопировать ссылку';
+	link.setAttribute('aria-label', 'Скопировать ссылку на этот раздел');
+	link.addEventListener('click', function () {
+		if (!navigator.clipboard) return; // без HTTPS недоступен — остаётся обычная ссылка
+		navigator.clipboard.writeText(link.href).then(function () {
+			link.classList.add('copied');
+			setTimeout(function () { link.classList.remove('copied'); }, 1500);
+		}, function () {}); // браузер запретил копирование — остаётся обычная ссылка
+	});
 	h.append(link);
 });
 
