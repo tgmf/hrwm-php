@@ -111,6 +111,19 @@ class TelegramDispatcher extends Base
     }
 
     /**
+     * Show "typing" to the user. Nothing is delivered, but Telegram refuses it for a user who blocked the bot,
+     * so it also checks whether the user can be reached.
+     */
+    public function sendTyping($id_bot, $token, $chat_id, $priority = 5)
+    {
+        if (!$this->gate($id_bot, $priority)) {
+            return SendResult::rateLimited();
+        }
+
+        return SendResult::fromResponse($this->objTGbot->sendChatAction($token, $chat_id));
+    }
+
+    /**
      * Whether the user's last bot message carries media. Such a message has a caption, not text,
      * so editText() cannot replace it.
      */

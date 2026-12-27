@@ -75,6 +75,11 @@ $per_page = (int)($_SESSION['subscribers_per_page'] ?? 50);
 
 $AllIdUserIdFilterSubscribers = $objSubscribers->getFilteredSubscribersPage($id_user, $page, $per_page);
 $CountAllSubscribersByFiltStatus = $objSubscribers->countFilteredSubscribers($id_user);
+// How many of them blocked the bot; not needed when the filter itself is about that
+$subscribers_filter = $_SESSION['subscribers_filter'] ?? [];
+$CountBotBlocked = isset($subscribers_filter['bot_blocked'])
+	? null
+	: $objSubscribers->countFilteredSubscribers($id_user, $subscribers_filter + ['bot_blocked' => '1']);
 $total_pages = $per_page > 0 ? (int)ceil($CountAllSubscribersByFiltStatus / $per_page) : 1;
 
 $AllGetBots = $objBots->getBots($id_user, 0, $ViewAll);

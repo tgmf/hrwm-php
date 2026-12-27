@@ -33,6 +33,8 @@ class VariableRegistry extends Base
             // bot's timezone (VariableManager::replaceVarsInText); {date}/{datetime} come from the clock and are never
             // stored. The editor's own guess for scenario settings is called may_be_date (scenarioController).
             '{last_visit}' => ['label' => 'Последний визит пользователя (дата и время)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные', 'is_date' => true],
+            '{subscribed_days}' => ['label' => 'Сколько дней был подписан до отписки от бота (число)', 'type' => 'number', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
+            '{subscribed_seconds}' => ['label' => 'Сколько секунд был подписан до отписки от бота (число)', 'type' => 'number', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{previous_state}' => ['label' => 'ID предыдущего блока (откуда пришёл пользователь)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{current_state}' => ['label' => 'ID текущего блока', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{start_param}' => ['label' => 'Параметр ссылки ?start=… (хранится в теге default)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],

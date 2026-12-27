@@ -32,6 +32,9 @@ $bot_timezone = $subscriber['timezone'] ?: TimezoneHelper::getServerTimezone();
 	<?php else: ?>
 		<span class="badge bg-success">Активен</span>
 	<?php endif; ?>
+	<?php if (!empty($subscriber['bot_blocked_at'])): ?>
+		<span class="badge bg-secondary">Отписался <?= $h($date($subscriber['bot_blocked_at'], $bot_timezone)) ?></span>
+	<?php endif; ?>
 </div>
 
 <div class="row g-3 mb-2">

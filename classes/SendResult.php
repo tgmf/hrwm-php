@@ -73,6 +73,17 @@ class SendResult
                 || strpos($this->description, 'user is deactivated') !== false);
     }
 
+    /**
+     * The user blocked the bot or deleted their account. Narrower than isPermanent(): somebody who never
+     * started the bot (known only from a group) is unreachable too, but did not leave.
+     */
+    public function isBlockedByUser()
+    {
+        return $this->isPermanent()
+            && (strpos($this->description, 'bot was blocked by the user') !== false
+                || strpos($this->description, 'user is deactivated') !== false);
+    }
+
     /** Might succeed later: network failure, 429, 5xx, or no rate slot. */
     public function isTransient()
     {

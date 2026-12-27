@@ -1195,6 +1195,7 @@ class View extends Base
 					<th>Никнейм</th>
 					<th>Дата подписки</th>
 					<th>Блокировка</th>
+					<th>Отписался</th>
 					<th>Действия</th>
                 </tr>
             </thead>
@@ -1253,6 +1254,7 @@ class View extends Base
 				<td>' . $display_username . '</td>
 				<td>' . $date_time_created . '</td>
 				<td>' . $is_banned . '</td>
+				<td>' . htmlspecialchars($row['bot_blocked_at'] ?? '—') . '</td>
 				<td>';
 
 			$manageable = $can_manage === null || $can_manage($row['id_bot']);

@@ -322,6 +322,7 @@ manager_email;boss@example.com;Для уведомлений;да</pre>
 <tr><td><code>{chat_id}</code></td><td>ID пользователя в Telegram</td></tr>
 <tr><td><code>{last_visit}</code></td><td>Дата и время последнего действия пользователя (в формате <code>{datetime}</code>, часовой пояс бота). Переходы, которые делают триггеры и рассылки, не считаются. Когда пользователь пишет сам, значение — его активность <b>до</b> этого сообщения, поэтому <code>{= datetime - last_visit}</code> — сколько секунд его не было. Пусто, если активности ещё не было. В напоминаниях триггеров (их проверяет сервер, а не пользователь) — время его последнего действия. Хранится в переменных пользователя (тег <code>default</code>), поэтому доступна из любого тега. Это <a href="#math-dates">дата</a>: ею можно отсчитывать <a href="#triggers">триггер «Напомнить»</a></td></tr>
 <tr><td><code>{previous_state}</code></td><td>ID блока перед текущим. Пока выполняется цепочка — блок, на котором пользователь был <b>до</b> этого перехода; когда пользователь стоит на блоке — блок, с которого он сюда пришёл, поэтому кнопка «Назад» может вести на <code>{previous_state}</code>. Чтобы запомнить, откуда пользователя увела цепочка (например, триггер), на целевом блоке действием «Установить переменные» (до отправки) задайте <code>triggered_from = {previous_state}</code>: на следующих блоках цепочки значение уже другое. В условии триггера — блок перед тем, на котором пользователь стоит сейчас. Пусто, пока у пользователя не было переходов</td></tr>
+<tr><td><code>{subscribed_days}</code>, <code>{subscribed_seconds}</code></td><td>Сколько человек был подписан: от подписки до последней отписки от бота — в днях (дробное число) и точно в секундах. Хранятся в теге <code>default</code>. Пусто, пока он не отписался, и у тех, кто отписался до появления этой переменной. В аналитике: <code>{agg.avg.subscribed_days}</code>, <code>{agg.median.subscribed_days}</code></td></tr>
 <tr><td><code>{current_state}</code></td><td>ID блока, на котором пользователь находится. Во время цепочки — выполняемый блок; в кнопке — блок, в котором она нажата; в напоминании триггера (до отправки) — блок, на котором пользователь стоял. Работает везде, где работают переменные, в т. ч. в <a href="#block-targets">полях перехода</a>: <code>{= current_state + 1}</code> — следующий по номеру блок. <code>{current_state}</code>, <code>{previous_state}</code> и <code>{last_visit}</code> хранятся и в переменных пользователя (тег <code>default</code>) — отсюда они доступны из любого тега (<code>{default:current_state}</code>), в аналитике, рейтингах и фильтрах по переменным</td></tr>
 <tr><td><code>{date}</code> / <code>{time}</code></td><td>Сейчас, в часовом поясе бота: <code>27.09.2026</code> / <code>14:05</code>. Формат даты зависит от региона часового пояса: США — <code>09/27/2026</code>, Япония, Китай, Корея, Тайвань — <code>2026-09-27</code>, Великобритания, Ирландия, Франция, Испания, Италия, Португалия, Бельгия, Латинская Америка, Канада, Индия, Австралия, Новая Зеландия — <code>27/09/2026</code>, остальные (в т. ч. Россия) — <code>27.09.2026</code>. Это <a href="#math-dates">дата</a>: с ней работают арифметика и сравнение в роутере</td></tr>
 <tr><td><code>{datetime}</code></td><td>Дата и время вместе в формате региона бота: <code>27.09.2026 14:05</code>. В отличие от <code>{date}</code> (она на 00:00) содержит текущее время, поэтому подходит для сравнения с датой со временем: <code>datetime</code> меньше <code>31.12.2026 18:00</code></td></tr>
@@ -431,6 +432,7 @@ counter = {= counter + 1}</pre>
 <tr><td><code>agg.funnel.cancelled</code></td><td>Отменённые записи</td></tr>
 <tr><td><code>agg.funnel.stuck</code></td><td>Начали, но застряли</td></tr>
 <tr><td><code>agg.funnel.banned</code></td><td>Заблокированы</td></tr>
+<tr><td><code>agg.funnel.blocked</code></td><td>Отписались: сами заблокировали бота или удалили аккаунт Telegram. Входят в <code>agg.funnel.started</code></td></tr>
 </tbody></table></div>
 <h3 id="aggregates-variable">По любой переменной</h3>
 <pre>{agg.avg.total_score}      средний балл (1 знак после запятой)
@@ -731,7 +733,8 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <tr><td>Застрявшие</td><td>Все / Застрявшие / Не застрявшие (сработал триггер ожидания)</td></tr>
 <tr><td>Зарегистрирован с / до</td><td>Дата подписки</td></tr>
 <tr><td>Не заходили (дней)</td><td>Не менее N дней без активности</td></tr>
-<tr><td>Статус</td><td>Активные / Заблокированные</td></tr>
+<tr><td>Статус</td><td>Активные / Заблокированные (вами)</td></tr>
+<tr><td>Отписка от бота</td><td>Отписались — сами заблокировали бота / Не отписались. Отмечается автоматически, дата — в колонке «Отписался». Отписавшиеся остаются в списке и в общем числе подписчиков; если человек вернулся, отметка снимается</td></tr>
 <tr><td>Активная бронь, Отмен ≥, Переносов ≥, Тег брони</td><td>По записям модуля «Расписание»</td></tr>
 </tbody></table></div>
 <p>«Применить» / «Сбросить» / «✖ Очистить фильтр». Для сложных условий — <b>«🔧 Расширенный JSON-запрос»</b> (<a href="#subscribers-json">см. ниже</a>). Форма и JSON синхронизируются; при <code>$or</code> или списках форма отключается.</p>
@@ -746,7 +749,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <h3 id="subscribers-bulk">Выделение и массовые действия</h3>
 <ul>
 	<li>Флажки строк, «Выбрать все (N)» (все по фильтру, не только на странице), «Снять выделение».</li>
-	<li><b>📤 Экспорт CSV</b> — chat_id, Имя, Фамилия, Никнейм, Дата подписки, Статус, ID бота.</li>
+	<li><b>📤 Экспорт CSV</b> — chat_id, Имя, Фамилия, Никнейм, Дата подписки, Статус, ID бота, Отписался (дата).</li>
 	<li><b>✉️ Отправить сообщение</b> — выбранным (или всем по фильтру, если ничего не выбрано). В тексте работают переменные.</li>
 	<li>«Строк на странице»: 25–500.</li>
 </ul>
@@ -768,7 +771,7 @@ vip:discount   = {= quiz_1:total_score * 0.1}</pre>
 <div class="table-responsive"><table class="table table-sm table-bordered">
 <thead class="table-light"><tr><th>Группа</th><th>Поля</th></tr></thead>
 <tbody>
-<tr><td>Подписчик</td><td><code>id_bot</code>, <code>chat_id</code>, <code>first_name</code> / <code>last_name</code> / <code>user_name</code> (поиск по подстроке), <code>is_banned</code> (<code>"0"</code>/<code>"1"</code>), <code>date_time_created</code>, <code>date_time_created_from</code> / <code>_to</code>, <code>days_since_created</code>, <code>cancellation_count_min</code> / <code>_max</code>, <code>reschedule_count_min</code> / <code>_max</code></td></tr>
+<tr><td>Подписчик</td><td><code>id_bot</code>, <code>chat_id</code>, <code>first_name</code> / <code>last_name</code> / <code>user_name</code> (поиск по подстроке), <code>is_banned</code> (<code>"0"</code>/<code>"1"</code>), <code>bot_blocked</code> (<code>"1"</code> — отписались, <code>"0"</code> — остальные),<code>date_time_created</code>, <code>date_time_created_from</code> / <code>_to</code>, <code>days_since_created</code>, <code>cancellation_count_min</code> / <code>_max</code>, <code>reschedule_count_min</code> / <code>_max</code></td></tr>
 <tr><td>Сценарий</td><td><code>id_scenario</code>, <code>current_state</code>, <code>module_key</code>, <code>stuck_on_step</code> (<code>"any"</code> / <code>"none"</code> / ID блока), <code>days_since_last_visit</code> / <code>_max</code>, <code>date_last_visit_from</code> / <code>_to</code></td></tr>
 <tr><td>Переменные</td><td><code>var_exists</code> (имя или список), <code>var_equal</code>, <code>var_greater</code>, <code>var_less</code>, <code>var_contains</code> — <code>{"имя": значение}</code> или список таких объектов (ИЛИ). Имя может быть <code>тег:имя</code>.</td></tr>
 <tr><td>Записи</td><td><code>has_active_booking</code> (<code>"1"</code>/<code>"0"</code>), <code>booking_status</code> (<code>active</code>/<code>completed</code>/<code>cancelled</code>), <code>booking_id_slot</code>, <code>booking_date</code>, <code>booking_date_from</code> / <code>_to</code></td></tr>

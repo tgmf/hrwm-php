@@ -57,6 +57,7 @@ class AnalyticsModule extends Base
             '{agg.funnel.booked}'    => ['label' => 'Воронка: записались хотя бы раз',   'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.cancelled}' => ['label' => 'Воронка: отменили и не вернулись',  'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.funnel.stuck}'     => ['label' => 'Воронка: нет активной записи',      'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
+            '{agg.funnel.blocked}'   => ['label' => 'Воронка: отписались от бота',       'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
             '{agg.func.var_name}'    => ['label' => 'Динамическая агрегированная переменная', 'type' => 'number', 'source' => 'Аналитика', 'count' => 1, 'group' => 'Агрегированные переменные'],
         ];
     }
@@ -95,6 +96,7 @@ class AnalyticsModule extends Base
             case 'agg.funnel.cancelled': return $this->objAnalytics->getFunnelCancelled($id_scenario, $tag);
             case 'agg.funnel.stuck':     return $this->objAnalytics->getFunnelStuck($id_scenario, $tag);
             case 'agg.funnel.banned':     return $this->objAnalytics->getBannedUsersCount($id_scenario);
+            case 'agg.funnel.blocked':   return $this->objAnalytics->getBotBlockedCount($id_scenario, $tag);
             default:
                 // Dynamic agg vars: agg.{func}.{var_name}
                 $parts = explode('.', $var_key, 3); // ['agg', 'avg', 'total_score']

@@ -14,6 +14,7 @@ $current_filter = $_SESSION['subscribers_filter'] ?? [];
 $selected_bot = $current_filter['id_bot'] ?? '';
 $selected_scenario = $current_filter['id_scenario'] ?? '';
 $selected_banned = $current_filter['is_banned'] ?? '';
+$selected_bot_blocked = $current_filter['bot_blocked'] ?? '';
 $selected_stuck = $current_filter['stuck_on_step'] ?? '';
 $selected_has_booking = $current_filter['has_active_booking'] ?? '';
 $date_from = $current_filter['date_from'] ?? '';
@@ -65,6 +66,10 @@ if (!empty($current_filter)) {
 	
 	if (isset($current_filter['is_banned']) && $current_filter['is_banned'] !== '') {
 		$active_filter_summary[] = 'Статус: ' . ($current_filter['is_banned'] === '0' ? 'Активные' : 'Заблокированные');
+	}
+
+	if (isset($current_filter['bot_blocked']) && $current_filter['bot_blocked'] !== '') {
+		$active_filter_summary[] = $current_filter['bot_blocked'] ? 'Отписались от бота' : 'Не отписались от бота';
 	}
 	
 	if (isset($current_filter['days_since_created']) && $current_filter['days_since_created'] > 0) {
@@ -167,6 +172,14 @@ echo '				</select>
                     <label class="form-label">Тег брони</label>
                     <input type="text" class="form-control" name="tag" value="' . htmlspecialchars($tag) . '">
                 </div>
+                <div class="col-md-3">
+                    <label class="form-label">Отписка от бота</label>
+                    <select class="form-select" name="filter_bot_blocked">
+                        <option value="">Все</option>
+                        <option value="1"' . ($selected_bot_blocked === '1' ? ' selected' : '') . '>Отписались</option>
+                        <option value="0"' . ($selected_bot_blocked === '0' ? ' selected' : '') . '>Не отписались</option>
+                    </select>
+                </div>
 			</div>';
 			// TODO: tag-var pair filtering UI
 			// <div class="row g-3 align-items-end">
@@ -229,7 +242,8 @@ if (!empty($active_filter_summary)) {
 	echo '<span class="badge bg-primary fs-6 px-3 py-2">🔍 ' . implode(' | ', $active_filter_summary) . '</span>';
 }
 
-echo '<span class="badge bg-secondary fs-6 px-3 py-2">📊 Найдено: ' . $CountAllSubscribersByFiltStatus . '</span>';
+echo '<span class="badge bg-secondary fs-6 px-3 py-2">📊 Найдено: ' . $CountAllSubscribersByFiltStatus
+	. ($CountBotBlocked !== null ? ', из них отписались: ' . $CountBotBlocked : '') . '</span>';
 
 if (!empty($current_filter)) {
 	echo '<form method="POST" action="../../siteRouter.php" style="display:inline;">
@@ -547,6 +561,12 @@ function removeToast(toast) {
 		if (bannedSelect && bannedSelect.value !== '') {
 			filter.is_banned = bannedSelect.value;
 		}
+
+		// Blocked the bot
+		const botBlockedSelect = form.querySelector('[name=\"filter_bot_blocked\"]');
+		if (botBlockedSelect && botBlockedSelect.value !== '') {
+			filter.bot_blocked = botBlockedSelect.value;
+		}
 		
 		// Scenario filter
 		const scenarioSelect = form.querySelector('[name=\"filter_id_scenario\"]');
@@ -700,6 +720,12 @@ function removeToast(toast) {
 		const bannedSelect = form.querySelector('[name=\"filter_is_banned\"]');
 		if (bannedSelect) {
 			bannedSelect.value = jsonObj.is_banned || '';
+		}
+
+		// Blocked the bot
+		const botBlockedSelect = form.querySelector('[name=\"filter_bot_blocked\"]');
+		if (botBlockedSelect) {
+			botBlockedSelect.value = jsonObj.bot_blocked || '';
 		}
 		
 		// Scenario filter
@@ -975,6 +1001,12 @@ echo '
 								<td><span class="badge bg-secondary">НЕТ</span></td>
 								<td>"0" активные, "1" заблокированные</td>
 								<td><code>{"is_banned":"0"}</code></td>
+							</tr>
+							<tr>
+								<td><code>bot_blocked</code></td>
+								<td><span class="badge bg-secondary">НЕТ</span></td>
+								<td>"1" отписались: сами заблокировали бота или удалили аккаунт, "0" остальные</td>
+								<td><code>{"bot_blocked":"1"}</code></td>
 							</tr>
 							<tr>
 								<td><code>first_name</code><br><code>last_name</code><br><code>user_name</code></td>

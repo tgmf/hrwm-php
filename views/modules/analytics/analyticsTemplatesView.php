@@ -156,6 +156,8 @@
                                             <tr><td><code>{default:agg.funnel.booked}</code></td><td>Записались</td></tr>
                                             <tr><td><code>{default:agg.funnel.cancelled}</code></td><td>Отменили</td></tr>
                                             <tr><td><code>{default:agg.funnel.stuck}</code></td><td>Прошли анкету, нет записи</td></tr>
+                                            <tr><td><code>{default:agg.funnel.blocked}</code></td><td>Отписались от бота (входят в число запустивших)</td></tr>
+                                            <tr><td><code>{default:agg.avg.subscribed_days}</code></td><td>Сколько дней в среднем были подписаны отписавшиеся</td></tr>
                                         </tbody>
                                     </table>
 

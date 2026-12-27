@@ -55,6 +55,16 @@ Each file goes to the account that uploaded it and to every account whose scenar
 
 **Rolling back:** put the previous code back first, then run `004_media_accounts_rollback.sql`.
 
+## 005: who blocked the bot
+
+1. Back up the database.
+2. Run `005_bot_blocked_check.sql`. It changes nothing. The first result must say `OK` next to your site's database name, and the second must be empty. Otherwise don't continue.
+3. Run `005_bot_blocked.sql`. The code that is already live keeps working.
+4. Deploy the new code. Without the column nobody is marked as unsubscribed and the filter doesn't work.
+5. Run `tmp/mark_bot_blocked.php` once: it marks those who left before. From then on the webhook does it.
+
+**Rolling back:** put the previous code back first, then run `005_bot_blocked_rollback.sql`.
+
 ## Adding a client
 
 Open "Аккаунты", enter the company name and send the link that appears to the client. They choose their own login and password.

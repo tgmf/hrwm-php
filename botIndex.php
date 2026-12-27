@@ -83,6 +83,32 @@ if (empty($botInfo)) {
 $token = $botInfo['token'];
 $id_user = $botInfo['id_user'];
 
+// The user blocked the bot ('kicked') or came back ('member'). Not an activity: no scenario, state or last visit.
+// The same update comes when the bot is added to a group or removed from it; that is not about a subscriber
+if (isset($update['my_chat_member'])) {
+    $member_update = $update['my_chat_member'];
+    if (($member_update['chat']['type'] ?? '') === 'private') {
+        $member_chat_id = $member_update['chat']['id'];
+        $has_left = ($member_update['new_chat_member']['status'] ?? '') === 'kicked';
+        $changed = $objSubscribers->setBotBlocked(
+            $id_bot_from_webhook, $member_chat_id, $has_left, date('Y-m-d H:i:s', $member_update['date'])
+        );
+
+        // {subscribed_seconds}, {subscribed_days}: only here the moment of leaving is known (tmp/mark_bot_blocked.php stores the day of
+        // its check). Kept when the user comes back, replaced when they leave again
+        $member_scenario = $objScenarios->getIdScenarioByIdBot($id_bot_from_webhook);
+        if ($has_left && $changed && !empty($member_scenario)) {
+            $member_row = $objSubscribers->getSubscriberByChatAndBotId($member_chat_id, $id_bot_from_webhook)[0];
+            $subscribed_seconds = max(0, $member_update['date'] - strtotime($member_row['date_time_created']));
+            $objVariableManager->set($member_chat_id, $member_scenario, [
+                'subscribed_seconds' => $subscribed_seconds,
+                'subscribed_days' => round($subscribed_seconds / 86400, 2)
+            ]);
+        }
+    }
+    exit('OK');
+}
+
 $id_scenario = $objScenarios->getIdScenarioByIdBot($id_bot_from_webhook);
 if (empty($id_scenario)) {
     logEvent("Критическая ошибка: Боту не назначен сценарий. Работа остановлена.", ['bot_id' => $id_bot_from_webhook], 'ERROR');

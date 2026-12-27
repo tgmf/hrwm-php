@@ -285,7 +285,30 @@ class Subscribers extends Base
 		exit();
 	}
 	
-	// проверить подписчика 
+	/**
+	 * Records that the user blocked the bot (or deleted their account), or that they are back.
+	 * The row stays: such subscribers still count in the total. An already recorded date is kept.
+	 *
+	 * @param string $date 'Y-m-d H:i:s', server time
+	 */
+	public function setBotBlocked($id_bot, $chat_id, bool $blocked, string $date)
+	{
+		$params = ['id_bot' => $id_bot, 'chat_id' => $chat_id];
+		if ($blocked) $params['date'] = $date;
+
+		$result = $this->objDatabase->Query(
+			'UPDATE ' . $this->tableSubscribers . '
+			SET bot_blocked_at = ' . ($blocked ? ':date' : 'NULL') . '
+			WHERE id_bot = :id_bot AND chat_id = :chat_id AND bot_blocked_at IS ' . ($blocked ? 'NULL' : 'NOT NULL'),
+			$params, 0, 0
+		);
+		if ($result === false) {
+			logEvent('[setBotBlocked] SQL error', ['error' => $this->objDatabase->getLastError()], 'ERROR');
+		}
+		return $result;
+	}
+
+	// проверить подписчика
 	public function checkSubscriber(
 			$id_user,		// пользователя сайта (админ бота) 
 			$id_bot,		// бот
@@ -1339,7 +1362,10 @@ class Subscribers extends Base
 				$key = 'is_banned' . $suffix;
 				$params[$key] = $value;
 				return 's.is_banned = :' . $key;
-				
+
+			case 'bot_blocked':
+				return 's.bot_blocked_at IS ' . ($value ? 'NOT NULL' : 'NULL');
+	
 			case 'date_time_created':
 				$key = 'dtc_exact' . $suffix;
 				$params[$key] = $value;
@@ -1868,7 +1894,8 @@ class Subscribers extends Base
 			'Никнейм',
 			'Дата подписки',
 			'Статус',
-			'ID бота'
+			'ID бота',
+			'Отписался'
 		]);
 		
 		// Write data rows
@@ -1880,7 +1907,8 @@ class Subscribers extends Base
 				$sub['user_name'],
 				$sub['date_time_created'],
 				$sub['is_banned'] == 1 ? 'Заблокирован' : 'Активен',
-				$sub['id_bot']
+				$sub['id_bot'],
+				$sub['bot_blocked_at'] ?? ''
 			]);
 		}
 		

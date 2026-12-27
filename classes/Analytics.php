@@ -76,6 +76,31 @@ class Analytics extends Base
     }
 
     /**
+     * Count subscribers who blocked the bot or deleted their account: a part of getSubscribersCount().
+     */
+    public function getBotBlockedCount(int $id_scenario, string $tag = ''): int
+    {
+        if (empty($id_scenario)) return 0;
+
+        $tagCondition = !empty($tag)
+            ? ' AND JSON_CONTAINS_PATH(f.scenario_variables, \'one\', :path)'
+            : '';
+
+        $params = [':id_scenario' => $id_scenario];
+        if (!empty($tag)) $params[':path'] = '$.' . $tag;
+
+        $r = $this->objDatabase->Query(
+            'SELECT COUNT(DISTINCT f.chat_id) as total
+            FROM ' . $this->tableFsmSubscribers . ' f
+            JOIN ' . $this->tableScenarios . ' sc ON sc.id_scenario = f.id_scenario
+            JOIN ' . $this->tableSubscribers . ' s ON s.id_bot = sc.id_bot AND s.chat_id = f.chat_id
+            WHERE f.id_scenario = :id_scenario AND s.bot_blocked_at IS NOT NULL' . $tagCondition,
+            $params, false, true
+        );
+        return (int)($r['total'] ?? 0);
+    }
+
+    /**
      * Count users with at least one active booking for this scenario.
      */
     public function getActiveBookingsCount(int $id_scenario, string $tag = 'default'): int
@@ -247,7 +272,7 @@ class Analytics extends Base
         if ($func === 'median') {
             // No portable SQL aggregate for median — fetch sorted values and pick the middle in PHP
             $rows = $this->objDatabase->Query(
-                'SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(10,2)) as val
+                'SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(15,2)) as val
                 FROM ' . $this->tableFsmSubscribers . '
                 WHERE id_scenario = :id_scenario
                 AND JSON_EXTRACT(scenario_variables, :path2) IS NOT NULL
@@ -270,7 +295,7 @@ class Analytics extends Base
 
         // Cast to DECIMAL for numeric aggregation; NULLs (missing var) are excluded by AVG/SUM/MIN/MAX automatically
         $r = $this->objDatabase->Query(
-            'SELECT ' . $sql_func . '(CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(10,2))) as result
+            'SELECT ' . $sql_func . '(CAST(JSON_UNQUOTE(JSON_EXTRACT(scenario_variables, :path)) AS DECIMAL(15,2))) as result
             FROM ' . $this->tableFsmSubscribers . '
             WHERE id_scenario = :id_scenario
             AND JSON_EXTRACT(scenario_variables, :path2) IS NOT NULL',
