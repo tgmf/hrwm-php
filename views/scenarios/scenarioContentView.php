@@ -2171,7 +2171,7 @@ function updateBlockOutputs(blockEl, blockData) {
                     connector: ['StateMachine', { stub: [50, 0] }],
                     connectionOverlays: [
                         ['Arrow', { width: 10, length: 10, location: 1 }],
-                        ['Label', { label, location: 0.3, cssClass: 'link-label' }]
+                        ['Label', { label: escapeHtml(label), location: 0.3, cssClass: 'link-label' }]
                     ]
                 });
             });
@@ -2849,7 +2849,7 @@ function renderSidebarRouter() {
             const showValueInput = currentOperator !== 'is_empty' && currentOperator !== 'is_not_empty';
             conditionFieldsHtml = `
                 <select class="form-select operator-select" style="flex-grow: 0.62;">${buildOperatorOptions(currentOperator)}</select>
-                <input type="text" class="form-control value-input" placeholder="Значение" value="${condition.value || ''}"
+                <input type="text" class="form-control value-input" placeholder="Значение" value="${escapeHtml(String(condition.value || ''))}"
                     ${!showValueInput ? 'style="display:none;"' : ''}>
             `;
         } else {
@@ -3080,7 +3080,7 @@ function createVariableAutocomplete(selectedValue, onChange, presetVariables = {
         <input type="text" 
                 class="form-control variable-autocomplete-input" 
                 placeholder="переменная или tag:переменная"
-                value="${normalizedValue}"
+                value="${escapeHtml(normalizedValue)}"
                 autocomplete="off">
         <span class="input-group-text text-muted">}</span>
     </div>
@@ -3944,7 +3944,7 @@ function renderActionStack() {
                     <div class="columns-container" data-action-index="${index}">
                         ${(action.params.columns || []).map((val, colIndex) => `
                         <div class="mb-2 column-row input-group input-group-sm" data-col-index="${colIndex}">
-                            <input type="text" class="form-control form-control-sm col-value" value="${val}" placeholder="Например: {first_name} или статичный текст">
+                            <input type="text" class="form-control form-control-sm col-value" value="${escapeHtml(String(val))}" placeholder="Например: {first_name} или статичный текст">
                             <button type="button" class="btn btn-outline-danger delete-col-btn"><i class="fa-solid fa-times"></i></button>
                         </div>
                         `).join('')}
@@ -3972,7 +3972,7 @@ function renderActionStack() {
                     variablesHtml += `
                     <div class="mb-2 variable-row input-group input-group-sm" data-var-key="${key}">
                             <input type="text" class="form-control form-control-sm var-key" value="${key}" placeholder="variable или tag:variable">
-                            <input type="text" class="form-control form-control-sm var-value" value="${value}" placeholder="значение">
+                            <input type="text" class="form-control form-control-sm var-value" value="${escapeHtml(String(value))}" placeholder="значение">
                             <button type="button" class="btn btn-outline-danger delete-var-btn"><i class="fa-solid fa-times"></i></button>
                     </div>
                 `;

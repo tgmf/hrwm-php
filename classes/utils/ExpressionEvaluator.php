@@ -9,9 +9,12 @@
  * date + n / n + date / date - n -> date in the same format, date - date -> seconds.
  * Any other operator or function on a date is an error.
  *
- * Text: "string literals" and '&' join operands as text (lowest precedence): date & " " & time.
+ * Text: "string literals" and '&' join operands as text (lower precedence than arithmetic): date & " " & time.
  * Variables keep their original text in '&' (e.g. "05"), numbers are formatted like the result.
  * Text can't be used in arithmetic.
+ *
+ * Comparisons: == != > >= < <= (lowest precedence, one per expression or parentheses) return 1 or 0.
+ * See compare() for how operands are matched.
  *
  * Identifiers are variable names as used in {var} syntax: score, quiz_1:bonus, agg.sum.x, promo:agg.sum.x.
  * Values are resolved by the caller (VariableManager) and passed in; this class never touches the DB
@@ -30,7 +33,7 @@ class ExpressionText
 
 class ExpressionEvaluator
 {
-    private const TOKEN_REGEX = '/\s*(?:(\d+(?:\.\d+)?)|([a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)|([-+*\/%(),&])|"([^"]*)")/A';
+    private const TOKEN_REGEX = '/\s*(?:(\d+(?:\.\d+)?)|([a-zA-Z_][a-zA-Z0-9_.]*(?::[a-zA-Z_][a-zA-Z0-9_.]*)?)|([=!<>]=|[-+*\/%(),&<>])|"([^"]*)")/A';
 
     private $tokens = [];
     private $pos = 0;
@@ -142,8 +145,59 @@ class ExpressionEvaluator
         return $tokens;
     }
 
-    // expr := sum ('&' sum)*   -- '&' joins operands as text, the result is a string
+    // expr := concat (('=='|'!='|'>'|'>='|'<'|'<=') concat)?   -- the result is 1 or 0
     private function parseExpr()
+    {
+        $left = $this->parseConcat();
+        $op = $this->peekOp();
+        if (!in_array($op, ['==', '!=', '>', '>=', '<', '<='], true)) {
+            return $left;
+        }
+        $this->pos++;
+        $order = $this->compare($left, $this->parseConcat());
+        switch ($op) {
+            case '==': $matched = $order === 0; break;
+            case '!=': $matched = $order !== 0; break;
+            case '>':  $matched = $order > 0; break;
+            case '>=': $matched = $order >= 0; break;
+            case '<':  $matched = $order < 0; break;
+            default:   $matched = $order <= 0;
+        }
+        return $matched ? 1.0 : 0.0;
+    }
+
+    /**
+     * Two dates compare by moment, two numbers as numbers. A number and a non-numeric variable compare
+     * as numbers too (the variable counts as 0, as in arithmetic). Everything else, including
+     * a number or a date against a "literal", compares as text: 0 == "abc" is false.
+     *
+     * @return int -1, 0 or 1
+     */
+    private function compare($left, $right): int
+    {
+        $hasText = is_string($left) || is_string($right);
+        // Numbers go through format(), so 0.1 + 0.2 == 0.3
+        $left = $this->toText($left);
+        $right = $this->toText($right);
+
+        $leftDate = DateValue::parse($left, $this->dateFormat);
+        $rightDate = DateValue::parse($right, $this->dateFormat);
+        if ($leftDate && $rightDate) {
+            return $leftDate->timestamp <=> $rightDate->timestamp;
+        }
+
+        $leftIsNum = self::isNumber($left);
+        $rightIsNum = self::isNumber($right);
+        $asNumbers = ($leftIsNum && $rightIsNum)
+            || (($leftIsNum || $rightIsNum) && !$hasText && !$leftDate && !$rightDate);
+
+        return $asNumbers
+            ? self::toNumber($left) <=> self::toNumber($right)
+            : strcmp($left, $right) <=> 0;
+    }
+
+    // concat := sum ('&' sum)*   -- '&' joins operands as text, the result is a string
+    private function parseConcat()
     {
         $left = $this->parseSum();
         if ($this->peekOp() !== '&') {
@@ -349,9 +403,13 @@ class ExpressionEvaluator
         $this->pos++;
     }
 
+    private static function isNumber($value): bool
+    {
+        return is_numeric(str_replace(',', '.', trim((string)$value)));
+    }
+
     private static function toNumber($value): float
     {
-        $value = str_replace(',', '.', trim((string)$value));
-        return is_numeric($value) ? (float)$value : 0.0;
+        return self::isNumber($value) ? (float)str_replace(',', '.', trim((string)$value)) : 0.0;
     }
 }
