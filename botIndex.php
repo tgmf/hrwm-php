@@ -438,13 +438,19 @@ if ($normalized_user_input_text === '/start') {
     $target_state_key = 'start';
 } elseif ($is_callback) {
     list($event_str, $params_str, $nav_str) = explode('|', $callback_data . '||');
-    list($prefix, $state_id_from_cb, $action_or_slot_id) = explode(':', $event_str . '::');
+    list($prefix, $block_ref, $action_or_slot_id) = explode(':', $event_str . '::');
 
-    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
-    $tag = $objHistory->resolveTag($parentStepData);
-
-    if ($prefix === 'Sch') {        
+    if ($prefix === 'Sch') {
         // >>>>> ОБРАБОТКА КОЛБЭКОВ МОДУЛЯ РАСПИСАНИЯ <<<<<
+        $fsmSubscriber = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
+        $parentStepData = $objFSMstates->getScheduleBlock($id_scenario, $block_ref, $fsmSubscriber['current_state'] ?? null);
+        if ($parentStepData === null) {
+            // Without the block there is no schedule and no tag: booking here would only take up a seat
+            logEvent("Блок расписания для кнопки календаря не найден", ['callback' => $callback_data], 'WARNING');
+            exit;
+        }
+        $tag = $objHistory->resolveTag($parentStepData);
+
         // Set bot timezone for proper time display
         $bot_timezone = TimezoneHelper::getBotTimezoneFromBotId($id_bot_from_webhook, $objBots);
 
@@ -537,7 +543,6 @@ if ($normalized_user_input_text === '/start') {
                     // --- СЦЕНАРИЙ В: Слот только что заняли (createBooking вернул false) ---
                     logEvent("Слот уже занят, не удалось забронировать", ['slot_id' => $slot_id], 'WARNING');
 
-                    $parentStepData = $objFSMstates->getStepInfoById($state_id_from_cb);
                     $show_back = $objBookingService->backButtonVisible($parentStepData, $chat_id, $id_scenario);
                     $response = $objBlockExecutor->getScheduleInterface($parentStepData, buildWebhookContext($context), $nav_str, null, $show_back, 'slot_taken_text');
                     if (!empty($response['no_slots'])) {

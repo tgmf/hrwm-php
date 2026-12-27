@@ -43,15 +43,15 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
      * Главная функция. Генерирует полный интерфейс выбора даты и времени.
      *
      * @param int         $schedule_id    ID расписания, которое нужно показать.
-     * @param int         $parent_state_id ID "родительского" шага из fsm_states, который вызвал модуль.
+     * @param string      $state_key       state_key блока расписания. В кнопках он идет как "k{state_key}", см. FSM_states::getScheduleBlock(); id_state нельзя: он меняется при каждой публикации.
      * @param string      $navigation_key  Ключ для возврата в сценарий (напр., "Sc:14:slot_booked").
      * @param string|null $target_date     Дата для отображения ('Y-m-d'). Если null, покажется первый доступный день.
-     * @param bool        $show_back       Добавить кнопку «Назад» (callback Sch:{state}:back), см. BookingService::backButtonVisible().
+     * @param bool        $show_back       Добавить кнопку «Назад» (callback Sch:k{state_key}:back), см. BookingService::backButtonVisible().
      * @param array       $texts           Тексты блока, все ключи DEFAULT_TEXTS. Переменные сценария в них подставляет BlockExecutor::getScheduleInterface().
      *
      * @return array Массив с 'text' и 'keyboard_json'.
      */
-    public function getScheduleInterface($schedule_id, $parent_state_id, $navigation_key, $target_date = null, $show_back = false, array $texts = self::DEFAULT_TEXTS)
+    public function getScheduleInterface($schedule_id, $state_key, $navigation_key, $target_date = null, $show_back = false, array $texts = self::DEFAULT_TEXTS)
     {
         // 1. Найти все доступные для записи дни в этом расписании
         $all_available_days = $this->getAvailableDays($schedule_id);
@@ -59,7 +59,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         if (empty($all_available_days)) {
             return [
                 'text' => $texts['no_slots_text'],
-                'keyboard_json' => $show_back ? ['inline_keyboard' => [$this->backButtonRow($parent_state_id, $navigation_key, $texts)]] : null,
+                'keyboard_json' => $show_back ? ['inline_keyboard' => [$this->backButtonRow($state_key, $navigation_key, $texts)]] : null,
                 'no_slots' => true,
             ];
         }
@@ -75,9 +75,9 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         $slots_for_day = $this->getAvailableSlotsForDay($schedule_id, $current_date_str);
 
         // 4. Собрать клавиатуру из слотов и кнопок навигации
-        $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $parent_state_id, $navigation_key, $texts);
+        $keyboard = $this->buildKeyboard($slots_for_day, $all_available_days, $current_date_str, $state_key, $navigation_key, $texts);
         if ($show_back) {
-            $keyboard[] = $this->backButtonRow($parent_state_id, $navigation_key, $texts);
+            $keyboard[] = $this->backButtonRow($state_key, $navigation_key, $texts);
         }
 
         // 5. Сформировать текст сообщения
@@ -267,15 +267,15 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
     /**
      * «Назад» row: leaves the module through the block's back pin without touching any booking.
      */
-    private function backButtonRow($state_id, $nav_key, array $texts)
+    private function backButtonRow($state_key, $nav_key, array $texts)
     {
-        return array(array('text' => $texts['back_label'], 'callback_data' => "Sch:{$state_id}:back||{$nav_key}"));
+        return array(array('text' => $texts['back_label'], 'callback_data' => "Sch:k{$state_key}:back||{$nav_key}"));
     }
 
     /**
      * Собирает клавиатуру из слотов и кнопок навигации.
      */
-    private function buildKeyboard($slots, $all_days, $current_date, $state_id, $nav_key, array $texts)
+    private function buildKeyboard($slots, $all_days, $current_date, $state_key, $nav_key, array $texts)
     {
         $keyboard = [];
 
@@ -300,7 +300,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
                         $button_text .= ' ' . str_replace('{free_places}', $free_seats, $texts['free_places_short_label']);
                     }
                     
-                    $event = "Sch:{$state_id}:{$slot['id']}";
+                    $event = "Sch:k{$state_key}:{$slot['id']}";
                     $params = "booking=1";
                     
                     $button = array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}");
@@ -333,7 +333,7 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
                         $button_text .= ' ' . str_replace('{free_places}', $free_seats, $texts['free_places_label']);
                     }
                     
-                    $event = "Sch:{$state_id}:{$slot['id']}";
+                    $event = "Sch:k{$state_key}:{$slot['id']}";
                     $params = "booking=1";
                     
                     $keyboard[] = array(array('text' => $button_text, 'callback_data' => "{$event}|{$params}|{$nav_key}"));
@@ -347,13 +347,13 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
         $nav_row = [];
         if ($current_idx !== false && $current_idx > 0) {
             $prev_day = $all_days[$current_idx - 1];
-            $event = "Sch:{$state_id}:show_day";
+            $event = "Sch:k{$state_key}:show_day";
             $params = "date={$prev_day}";
             $nav_row[] = array('text' => $texts['prev_label'], 'callback_data' => "{$event}|{$params}|{$nav_key}");
         }
         if ($current_idx !== false && $current_idx < count($all_days) - 1) {
             $next_day = $all_days[$current_idx + 1];
-            $event = "Sch:{$state_id}:show_day";
+            $event = "Sch:k{$state_key}:show_day";
             $params = "date={$next_day}";
             $nav_row[] = array('text' => $texts['next_label'], 'callback_data' => "{$event}|{$params}|{$nav_key}");
         }
@@ -400,14 +400,14 @@ class ScheduleModule extends Base // Наследуемся от Base, как и
 	
     /**
      * Создает бронирование.
-     * Возвращает true/false.
+     * Возвращает true/false. Слот другого расписания (в блоке сменили расписание после отправки календаря) — false.
      */
-    public function createBooking($slot_id, $chat_id, $block_tags = null) {
+    public function createBooking($slot_id, $chat_id, $block_tags, $schedule_id) {
         
         $this->objDatabase->beginTransaction();
         try {
-            $query_check = "SELECT current_bookings, max_bookings FROM schedule_slots WHERE id = :id_slot FOR UPDATE";
-            $slot_info = $this->objDatabase->Query($query_check, ['id_slot' => $slot_id], false, true);
+            $query_check = "SELECT current_bookings, max_bookings FROM schedule_slots WHERE id = :id_slot AND id_schedule = :id_schedule FOR UPDATE";
+            $slot_info = $this->objDatabase->Query($query_check, ['id_slot' => $slot_id, 'id_schedule' => $schedule_id], false, true);
             
             if (!$slot_info || $slot_info['current_bookings'] >= $slot_info['max_bookings']) {
                 $this->objDatabase->rollBack(); 

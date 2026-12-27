@@ -93,4 +93,24 @@ class FSM_states extends Base
         $result = $this->objDatabase->Query($query, ['id_state' => (int)$id_state], 1, 1);
         return !empty($result) ? $result[0] : null;
     }
+
+    /**
+     * The schedule block a calendar button belongs to.
+     *
+     * @param int         $id_scenario
+     * @param string      $ref           Second part of the button's callback "Sch:{ref}:...": "k{state_key}". Calendars
+     *                                   sent before this format hold the block's id_state, which every publish replaces:
+     *                                   when it is gone, the schedule block the user is on now is taken
+     * @param string|null $current_state The user's current state_key
+     * @return array|null The block row, null when there is no such schedule block any more
+     */
+    public function getScheduleBlock($id_scenario, $ref, $current_state)
+    {
+        if (strpos((string)$ref, 'k') === 0) {
+            $block = $this->getCurrentStep($id_scenario, substr($ref, 1))[0] ?? null;
+        } else {
+            $block = $this->getStepInfoById($ref) ?? $this->getCurrentStep($id_scenario, $current_state)[0] ?? null;
+        }
+        return ($block['module_key'] ?? null) === 'schedule' ? $block : null;
+    }
 }

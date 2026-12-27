@@ -347,7 +347,7 @@ class BlockExecutor
         }
 
         $ui = $this->objScheduleModule->getScheduleInterface(
-            $block['next_module_id'] ?? null, $block['id_state'] ?? null, $nav_key, $target_date, $show_back, $texts
+            $block['next_module_id'] ?? null, $block['state_key'] ?? null, $nav_key, $target_date, $show_back, $texts
         );
         $msg = $this->renderSchedule($ui['text'], $ui['keyboard_json'], $block, $ctx);
         $ui['text']          = $msg['text'];

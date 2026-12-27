@@ -258,7 +258,7 @@ class BookingService
                 return ['result' => 'ok', 'vars' => $vars, 'reschedule' => false];
             }
 
-            if ($this->objScheduleModule->createBooking($slot_id, $chat_id, $block_tags) !== true) {
+            if ($this->objScheduleModule->createBooking($slot_id, $chat_id, $block_tags, $schedule_id) !== true) {
                 return ['result' => 'taken', 'vars' => [], 'reschedule' => false];
             }
 
