@@ -270,6 +270,12 @@ echo '
     <button class="btn btn-warning" onclick="addRouterBlock()">+ Роутер</button>
     <button class="btn btn-secondary" onclick="addTriggerBlock()">+ Триггер</button>
     <button class="btn btn-light" onclick="openTemplatePicker()">+ Шаблон</button>
+    <button class="btn btn-outline-light ms-3" onclick="copyScenario()" title="Скопировать весь сценарий в буфер обмена (JSON)">
+        <i class="fa-solid fa-copy me-2"></i>Копировать
+    </button>
+    <button class="btn btn-outline-light" onclick="openReplaceModal()" title="Заменить весь сценарий блоками из файла">
+        <i class="fa-solid fa-file-import me-2"></i>Заменить
+    </button>
     <button id="publish-btn" type="button" class="btn btn-success ms-3">
         <i class="fa-solid fa-paper-plane me-2"></i>Опубликовать
     </button>       
@@ -304,6 +310,33 @@ echo '
             <div class="modal-body">
                 <p class="text-muted small">Все блоки шаблона вставятся с новыми id, как при обычной вставке</p>
                 <div id="templatePickerList" class="list-group"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- «Заменить»: все блоки сценария меняются на блоки из файла, см. openReplaceModal -->
+<div class="modal fade" id="replaceModal" tabindex="-1" data-bs-backdrop="static" aria-labelledby="replaceModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="replaceModalLabel">Заменить сценарий из файла</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    <strong>Все блоки этого сценария (<span id="replaceCurrentCount"></span>) будут удалены</strong> и заменены блоками из файла. Отменить замену нельзя.
+                    <button type="button" class="btn btn-link alert-link p-0 align-baseline" onclick="downloadMyVersion()">Скачать текущую версию</button>
+                </div>
+                <input type="file" class="form-control" id="replaceFile" accept=".json,.txt,.js" aria-label="Файл сценария">
+                <div class="invalid-feedback" id="replaceError"></div>
+                <div class="valid-feedback" id="replaceSummary"></div>
+                <div class="text-warning-emphasis small mt-2 d-none" id="replaceMissing"></div>
+                <p class="text-muted small mt-3 mb-0">ID блоков останутся такими, как в файле. Название, настройки и бот сценария не изменятся. Бот продолжит работать по опубликованной версии, пока вы не нажмёте «Опубликовать».</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-danger" id="replaceConfirm" disabled>Заменить сценарий</button>
             </div>
         </div>
     </div>
@@ -516,6 +549,7 @@ function enterViewOnly(editor) {
     document.querySelectorAll('#canvas textarea').forEach(el => el.readOnly = true);
     document.querySelectorAll('#canvas input').forEach(el => el.disabled = true);
     bootstrap.Modal.getInstance(document.getElementById('templatePickerModal'))?.hide();
+    bootstrap.Modal.getInstance(document.getElementById('replaceModal'))?.hide();
     renderViewOnlyBar();
 }
 
@@ -4606,6 +4640,119 @@ async function fetchTemplates(query) {
     } catch (e) {}
     if (res && res.status === 'success') return res;
     throw new Error((res && res.message) || 'Не удалось загрузить шаблоны');
+}
+
+// "Копировать": the whole scenario as the same JSON that downloadMyVersion() saves to a file
+async function copyScenario() {
+    try {
+        await navigator.clipboard.writeText(JSON.stringify({ blocks: blocksForSave() }, null, 2));
+        showToast(`Сценарий скопирован, блоков: ${blocks.length}`, 'success');
+    } catch (e) {
+        console.error('Не удалось скопировать сценарий:', e);
+        showToast('Не удалось скопировать сценарий. Разрешите сайту доступ к буферу обмена', 'error');
+    }
+}
+
+/**
+ * "Заменить": all blocks of this scenario are replaced with the blocks of a file, ids included (paste gives new ids).
+ * Only the draft changes: the bot gets the new blocks after "Опубликовать".
+ */
+function openReplaceModal() {
+    if (viewOnly) return;
+    const file = document.getElementById('replaceFile');
+    const confirmButton = document.getElementById('replaceConfirm');
+    const missing = document.getElementById('replaceMissing');
+    let newBlocks = null;
+
+    const showCheck = error => {
+        file.classList.toggle('is-invalid', !!error);
+        file.classList.toggle('is-valid', !error && !!newBlocks);
+        document.getElementById('replaceError').textContent = error || '';
+        document.getElementById('replaceSummary').textContent = newBlocks ? 'Блоков в файле: ' + newBlocks.length : '';
+        const newIds = new Set((newBlocks || []).map(b => String(b.id)));
+        const lost = newBlocks ? blocks.filter(b => b.type !== 'comment' && !newIds.has(String(b.id))).map(b => b.id) : [];
+        missing.classList.toggle('d-none', lost.length === 0);
+        missing.textContent = `В файле нет блоков: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` и ещё ${lost.length - 20}` : ''}. ` +
+            'Подписчики, которые остановились на них, после публикации не получат ответа на сообщение, пока не нажмут /start или кнопку.';
+        confirmButton.disabled = !newBlocks;
+    };
+
+    document.getElementById('replaceCurrentCount').textContent = blocks.length;
+    file.value = '';
+    showCheck(null);
+
+    file.onchange = async () => {
+        newBlocks = null;
+        showCheck(null);
+        const picked = file.files[0];
+        if (!picked) return;
+        let result = null, error = null;
+        try {
+            result = parseScenarioFile(await picked.text());
+        } catch (e) {
+            error = e.message;
+        }
+        if (file.files[0] !== picked) return; // пока читали, выбрали другой файл
+        newBlocks = result;
+        showCheck(error);
+    };
+    confirmButton.onclick = () => replaceScenario(newBlocks);
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('replaceModal')).show();
+}
+
+// Blocks of a scenario file: {"blocks": [...]} or just [...]. Throws Error with a message for the user
+function parseScenarioFile(text) {
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch (e) {
+        throw new Error('Ошибка в JSON: ' + e.message);
+    }
+    const fileBlocks = Array.isArray(data) ? data : data && data.blocks;
+    if (!Array.isArray(fileBlocks)) throw new Error('В JSON нет массива blocks: ожидается {"blocks": [...]}');
+
+    const ids = new Set();
+    fileBlocks.forEach(block => {
+        const id = String(block?.id ?? '');
+        if (id === '') throw new Error('В файле есть блок без id');
+        if (ids.has(id)) throw new Error(`В файле несколько блоков с id ${id}`);
+        ids.add(id);
+    });
+    if (!ids.has('start')) throw new Error('В файле нет блока start: это не целый сценарий');
+    return fileBlocks;
+}
+
+// Saves the new blocks and loads the page again, as if the scenario was opened anew
+async function replaceScenario(newBlocks) {
+    if (viewOnly) return;
+    if (uploadInProgress) {
+        showToast('Дождитесь загрузки файла в блок', 'warning');
+        return;
+    }
+    const confirmButton = document.getElementById('replaceConfirm');
+    confirmButton.disabled = true;
+    // Старые блоки больше не сохраняем: автосохранение записало бы их поверх новых
+    clearTimeout(window.saveTimeout);
+    uploadInProgress = true;
+    try {
+        const response = await fetch('../../processing/scenarios/scenarioProc.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_scenario: currentScenarioId, blocks: newBlocks, editingToken: currentEditingToken })
+        });
+        const data = await response.json();
+        if (response.status === 409) loseControl(data.editor); // управление забрали
+        if (data.status !== 'success') throw new Error(data.message);
+        leavingPage = true;
+        location.reload();
+    } catch (e) {
+        console.error('Не удалось заменить сценарий:', e);
+        uploadInProgress = false;
+        confirmButton.disabled = false;
+        if (hasUnsavedChanges && !viewOnly) saveAllBlocks();
+        showToast('Сценарий не заменён. Повторите попытку', 'error');
+    }
 }
 
 /**
