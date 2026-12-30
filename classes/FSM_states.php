@@ -86,6 +86,33 @@ class FSM_states extends Base
     }
 
     /**
+     * The block a bot command leads to: the first one with a commandEntry action for it.
+     *
+     * @param int    $id_scenario
+     * @param string $command Lower case, without the slash
+     * @return array|null The block row
+     */
+    public function getCommandBlock($id_scenario, $command)
+    {
+        $rows = $this->objDatabase->Query(
+            "SELECT * FROM {$this->tableFSMstates}
+            WHERE id_scenario = :id_scenario AND actions_json LIKE '%commandEntry%'
+            ORDER BY id_state",
+            ['id_scenario' => (int)$id_scenario], 1, 1
+        );
+        foreach ($rows ?: [] as $row) {
+            foreach (json_decode($row['actions_json'], true) ?: [] as $action) {
+                // Typed by hand in the editor: "/Help" is the same command
+                if (($action['function'] ?? '') === 'commandEntry'
+                    && strtolower(ltrim(trim($action['params']['command'] ?? ''), '/')) === $command) {
+                    return $row;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
      * Получает информацию о шаге по его уникальному ID строки.
      */
     public function getStepInfoById($id_state) {

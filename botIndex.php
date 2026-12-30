@@ -129,6 +129,7 @@ logEvent(
 $chat_id = null;
 $user_input_text = null;
 $normalized_user_input_text = '';
+$command = null; // BotCommands::parse() of the text; null when it is not a command
 $start_param = null; // deep link payload: t.me/bot?start=ref_42 arrives as "/start ref_42"
 $message_id = null;
 $is_callback = isset($update['callback_query']);
@@ -140,9 +141,18 @@ if (isset($update['message'])) {
     $chat_id = $update['message']['from']['id'];
     $user_input_text = isset($update['message']['text']) ? $update['message']['text'] : null;
     $normalized_user_input_text = trim((string)($user_input_text ?? ''));
-    // Telegram allows only these characters in the payload, up to 64. From here on it is a plain /start
-    if (preg_match('/^\/start\s+([A-Za-z0-9_-]{1,64})$/', $normalized_user_input_text, $start_match)) {
-        $start_param = $start_match[1];
+    $command = BotCommands::parse($normalized_user_input_text);
+    // "/help@other_bot" in a group: not ours. Which of the two columns holds the username depends on how the bot was saved
+    if ($command !== null && $command['bot'] !== '' && !in_array($command['bot'], [
+        strtolower(ltrim((string)$botInfo['bot_name_tg'], '@')), strtolower(ltrim((string)$botInfo['bot_name_user'], '@'))
+    ], true)) {
+        exit('OK');
+    }
+    if ($command !== null && $command['name'] === 'start') {
+        // Telegram allows only these characters in the payload, up to 64. From here on it is a plain /start
+        if (preg_match('/^[A-Za-z0-9_-]{1,64}$/', $command['args'])) {
+            $start_param = $command['args'];
+        }
         $normalized_user_input_text = '/start';
     }
     $message_id = $update['message']['message_id'];
@@ -231,226 +241,48 @@ $objVariableManager->setScenarioSettings($scenario_settings);
 $objFSM->resetActivity($chat_id, $id_scenario);
 
 // =========================================================
-// ADMIN COMMANDS (GROUP ONLY)
+// КОМАНДЫ
 // =========================================================
-$administrators_raw = $scenario_settings['administrators'] ?? '';
-$admin_destinations = ReportingHelper::parseDestinations($administrators_raw);
-
-// Build flat list of allowed admin chat_ids (ignoring thread for auth purposes)
-$allowed_admin_chat_ids = array_column($admin_destinations, 'chat_id');
-
 $is_group_message = isset($update['message']['chat']['type']) &&
                     in_array($update['message']['chat']['type'], ['group', 'supergroup']);
 $is_private_message = isset($update['message']['chat']['type']) &&
                       $update['message']['chat']['type'] === 'private';
 
-$is_command_input = $normalized_user_input_text !== '' && $normalized_user_input_text[0] === '/';
-
-if ($is_command_input) {
-    $parts = explode(' ', $normalized_user_input_text, 2);
-    $command = strtolower(trim($parts[0]));
-    $target_chat_id = isset($parts[1]) ? trim($parts[1]) : null;
-
-    $message_chat_id = $update['message']['chat']['id'];
-
-    // Check if sender is an authorized admin
-    $is_authorized = false;
-    if ($is_group_message && in_array((string)$message_chat_id, $allowed_admin_chat_ids)) {
-        // Group: chat must be in list AND sender must be Telegram admin
-        $is_authorized = $objTGbot->isUserAdmin($token, $message_chat_id, $chat_id);
-    } elseif ($is_private_message && in_array((string)$chat_id, $allowed_admin_chat_ids)) {
-        // Private chat: chat_id in list is enough
-        $is_authorized = true;
+if ($command !== null) {
+    $objBotCommands = new BotCommands($objData, $objTGbot, $objTelegramDispatcher, $objSubscribers, $objScenarios, [
+        'id_bot' => $id_bot_from_webhook, 'token' => $token, 'id_user' => $id_user, 'id_scenario' => $id_scenario,
+        'settings' => $scenario_settings, 'message' => $update['message']
+    ]);
+    if ($objBotCommands->handle($command)) {
+        exit();
     }
 
-    if (!$is_authorized) {
-        logEvent('Unauthorized command attempt', [
-            'sender' => $chat_id,
-            'chat' => $message_chat_id,
-            'command' => $command
-        ]);
-        // Don't exit — fall through to normal FSM handling for private chats
-        // For groups, silently ignore
-        if ($is_group_message) exit();
+    if ($command['name'] === 'start') {
+        // Goes on to the router below. In a group: only from its authorized admins
+        if ($is_group_message && !$objBotCommands->isAuthorized()) exit();
     } else {
-        // /delete [chat_id|@username] - Delete user data
-        if ($command === '/delete' && !empty($target_chat_id)) {
-            logEvent('Admin command /delete', ['admin' => $chat_id, 'target_input' => $target_chat_id]);
+        // A command of the scenario: to the block with the commandEntry action for it. Private chats only
+        if (!$is_private_message) exit();
 
-            $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
-            if ($resolved === null) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null, [], 1);
-                exit();
-            }
-
-            $actual_chat_id = $resolved['chat_id'];
-            $user_info = $resolved['user_info'];
-            $user_display = trim(($user_info['first_name'] ?? '') . ' ' . ($user_info['last_name'] ?? ''));
-            if (empty($user_display)) {
-                $user_display = isset($user_info['user_name']) ? '@' . $user_info['user_name'] : 'ID: ' . $actual_chat_id;
-            }
-
-            $objSubscribers->deleteHistoryTGSubscriber($id_user, $id_bot_from_webhook, $actual_chat_id);
-            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Данные пользователя удалены: ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null, [], 1);
-            logEvent('Admin deletion completed', ['admin' => $chat_id, 'target' => $actual_chat_id]);
+        $command_block = $objFSMstates->getCommandBlock($id_scenario, $command['name']);
+        if ($command_block === null) {
+            // The user stays where they are; admins who get unaccepted messages get this one too
+            $command_state = $objFSM->readState($chat_id, $id_scenario);
+            logEvent('Unknown command', ['command' => $command['name'], 'state' => $command_state]);
+            forwardUserMessage($objFSMstates->getCurrentStep($id_scenario, $command_state)[0] ?? [], $scenario_settings, false);
             exit();
         }
 
-        // /ban or /unban [chat_id|@username]
-        if (($command === '/ban' || $command === '/unban') && !empty($target_chat_id)) {
-            logEvent('Admin command /ban', ['admin' => $chat_id, 'target_input' => $target_chat_id]);
-
-            $resolved = resolveUserIdentifier($target_chat_id, $objSubscribers, $id_bot_from_webhook);
-            if ($resolved === null) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Пользователь не найден: ' . htmlspecialchars($target_chat_id), null, [], 1);
-                exit();
-            }
-
-            $actual_chat_id = $resolved['chat_id'];
-            $user_info = $resolved['user_info'];
-            $user_display = trim(($user_info['first_name'] ?? '') . ' ' . ($user_info['last_name'] ?? ''));
-            if (empty($user_display)) {
-                $user_display = isset($user_info['user_name']) ? '@' . $user_info['user_name'] : 'ID: ' . $actual_chat_id;
-            }
-
-            $new_status = $objSubscribers->blockSubscriber($id_user, $id_bot_from_webhook, $actual_chat_id, true);
-            if ($new_status === false) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '❌ Ошибка при изменении статуса блокировки.', null, [], 1);
-                logEvent('Ban toggle failed', ['target' => $actual_chat_id], 'ERROR');
-                exit();
-            }
-
-            $status_text = ($new_status == 1) ? '🔒 заблокирован' : '🔓 разблокирован';
-            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Пользователь ' . $status_text . ': ' . htmlspecialchars($user_display) . ' (chat_id: ' . htmlspecialchars($actual_chat_id) . ')', null, [], 1);
-            logEvent('Admin ban toggle completed', ['admin' => $chat_id, 'target' => $actual_chat_id, 'new_status' => $new_status]);
-            exit();
-        }
-
-        // /set variable_name [new value] - Update a scenario setting (not user-scoped)
-        if ($command === '/set' && !empty($target_chat_id)) {
-            $set_parts = explode(' ', $target_chat_id, 2);
-            $variable_name = trim($set_parts[0]);
-            $new_value = isset($set_parts[1]) ? trim($set_parts[1]) : '';
-
-            // Reserved keys carry special meaning (e.g. 'administrators' gates this very command) — block edits via chat
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
-
-            if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/', $variable_name)) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Некорректное имя переменной: ' . htmlspecialchars($variable_name), null, [], 1);
-                exit();
-            }
-
-            if (in_array($variable_name, $reserved_setting_keys, true)) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '⚠️ Нельзя изменить системный ключ через /set: ' . htmlspecialchars($variable_name), null, [], 1);
-                exit();
-            }
-
-            logEvent('Admin command /set', ['admin' => $chat_id, 'variable' => $variable_name, 'value' => $new_value]);
-
-            $updated_settings = $scenario_settings;
-            $updated_settings[$variable_name] = $new_value;
-            $objScenarios->setSettings($id_scenario, $updated_settings);
-
-            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, '✅ Настройка сценария обновлена: ' . htmlspecialchars($variable_name) . ' = ' . htmlspecialchars($new_value), null, [], 1);
-            logEvent('Admin scenario setting updated', ['admin' => $chat_id, 'variable' => $variable_name]);
-            exit();
-        }
-
-        // /list_settings - List all custom scenario settings (excluding reserved keys)
-        if ($command === '/list_settings') {
-            logEvent('Admin command /list_settings', ['admin' => $chat_id]);
-
-            $reserved_setting_keys = ['administrators', 'destinations', 'google_credentials', 'google_location', 'save_all_steps_to_history', 'forward_user_messages', 'forward_user_messages_destinations', '_var_meta'];
-            $custom_settings = array_diff_key($scenario_settings, array_flip($reserved_setting_keys));
-            $var_meta = $scenario_settings['_var_meta'] ?? [];
-
-            $lines = ["⚙️ Настройки сценария:\n"];
-            foreach ($custom_settings as $key => $value) {
-                if (!empty($var_meta[$key]['hide_from_list'])) {
-                    continue;
-                }
-                $line = '<code>' . htmlspecialchars($key) . '</code> = ' . htmlspecialchars((string)$value);
-                if (!empty($var_meta[$key]['comment'])) {
-                    $line .= ' — ' . htmlspecialchars($var_meta[$key]['comment']);
-                }
-                $lines[] = $line;
-            }
-
-            if (count($lines) === 1) {
-                $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, 'ℹ️ Пользовательских настроек сценария нет.', null, [], 1);
-                exit();
-            }
-
-            $objTelegramDispatcher->sendText($id_bot_from_webhook, $token, $message_chat_id, implode("\n", $lines), null, ['parse_mode' => 'HTML'], 1);
-            logEvent('Admin listed scenario settings', ['admin' => $chat_id, 'count' => count($lines) - 1]);
-            exit();
-        }
+        // Where the user was is {previous_state} in the command's block, as in a trigger chain
+        $objVariableManager->set($chat_id, $id_scenario, ['command' => $command['name']]);
+        processStep($command_block['state_key'], 'scenario', null, $context);
+        exit();
     }
 }
 
 // =========================================================
 // ГЛАВНЫЙ РОУТЕР
 // =========================================================
-
-// Handle /deleteme command
-if ($normalized_user_input_text === '/deleteme') {
-    logEvent('Command /deleteme: User requested data deletion', [
-        'chat_id' => $chat_id, 
-        'id_bot' => $id_bot_from_webhook
-    ]);
-    
-    // Call the deletion method
-    $objSubscribers->deleteHistoryTGSubscriber(
-        $id_user,
-        $id_bot_from_webhook,
-        $chat_id
-    );
-    
-    // Send confirmation message
-    $objTelegramDispatcher->sendText(
-        $id_bot_from_webhook,
-        $token,
-        $chat_id,
-        '✅ Все ваши данные были удалены. Отправьте /start, чтобы начать заново.',
-        null,
-        [],
-        1
-    );
-    
-    logEvent('Data deletion completed', ['chat_id' => $chat_id]);
-    exit();
-}
-
-// /myid - Show user's chat_id and username (works anywhere)
-if ($normalized_user_input_text === '/myid') {
-    $user_info = $update['message']['from'] ?? [];
-    $message_chat_id = $update['message']['chat']['id'] ?? $chat_id; // Chat where message was sent
-    
-    $username = isset($user_info['username']) ? '@' . $user_info['username'] : 'нет username';
-    $first_name = $user_info['first_name'] ?? '';
-    $last_name = $user_info['last_name'] ?? '';
-    $full_name = trim($first_name . ' ' . $last_name);
-    
-    $response = "👤 Ваша информация:\n\n";
-    if (!empty($full_name)) {
-        $response .= 'Имя: ' . htmlspecialchars($full_name) . "\n";
-    }
-    $response .= "Username: {$username}\n";
-    $response .= "Chat ID: <code>{$chat_id}</code>";
-    
-    $objTelegramDispatcher->sendText(
-        $id_bot_from_webhook,
-        $token,
-        $message_chat_id, // Send to the chat where command was called
-        $response,
-        null,
-        ['parse_mode' => 'HTML'],
-        1
-    );
-    
-    logEvent('Command /myid', ['chat_id' => $chat_id, 'username' => $username, 'message_chat' => $message_chat_id]);
-    exit();
-}
 
 $target_module_key = 'scenario';
 $target_module_id = null;
@@ -862,7 +694,7 @@ function buildWebhookContext($context = [])
 function processStep($state_key, $module_key, $module_id, $context = [])
 {
     global $chat_id, $id_scenario, $id_bot_from_webhook, $token, $is_callback, $callback_on_live_message, $message_id,
-        $callback_data, $user_input_text, $normalized_user_input_text,
+        $callback_data, $user_input_text, $command,
         $objFSM, $objFSMstates, $objSubscribers, $objHistoryRecorder, $objBlockExecutor, $objTelegramDispatcher;
 
     logEvent("Переход на шаг сценария", ['state_key' => $state_key]);
@@ -882,19 +714,19 @@ function processStep($state_key, $module_key, $module_id, $context = [])
     }
 
     $ctx = buildWebhookContext($context);
-    $is_start = ($normalized_user_input_text === '/start');
+    $is_command = $command !== null; // /start or a command of the scenario: not an answer to the current block
 
     // The block the user is leaving: record their answer to it
     $fsmRow = $objFSM->getFsmSubscriber($chat_id, $id_scenario);
-    if (!$is_start && !empty($fsmRow)) {
+    if (!$is_command && !empty($fsmRow)) {
         $leaving = $objFSMstates->getCurrentStep($id_scenario, $fsmRow['current_state']);
         if (isset($leaving[0]) && ($leaving[0]['type_text'] ?? null) !== 'trigger') {
             $objHistoryRecorder->recordAnswer($leaving[0], $fsmRow, $callback_data, $user_input_text, $ctx);
         }
     }
 
-    // /start is a forced entry; everything else expects the state we just read
-    $ctx->expected_state = $is_start ? null : ($fsmRow['current_state'] ?? null);
+    // A command is a forced entry; everything else expects the state we just read
+    $ctx->expected_state = $is_command ? null : ($fsmRow['current_state'] ?? null);
 
     $objBlockExecutor->enter($ctx, $state_key);
 }
@@ -950,56 +782,4 @@ function getTargetFromCallback($data, $parentStepData = null)
     }
     $target_state_key = end($target_parts);
     return array($target_state_key, 'scenario', null);
-}
-
-/**
- * Resolve username or chat_id to actual chat_id
- * @param string $input - Can be numeric chat_id or @username
- * @param object $objSubscribers - Subscribers object
- * @param int $id_bot - Bot ID
- * @return array|null - ['chat_id' => ..., 'user_info' => [...]] or null if not found
- */
-function resolveUserIdentifier($input, $objSubscribers, $id_bot) {
-    $input = trim($input);
-    
-    // If numeric, treat as chat_id
-    if (is_numeric($input)) {
-        $subscriber = $objSubscribers->getSubscriberByChatAndBotId($input, $id_bot);
-        if (!empty($subscriber)) {
-            return [
-                'chat_id' => $input,
-                'user_info' => $subscriber[0]
-            ];
-        }
-        return null;
-    }
-    
-    // If starts with @, treat as username
-    if (strpos($input, '@') === 0) {
-        $username = substr($input, 1); // Remove @
-    } else {
-        $username = $input;
-    }
-    
-    // Search by username in subscribers table
-    $query = "
-        SELECT * FROM subscribers 
-        WHERE user_name = :username 
-        AND id_bot = :id_bot
-    ";
-    
-    global $objData;
-    $result = $objData->Query($query, [
-        'username' => $username,
-        'id_bot' => $id_bot
-    ], 0, 1);
-    
-    if (!empty($result)) {
-        return [
-            'chat_id' => $result['chat_id'],
-            'user_info' => $result
-        ];
-    }
-    
-    return null;
 }

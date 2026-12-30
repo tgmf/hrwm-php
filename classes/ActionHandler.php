@@ -1008,6 +1008,15 @@ class ActionHandler
     }
 
     /**
+     * Marker: the bot command in params.command leads to this block (botIndex, FSM_states::getCommandBlock()).
+     * Nothing to do when the block is entered.
+     */
+    public function commandEntry($params_for_action)
+    {
+        return true;
+    }
+
+    /**
      * Marker: the block's message stays in the chat. BlockExecutor stops editing it and drops it from
      * last-message tracking once it is sent, so later blocks and button presses send new messages.
      * Nothing to do when the block is entered.

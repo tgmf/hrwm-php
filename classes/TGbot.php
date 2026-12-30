@@ -217,6 +217,24 @@ class TGbot extends Base
     }
 
     /**
+     * Commands registered for the bot in Telegram (BotFather /setcommands), default scope, no language.
+     *
+     * @param string $token
+     * @return array|null - [['command' => 'start', 'description' => '...'], ...], [] if none, null on failure
+     */
+    public function getMyCommands($token)
+    {
+        $response = $this->apiRequest('getMyCommands', $token);
+
+        if (isset($response['ok']) && $response['ok'] === true && isset($response['result'])) {
+            return $response['result'];
+        }
+
+        log_to_file("[TGbot] getMyCommands failed or received invalid response. Response: " . json_encode($response));
+        return null;
+    }
+
+    /**
      * Получает текущую информацию о вебхуке бота.
      * Используется для проверки, установлен ли вебхук, и для сохранения его данных.
      *

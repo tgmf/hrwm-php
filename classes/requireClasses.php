@@ -23,6 +23,7 @@ if (!function_exists('log_to_file')) {
 	// подгружаем классы
 require_once 'Base.php';
 require_once 'Bots.php';
+require_once 'BotCommands.php';
 require_once 'Data.php';
 require_once 'Errors.php';
 require_once 'Login.php';

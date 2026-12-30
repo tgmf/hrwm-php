@@ -38,6 +38,7 @@ class VariableRegistry extends Base
             '{previous_state}' => ['label' => 'ID предыдущего блока (откуда пришёл пользователь)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{current_state}' => ['label' => 'ID текущего блока', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
             '{start_param}' => ['label' => 'Параметр ссылки ?start=… (хранится в теге default)', 'type' => 'string', 'source' => 'Система', 'count' => 1, 'group' => 'Системные переменные'],
+            '{command}' => ['label' => 'Последняя команда сценария, без / (хранится в теге default)', 'type' => 'string', 'source' => 'Вход по команде', 'count' => 1, 'group' => 'Системные переменные'],
 
             '{administrators}'      => ['label' => 'ID чатов с правом администратора', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],
             '{destinations}' => ['label' => 'ID групп и чатов для уведомлений', 'type' => 'string', 'source' => 'Сценарий', 'count' => 1, 'group' => 'Системные переменные'],

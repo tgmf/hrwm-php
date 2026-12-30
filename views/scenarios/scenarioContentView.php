@@ -78,6 +78,7 @@ echo '
                     <!-- ОБЩИЕ ДЕЙСТВИЯ (ДЛЯ ВСЕХ ТИПОВ БЛОКОВ) -->
                     <!-- ======================================================= -->
                     <optgroup label="Общие действия">
+                        <option value="commandEntry" data-hook="process" data-type="all">Вход по команде</option>
                         <option value="banTGUser" data-hook="process" data-type="all">Заблокировать пользователя</option>
                         <option value="notifyAdmins" data-hook="process" data-type="all">Отправить сообщение</option>
                         <option value="logToSpreadsheet" data-hook="process" data-type="all">Записать в Google Spreadsheet</option>
@@ -4050,6 +4051,22 @@ function renderActionStack() {
                 paramsHtml = `<small class="form-text text-muted">Сохраняет ввод пользователя как переменную <code>ai_dialog_{block_id}_question</code>. Не влияет на историю и баллы.</small>`;
                 break;
 
+            case 'commandEntry':
+                paramsHtml = `
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Команда</label>
+                    <select class="form-select form-select-sm mb-1 command-select">
+                        <option value="">Загрузка команд из BotFather...</option>
+                    </select>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">/</span>
+                        <input type="text" class="form-control" data-param-name="command" value="${escapeHtml(normalizeCommand(action.params.command))}" placeholder="help">
+                    </div>
+                    <small class="form-text text-muted">Выберите команду, зарегистрированную в BotFather, или впишите свою. Команда в личном чате переводит пользователя на этот блок. Блок, где он был, — <code>{previous_state}</code>. Как вернуть его обратно, см. <a href="../../controllers/help/helpController.php#commands-scenario" target="_blank">справку</a>.</small>
+                </div>
+                `;
+                break;
+
             case 'keepMessage':
                 paramsHtml = `<small class="form-text text-muted">Сообщение блока остаётся в чате, следующие блоки отправляются новыми сообщениями.</small>`;
                 break;
@@ -4200,6 +4217,74 @@ function renderActionStack() {
             const verdictContainer = card.querySelector('.verdict-editor-container');
             renderVerdictEditorForAction(verdictContainer, action);
         }
+        if (action.function === 'commandEntry') {
+            initCommandSelect(card, blockData.id);
+        }
+    });
+}
+
+// "/Help" и "help" - одна и та же команда (так же сравнивает FSM_states::getCommandBlock)
+function normalizeCommand(command) {
+    return String(command || '').trim().replace(/^\/+/, '').toLowerCase();
+}
+
+let registeredCommandsRequest = null; // Один запрос к Telegram на загрузку страницы (после ошибки - заново)
+
+function loadRegisteredCommands() {
+    if (!registeredCommandsRequest) {
+        registeredCommandsRequest = fetch(`../../processing/scenarios/registeredCommands.php?id_scenario=${currentScenarioId}`)
+            .then(response => response.json())
+            .catch(() => ({ status: 'error', message: 'Не удалось загрузить команды' }))
+            .then(data => {
+                if (data.status !== 'success') registeredCommandsRequest = null;
+                return data;
+            });
+    }
+    return registeredCommandsRequest;
+}
+
+/**
+ * Список команд в карточке «Вход по команде». Выбор вписывает команду в поле под списком, хранится значение поля.
+ */
+async function initCommandSelect(card, blockId) {
+    const select = card.querySelector('.command-select');
+    const input = card.querySelector('[data-param-name="command"]');
+    const data = await loadRegisteredCommands();
+
+    select.innerHTML = '';
+    if (data.status !== 'success' || data.commands.length === 0) {
+        select.add(new Option(data.message || 'В BotFather нет команд для сценария', ''));
+        select.disabled = true;
+        return;
+    }
+
+    // Команда ведёт на первый блок с ней, поэтому занятую другим блоком выбрать нельзя
+    const usedIn = {};
+    blocks.forEach(b => {
+        if (b.id == blockId || !Array.isArray(b.actions)) return;
+        b.actions.forEach(a => {
+            if (a.function === 'commandEntry') usedIn[normalizeCommand(a.params && a.params.command)] = b.id;
+        });
+    });
+
+    select.add(new Option('Выберите команду...', ''));
+    data.commands.forEach(item => {
+        const usedNote = usedIn[item.command] !== undefined ? ` (уже в блоке ${usedIn[item.command]})` : '';
+        const option = new Option(`/${item.command} — ${item.description}${usedNote}`, item.command);
+        option.disabled = usedNote !== '';
+        select.add(option);
+    });
+
+    const syncSelect = () => {
+        select.value = normalizeCommand(input.value);
+        if (select.selectedIndex === -1) select.value = ''; // нет в BotFather
+    };
+    syncSelect();
+    input.addEventListener('input', syncSelect);
+    select.addEventListener('change', () => {
+        if (!select.value) return;
+        input.value = select.value;
+        input.dispatchEvent(new Event('input', { bubbles: true })); // сохраняет handleActionParamChange
     });
 }
 
