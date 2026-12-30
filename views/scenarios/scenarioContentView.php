@@ -273,7 +273,7 @@ echo '
     <button class="btn btn-outline-light ms-3" onclick="copyScenario()" title="Скопировать весь сценарий в буфер обмена (JSON)">
         <i class="fa-solid fa-copy me-2"></i>Копировать
     </button>
-    <button class="btn btn-outline-light" onclick="openReplaceModal()" title="Заменить весь сценарий блоками из файла">
+    <button class="btn btn-outline-light" onclick="openReplaceModal()" title="Заменить весь сценарий блоками из файла или JSON">
         <i class="fa-solid fa-file-import me-2"></i>Заменить
     </button>
     <button id="publish-btn" type="button" class="btn btn-success ms-3">
@@ -315,24 +315,27 @@ echo '
     </div>
 </div>
 
-<!-- «Заменить»: все блоки сценария меняются на блоки из файла, см. openReplaceModal -->
+<!-- «Заменить»: все блоки сценария меняются на блоки из файла или вставленного JSON, см. openReplaceModal -->
 <div class="modal fade" id="replaceModal" tabindex="-1" data-bs-backdrop="static" aria-labelledby="replaceModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="replaceModalLabel">Заменить сценарий из файла</h5>
+                <h5 class="modal-title" id="replaceModalLabel">Заменить сценарий</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
             </div>
             <div class="modal-body">
                 <div class="alert alert-danger">
-                    <strong>Все блоки этого сценария (<span id="replaceCurrentCount"></span>) будут удалены</strong> и заменены блоками из файла. Отменить замену нельзя.
+                    <strong>Все блоки этого сценария (<span id="replaceCurrentCount"></span>) будут удалены</strong> и заменены новыми. Отменить замену нельзя.
                     <button type="button" class="btn btn-link alert-link p-0 align-baseline" onclick="downloadMyVersion()">Скачать текущую версию</button>
                 </div>
-                <input type="file" class="form-control" id="replaceFile" accept=".json,.txt,.js" aria-label="Файл сценария">
+                <label for="replaceFile" class="form-label">Файл</label>
+                <input type="file" class="form-control" id="replaceFile" accept=".json,.txt,.js">
+                <label for="replaceJson" class="form-label mt-3">или JSON</label>
+                <textarea class="form-control font-monospace" id="replaceJson" spellcheck="false" placeholder='{"blocks": [...]}'></textarea>
                 <div class="invalid-feedback" id="replaceError"></div>
                 <div class="valid-feedback" id="replaceSummary"></div>
                 <div class="text-warning-emphasis small mt-2 d-none" id="replaceMissing"></div>
-                <p class="text-muted small mt-3 mb-0">ID блоков останутся такими, как в файле. Название, настройки и бот сценария не изменятся. Бот продолжит работать по опубликованной версии, пока вы не нажмёте «Опубликовать».</p>
+                <p class="text-muted small mt-3 mb-0">ID блоков останутся такими, как в файле или JSON. Название, настройки и бот сценария не изменятся. Бот продолжит работать по опубликованной версии, пока вы не нажмёте «Опубликовать».</p>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Отмена</button>
@@ -1247,6 +1250,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // steals focus, so we can't use document.activeElement at insert time.
     document.addEventListener('focusin', (e) => {
         if (e.target.matches('textarea, input[type="text"], input:not([type])') &&
+            e.target.id !== 'replaceJson' &&
             e.target.id !== 'insertVariableSelect' &&
             e.target.id !== 'insertAggVariableSelect') {
             lastFocusedTextField = e.target;
@@ -1263,7 +1267,8 @@ document.addEventListener("DOMContentLoaded", () => {
             activeElement.tagName === 'TEXTAREA' ||
             activeElement.isContentEditable;
 
-        if (isInputFocused) return;
+        // При открытом окне «Заменить» Ctrl+V и Delete не должны менять холст под ним
+        if (isInputFocused || document.querySelector('#replaceModal.show')) return;
 
         // Ctrl+C / Cmd+C - Copy
         if ((e.ctrlKey || e.metaKey) && e.key === 'c' && selectedBlocks.size > 0) {
@@ -4654,54 +4659,66 @@ async function copyScenario() {
 }
 
 /**
- * "Заменить": all blocks of this scenario are replaced with the blocks of a file, ids included (paste gives new ids).
+ * "Заменить": all blocks of this scenario are replaced with the blocks of a file or pasted JSON, ids included
+ * (paste on the canvas gives new ids). The field used last counts, the other one is cleared.
  * Only the draft changes: the bot gets the new blocks after "Опубликовать".
  */
 function openReplaceModal() {
     if (viewOnly) return;
     const file = document.getElementById('replaceFile');
+    const json = document.getElementById('replaceJson');
     const confirmButton = document.getElementById('replaceConfirm');
     const missing = document.getElementById('replaceMissing');
     let newBlocks = null;
 
-    const showCheck = error => {
-        file.classList.toggle('is-invalid', !!error);
-        file.classList.toggle('is-valid', !error && !!newBlocks);
+    // text: содержимое поля source (файл или JSON); пустое — выбирать ещё нечего
+    const check = (source, text) => {
+        let error = null;
+        newBlocks = null;
+        if (text.trim()) {
+            try {
+                newBlocks = parseScenarioFile(text);
+            } catch (e) {
+                error = e.message;
+            }
+        }
+        [file, json].forEach(el => {
+            el.classList.toggle('is-invalid', el === source && !!error);
+            el.classList.toggle('is-valid', el === source && !!newBlocks);
+        });
         document.getElementById('replaceError').textContent = error || '';
-        document.getElementById('replaceSummary').textContent = newBlocks ? 'Блоков в файле: ' + newBlocks.length : '';
+        document.getElementById('replaceSummary').textContent = newBlocks ? 'JSON в порядке, блоков: ' + newBlocks.length : '';
         const newIds = new Set((newBlocks || []).map(b => String(b.id)));
         const lost = newBlocks ? blocks.filter(b => b.type !== 'comment' && !newIds.has(String(b.id))).map(b => b.id) : [];
         missing.classList.toggle('d-none', lost.length === 0);
-        missing.textContent = `В файле нет блоков: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` и ещё ${lost.length - 20}` : ''}. ` +
+        missing.textContent = `В новой версии нет блоков: ${lost.slice(0, 20).join(', ')}${lost.length > 20 ? ` и ещё ${lost.length - 20}` : ''}. ` +
             'Подписчики, которые остановились на них, после публикации не получат ответа на сообщение, пока не нажмут /start или кнопку.';
         confirmButton.disabled = !newBlocks;
     };
 
     document.getElementById('replaceCurrentCount').textContent = blocks.length;
     file.value = '';
-    showCheck(null);
+    json.value = '';
+    check(file, '');
 
     file.onchange = async () => {
-        newBlocks = null;
-        showCheck(null);
+        json.value = '';
+        check(file, '');
         const picked = file.files[0];
         if (!picked) return;
-        let result = null, error = null;
-        try {
-            result = parseScenarioFile(await picked.text());
-        } catch (e) {
-            error = e.message;
-        }
-        if (file.files[0] !== picked) return; // пока читали, выбрали другой файл
-        newBlocks = result;
-        showCheck(error);
+        const text = await picked.text();
+        if (file.files[0] === picked) check(file, text); // иначе, пока читали, выбрали другой файл или вставили JSON
+    };
+    json.oninput = () => {
+        file.value = '';
+        check(json, json.value);
     };
     confirmButton.onclick = () => replaceScenario(newBlocks);
 
     bootstrap.Modal.getOrCreateInstance(document.getElementById('replaceModal')).show();
 }
 
-// Blocks of a scenario file: {"blocks": [...]} or just [...]. Throws Error with a message for the user
+// Blocks from the text of a scenario: {"blocks": [...]} or just [...]. Throws Error with a message for the user
 function parseScenarioFile(text) {
     let data;
     try {
@@ -4715,11 +4732,11 @@ function parseScenarioFile(text) {
     const ids = new Set();
     fileBlocks.forEach(block => {
         const id = String(block?.id ?? '');
-        if (id === '') throw new Error('В файле есть блок без id');
-        if (ids.has(id)) throw new Error(`В файле несколько блоков с id ${id}`);
+        if (id === '') throw new Error('В JSON есть блок без id');
+        if (ids.has(id)) throw new Error(`В JSON несколько блоков с id ${id}`);
         ids.add(id);
     });
-    if (!ids.has('start')) throw new Error('В файле нет блока start: это не целый сценарий');
+    if (!ids.has('start')) throw new Error('В JSON нет блока start: это не целый сценарий');
     return fileBlocks;
 }
 
