@@ -109,7 +109,7 @@ textarea { width: 100%; height: 160px; padding: 8px; box-sizing: border-box; res
     background-color: #999;
 }
 
-#add-block-btn { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 100; padding: 12px 24px; font-size: 16px; font-weight: bold; color: white; background-color: #0d6efd; border: none; border-radius: 50px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.2s ease-in-out; }
+#add-block-btn { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 100vw; z-index: 100; padding: 12px 24px; font-size: 16px; font-weight: bold; color: white; background-color: #0d6efd; border: none; border-radius: 50px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2); cursor: pointer; transition: all 0.2s ease-in-out; }
 #add-block-btn:hover { background-color: #0b5ed7; transform: translateX(-50%) scale(1.05); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25); }
 #add-block-btn:active { transform: translateX(-50%) scale(1.0); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
 .block-source-point { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); width: 12px; height: 12px; background-color: #6c757d; border: 2px solid white; border-radius: 50%; cursor: pointer; z-index: 10; box-shadow: 0 0 5px rgba(0,0,0,0.2); }
